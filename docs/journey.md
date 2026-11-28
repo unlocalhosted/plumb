@@ -7871,6 +7871,30 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the "Fix first" block at 80 columns, before (labels cut to "✗ 4 brok…") and after (label and
   reason, the whole command under them).
 
+### 178. A changelog page on the site, and the changelog rewritten (2026-11-29)
+
+- **The itch:** the owner asked for "very interactive and like rich and user friendly changelogs" on the site. Halfway
+  through, they read the first version and said: "i can feel so many ai slop things".
+- **How we found it:** the owner's read of the page, then the declauding lint on CHANGELOG.md (27 flags), then a read
+  by eye of every entry.
+- **The system behind it:** the page shows each change's bold title as its name, so the titles carry the page. Most
+  were verdicts you could argue with ("Plumber says when something is wrong, and recovers.", "Plain words."), seven
+  releases opened with the same sentence ("Everything since 0.x, as a person using it sees it."), and many bodies
+  repeated their title in the first sentence. The changelog had been written release by release without the
+  declauding pass, and the page's own words had not had it either. Reading every entry also turned up six changes
+  listed twice in 0.6.0.
+- **What we chose:** CHANGELOG.md stays the one place a release is written; the page is built from it on every
+  export. Every title became a label naming what changed; the repeated intros went; titles said twice were cut; the
+  duplicates went. The kind of each change (new, faster, fixed, for agents, upgrading) was first guessed from words
+  in its title, which broke as soon as the titles were rewritten, so it is now read from the whole change.
+- **The page:** a release rail that follows your scroll, a find box (`/`) that marks what it matched, filters by kind
+  with live counts, one bar per release showing its mix, rows that open in place, a link to any change, and the
+  newest release's install command with Copy. Drawn with the site's tokens, toys and soft blocks; phone layout and
+  reduced motion checked.
+- **The proof:** the lint went from 27 flags to 18, the rest being real lists of three and the bold names the page
+  needs; the skill's diff check lost no claim. I did the structural review myself; nobody else has read it yet.
+- **Media hooks:** the 0.8.0 release closed, as a list of names, before (verdict titles) and after.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -9535,6 +9559,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
+  change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title
+  names what changed. [Entry 178](#178-a-changelog-page-on-the-site-and-the-changelog-rewritten-2026-11-29)
 - Plumber's terminal report fits an 80-column window again when plumber isn't installed: each "Fix first" row keeps
   its reason, and a long command sits whole under its label, ready to paste. A misspelled class with two letters
   swapped gets its suggestion back, and `bg-white` is no longer offered an amber stand-in. The 23 test files that
