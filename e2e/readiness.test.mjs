@@ -550,7 +550,8 @@ test('one missing token family degrades Read; the CLI cannot see runtime; plumbe
   // the command as this project runs it: the short one where plumber is installed above it, the long one where it isn't
   assert.deepEqual([z.status, z.fix.command], ['missing', `${runnerOf(root)} plumber propose --family z --write`]);
   assert.match(z.fix.instruction, /^Build layer order \(z-index\) steps from the values your code already uses and write them into your theme/);
-  run(root, z.fix.command.replace(/^.*?\bplumber /, '').split(' '));
+  // its arguments: everything after the command's own `plumber` (not the one inside `@unlocalhosted/react-plumber`)
+  run(root, z.fix.command.replace(/^(?:.*? )?plumber /, '').split(' '));
   assert.match(await readFile(join(root, 'src/styles.css'), 'utf8'), /--z-\w+: \d+;/);
   assert.equal(item(await report(), 'read.tokens.z').status, 'ok');
 });
