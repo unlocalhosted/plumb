@@ -7828,6 +7828,49 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   too), cal.com all 368, with the same known wrong ones.
 - **Media hooks:** a Twenty page with findings before (no places) and after (each with its file and line).
 
+### 177. Sorting the 23 test files that failed on main (2026-11-29)
+
+- **The itch:** the full suite run before the 0.8.0 release had 23 failing files (41 tests), failing the same way on
+  the day before, so they were older than the release work. The owner: "remove and fix the broken tests".
+- **How we found it:** the logs of one full run on vm-agent, read failure by failure, then each file run on the
+  laptop as it was fixed.
+- **The system behind it:** two systems. First, a change made on purpose reaches the printed words, but the tests
+  that pin those words were not run with it. On 2026-11-24 a project without plumber installed began getting
+  `npx -p @unlocalhosted/react-plumber plumber …` instead of `npx plumber …` (which downloads an unrelated package).
+  That one change broke 14 files. Second, plumber added the longer command in a last pass over everything it
+  printed, after each table had measured its columns. So the words were right and the layout was wrong: lines ran
+  past 80 columns and "Fix first" labels were cut to "✗ 4 brok…".
+- **Where plumber was wrong (fixed):**
+  - The layout: tables and line wrapping now write the command before they measure. A command that doesn't fit
+    beside its label goes on its own line under it, and one wider than the terminal continues with a shell `\`, so
+    it is still one command to paste. The reason beside each "Fix first" row now always shows; before, it vanished
+    whenever the command was long.
+  - Two messages still said plain `npx plumber` ("Commit or stash them, then run npx plumber again", and the empty
+    workspace notice).
+  - A misspelled class with two letters swapped (`bg-brnad`) got no suggestion: the letter count saw two changes,
+    not one slip. The same rule let `rounded-gone` count as a typo of `rounded-never-collected`.
+  - `bg-white` was offered the amber `bg-warning` as a second answer, and the choices the overlay offers did not
+    match the words. Now a second answer by value is offered only when it looks like the first, and the choices
+    are the ones the words name.
+  - A vanished accepted token was shown with the whole ledger line as its subject, four lines of JSON, titled
+    "Accepted token token:color:…". It now names the entry. This one showed only on vm-agent, whose copy of the site
+    has such an entry.
+  - The wave 7 demo showed "the app's usual icon stroke" with one icon drawn eight times. Since 2026-11-26 each kind
+    of icon counts once, so the check had one example and judged nothing. Each row has its own icon now.
+- **Where the test was out of date (updated, with the reason in the test):** the longer command; no after-each-edit
+  hook until plumber is installed; a suggested class without its variant; near misses only for a real typo; text
+  sizes in pixels now flagged (the clean pages write rem); a full-width button and a pill left alone by the
+  padding and corner checks; the release version. The agent's text is no longer frozen to the byte, because it
+  grows with what agents are told; JSON, SARIF and GitHub output still are. Nothing was deleted except that one
+  fingerprint.
+- **New test:** a project that never installed plumber gets the agent instructions, no hook, and how to add it.
+- **The proof:** each of the 23 files passed on the laptop after its fix. On vm-agent the 23 plus the packs file ran
+  together: 168 tests passed and 2 failed, both from the machine's own state (the site's vanished token above, and a
+  test that assumed which command start the machine's project gets). Both fixed and run again there until they passed.
+  The frozen JSON, SARIF and GitHub output is unchanged to the byte.
+- **Media hooks:** the "Fix first" block at 80 columns, before (labels cut to "✗ 4 brok…") and after (label and
+  reason, the whole command under them).
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -9492,6 +9535,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- Plumber's terminal report fits an 80-column window again when plumber isn't installed: each "Fix first" row keeps
+  its reason, and a long command sits whole under its label, ready to paste. A misspelled class with two letters
+  swapped gets its suggestion back, and `bg-white` is no longer offered an amber stand-in. The 23 test files that
+  failed on main pass. [Entry 177](#177-sorting-the-23-test-files-that-failed-on-main-2026-11-29)
 - The judging bench can now read the shape of any public page six ways (what groups with what, look against role, space against belonging, rhythm and edges, boxes and what they hold, what is loud) and draw each over the live page. On 39 design portfolios it makes ten firm findings, each looked at on its page, and shows the weaker ones only as worth a look. It is the first build of the shape engine's spec and is not in plumber yet. ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27))
 - Plumber no longer judges a picture drawn on the page (a film frame, a phone mock) by the page's own type and greys, no longer reads separator dots as words, and no longer tells an 18px shadow to become 8px: 67 of 75 false alarms on three real apps are gone, with no real finding lost. [Entry 164](#164-fixing-the-false-alarms-on-the-answer-keys-by-cause-2026-11-27)
 - crafting-ui and algorecall now have answer keys like cal.com's: 956 judged places on 34 pages, so a change that makes plumber worse on either app shows in one command. Plumber is right on 90% and 95% of the places scored; the 70 wrong ones are listed. [Entry 160](#160-answer-keys-for-crafting-ui-and-algorecall-2026-11-27)
