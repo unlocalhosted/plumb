@@ -7883,6 +7883,30 @@ into its own browser. Your app isn't changed.", then the findings.
 - **References:** as entry 180.
 - **Media hooks:** `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/` (local).
 
+### 182. The unit a page counts in, and its columns (2026-11-29)
+
+- **The itch:** the owner, on the recipe reading: "i like these mathematical type shit ... keep building i want
+  my mind blown".
+- **What we built:** two more parts of a page's recipe, found by the same test as its lines. The unit is the size
+  that more of its spaces are a whole number of than chance allows. The columns are where the lines things start
+  on and the lines they end on fall on one even spacing, carried by at least three real things.
+- **The system behind it:** a designer's "this is on an 8-point grid, three columns" is two regularities that
+  chance could not make. Nothing has to be told what a grid is.
+- **The proof:** on 45 saved screens a unit is found on 18. Seven count in 8s, three of them without exception:
+  77 of 77 spaces, 35 of 35, 38 of 38. Columns are found on 9: one page is 3 columns 468px wide and 10px apart.
+  The bench draws them over the page.
+- **Dead ends:** a first cut let a tolerance of half a pixel turn 8 into 8.5, so boxes are now matched to a
+  quarter pixel. Narrow repeated things passed for columns until three real things had to carry both edges. And
+  "one of a kind with one thing off" marks 9 pieces of text on 42 screens, all of them different on purpose: the
+  current menu item, a hero line. It needs to know how big a difference is before it is useful, so it is not
+  built.
+- **On a real app:** the recipe was read on five pages of the owner's own app (local, not in the repository).
+  Its type is one scale on every page, in steps of 2.2px, and one space in its header is 4px wider than its
+  neighbours on each page that has the header.
+- **What is not shown:** whether a found unit or grid is the one the designer used. Nobody has checked one
+  against a page's source.
+- **Media hooks:** `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/craft-columns.png` (local).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -7892,8 +7916,11 @@ into its own browser. Your app isn't changed.", then the findings.
   ([entry 180](#180-the-pages-own-lines-found-by-chance-alone-2026-11-29)). It marks 25 things on 45 screens.
   The page's steps and type sizes are read the same way
   ([entry 181](#181-the-pages-recipe-and-a-count-that-did-not-hold-2026-11-29)). Five marks have been opened as
-  pictures: two plainly real, two arguable, one false. Hierarchy as a count was tried and did not hold. Still not
-  started: groups across every distance, what survives a change of width, and cues added into one decision.
+  pictures: two plainly real, two arguable, one false. Hierarchy as a count was tried and did not hold. The unit a page
+  counts in and its columns are found too
+  ([entry 182](#182-the-unit-a-page-counts-in-and-its-columns-2026-11-29)), and nobody has checked one against a
+  page's source. Still not started: groups across every distance, what survives a change of width, cues added into
+  one decision, and how big a difference has to be before it is on purpose.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
