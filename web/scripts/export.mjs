@@ -11,7 +11,8 @@ import path from 'node:path';
 const web = path.resolve(import.meta.dirname, '..'), out = path.join(web, 'out');
 rmSync(path.join(out, 'research'), { recursive: true, force: true });
 // the share picture's drawing board: its photograph is public/share.png
-for (const f of readdirSync(out)) if (/^share(\.html|\.txt|$)|^__next\.share/.test(f)) rmSync(path.join(out, f), { recursive: true, force: true });
+// and the README's (app/readme-art): its photographs are in docs/readme
+for (const f of readdirSync(out)) if (/^(share|readme-art)(\.html|\.txt|$)|^__next\.(share|readme-art)/.test(f)) rmSync(path.join(out, f), { recursive: true, force: true });
 
 const read = (...at) => readFileSync(path.join(...at), 'utf8').trim();
 const files = readdirSync(out, { recursive: true });

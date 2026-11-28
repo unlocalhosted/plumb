@@ -27,7 +27,7 @@
 .log .find .clear:hover { color: var(--pl-ink); }
 
 .log .kinds { display: flex; flex-wrap: nowrap; gap: 2px; }
-.log .chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--pl-ink); font: var(--pl-round-w, 600) 14.5px/1 var(--pl-round); cursor: pointer;
+.log .chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; white-space: nowrap; flex: none; padding: 0 12px 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--pl-ink); font: var(--pl-round-w, 600) 14.5px/1 var(--pl-round); cursor: pointer;
   transition: background-color 160ms var(--pl-ease-out), color 160ms var(--pl-ease-out), scale 380ms var(--pl-spring-pop); }
 .log .chip:hover:not(:disabled):not([aria-pressed="true"]) { background: var(--pl-paper-2); }
 .log .chip:active:not(:disabled) { scale: .94; }
@@ -114,6 +114,12 @@
 .log .none svg { width: 44px; height: 44px; fill: none; stroke: var(--pl-pink); stroke-width: 2.4; stroke-linecap: round; }
 .log .none p { margin: 0; font: 600 18px/26px var(--pl-sans); }
 
+/* a window about 1024 wide: the counts go (each chip still says its kind), so the row stays one row */
+@media (max-width: 1120px) {
+  .log .chip .c { display: none; }
+  .log .find kbd { display: none; }
+  .log .tools { gap: 10px; }
+}
 @media (max-width: 820px) {
   .log .log-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .log .rail { display: none; }

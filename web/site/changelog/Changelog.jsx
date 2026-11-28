@@ -46,8 +46,11 @@ function Count({ to }) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let raf, start;
     const step = (t) => { start ??= t; const k = Math.min(1, (t - start) / 900); setN(Math.round(to * (1 - (1 - k) ** 3))); if (k < 1) raf = requestAnimationFrame(step); };
+    // the browser stops drawing frames when the tab or pane is out of sight, which left 116 of 121 on screen: the true
+    // number is put back once the roll's time is up, whatever happened to the frames
     setN(0); raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    const done = setTimeout(() => { cancelAnimationFrame(raf); setN(to); }, 1000);
+    return () => { cancelAnimationFrame(raf); clearTimeout(done); };
   }, [to]);
   return <span className="n">{n}</span>;
 }
