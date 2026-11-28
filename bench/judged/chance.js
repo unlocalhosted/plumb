@@ -6,9 +6,10 @@
 // every threshold, so a crowded page needs more agreement than a bare one before a line counts as a line.
 //
 //   tail(n, k, p)           the chance that k or more of n things land in a place each hits with chance p
-//   shared(values, range)   the places that more things share than chance allows, most surprising first:
-//                           [{ at, members: [index], nfa }]. Two values share a place when they are within SAME.
-//                           A value belongs to one place only.
+//   shared(values, range, same)  the places that more things share than chance allows, most surprising first:
+//                           [{ at, members: [index], nfa }]. Two values share a place when they are within `same`
+//                           of each other either way (SAME for where an edge is; less for a size that the page
+//                           states exactly). A value belongs to one place only.
 //   near(delta, range, lines, tests)  how many times, in `tests` tries, a thing set down blindly somewhere in
 //                           `range` would land within `delta` of one of `lines` lines. Under one, the nearness is
 //                           no accident: the thing was meant for the line and missed it.
@@ -38,13 +39,13 @@ export function tail(n, k, p) {
   return Math.min(1, sum);
 }
 
-export function shared(values, range) {
+export function shared(values, range, same = SAME) {
   const n = values.length, order = values.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]), found = [];
   if (n < 2 || !(range > 0)) return found;
-  // a place is one window as wide as SAME either way; the tests are every such window along the range
-  const tests = Math.max(1, range / SAME), p = Math.min(1, (2 * SAME) / range);
+  // a place is one window as wide as `same` either way; the tests are every such window along the range
+  const tests = Math.max(1, range / same), p = Math.min(1, (2 * same) / range);
   for (let from = 0; from < n; from++) {
-    let to = from; while (to + 1 < n && order[to + 1][0] - order[from][0] <= 2 * SAME) to++;
+    let to = from; while (to + 1 < n && order[to + 1][0] - order[from][0] <= 2 * same) to++;
     const k = to - from + 1; if (k < 2) continue;
     found.push({ from, to, k, nfa: tests * tail(n, k, p) });
   }
@@ -106,4 +107,37 @@ export function aligned(runs) {
     if (nfa < 1 && saved > 0 && best.get(key) !== null && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10 });
   }
   return { lines, strays: [...best.values()].filter(Boolean).sort((a, b) => b.saved - a.saved) };
+}
+
+// The spaces of one row or column against the steps that row or column keeps (section 21.4): the same three tests
+// as for lines, on the gaps between neighbours.
+//   runs: [{ axis, gaps: [px] }]
+//   → { steps, strays }
+//     steps   [{ run, at, members, nfa }]  a gap that more spaces of the run share than chance allows
+//     strays  [{ run, gap, by, step, nfa, saved }]  a space on none of its run's steps, off the nearest by an
+//             amount that can be seen (a space is told from another by about one part in sixty, the same law), that
+//             chance would not leave, and that is shorter to write as "the step, a little off"
+// Spaces are measured between what is drawn, so they carry a browser's rounding: two are the same within HALF.
+export const HALF = 0.5;
+export function stepped(runs) {
+  const steps = [], tries = [];
+  runs.forEach((run, r) => {
+    const gaps = run.gaps.map((g, i) => [g, i]).filter(([g]) => g > HALF); if (gaps.length < 3) return;
+    const values = gaps.map(([g]) => g), range = Math.max(...values), mine = shared(values, range, HALF).map((s) => ({ run: r, ...s, members: s.members.map((m) => gaps[m][1]) }));
+    if (!mine.length) return;
+    steps.push(...mine);
+    const on = new Set(mine.flatMap((s) => s.members));
+    for (const [g, i] of gaps) {
+      if (on.has(i)) continue;
+      const step = mine.reduce((a, c) => (Math.abs(g - c.at) < Math.abs(g - a.at) ? c : a));
+      tries.push({ run: r, gap: i, by: g - step.at, step, range, steps: mine.length, visible: Math.abs(g - step.at) > Math.max(HALF, step.at * WEBER) });
+    }
+  });
+  const strays = [];
+  for (const t of tries) {
+    if (!t.visible) continue;
+    const nfa = near(Math.abs(t.by), t.range, t.steps, tries.length), saved = Math.log2(Math.max(1, t.range / HALF)) - (Math.log2(t.steps) + 1 + bits(Math.max(1, Math.round(Math.abs(t.by) / HALF))));
+    if (nfa < 1 && saved > 0) strays.push({ run: t.run, gap: t.gap, by: Math.round(t.by * 10) / 10, step: t.step, nfa, saved: Math.round(saved * 10) / 10 });
+  }
+  return { steps, strays: strays.sort((a, b) => b.saved - a.saved) };
 }
