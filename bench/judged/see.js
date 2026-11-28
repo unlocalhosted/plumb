@@ -12,6 +12,7 @@ import { boxOf, grow, levels, places, runs, settle, RATIO } from './seen.js';
 import { judge, twins } from './alike.js';
 import { judge as near, RATIO as APART } from './near.js';
 import { judge as regular, mark as slipOf } from './regular.js';
+import { aligned, shared } from './chance.js';
 import { judge as louder, heads, ranked, pictured } from './loud.js';
 import { judge as ending } from './last.js';
 
@@ -482,6 +483,7 @@ const CSS = `
   .t-near { --h: var(--pl-butter); } .t-agree { --h: var(--pl-mint, var(--pl-sky)); }
   .gap { position: absolute; box-sizing: border-box; background: color-mix(in oklab, var(--h) 55%, transparent); box-shadow: 0 0 0 1px var(--pl-halo); border-radius: 2px; }
   .t-odd { --h: var(--pl-pink); } .g.odd { border-width: 3px; border-radius: 6px; }
+  .rule { position: absolute; top: 0; width: 1.5px; background: var(--pl-sky); } .rule.middle { background: var(--pl-lilac); } .rule.end { background: var(--pl-mint, var(--pl-sky)); }
   .finds { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pl-space-3); }
   .finds button { display: grid; gap: var(--pl-space-2); width: 100%; text-align: left; padding: var(--pl-space-5); border: 0; border-radius: 14px; background: var(--pl-paper-2); color: inherit; cursor: pointer; font: inherit; }
   .finds button[aria-pressed="true"] { outline: 2.5px solid var(--pl-pink); }
@@ -544,9 +546,10 @@ export function see(el, root, base, loaded, soften) {
     <main class="desk two">
       <div class="view"><div class="stage"><iframe title="The page being read"></iframe><div class="layer"><div class="seen"></div></div></div></div>
       <aside class="side">
-        <div class="modes"><button type="button" class="chip" data-mode="groups" aria-pressed="true">Groups</button><button type="button" class="chip" data-mode="alike" aria-pressed="false">Look against role</button><button type="button" class="chip" data-mode="near" aria-pressed="false">Space against belonging</button><button type="button" class="chip" data-mode="even" aria-pressed="false">Rhythm and edges</button><button type="button" class="chip" data-mode="held" aria-pressed="false">Boxes and what they hold</button><button type="button" class="chip" data-mode="loud" aria-pressed="false">What is loud</button><button type="button" class="chip" data-mode="end" aria-pressed="false">The last screen</button></div>
+        <div class="modes"><button type="button" class="chip" data-mode="groups" aria-pressed="true">Groups</button><button type="button" class="chip" data-mode="alike" aria-pressed="false">Look against role</button><button type="button" class="chip" data-mode="near" aria-pressed="false">Space against belonging</button><button type="button" class="chip" data-mode="even" aria-pressed="false">Rhythm and edges</button><button type="button" class="chip" data-mode="held" aria-pressed="false">Boxes and what they hold</button><button type="button" class="chip" data-mode="loud" aria-pressed="false">What is loud</button><button type="button" class="chip" data-mode="end" aria-pressed="false">The last screen</button><button type="button" class="chip" data-mode="lines" aria-pressed="false">The page's own lines</button></div>
         <div class="pane loud" hidden></div>
         <div class="pane last" hidden></div>
+        <div class="pane lines" hidden></div>
         <div class="pane held" hidden></div>
         <div class="pane even" hidden></div>
         <div class="pane alike" hidden></div>
@@ -590,7 +593,7 @@ export function see(el, root, base, loaded, soften) {
     for (const c of n.children) { const r = nowOf(c); if (!r.w) continue; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
     return x1 < x0 ? { x: 0, y: 0, w: 0, h: 0 } : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
-  let shown = [], pressedIn = null, pressed = '', marks = [];
+  let shown = [], pressedIn = null, pressed = '', marks = [], lined = null, gpick = null;
   // look against role: the odd pieces of every finding, or one finding's odd pieces among the ones they look like
   const drawAlike = () => {
     const html = [];
@@ -819,8 +822,37 @@ export function see(el, root, base, loaded, soften) {
     if (!ended) { const end = await readEnd(); ended = { ...end, v: ending(end) }; window.__seen.end = { ...ended, pressed: undefined, links: ended.links.map(({ el, ...l }) => ({ ...l, text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40), href: el.getAttribute('href') })) }; }
     listEnd(); if (mode === 'end') drawEnd();
   };
+  // The page's own lines (section 21): a line is a place more things share than chance allows; a miss is a thing
+  // off a line its row or column keeps, by an amount that is seen, that chance would not leave, and that is
+  // shorter to write as "on the line, a little off" than as a place of its own (chance.js).
+  const EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
+  const side = (s) => (lined.runs[s.run].axis === 'y' ? (s.by > 0 ? 'to the right' : 'to the left') : (s.by > 0 ? 'below' : 'above'));
+  const listLines = () => {
+    const p = lined.page, n = (t) => p.filter((l) => l.type === t).length;
+    $('.lines').innerHTML = `<div><h2>The page's own lines</h2><p>Nothing here is read from the page's code, and no number was picked by hand. A line is a place where more things start, centre or end than chance would put there on a page this size and this full. A miss is a thing just off a line its row or column keeps: far enough to be seen, closer than chance would leave it, and simpler to describe as “on the line, a little off” than as standing on its own. No judge has checked this.</p></div>
+      <p>${lined.things} drawn things. ${many(p.length, 'line runs', 'lines run')} down this page: ${n('start')} that things start on, ${n('middle')} that they are centred on and ${n('end')} that they end on. ${lined.on} of the ${lined.things} things sit on at least one.</p>
+      ${lined.strays.length ? `<ul class="finds">${lined.strays.map((s, k) => { const run = lined.runs[s.run]; return `<li><button type="button" data-stray="${k}" aria-pressed="${k === gpick}"><b>Worth a look: ${Math.abs(s.by)}px ${side(s)} of a line</b><span>${s.line.members.length} of the ${run.boxes.length} things in this ${run.axis === 'y' ? 'column' : 'row'} share one ${EDGE[run.axis][s.type]}. This one sits ${Math.abs(s.by)}px ${side(s)} of it.</span><span><em>${esc(words(run.items[s.item]))}</em></span><span>How we know: with it on the line the page is ${s.saved} bits shorter to describe, and chance would make ${s.nfa < 0.01 ? 'fewer than 0.01' : s.nfa.toFixed(2)} misses like it on a page like this.</span></button></li>`; }).join('')}</ul>` : '<p>Nothing misses a line by a little.</p>'}`;
+  };
+  const drawLines = () => {
+    const html = [], h = stage.clientHeight;
+    if (gpick === null) for (const l of lined.page) html.push(`<div class="rule ${l.type}" style="left:${l.at - 0.75}px;height:${h}px;opacity:${Math.min(1, 0.2 + l.members.length / 10)}"></div>`);
+    lined.strays.forEach((s, k) => {
+      if (gpick !== null && gpick !== k) return;
+      const run = lined.runs[s.run], r = nowOf(run.items[s.item]); if (!r.w) return;
+      if (gpick === k) {
+        const keep = s.line.members.map((m) => nowOf(run.items[m])).filter((q) => q.w), all = [r, ...keep], col = run.axis === 'y';
+        for (const q of keep) html.push(`<div class="g t-run leaf" style="left:${q.x - 2}px;top:${q.y - 2}px;width:${q.w + 4}px;height:${q.h + 4}px"></div>`);
+        const at = (col ? (s.type === 'start' ? r.x : s.type === 'middle' ? r.x + r.w / 2 : r.x + r.w) : (s.type === 'start' ? r.y : s.type === 'middle' ? r.y + r.h / 2 : r.y + r.h)) - s.by;
+        const lo = Math.min(...all.map((q) => (col ? q.y : q.x))), hi = Math.max(...all.map((q) => (col ? q.y + q.h : q.x + q.w)));
+        html.push(col ? `<div class="gap t-run" style="left:${at - 1}px;top:${lo - 8}px;width:2px;height:${hi - lo + 16}px"></div>` : `<div class="gap t-run" style="left:${lo - 8}px;top:${at - 1}px;width:${hi - lo + 16}px;height:2px"></div>`);
+      }
+      html.push(`<div class="g t-odd odd" style="left:${r.x - 3}px;top:${r.y - 3}px;width:${r.w + 6}px;height:${r.h + 6}px"></div>`);
+    });
+    seen.innerHTML = html.join('');
+  };
   const draw = () => {
     if (!tree) return;
+    if (mode === 'lines') return drawLines();
     if (mode === 'end') return drawEnd();
     if (mode === 'loud') return drawLoud();
     if (mode === 'held') return drawHeld();
@@ -899,6 +931,10 @@ export function see(el, root, base, loaded, soften) {
       found.findings.push({ kind: 'answers-pointer', odd, many: [], look: '', beside: false, scope: 'ground', firm: false, changes: a.changes });
     }
     pick = null; list();
+    const sides = runs(tree, got.units).map((r) => ({ axis: r.axis, items: r.items, boxes: r.items.map(boxOf) }));
+    const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3);
+    const down = ['start', 'middle', 'end'].flatMap((type) => shared(drawn.map(({ u }) => (type === 'start' ? u.x : type === 'middle' ? u.x + u.w / 2 : u.x + u.w)), win.innerWidth).map((l) => ({ type, at: l.at, nfa: l.nfa, members: l.members.map((m) => drawn[m].i) })));
+    lined = { ...aligned(sides), runs: sides, page: down, things: drawn.length, on: new Set(down.flatMap((l) => l.members)).size }; gpick = null; listLines();
     spaced = runs(tree, got.units).flatMap((run) => belongs(run, got).map((b) => {
       const part = { axis: run.axis, items: run.items.slice(b.from, b.from + b.groups.length), gaps: run.gaps.slice(b.from, b.from + b.groups.length - 1) };
       // a firm claim: a column, judged only on the gaps between groups of one kind. Rows are left as notes: a row
@@ -1019,7 +1055,7 @@ export function see(el, root, base, loaded, soften) {
     // each reading's button says how many firm findings it has, so a person knows where to look first
     const firmIn = { alike: found.findings.filter((f) => f.firm).length, near: spaced.filter((s) => s.tier === 'claim').length, even: evens.filter((e) => e.v.firm).length, held: boxed.filter((h) => h.tier === 'claim').length, loud: shouts.length };
     for (const b of root.querySelectorAll('[data-mode]')) { const n = firmIn[b.dataset.mode]; b.dataset.name ??= b.textContent; b.textContent = n ? `${b.dataset.name} · ${n}` : b.dataset.name; }
-    window.__seen = { got, tree, found, spaced, words, moved, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
+    window.__seen = { got, tree, found, spaced, words, moved, lined: { page: lined.page, strays: lined.strays.map((s) => ({ ...s, line: { at: s.line.at, members: s.line.members.length }, of: lined.runs[s.run].boxes.length, axis: lined.runs[s.run].axis, text: words(lined.runs[s.run].items[s.item]) })), things: lined.things, on: lined.on }, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
     const rank = { claim: 0, note: 1, agree: 2 }; spaced.sort((a, b) => rank[a.tier] - rank[b.tier] || a.v.r - b.v.r); npick = null; listNear();
     const count = (k) => got.units.filter((u) => u.kind === k).length;
     $('.tally').textContent = `${count('text')} blocks of text, ${count('picture')} pictures, ${count('box')} drawn boxes and ${count('line')} lines, read at ${win.innerWidth} wide${pressed ? `, ${pressed}` : ''}.${settled ? '' : ' The page was still moving after 8 seconds, so it was read as it stood.'}`;
@@ -1088,6 +1124,12 @@ export function see(el, root, base, loaded, soften) {
       if (epick !== null) { const x = evens[epick], m = x.members[x.v.slips[0].at]; got.els[unitsIn(m)[0]].el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       return draw();
     }
+    const st = e.target.closest('[data-stray]');
+    if (st) {
+      gpick = gpick === Number(st.dataset.stray) ? null : Number(st.dataset.stray); listLines();
+      if (gpick !== null) { const s = lined.strays[gpick]; got.els[unitsIn(lined.runs[s.run].items[s.item])[0]].el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      return draw();
+    }
     if (e.target.closest('[data-agree]')) { agreeing = !agreeing; listNear(); return draw(); }
     if (nr) {
       npick = npick === Number(nr.dataset.near) ? null : Number(nr.dataset.near); listNear();
@@ -1097,7 +1139,7 @@ export function see(el, root, base, loaded, soften) {
     if (m) {
       mode = m.dataset.mode;
       for (const b of root.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
-      $('.pane.alike').hidden = mode !== 'alike'; $('.pane.groups').hidden = mode !== 'groups'; $('.pane.near').hidden = mode !== 'near'; $('.pane.even').hidden = mode !== 'even'; $('.pane.held').hidden = mode !== 'held'; $('.pane.loud').hidden = mode !== 'loud'; $('.pane.last').hidden = mode !== 'end';
+      $('.pane.alike').hidden = mode !== 'alike'; $('.pane.groups').hidden = mode !== 'groups'; $('.pane.near').hidden = mode !== 'near'; $('.pane.even').hidden = mode !== 'even'; $('.pane.held').hidden = mode !== 'held'; $('.pane.loud').hidden = mode !== 'loud'; $('.pane.last').hidden = mode !== 'end'; $('.pane.lines').hidden = mode !== 'lines';
       if (mode === 'end') { seen.innerHTML = ''; return void showEnd(); }
       return draw();
     }

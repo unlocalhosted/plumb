@@ -7830,12 +7830,43 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the run's output, in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/steps/`
   (local).
 
+### 180. The page's own lines, found by chance alone (2026-11-29)
+
+- **The itch:** the owner, on the list of mathematical instruments: "yes that's the vision, keep building dont
+  stop ... we are kind of baking intuition into the product in a way people find hard to reason and explain ...
+  i want it to feel like magic".
+- **How we found it:** the first run of an edge judge (entry 179) marked 117 things and most were accidents. Two
+  of its numbers were still mine in disguise: which edge to compare, and how wide "nearly" is.
+- **The system behind it:** comparing two neighbours cannot say what a line is. A line belongs to a set, and
+  whether a set shares a place on purpose is a question about chance.
+- **What we chose:** three published results in place of every picked number. A line is a place more things
+  share than chance would allow on a page this size and this full (the Helmholtz principle, as Desolneux, Moisan
+  and Morel state it). An offset is seen when it is more than 1/60 of the distance between the things (Weber's law
+  for position). And a thing is a miss only when "on the line, off by so much" is shorter to write than "at a
+  place of its own" (Rissanen's code for a whole number).
+- **A dead end on the way:** chance alone could not bound "nearly". On an empty page it let a thing 194px from a
+  line count as close. The shortest description fixed that with no number of mine.
+- **The proof:** on 45 saved screens it finds 1,667 lines and marks 25 things on 12 screens, where the first run
+  marked 117. Three were opened as pictures. A heading's icon starts 3.2px left of the line 17 of 19 things keep.
+  A menu bar sits 6px left of the line everything else on its page is centred on, which is the expert's "the menu
+  throws the page off balance", a point entry 178 left as needing a number nobody had. And one is false: the
+  grouping had split a strip in two.
+- **What is not shown:** the other 22 marks have not been opened. Ten are on one page.
+- **In the bench:** "The page's own lines" draws the lines that run down a page and lists the misses, most bits
+  saved first.
+- **References:** Desolneux, Moisan and Morel; Rissanen; the hyperacuity essay (`docs/references.md`,
+  2026-11-29).
+- **Media hooks:** the three pictures, in
+  `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/` (local).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
   ([entry 179](#179-back-to-the-mathematics-an-edge-judged-with-no-hand-picked-pixel-2026-11-29)). Of the eleven
-  mathematical instruments compared on the first day, three are built. The first of the rest, an edge judged
-  against the gap beside it, has had one run outside the bench and nobody has looked at what it marks.
+  mathematical instruments compared on the first day, three were built. The fourth is in the bench: the page's
+  own lines, found by chance alone
+  ([entry 180](#180-the-pages-own-lines-found-by-chance-alone-2026-11-29)). It marks 25 things on 45 screens;
+  three have been opened as pictures and one of those is false.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been

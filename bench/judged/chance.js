@@ -1,0 +1,109 @@
+// What could not happen by chance (docs/briefs/shape-engine.md, section 21). Pure: numbers in, numbers out.
+//
+// The rule every reading here stands on is the Helmholtz principle as Desolneux, Moisan and Morel state it: a
+// structure is seen as meant when the number of times it would turn up in a random picture of the same size, its
+// "number of false alarms", is under one. Nothing is tuned: the page's own size and the number of things on it set
+// every threshold, so a crowded page needs more agreement than a bare one before a line counts as a line.
+//
+//   tail(n, k, p)           the chance that k or more of n things land in a place each hits with chance p
+//   shared(values, range)   the places that more things share than chance allows, most surprising first:
+//                           [{ at, members: [index], nfa }]. Two values share a place when they are within SAME.
+//                           A value belongs to one place only.
+//   near(delta, range, lines, tests)  how many times, in `tests` tries, a thing set down blindly somewhere in
+//                           `range` would land within `delta` of one of `lines` lines. Under one, the nearness is
+//                           no accident: the thing was meant for the line and missed it.
+//   seen(delta, apart)      whether an offset of `delta` between two things `apart` from each other can be seen
+//   bits(n)                 the length, in bits, of the shortest way to write a whole number nobody expected:
+//                           Rissanen's universal code for the integers (1983), log n + log log n + ... + log 2.865
+//
+// A near miss has to pass three tests, and each is somebody's published result and nobody's chosen pixel. It can be
+// seen. Chance would not have put it that close. And "on the line, off by so much" is a shorter thing to write
+// down than "at a place of its own": the shortest description of the page has the thing on the line. A thing 194px
+// from a line fails the last test however empty the page is, because writing 194 costs more than writing a place.
+//
+// Two numbers are not the page's own. SAME is what a browser's rounding can produce. WEBER is Weber's law for
+// position: the smallest offset the eye can see between two things grows with how far apart they are, by about one
+// part in sixty (the hyperacuity essay in Wolfe and others, Sensation and Perception, fourth edition).
+
+export const SAME = 1, WEBER = 1 / 60;
+
+const lnChoose = (() => { const f = [0]; return (n, k) => { for (let i = f.length; i <= n; i++) f.push(f[i - 1] + Math.log(i)); return f[n] - f[k] - f[n - k]; }; })();
+
+export function tail(n, k, p) {
+  if (k <= 0) return 1;
+  if (k > n || p <= 0) return 0;
+  if (p >= 1) return 1;
+  let sum = 0;
+  for (let i = k; i <= n; i++) sum += Math.exp(lnChoose(n, i) + i * Math.log(p) + (n - i) * Math.log(1 - p));
+  return Math.min(1, sum);
+}
+
+export function shared(values, range) {
+  const n = values.length, order = values.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]), found = [];
+  if (n < 2 || !(range > 0)) return found;
+  // a place is one window as wide as SAME either way; the tests are every such window along the range
+  const tests = Math.max(1, range / SAME), p = Math.min(1, (2 * SAME) / range);
+  for (let from = 0; from < n; from++) {
+    let to = from; while (to + 1 < n && order[to + 1][0] - order[from][0] <= 2 * SAME) to++;
+    const k = to - from + 1; if (k < 2) continue;
+    found.push({ from, to, k, nfa: tests * tail(n, k, p) });
+  }
+  // the most surprising place first; a value already given to a place is not counted again
+  const taken = new Set(), out = [];
+  for (const f of found.sort((a, b) => a.nfa - b.nfa || b.k - a.k)) {
+    if (f.nfa >= 1) break;
+    const members = []; for (let i = f.from; i <= f.to; i++) if (!taken.has(order[i][1])) members.push(order[i]);
+    if (members.length < 2) continue;
+    const nfa = tests * tail(n, members.length, p); if (nfa >= 1) continue;
+    for (const m of members) taken.add(m[1]);
+    out.push({ at: members.reduce((s, m) => s + m[0], 0) / members.length, members: members.map((m) => m[1]), nfa });
+  }
+  return out;
+}
+
+export const bits = (n) => { let b = Math.log2(2.865064), t = Math.log2(Math.max(1, n)); while (t > 0) { b += t; t = Math.log2(t); } return b; };
+// how many bits shorter the page is to describe with the thing on one of `lines` lines and `delta` off it, than
+// with the thing at a place of its own somewhere in `range`. One bit says which side it is off to.
+export const shorter = (delta, range, lines) => Math.log2(Math.max(1, range / SAME)) - (Math.log2(lines) + 1 + bits(Math.max(1, Math.round(delta / SAME))));
+
+export const near = (delta, range, lines, tests) => tests * Math.min(1, (2 * delta * lines) / range);
+export const seen = (delta, apart) => delta > Math.max(SAME, apart * WEBER);
+
+// The things of one row or column against the lines that row or column keeps (section 21.1).
+//   runs: [{ axis, boxes: [{ x, y, w, h }] }]  every row ('x') and column ('y') of the seen picture
+//   → { lines, strays }
+//     lines   [{ run, type, at, members, nfa }]  type is 'start' | 'middle' | 'end': the left edge, middle or
+//             right edge of a column's things, the top, middle or bottom of a row's
+//     strays  [{ run, item, type, by, line, nfa, saved }]  a thing on none of its row's or column's lines, that
+//             sits closer to one than a blind placing would, far enough off it to be seen, and shorter to describe
+//             as "on the line, off by so much". `by` is how far, with its sign; `nfa` is how many such near misses
+//             chance alone would make on this whole page; `saved` is how many bits shorter the page's description
+//             is with the thing on the line. Most saved first.
+export function aligned(runs) {
+  const lines = [], tries = [];
+  runs.forEach((run, r) => {
+    const col = run.axis === 'y', lo = (b) => (col ? b.x : b.y), size = (b) => (col ? b.w : b.h), along = (b) => (col ? [b.y, b.y + b.h] : [b.x, b.x + b.w]);
+    const at = { start: lo, middle: (b) => lo(b) + size(b) / 2, end: (b) => lo(b) + size(b) };
+    const range = Math.max(...run.boxes.map(at.end)) - Math.min(...run.boxes.map(at.start));
+    const mine = Object.keys(at).flatMap((type) => shared(run.boxes.map(at[type]), range).map((l) => ({ run: r, type, ...l })));
+    lines.push(...mine);
+    const on = new Set(mine.flatMap((l) => l.members));
+    run.boxes.forEach((b, i) => {
+      if (on.has(i)) return;
+      for (const type of Object.keys(at)) {
+        const of = mine.filter((l) => l.type === type); if (!of.length) continue;
+        const line = of.reduce((a, c) => (Math.abs(at[type](b) - c.at) < Math.abs(at[type](b) - a.at) ? c : a)), by = at[type](b) - line.at;
+        // how far the thing is from the nearest thing on that line, along the row or column
+        const [s, e] = along(b), apart = Math.min(...line.members.map((m) => { const [ms, me] = along(run.boxes[m]); return Math.max(0, ms - e, s - me); }));
+        tries.push({ run: r, item: i, type, by, line, range, lines: of.length, visible: seen(Math.abs(by), apart) });
+      }
+    });
+  });
+  const best = new Map();
+  for (const t of tries) {
+    if (!t.visible) { best.set(`${t.run}:${t.item}`, null); continue; } // too close to tell apart: it is on the line
+    const nfa = near(Math.abs(t.by), t.range, t.lines, tries.length), saved = shorter(Math.abs(t.by), t.range, t.lines), key = `${t.run}:${t.item}`;
+    if (nfa < 1 && saved > 0 && best.get(key) !== null && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10 });
+  }
+  return { lines, strays: [...best.values()].filter(Boolean).sort((a, b) => b.saved - a.saved) };
+}

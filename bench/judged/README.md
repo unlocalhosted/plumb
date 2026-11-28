@@ -144,6 +144,13 @@ judged. A screen of a set can be another address at another width, which is how 
 width: `"screens": [{ "id": "article-phone", "path": "/…", "width": 390 }]`, opened with `&screen=article-phone`.
 A screen can also name one thing to press before the page is read, such as a tab: `"press": "Talks and articles"`.
 
+"The page's own lines" is the first reading built from the spec's section 21, where nothing is read from the
+page's code and no number is picked by hand (`chance.js`, pure). A line is a place where more things start, centre
+or end than chance would put there on a page this size and this full. A miss is a thing off a line its row or
+column keeps: far enough to be seen, closer than chance would leave it, and shorter to describe as "on the line, a
+little off" than as standing on its own. The view draws the lines that run down the page and lists the misses,
+most bits saved first.
+
 Every reading is taken twice, six seconds apart, and a finding that rests on something that moved or changed size
 is left out: a tile that cycles through its own contents is not a page at rest.
 

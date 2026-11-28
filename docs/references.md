@@ -507,3 +507,18 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: the engine's judge of edges. An offset is set against the gap between the two things, and the
   fixed 1, 4 and 8 pixels go.
 - Used in: `docs/briefs/shape-engine.md` section 21.1, [journey entry 179](journey.md#179-back-to-the-mathematics-an-edge-judged-with-no-hand-picked-pixel-2026-11-29).
+
+## 2026-11-29 · The Helmholtz principle, and the shortest way to write a number (found by us)
+
+- What: Desolneux, Moisan and Morel (2003), "Maximal meaningful events and applications to image analysis",
+  Annals of Statistics 31(6), https://desolneux.perso.math.cnrs.fr/papers/DMM_Stat03.pdf. Abstract read on the
+  page; the first definition (an event is meaningful when its expected number of occurrences in a random image is
+  under one, and its "number of false alarms" is the number of tests times a binomial tail) read as quoted by a
+  search. The rest not read. And Rissanen (1983), "A universal prior for integers and estimation by minimum
+  description length", Annals of Statistics 11(2): the code length log n + log log n + ... + log 2.865, read from
+  L. Allison's notes on integer codes (Monash), not from the paper.
+- Why we looked: the owner asked for mathematics that sees shape, with nothing picked by hand. The first edge
+  judge still had two numbers of ours in it.
+- What it changed: a line on a page is now whatever chance could not have made, and a near miss is whatever is
+  shorter to describe as a miss. `bench/judged/chance.js`.
+- Used in: `docs/briefs/shape-engine.md` section 21.3, [journey entry 180](journey.md#180-the-pages-own-lines-found-by-chance-alone-2026-11-29).
