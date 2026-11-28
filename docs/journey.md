@@ -7820,8 +7820,12 @@ into its own browser. Your app isn't changed.", then the findings.
   256 are nearly, and 117 of those happen once on their page. On the page where the expert drew three boxes that
   share no edge, it shows the photo 18px off the text's edge and the photo and poem 24.5px off each other. That is
   the point entry 178 left as unreachable. On a long article 42 pairs are nearly and 40 are the page's own steps.
-- **What is not shown:** how many of the 117 a person would agree with. Nobody has looked at them. It ran outside
-  the bench and is not in its view. Using the 1.5 on edges is ours and untested.
+- **What it gets wrong:** I looked at about sixty of the 117 afterwards. Most are not what a designer would call
+  a slip. Picking the nearest of starts, middles and ends lets two things of different sizes agree by accident.
+  And a large gap makes the "nearly" band far too wide: one mark is 165px off across a 397px gap. The idea holds
+  on the judged page and the run as a whole is noisy. It ran outside the bench and is not in its view.
+- **What it needs:** the edge a set shares, read from the set, and the size of a step read from the spaces the
+  page repeats. Both are instruments on the day-one list, so this is the next piece of work and not a patch.
 - **References:** the hyperacuity essay and the two papers behind it (`docs/references.md`, 2026-11-29).
 - **Media hooks:** the run's output, in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/steps/`
   (local).
