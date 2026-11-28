@@ -8,8 +8,10 @@ import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
 
 export function diagnostic(rule: string, severity: Finding['severity'], site: Site, why: string, fix: string, key = `${rule}:${site.text}`): Finding {
-  const declaration: Declaration = { prop: 'ledger', value: site.text, refs: [], when: [], site, owner: { kind: 'element', name: 'ledger' }, origin: 'stylesheet' };
-  const title = rule === 'ledger/no-why' ? `Exception \`${key}\` has no reason` : rule === 'decisions/unaccepted' ? `\`${site.text.split(':')[0]}\` is new in your theme and not yet accepted` : rule === 'ledger/grew' ? 'This change adds 1 ledger entry' : why.replace(/decision/g, 'token');
+  // a ledger line is shown by the entry it names (`decision:color:--color-accent`), not as its whole JSON; the site keeps
+  // the line as written, which is how it is found again
+  const declaration: Declaration = { prop: 'ledger', value: site.text.startsWith('{') ? key : site.text, refs: [], when: [], site, owner: { kind: 'element', name: 'ledger' }, origin: 'stylesheet' };
+  const title = rule === 'ledger/no-why' ? `Exception \`${key}\` has no reason` : rule === 'decisions/unaccepted' ? `\`${site.text.split(':')[0]}\` is new in your theme and not yet accepted` : rule === 'ledger/grew' ? 'This change adds 1 ledger entry' : why.replace(/\bdecision\b(?!:)/g, 'token');
   const because = rule === 'ledger/no-why' ? 'Every exception needs a reason a reviewer can check.' : rule === 'decisions/unaccepted' ? 'New tokens change what everyone may use.' : rule === 'ledger/grew' ? 'New exceptions and tokens are design decisions and need review.' : rule === 'decisions/vanished' ? 'Accepted tokens should stay in sync with the theme.' : 'The ledger should record only remaining exceptions and debt.';
   const action = rule === 'ledger/no-why' ? `plumber accept ${key} --why "…"` : rule === 'decisions/unaccepted' ? 'plumber accept-decisions --why "…"' : fix;
   return makeFinding({ key, rule, severity, family: rule.startsWith('decisions/') ? 'decisions' : 'ledger', sites: [site], declaration, decisions: [], title, because, action });

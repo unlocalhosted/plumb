@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { createServer } from 'vite';
 import { plumb } from '../dist/hosts/vite.js';
 import { Session } from '../dist/session/index.js';
+import { runnerOf } from '../dist/runner.js';
 import { createWebHandler } from '../dist/session/server.js';
 
 const repo = resolve('.');
@@ -546,7 +547,8 @@ test('one missing token family degrades Read; the CLI cannot see runtime; plumbe
   assert.equal(ready.capabilities.find(item => item.id === 'read').status, 'degraded');
   // the step's command does what the step says: run it, and the theme has z-index steps
   const z = item(ready, 'read.tokens.z');
-  assert.deepEqual([z.status, z.fix.command], ['missing', 'npx plumber propose --family z --write']);
+  // the command as this project runs it: the short one where plumber is installed above it, the long one where it isn't
+  assert.deepEqual([z.status, z.fix.command], ['missing', `${runnerOf(root)} plumber propose --family z --write`]);
   assert.match(z.fix.instruction, /^Build layer order \(z-index\) steps from the values your code already uses and write them into your theme/);
   run(root, z.fix.command.replace(/^.*?\bplumber /, '').split(' '));
   assert.match(await readFile(join(root, 'src/styles.css'), 'utf8'), /--z-\w+: \d+;/);
