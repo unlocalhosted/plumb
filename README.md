@@ -1,23 +1,32 @@
-<h1 align="center">React Plumber</h1>
+<p align="center">
+  <a href="https://react-plumber.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/readme/head-dark.png">
+      <img src="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/readme/head-light.png" width="840" alt="React Plumber: a design engineer on every screen. Ten toys, one for each thing it checks, stand on a lilac ground.">
+    </picture>
+  </a>
+</p>
 
 <p align="center"><strong>Find where your React UI drifts from its design system, in Tailwind, plain CSS or Sass, and fix it on the running page.</strong></p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@unlocalhosted/react-plumber"><img src="https://img.shields.io/npm/v/@unlocalhosted/react-plumber?label=npm&color=cb3837" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/@unlocalhosted/react-plumber"><img src="https://img.shields.io/npm/dm/@unlocalhosted/react-plumber?color=cb3837" alt="npm downloads"></a>
-  <a href="https://github.com/unlocalhosted/plumb/releases"><img src="https://img.shields.io/github/v/release/unlocalhosted/plumb?label=release" alt="latest release"></a>
-  <a href="https://github.com/unlocalhosted/plumb/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/@unlocalhosted/react-plumber" alt="license"></a>
+  <a href="https://react-plumber.com"><strong>Website</strong></a> ·
+  <a href="https://react-plumber.com/docs"><strong>Docs</strong></a> ·
+  <a href="#quick-start"><strong>Install</strong></a> ·
+  <a href="https://react-plumber.com/changelog"><strong>Changelog</strong></a>
 </p>
 
 <p align="center">
-  <a href="https://react-plumber.com">Website</a> ·
-  <a href="https://react-plumber.com/docs">Docs</a> ·
-  <a href="https://www.npmjs.com/package/@unlocalhosted/react-plumber">npm</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#blueprint-fixing">Fixing from the page</a> ·
-  <a href="#3-craft-in-ci">CI</a> ·
-  <a href="#configuration">Configuration</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://www.npmjs.com/package/@unlocalhosted/react-plumber"><img src="https://img.shields.io/npm/v/@unlocalhosted/react-plumber?style=for-the-badge&label=npm&logo=npm&logoColor=white&labelColor=f24a9f&color=ffbdd7" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/@unlocalhosted/react-plumber"><img src="https://img.shields.io/npm/dm/@unlocalhosted/react-plumber?style=for-the-badge&label=downloads&logo=npm&logoColor=white&labelColor=f24a9f&color=ffbdd7" alt="npm downloads a month"></a>
+  <a href="https://github.com/unlocalhosted/plumb/releases/latest"><img src="https://img.shields.io/github/v/release/unlocalhosted/plumb?style=for-the-badge&label=release&logo=github&logoColor=white&labelColor=7a5cf0&color=d1cfff" alt="latest release"></a>
+  <a href="https://github.com/unlocalhosted/plumb/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/unlocalhosted/plumb/ci.yml?branch=main&style=for-the-badge&label=build&logo=githubactions&logoColor=white&labelColor=7a5cf0&color=d1cfff" alt="build on main"></a>
+  <a href="https://github.com/unlocalhosted/plumb/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/@unlocalhosted/react-plumber?style=for-the-badge&label=license&labelColor=ffc21f&color=ffd98a" alt="license"></a>
+  <br>
+  <img src="https://img.shields.io/badge/react-18%20%C2%B7%2019-b5d7ff?style=for-the-badge&logo=react&logoColor=white&labelColor=3391ee" alt="React 18 and 19">
+  <img src="https://img.shields.io/badge/tailwind%204%20%C2%B7%20css%20%C2%B7%20sass-b5d7ff?style=for-the-badge&logo=tailwindcss&logoColor=white&labelColor=3391ee" alt="Tailwind 4, plain CSS and Sass">
+  <img src="https://img.shields.io/badge/vite%20%C2%B7%20next.js-e9e6df?style=for-the-badge&logo=nextdotjs&logoColor=white&labelColor=1d1b17" alt="Vite and Next.js">
+  <img src="https://img.shields.io/badge/node-22.18%2B-99f0bf?style=for-the-badge&logo=nodedotjs&logoColor=white&labelColor=1a9460" alt="Node 22.18 or newer">
 </p>
 
 <p align="center"><img src="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/media/blueprint.gif" width="760" alt="Relay, an issue tracker: Alt+B counts 34 concerns on the board; pointing at New issue opens its X-ray card, with a 7px corner off the scale; Enter pages through the causes to the In review column's hard-coded 10px corner, its options drawn on the column; taking rounded-lg writes it into Board.jsx, with Undo"></p>
@@ -30,10 +39,34 @@ npm install -D @unlocalhosted/react-plumber
 
 Design systems drift through values like `p-[13px]`, which a linter can only read as strings. React Plumber compiles your classes and stylesheets with your own Tailwind and Sass, measures the rendered result against your tokens, and checks details of craft such as button sides, nested corners, faded text, line length, tap targets. About 150 more checks come from Chrome's web guides, for accessibility, forms, components and HTML, and an Anti-slop set finds the marks of a generated screen.
 
-- **On the page.** Press **Alt+B**: Plumber counts what is off on the page and takes it one cause at a time. You choose on the element itself, with its options drawn as what they are, try them live, and take one: one guarded write fixes every place of that cause.
-- **In the source.** Every fix is the exact edit where the value lives: the class in the JSX that made the element, or the CSS or Sass rule that sets it. A file that changed after Plumber read it is refused, so your change isn’t overwritten.
-- **In CI.** `plumber check` fails only on new drift; a ledger keeps accepted debt and reasoned exceptions. `plumber craft` reads your routes headlessly and emits text, JSON or SARIF.
-- **Yours to tune.** One spec sets what "good" means: presets (strict, balanced, relaxed), per-rule values, and how new tokens are named.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/readme/plate-cursor.png" width="56" height="56" alt="">
+      <h3>On the page</h3>
+      <p>Press <strong>Alt+B</strong> on your running app. Plumber counts what is off your design system and takes it one cause at a time. You choose the fix on the element itself, try it live, and take it.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/readme/plate-code.png" width="56" height="56" alt="">
+      <h3>In your code</h3>
+      <p>Every fix is the edit where the value lives: the class in the JSX that drew the element, or the CSS or Sass rule that sets it. A file that changed after Plumber read it is left alone.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/readme/plate-type.png" width="56" height="56" alt="">
+      <h3>Craft checks</h3>
+      <p>Checks a designer would make: button sides, nested corners, faded text, line length, tap targets. About 150 more come from Chrome’s web guides, for accessibility, forms, components and HTML.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/readme/plate-text.png" width="56" height="56" alt="">
+      <h3>Agents and CI</h3>
+      <p><code>plumber check</code> fails only on new drift, with a ledger for accepted debt. Agents run <code>plumber check --agent</code> with no setup and take whole fixes with <code>plumber apply</code>.</p>
+    </td>
+  </tr>
+</table>
+
+One spec sets what "good" means: presets (strict, balanced, relaxed), per-rule values, and how new tokens are named.
 
 Works with Vite and Next.js, with Tailwind v4, plain CSS, CSS modules or Sass. Node 22.18+. The command is `plumber`.
 

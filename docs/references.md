@@ -480,3 +480,17 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   `intuitions.md` (his intuitions sorted by kind), and `build.mjs`, which draws each review pinned on its page. His
   words and the screenshots stay in that folder's `local/`, out of git.
   [Journey entry 153](journey.md#153-an-experts-eye-on-forty-real-sites-raunos-portfolio-reviews-2026-11-26).
+
+## 2026-11-29 · tinycast's README (shared by the owner)
+
+- What: the README of github.com/abue-ammar/tinycast, a macOS launcher: a centred header with its icon, one line,
+  a row of bold links, and two rows of badges drawn in light and dark (`<picture>`), each a word in capitals, an icon
+  and a coloured value.
+- Why they shared it: "the readme feels and looks so ass … see how cool this looks … not copy this but make it cool
+  in our own style".
+- What it changed: our README's top. We took its structure (header picture, one line, links, two rows of live badges)
+  and drew everything else with our own pieces: the header and the feature plates are photographed from the site
+  (`web/app/readme-art`, `web/scripts/readme-art.mjs`) with our mark, toys and type; each badge puts a brand's mark on
+  that brand's colour from our palette, the rule the site already uses for other companies' marks.
+- Used in: `README.md`, `docs/readme/`.
+
