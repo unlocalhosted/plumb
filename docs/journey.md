@@ -7859,14 +7859,41 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the three pictures, in
   `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/` (local).
 
+### 181. The page's recipe, and a count that did not hold (2026-11-29)
+
+- **The itch:** the owner wants the engine to bake in what a designer knows without being able to say it, and to
+  feel like magic. A page's lines (entry 180) were one part of what a designer sees at a glance. The spaces and
+  the type are the rest.
+- **What we built:** the same three tests on the spaces between neighbours. A space a row or column repeats more
+  than chance allows is one of its steps; a space that misses a step is judged as an edge that misses a line is.
+  And the view now reads out a page's recipe: its lines, its steps and its type sizes, with how many things keep
+  each. Nothing in it comes from the page's code.
+- **What it shows:** one page is two steps and one type size. Another speaks in thirteen sizes between 10 and
+  37px, six of them within a pixel and a half of each other. Across 45 saved screens there are 219 steps in rows
+  and columns and 19 spaces that miss one.
+- **A dead end, kept:** hierarchy as a count. Of every two pieces where one says more, how many are drawn the
+  right way round, and could chance have done as well? The count works: one page has 125 pairs right and none
+  wrong. But the pairs it calls wrong are nearly all tabs, menu items and small headings drawn heavier than a
+  sentence. The three ranks read from the words have no place for a thing whose work is to label. I did not patch
+  it with a list of things to leave out. It waits for an order that comes from structure.
+- **Checked by eye:** five of the day's marks were opened as pictures. Two are plainly real (a heading's icon
+  3px off its column's line, a menu bar 6px off its page's centre line). Two are an icon a few pixels left of the
+  text it sits over, real and arguable. One is false, from a grouping that split a strip in two.
+- **What is not shown:** the other marks have not been opened. Type sizes are listed and not judged.
+- **References:** as entry 180.
+- **Media hooks:** `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/` (local).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
   ([entry 179](#179-back-to-the-mathematics-an-edge-judged-with-no-hand-picked-pixel-2026-11-29)). Of the eleven
   mathematical instruments compared on the first day, three were built. The fourth is in the bench: the page's
   own lines, found by chance alone
-  ([entry 180](#180-the-pages-own-lines-found-by-chance-alone-2026-11-29)). It marks 25 things on 45 screens;
-  three have been opened as pictures and one of those is false.
+  ([entry 180](#180-the-pages-own-lines-found-by-chance-alone-2026-11-29)). It marks 25 things on 45 screens.
+  The page's steps and type sizes are read the same way
+  ([entry 181](#181-the-pages-recipe-and-a-count-that-did-not-hold-2026-11-29)). Five marks have been opened as
+  pictures: two plainly real, two arguable, one false. Hierarchy as a count was tried and did not hold. Still not
+  started: groups across every distance, what survives a change of width, and cues added into one decision.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
