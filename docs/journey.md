@@ -7719,12 +7719,47 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the article's last screen with the reading beside it, in
   `docs/research/harvests/raunofreiberg-portfolio-reviews/local/last-screen/` (local).
 
+### 177. The engine scored against the expert's 21 shape points (2026-11-29)
+
+- **The itch:** the owner, after two turns of single checks: "are you just marking the articles or are you working
+  on ... new shape engine spec thing ?" The day before they had already asked whether the work had drifted from
+  looking at shape the way a designer does.
+- **My mistake:** after the loud reading I chose each next step as the next of Rauno's points the bench could
+  reproduce (an article that ends with nowhere to go, then text that looks broken when selected) and put each to
+  the owner as a yes or no. Neither is the engine reading shape. The selected-text work was stopped before any
+  code. What it measured is kept here: on the judged page the highlight band of each headline line is 156px tall
+  and the lines are 118px apart, so neighbouring bands overlap by 38px.
+- **How we found it:** the owner's question. The spec had said since its first day that the share of judged points
+  the engine catches is the number it is built to move, and that number had never been taken.
+- **The system behind it:** the next step was chosen from a list of the expert's points. It should be chosen from
+  what the engine misses and why.
+- **What we did:** read 16 screens of the 13 sites the 21 points are about through every reading in the bench, and opened
+  each page where the engine said nothing to see why.
+- **The score:** 3 caught (the highlight on most of the text as firm; which cards can be pressed, and the hero
+  picture that says nothing, as "worth a look"). 1 measured with no verdict (the name drawn as a logo). 3 cannot be
+  scored, because the page no longer shows the fault. 14 missed.
+- **The misses, by cause:** 5 need the page pressed or hovered, or a page the set does not hold. 4 are about
+  boxes, which the engine compares only by their frame and by whether they can be pressed. 3 are balance and
+  proportion among unlike things, which the spec describes and the bench does not build. 1 is list numbers, which
+  are not text of the page. 1 is a proposal and no fault of the page.
+- **What it does not say:** whether the engine's other findings are right. On these screens it makes 7 firm
+  findings and 14 "worth a look", and 5 of those 21 are his points. He did not write down all he saw, so the rest
+  are unjudged, which is not the same as wrong.
+- **Chosen next, and why:** boxes. It is the largest cause that lies in the engine itself, three of its four
+  pages still show the fault today, and it is also why the one caught box case is never firm.
+- **References:** Rauno Freiberg's portfolio reviews, shared by the owner (`docs/references.md`, 2026-11-26).
+- **Media hooks:** the Craft page with the cards that can be pressed outlined, and each page's readings as text,
+  in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/score/` (local).
+
 ## Open gaps
 
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
-  seen by no judge. It reads one second state, the page scrolled to its end
+  seen by no judge. Scored against the expert's 21 shape points
+  ([entry 177](#177-the-engine-scored-against-the-experts-21-shape-points-2026-11-29)), it catches 3 of the 18 a
+  page still shows and misses 14: 5 need a press, a hover or another page, 4 are about boxes, 3 about balance and
+  proportion, 1 about list numbers, and 1 is a proposal. Boxes are next. It reads one second state, the page scrolled to its end
   ([entry 176](#176-the-page-scrolled-to-its-end-the-first-second-state-2026-11-28)), with one judged page caught.
   It does not read the other states, or balance and proportion, and many of the
   expert's points need one of those. The words of 40 first screens have been read, and loud against what matters now counts a

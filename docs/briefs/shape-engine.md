@@ -19,6 +19,10 @@ what building it changed. Where a note and the text above it differ, the note is
 
 Two of those ten are points the expert made. Each of the ten was looked at on its page. No number has been set against judged screens (section 19).
 
+**Scored on 2026-11-29** against the expert's 21 shape points (section 8): 3 caught, 1 measured with no verdict, 3
+no longer on their pages, 14 missed. The largest cause of a miss that lies in the engine is how thinly a box is
+read.
+
 Written 2026-11-26 as: no code until signed off. Part one (sections 1 to 10) is the
 core: the idea, the two pictures, the comparisons, the judgement. The owner agreed to its idea on 2026-11-26. Part
 two (sections 11 to 20) is the detail: each reading, each number and where it comes from, and the order of work.
@@ -146,6 +150,36 @@ trust: each is checked against the judged screens before it is used.
   pairs proposed for the first build and 4 are "nearly regular". One is measured as a case so far.
 - A finding counts as right when a judge marked the same thing, and as noise when no judge did. The share of each is
   the number this engine is built to move.
+
+Scored on 2026-11-29, on the owner's word (journey entry 177). The 21 points were gone through one at a time. The
+13 sites they are about were read on 16 screens, through every reading in the bench, and where the engine said nothing the page
+was opened to find out why.
+
+| Outcome | Points | Which |
+|---|---|---|
+| Caught: the engine says what he said | 3 | 3.8 and 7.2 as "worth a look", 40.2 as firm |
+| Measured, and no verdict given | 1 | 4.3: the wordmark is 3.8 times as tall as the type under it, and no number says that is too much |
+| Cannot be scored: the page no longer shows it | 3 | 4.1, 10.1, 10.3. The engine is silent on each, which agrees with the page as it is today |
+| Missed: the page shows it and the engine says nothing | 14 | by cause, below |
+
+So of the 18 points a page still shows, the engine catches 3 and measures one more.
+
+| Why it was missed | Points | What is missing |
+|---|---|---|
+| A box is read thinly | 4 | Text is compared by everything drawn about it and by what it does. A box is compared by its frame and by whether it can be pressed, and is never ranked. So five link sheets drawn alike, two of which leave the site, pass (3.6). Two panels with one frame and one heading style, holding articles and tools, pass (38.2). An essay among clips is one card among cards (3.7). A full tile beside a nearly empty one is two frames that match (12.3, which also needs the pixels of the pictures) |
+| The page has to be pressed or hovered, or another page opened | 5 | A panel that opens (15.2), a list under a tab (17.3) and a picture that answers a hover (40.4) are not on the resting page. A blog and a writing page are not in the set (34.3, 36.4), and each of those two also needs a reading that is not built |
+| Balance and proportion among unlike things | 3 | Section 16 compares like things in one row or column. A menu against the content under it (3.10), the two sides of a top bar (35.3) and three blocks of three kinds (40.1) are none of those |
+| The thing is not in the seen picture | 1 | List numbers and bullets are drawn by the browser and are not text of the page, so the seen picture has no mark to set against the paragraphs' edge (42.5) |
+| Not a disagreement between the two pictures | 1 | "Let the game run the full width" is a proposal (7.3). Section 5 files it under enclosed, and none of this spec's readings covers a proposal |
+
+Two things the table does not show. The reading that would catch 10.3, one row of look-alike links that do
+different things, is built, and it is firm on another of the expert's sites, on a row he did not mention. And 3.8 is
+caught only as "worth a look" for the same cause as the first row: a box is never firm.
+
+The other half of this section's measure cannot be scored from his reviews. On the same 16 screens the engine
+makes 7 firm findings and 14 that are "worth a look". Three of the firm ones are one of his points (40.2) and two of
+the others are his (3.8, 7.2). He wrote a few points for each site and not all he saw, so a finding he did not make
+is not shown to be wrong. Only a judge marking those screens can say.
 
 ## 9. For the owner to decide
 
