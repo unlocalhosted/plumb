@@ -196,3 +196,21 @@ export function columns(starts, ends, things = null) {
   if (things && things.filter((t) => best.s.some((x) => Math.abs(t.x - x) <= SAME) && Math.abs(t.w - width) <= 2 * SAME).length < 3) return null;
   return { count: best.s.length, width: Math.round(width * 10) / 10, gap: Math.round((best.every - width) * 10) / 10, from, at: best.s, every: best.every, nfa: best.nfa };
 }
+
+// A page's own grain (section 21.9). The smallest difference a page uses on purpose between two values of one kind
+// is the finest thing it does on purpose. A value outside the recipe that sits closer to a recipe value than that
+// cannot be a step of the page's own: it is finer than anything the page does.
+//   fine(values, recipe)  values: one per thing; recipe: the values the page keeps (two or more)
+//                         → [{ value, members: [index], near, by, grain }]  `by` and `grain` are ratios less one:
+//                         a size is told from another by proportion, so sizes are compared as ratios
+export function fine(values, recipe, same = 0.05) {
+  const rec = [...recipe].sort((a, b) => a - b); if (rec.length < 2) return [];
+  const grain = Math.min(...rec.slice(1).map((v, k) => v / rec[k])), loose = new Map();
+  values.forEach((v, i) => { if (!rec.some((r) => Math.abs(r - v) <= same)) (loose.get(v) ?? loose.set(v, []).get(v)).push(i); });
+  const out = [];
+  for (const [value, members] of loose) {
+    const near = rec.reduce((a, c) => (Math.abs(Math.log(c / value)) < Math.abs(Math.log(a / value)) ? c : a)), ratio = Math.max(value / near, near / value);
+    if (ratio < grain) out.push({ value, members, near, by: ratio - 1, grain: grain - 1 });
+  }
+  return out.sort((a, b) => a.by - b.by);
+}
