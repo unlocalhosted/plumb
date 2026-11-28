@@ -7795,8 +7795,43 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the five pages with the finding outlined, in
   `docs/research/harvests/raunofreiberg-portfolio-reviews/local/fixed/` (local).
 
+### 179. Back to the mathematics: an edge judged with no hand-picked pixel (2026-11-29)
+
+- **The itch:** the owner: "when i started this task it started from a vision of bringing mathematical apporaches
+  to plumber ... now you have been like pigeonholed into this ... Rono thing. I shared Rono just for reference on
+  how a real designer looks into things".
+- **My mistake:** the work began on 2026-11-26 from borrowing mathematics so the engine sees shape "rather than
+  very concrete implementation level detail". Eleven ideas were compared that day. By today three were built, the
+  least mathematical ones. The expert's reviews, shared as one more data point, had become the list of what to
+  build, and each point added a rule read off the page's code with numbers picked by hand. An hour before this
+  entry I told the owner the remaining misses "need a number only marked screens can set". The first idea on the
+  day-one list, judging a difference by what the eye can notice, exists to supply that number.
+- **How we found it:** the owner said so. Their first messages and my answers to them are still in the session,
+  and the table of eleven is now in the spec with what is built beside each.
+- **The system behind it:** progress was counted in the expert's points caught. A count like that rewards one more
+  special case every time.
+- **What replaces it:** the engine is built from instruments. Each reads a quantity from the drawn page, takes
+  its scale from the page, and uses only published constants. Reviews and marks are held back as test data.
+- **The first instrument, tried the same hour:** how far two neighbours are from lining up, against the gap
+  between them. Under 1/60 of the gap the eye cannot see it (Weber's law for position). From there to the gap
+  divided by 1.5 it is seen and is too small to be a step of the layout (the ratio law the engine already uses
+  for groups). And an offset the page repeats on different things is the page's own step.
+- **The proof so far:** on the 45 saved screens, 2,443 pairs of neighbours: 2,104 line up, 83 are a step apart,
+  256 are nearly, and 117 of those happen once on their page. On the page where the expert drew three boxes that
+  share no edge, it shows the photo 18px off the text's edge and the photo and poem 24.5px off each other. That is
+  the point entry 178 left as unreachable. On a long article 42 pairs are nearly and 40 are the page's own steps.
+- **What is not shown:** how many of the 117 a person would agree with. Nobody has looked at them. It ran outside
+  the bench and is not in its view. Using the 1.5 on edges is ours and untested.
+- **References:** the hyperacuity essay and the two papers behind it (`docs/references.md`, 2026-11-29).
+- **Media hooks:** the run's output, in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/steps/`
+  (local).
+
 ## Open gaps
 
+- The shape engine left its first aim and is being turned back to it
+  ([entry 179](#179-back-to-the-mathematics-an-edge-judged-with-no-hand-picked-pixel-2026-11-29)). Of the eleven
+  mathematical instruments compared on the first day, three are built. The first of the rest, an edge judged
+  against the gap beside it, has had one run outside the bench and nobody has looked at what it marks.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been

@@ -494,3 +494,16 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   that brand's colour from our palette, the rule the site already uses for other companies' marks.
 - Used in: `README.md`, `docs/readme/`.
 
+## 2026-11-29 · Weber's law for position (found by us)
+
+- What: the essay "Hyperacuity" (essay 3.1) in Wolfe and others, *Sensation and Perception*, fourth edition,
+  https://learninglink.oup.com/public/files/cdn/wolfe4e/essay03.01.html. Read in full. It reports that for two
+  features set apart, the smallest offset that can be seen grows in proportion to their separation, by about 1/60,
+  and that an offset of 1/30 of the separation looks the same from any distance. Its data are Westheimer and McKee
+  (1977). Not read: that paper, and Levi, Klein and Yap (1988), "'Weber's law' for position", Vision Research 28.
+  A 2010 study (PMC2829985) found the strict proportion does not fit every set of data; read by abstract only.
+- Why we looked: the owner said the work had left its first aim, mathematics that lets the engine see shape. The
+  first idea on that list was to judge a difference by what the eye can notice, and it had no source yet.
+- What it changed: the engine's judge of edges. An offset is set against the gap between the two things, and the
+  fixed 1, 4 and 8 pixels go.
+- Used in: `docs/briefs/shape-engine.md` section 21.1, [journey entry 179](journey.md#179-back-to-the-mathematics-an-edge-judged-with-no-hand-picked-pixel-2026-11-29).
