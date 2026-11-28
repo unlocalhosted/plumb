@@ -105,9 +105,13 @@ export function grow(units) {
 //          sits in the middle ("y:lead" is what a heading over its section has)
 //   up     the number of the whole column or row that split is part of: two things that each lead a group, with
 //          one `up`, lead sister groups of one column
+//   cousin a number shared by the things that sit at one place in sister groups built the same way: three or more
+//          neighbours that each hold the same kinds of thing in the same order (a label over a sheet, five times
+//          over; the title in each card of a grid). -1 when it has no such sisters. Ours, with no source.
 export function places(tree, units) {
-  const out = new Map(); let id = 0;
-  const put = (i, split, pos) => { const b = units[i].parent; out.set(i, { scope: b < 0 ? 'ground' : `in:${units[b].parent}`, row: split?.axis === 'x' ? split.id : -1, group: split?.axis ? split.id : -1, place: `${split?.axis ?? '-'}:${pos}`, up: split?.up ?? -1 }); };
+  const out = new Map(), cousin = new Map(); let id = 0, sets = 0;
+  const kindOf = (c) => (c.type === 'unit' ? units[c.unit].kind : c.type);
+  const put = (i, split, pos) => { const b = units[i].parent; out.set(i, { scope: b < 0 ? 'ground' : `in:${units[b].parent}`, row: split?.axis === 'x' ? split.id : -1, group: split?.axis ? split.id : -1, place: `${split?.axis ?? '-'}:${pos}`, up: split?.up ?? -1, cousin: cousin.get(i) ?? -1 }); };
   const walk = (n, split, pos) => {
     if (n.type === 'unit') return put(n.unit, split, pos);
     // a drawn box has a place of its own, as well as the things inside it
@@ -116,7 +120,9 @@ export function places(tree, units) {
     // a split inside a split along the same direction is one column (or row): `up` is the number of the outermost
     const next = !cut ? split : { id: id, axis, up: n.type !== 'box' && split && split.axis === axis ? split.up : id++ };
     if (cut && next.up !== next.id) id++;
-    const kids = n.children ?? [];
+    const kids = n.children ?? [], shapes = new Map();
+    for (const c of kids) if (c.type !== 'unit' && c.children?.length) { const key = `${c.type}|${(c.type === 'box' ? c.how?.axis : c.axis) ?? ''}|${c.children.map(kindOf).join(',')}`; (shapes.get(key) ?? shapes.set(key, []).get(key)).push(c); }
+    for (const same of shapes.values()) if (same.length >= 3) same[0].children.forEach((_, k) => { for (const c of same) { const kid = c.children[k]; if (kid.type === 'unit' || kid.type === 'box') cousin.set(kid.unit, sets); } sets++; });
     // a box round one thing passes its own place down to it
     kids.forEach((c, k) => walk(c, next, cut ? (k === 0 ? 'lead' : k === kids.length - 1 ? 'end' : 'mid') : pos));
   };

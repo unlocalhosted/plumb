@@ -9,9 +9,9 @@
 //               from tags, roles and addresses, which is the weaker reading the spec allows where there is no source.
 //   see(...)    the view: the page in a frame, the tree from seen.js outlined over it one level at a time.
 import { boxOf, grow, levels, places, runs, settle, RATIO } from './seen.js';
-import { judge } from './alike.js';
+import { judge, twins } from './alike.js';
 import { judge as near, RATIO as APART } from './near.js';
-import { judge as regular } from './regular.js';
+import { judge as regular, mark as slipOf } from './regular.js';
 import { judge as louder, heads, ranked, pictured } from './loud.js';
 import { judge as ending } from './last.js';
 
@@ -141,6 +141,18 @@ export function pieces(win, site, seen) {
     const same = to.pathname.replace(/\/$/, '') === here.pathname.replace(/\/$/, '');
     return [same ? (to.hash ? 'jump' : 'here') : 'page', c];
   };
+  // for a link that leaves the site: where it goes, and whether its own words already say so. Mail and the like
+  // do; so does one word that is the name of the site it opens (GitHub to github.com). A title of several words
+  // that happens to match an address is not a name a visitor knows.
+  const gone = (c, shown) => {
+    let to; try { to = real(new URL(c.getAttribute('href') ?? '', win.location.href)); } catch { return { to: '', named: false }; }
+    if (!/^https?:$/.test(to.protocol)) return { to: to.protocol.replace(':', ''), named: true };
+    // its words are what it shows, or failing that what it is called. An arrow or other sign beside the word is
+    // not a word, and neither are words kept for a screen reader ("opens in a new tab") beside the one that shows.
+    const host = bare(to.host), name = host.split('.').at(-2) ?? host, words = (t) => (t ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const names = (w) => new Set(w).size === 1 && (w[0] === name || (w[0] === 'twitter' && name === 'x'));
+    return { to: host, named: [shown, c.textContent, c.getAttribute('aria-label'), c.getAttribute('title')].map(words).some(names) };
+  };
   // a line under the letters, however it is drawn: on the element, on what it flows inside, or as a bottom border
   const lined = (el) => {
     for (let e = el, n = 0; e && n < 6; e = e.parentElement, n++) {
@@ -190,7 +202,7 @@ export function pieces(win, site, seen) {
     for (let e = el; e; e = e.parentElement) { const c = colour(win.getComputedStyle(e).backgroundColor); if (c[3] >= 128) { back = c; break; } }
     const lum = (c) => { const [r, g, b2] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b2; };
     const l1 = lum(colour(st.color)), l2 = lum(back), contrast = Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10;
-    rows.push({ look, words, role, carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast,
+    rows.push({ look, words, role, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast,
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
@@ -198,9 +210,10 @@ export function pieces(win, site, seen) {
   // Not read: a link stretched over a card by a pseudo-element, and how large the box is.
   seen?.units.forEach((u, i) => {
     if (u.kind !== 'box') return;
-    const el = seen.els[i].el, st = win.getComputedStyle(el), area = u.w * u.h;
-    let [role, carrier] = roleOf(el);
-    if (role === 'plain') for (const c of el.querySelectorAll(CARRIER)) { const r = c.getBoundingClientRect(); if (r.width * r.height >= area * 0.8) { [role] = roleOf(c); break; } }
+    // its own size, not the part of it that shows: a sheet cut by the window is still the whole link
+    const el = seen.els[i].el, st = win.getComputedStyle(el), own = el.getBoundingClientRect(), area = own.width * own.height;
+    let [role, carrier] = roleOf(el), link = carrier;
+    if (role === 'plain') for (const c of el.querySelectorAll(CARRIER)) { const r = c.getBoundingClientRect(); if (r.width * r.height >= area * 0.8) { [role] = roleOf(c); link = c; break; } }
     // a small box inside a large link (a tag on a card that is one link) is a part of that link, not a thing to press
     else if (carrier && carrier !== el) { const r = carrier.getBoundingClientRect(); if (area < r.width * r.height * 0.8) role = 'part'; }
     if (blended(el)) return;
@@ -211,10 +224,80 @@ export function pieces(win, site, seen) {
     if (!fill && !edge && !shade) return;
     const look = ['box', fill, edge, corner, shade ? 's' : '', picture ? `i${st.backgroundImage.length}:${st.backgroundImage.slice(0, 60)}` : ''].join('|');
     const words = [fill ? `filled ${fill}` : 'no fill', edge ? `outline ${edge}` : 'no outline', corner ? `${corner}px corners` : 'square corners', shade ? 'a shadow' : '', picture ? 'a picture or gradient behind' : ''].filter(Boolean).join(', ');
-    rows.push({ look, words, role, carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
+    rows.push({ look, words, role, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
     els.push({ el, parts: null });
   });
   return { rows, els };
+}
+
+// Where a list's numbers or bullets start. They are drawn by the browser and are no text of the page, so the seen
+// picture does not hold them and their place has to be worked out. As Chromium draws them, measured against the
+// drawn ink on 48 lists (four kinds, four sizes, three typefaces) and right to within a pixel on each:
+//   a number   its box ends at the item's edge and is as wide as the browser reports; the ink starts at the first
+//              digit's own left bearing
+//   a bullet   its box starts two thirds of the font's ascent, plus 8px, before the item's edge, and the ink 1px in
+// Padding on the item moves its words and not its mark (seen on the judged page: 6px of padding, and the number's
+// ink 3px from where this works it out to within a pixel). Read only for lists set the plain way: marks outside,
+// left to right, no picture for a mark, no border on the item, and one of disc, circle, square or decimal. The line they are set against is the left edge shared
+// by two or more paragraphs or headings beside the list in the same parent.
+export function bullets(win) {
+  const doc = win.document, out = [], ctx = doc.createElement('canvas').getContext('2d');
+  const first = (el) => { const w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) if (n.data.trim()) { const r = doc.createRange(); r.selectNodeContents(n); const q = r.getClientRects()[0]; if (q?.width) return q.left; } return null; };
+  for (const list of doc.querySelectorAll('ul, ol')) {
+    const items = [...list.children].filter((li) => li.localName === 'li' && win.getComputedStyle(li).display === 'list-item' && li.getBoundingClientRect().height > 0);
+    if (items.length < 2 || !list.parentElement || list.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
+    const li = items[0], cs = win.getComputedStyle(li), m = win.getComputedStyle(li, '::marker'), type = cs.listStyleType;
+    if (!['disc', 'circle', 'square', 'decimal'].includes(type) || cs.listStylePosition !== 'outside' || cs.listStyleImage !== 'none' || cs.direction === 'rtl' || m.content !== 'normal' || parseFloat(cs.borderLeftWidth)) continue;
+    const beside = [...list.parentElement.children].filter((e) => e !== list && /^(p|h[1-6])$/.test(e.localName)).map(first).filter((x) => x !== null);
+    const line = beside.find((x) => beside.filter((y) => Math.abs(x - y) <= 1).length >= 2), text = first(li);
+    if (line === undefined || text === null) continue;
+    ctx.font = `${m.fontStyle} ${m.fontWeight} ${m.fontSize} ${m.fontFamily}`;
+    const edge = li.getBoundingClientRect().left, wide = parseFloat(m.width);
+    // figures set to one width each (tabular) centre the "1" in a wider space than the canvas measures, so half of
+    // the extra width is added: on the judged page that moved the worked-out place from 234 to 235, where the ink is
+    const one = ctx.measureText('1'), spare = Math.max(0, wide - ctx.measureText('. ').width - one.width) / 2;
+    const at = type === 'decimal' ? (Number.isFinite(wide) ? edge - wide - one.actualBoundingBoxLeft + spare : null) : edge - (Math.floor(ctx.measureText('x').fontBoundingBoxAscent * 2 / 3) + 8) + 1;
+    if (at === null) continue;
+    const v = slipOf(line, at, text);
+    if (v) out.push({ el: list, li, by: v.by, line, at, text, n: items.length, numbers: type === 'decimal' });
+  }
+  return out;
+}
+
+// Things that answer the pointer and are not controls (section 18, the hovered state). A hovered page cannot be
+// made from inside the page, so the state is read from the page's own style rules: every rule that only holds
+// under the pointer says what would change, and on what. The thing the pointer must be over is found by cutting
+// the rule's selector at ":hover". It is left out when it is a link or a control, is inside one or holds one, or
+// when React has given it (or anything round it) something to do on a press. A change of the cursor alone is
+// not a change of how it looks. Not read: a change made by script when the pointer arrives, and style sheets
+// served from another site, which a page may not read.
+const UNDER = /^(transform|translate|scale|rotate|border|outline|box-shadow|background|color|opacity|filter|text-decoration|fill|stroke)/;
+export function answers(win) {
+  const doc = win.document, out = new Map(), rules = new Map();
+  const press = (el) => { for (let e = el; e && e !== doc.body; e = e.parentElement) { const k = Object.keys(e).find((n) => n.startsWith('__reactProps')), p = k && e[k]; if (p && (p.onClick || p.onMouseDown || p.onPointerDown)) return true; if (e.hasAttribute('onclick') || e.hasAttribute('tabindex')) return true; } return false; };
+  const rule = (r) => {
+    if (r.cssRules && !r.selectorText) { for (const c of r.cssRules) rule(c); return; }
+    if (!r.selectorText?.includes(':hover') || !r.style) return;
+    const props = [...r.style].filter((p) => UNDER.test(p)); if (!props.length) return;
+    for (const sel of r.selectorText.split(/,(?![^(]*\))/)) {
+      if (!sel.includes(':hover')) continue;
+      const over = sel.slice(0, sel.indexOf(':hover')).trim(); if (!over || /[>+~]$/.test(over)) continue;
+      let hit; try { hit = doc.querySelectorAll(sel.replace(/:hover/g, '')); } catch { continue; }
+      for (const el of hit) {
+        let at; try { at = el.closest(over); } catch { at = null; }
+        if (!at || at === doc.body || at === doc.documentElement || at.closest(CARRIER) || at.querySelector(CARRIER) || press(at)) continue;
+        const b = at.getBoundingClientRect(); if (b.width < 24 || b.height < 24 || at.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
+        const kinds = out.get(at) ?? out.set(at, new Set()).get(at); for (const p of props) kinds.add(p.replace(/-(top|right|bottom|left|color|width|style|image|shadow).*$/, ''));
+        if (!rules.has(at)) rules.set(at, over);
+      }
+    }
+  };
+  for (const sheet of doc.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; } for (const r of rules) rule(r); }
+  // the outermost thing that answers stands for what is inside it, and the things one rule covers (the cards of a
+  // row) are said once
+  const sets = new Map();
+  for (const [el, kinds] of out) { if ([...out.keys()].some((o) => o !== el && o.contains(el))) continue; const set = sets.get(rules.get(el)) ?? sets.set(rules.get(el), { els: [], changes: new Set() }).get(rules.get(el)); set.els.push(el); for (const k of kinds) set.changes.add(k); }
+  return [...sets.values()].map((s) => ({ els: s.els, changes: [...s.changes] }));
 }
 
 // The meant side of "near": which neighbours in a row or column belong together, read from the page's own
@@ -408,7 +491,18 @@ const CSS = `
 
 const WAYS = { page: 'open another page of the site', jump: 'jump down this page', leaves: 'leave the site', control: 'do something here' };
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const DOES = (k) => (k === 'plain' ? 'are plain text' : k === 'leaves' ? 'leave the site' : k === 'control' ? 'do something here' : k === 'jump' ? 'jump within this page' : `open pages of this site${k.length > 5 ? ` under ${k.slice(5)}` : ''}`);
 const SAID = {
+  'answers-pointer': (f) => ['Answers the pointer, and does nothing when pressed',
+    `Under the pointer ${f.odd.length === 1 ? 'this changes' : `each of these ${f.odd.length} changes`} its ${f.changes.join(', ')}. ${f.odd.length === 1 ? 'It is not a link or a control and holds none' : 'None is a link or a control or holds one'}, so the page promises something and nothing follows. Read from the page's style rules; the pointer was not moved.`],
+  'two-lists-one-look': (f) => ['Two lists of different things, drawn as one',
+    `“${f.heads[0]}” and “${f.heads[1]}” ${f.beside ? 'sit side by side' : 'sit one under the other'} with the same frame, the same heading and the same rows. The rows of the first ${DOES(f.kinds[0])}; the rows of the second ${DOES(f.kinds[1])}. At a glance only the words tell the two apart.`],
+  'some-leave': (f, rows) => {
+    const to = [...new Set(f.odd.map((i) => rows[i].to).filter(Boolean))];
+    return [rows[f.odd[0]].kind === 'box' ? 'Boxes that are links, drawn the same, and only some leave the site' : 'Links drawn the same, and only some leave the site',
+      f.apart ? `These ${f.odd.length} stand together and all leave the site${to.length ? ` (${to.slice(0, 4).join(', ')})` : ''}. ${f.many.length ? `They are drawn exactly like ${many(f.many.length, 'link', 'links')} elsewhere on this page that ${f.many.length === 1 ? 'stays' : 'stay'}, so nothing says they go somewhere else.` : 'No mark travels with them, so nothing says they go somewhere else.'} A link whose own word names where it goes is not counted.`
+        : `These ${f.odd.length + f.many.length} stand together and are drawn exactly alike. ${many(f.odd.length, 'leaves', 'leave')} the site${to.length ? ` (${to.slice(0, 4).join(', ')})` : ''} and ${many(f.many.length, 'stays', 'stay')}. Nothing drawn says which. A link whose own word names where it goes is not counted.`];
+  },
   'looks-pressable': (f, rows) => (rows[f.odd[0]].kind === 'box'
     ? ['Boxes drawn the same, and only some can be pressed', `${many(f.odd.length, 'box does', 'boxes do')} nothing when pressed and ${f.odd.length === 1 ? 'is' : 'are'} drawn exactly like ${f.many.length} that can be pressed.`]
     : ['Drawn the same, and only some can be pressed', `${many(f.odd.length, 'piece of text does', 'pieces of text do')} nothing when pressed and ${f.odd.length === 1 ? 'is' : 'are'} drawn exactly like ${f.many.length} things that can be pressed.`]),
@@ -496,7 +590,7 @@ export function see(el, root, base, loaded, soften) {
     for (const c of n.children) { const r = nowOf(c); if (!r.w) continue; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
     return x1 < x0 ? { x: 0, y: 0, w: 0, h: 0 } : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
-  let shown = [];
+  let shown = [], pressedIn = null, pressed = '', marks = [];
   // look against role: the odd pieces of every finding, or one finding's odd pieces among the ones they look like
   const drawAlike = () => {
     const html = [];
@@ -508,7 +602,7 @@ export function see(el, root, base, loaded, soften) {
   const list = () => {
     const rows = found.rows;
     $('.alike').innerHTML = `<div><h2>Look against role</h2><p>Pieces of text that are drawn exactly alike and are not the same kind of thing. This is what the reading says. No judge has checked it.</p></div>
-      ${found.findings.length ? `<ul class="finds">${found.findings.map((f, k) => { const [title, body] = SAID[f.kind](f, rows); return `<li><button type="button" data-find="${k}" aria-pressed="${k === pick}"><b>${f.firm ? '' : 'Worth a look: '}${title}</b><span>${esc(body)}</span><span>${f.odd.slice(0, 6).map((i) => `<em>${esc(rows[i].text)}</em>`).join(' · ')}${f.odd.length > 6 ? ` and ${f.odd.length - 6} more` : ''}</span><span>Drawn as: ${esc(rows[f.odd[0]].words)}, ${f.beside ? 'side by side with others drawn the same' : 'each on a line of its own'}, ${f.scope === 'ground' ? 'on the page itself' : 'inside boxes'}</span></button></li>`; }).join('')}</ul>` : '<p>Nothing on this page looks like one thing and is another.</p>'}`;
+      ${found.findings.length ? `<ul class="finds">${found.findings.map((f, k) => { const [title, body] = SAID[f.kind](f, rows); return `<li><button type="button" data-find="${k}" aria-pressed="${k === pick}"><b>${f.firm ? '' : 'Worth a look: '}${title}</b><span>${esc(body)}</span><span>${(f.heads ?? f.odd.slice(0, 6).map((i) => rows[i].text)).map((t) => `<em>${esc(t)}</em>`).join(' · ')}${f.odd.length > 6 ? ` and ${f.odd.length - 6} more` : ''}</span><span>${f.kind === 'answers-pointer' ? esc(rows[f.odd[0]].words) : `Drawn as: ${esc(rows[f.odd[0]].words)}, ${f.beside ? 'side by side with others drawn the same' : 'each on a line of its own'}, ${f.scope === 'ground' ? 'on the page itself' : 'inside boxes'}`}</span></button></li>`; }).join('')}</ul>` : '<p>Nothing on this page looks like one thing and is another.</p>'}`;
   };
   // space against belonging: the gap between two groups, and the largest gap inside one
   const SPACE = { opposite: ['Space says the opposite', 't-odd'], nearly: ['Space does not say where a group ends', 't-near'], agree: ['Space agrees', 't-agree'] };
@@ -574,12 +668,18 @@ export function see(el, root, base, loaded, soften) {
         html.push(e.what !== 'top' ? `<div class="gap t-run" style="left:${ok[0].x - 1}px;top:${y0 - 8}px;width:2px;height:${y1 - y0 + 16}px"></div>` : `<div class="gap t-run" style="left:${x0 - 8}px;top:${ok[0].y - 1}px;width:${x1 - x0 + 16}px;height:2px"></div>`);
       }
     });
+    if (epick === null) for (const k of marks) {
+      if (!k.el.isConnected) continue;
+      const b = k.el.getBoundingClientRect(), f = k.li.getBoundingClientRect();
+      html.push(`<div class="gap t-run" style="left:${k.line - 1}px;top:${b.top - 8}px;width:2px;height:${b.height + 16}px"></div><div class="g t-odd odd" style="left:${k.at - 3}px;top:${f.top - 2}px;width:${Math.max(10, k.text - k.at - 2)}px;height:${Math.min(f.height, 28) + 4}px"></div>`);
+    }
     seen.innerHTML = html.join('');
   };
+  const listMarks = () => (marks.length ? `<ul class="finds">${marks.map((k, n) => `<li><button type="button" data-mark="${n}" aria-pressed="false"><b>Worth a look: The list's ${k.numbers ? 'numbers' : 'bullets'} start off the text's line</b><span>The paragraphs round this list start on one line. Its ${k.numbers ? 'numbers' : 'bullets'} start about ${Math.round(Math.abs(k.by))}px to the ${k.by > 0 ? 'right' : 'left'} of that line, and its words ${Math.round(Math.abs(k.text - k.line))}px in. So the marks are neither on the line nor clearly set in from it.</span><span><em>${esc(k.li.textContent.trim().replace(/\s+/g, ' ').slice(0, 40))}</em> and ${k.n - 1} more</span><span>How we know: a list's marks are drawn by the browser, so their place is worked out from how it draws them, not read off the page.</span></button></li>`).join('')}</ul>` : '');
   const listEven = () => {
     $('.even').innerHTML = `<div><h2>Rhythm and edges</h2><p>Sets of like things that almost share an edge, a size or a gap. A difference of a few pixels is nobody's intention. A larger one is taken as a choice and left alone. No judge has checked this.</p></div>
-      <p>${evens.filter((e) => e.v.firm).length} firm, off by 4px or less. ${evens.filter((e) => !e.v.firm).length} only worth a look.</p>
-      ${evens.length ? `<ul class="finds">${evens.map((e, n) => { const [title, most, off] = EVEN[e.what]; return `<li><button type="button" data-even="${n}" aria-pressed="${n === epick}"><b>${e.v.firm ? '' : 'Worth a look: '}${title}</b><span>${most(e)} ${e.v.slips.length === 1 ? 'One is' : `${e.v.slips.length} are`} off: ${e.v.slips.slice(0, 3).map(off).join(', ')}.</span><span>${e.v.slips.slice(0, 3).map((o) => `<em>${esc(words(e.members[o.at]))}</em>`).join(' · ')}</span><span>${e.axis === 'y' ? 'A column' : 'A row'} of ${e.members.length} ${e.what === 'edge' ? 'things of more than one kind' : 'like things'}</span></button></li>`; }).join('')}</ul>` : '<p>Nothing here almost agrees.</p>'}`;
+      <p>${evens.filter((e) => e.v.firm).length} firm, off by 4px or less. ${evens.filter((e) => !e.v.firm).length + marks.length} only worth a look.</p>
+      ${evens.length ? `<ul class="finds">${evens.map((e, n) => { const [title, most, off] = EVEN[e.what]; return `<li><button type="button" data-even="${n}" aria-pressed="${n === epick}"><b>${e.v.firm ? '' : 'Worth a look: '}${title}</b><span>${most(e)} ${e.v.slips.length === 1 ? 'One is' : `${e.v.slips.length} are`} off: ${e.v.slips.slice(0, 3).map(off).join(', ')}.</span><span>${e.v.slips.slice(0, 3).map((o) => `<em>${esc(words(e.members[o.at]))}</em>`).join(' · ')}</span><span>${e.axis === 'y' ? 'A column' : 'A row'} of ${e.members.length} ${e.what === 'edge' ? 'things of more than one kind' : 'like things'}</span></button></li>`; }).join('')}</ul>` : marks.length ? '' : '<p>Nothing here almost agrees.</p>'}${listMarks()}`;
   };
   // boxes and what they hold: a thing cut off where nothing is drawn, text that runs past its box
   const HELD = { cut: 'Cut off where nothing is drawn', sliced: 'A line of text cut through', spill: 'Text runs past its box' };
@@ -757,7 +857,15 @@ export function see(el, root, base, loaded, soften) {
     const attempt = typeof turn === 'number' ? turn : 0;
     const win = frame.contentWindow; if (!win?.document?.body) return;
     $('.tally').textContent = 'Waiting for the page to stop moving.';
-    const settled = await still();
+    let settled = await still();
+    // A screen may name one thing to press first (a tab, a "show more"). The page is then read in that state, as
+    // it is read at a width: a state is a setting of a screen, and the engine does not look for states itself.
+    if (screen?.press && pressedIn !== win.document) {
+      pressedIn = win.document; const want = screen.press.trim().toLowerCase();
+      const c = [...win.document.querySelectorAll('[role="tab"], button, [role="button"], summary, a')].find((e) => e.textContent.trim().replace(/\s+/g, ' ').toLowerCase() === want && e.getBoundingClientRect().width > 0);
+      pressed = c ? `after pressing “${screen.press}”` : `as it stood: nothing to press says “${screen.press}”`;
+      if (c) { c.click(); settled = await still(); }
+    }
     got = read(win); got.units = settle(got.units); tree = grow(got.units); flat = levels(tree); over = null;
     found = pieces(win, new URL(set.app).host, got);
     // where each piece sits, from the seen picture: the block of text it is part of, then that block's place
@@ -777,9 +885,20 @@ export function see(el, root, base, loaded, soften) {
     found.rows.forEach((row, i) => {
       if (row.kind === 'box') { const at = where.get(row.unit); if (at) Object.assign(row, at); return; }
       let e = found.els[i].el; while (e && !blocks.has(e)) e = e.parentElement;
-      const at = e && where.get(blocks.get(e)); if (at) Object.assign(row, { unit: blocks.get(e), scope: at.scope, row: at.row, group: at.group, place: at.place, up: at.up, heads: heads.get(blocks.get(e)) ?? [] });
+      const link = found.els[i].el.closest(CARRIER);
+      const at = e && where.get(blocks.get(e)); if (at) Object.assign(row, { unit: blocks.get(e), whole: !link || link.textContent.trim().length >= e.textContent.trim().length * 0.8, scope: at.scope, row: at.row, group: at.group, place: at.place, up: at.up, cousin: at.cousin, heads: heads.get(blocks.get(e)) ?? [] });
     });
-    found.findings = judge(found.rows); pick = null; list();
+    found.findings = [...judge(found.rows), ...twins(found.rows, got.units)];
+    // what answers the pointer and is not a control: each is a row of its own, compared with nothing
+    for (const a of answers(win)) {
+      const odd = a.els.map((el) => {
+        const words = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || (el.querySelector('img, picture, svg, video, canvas') || PICTURE.has(el.localName) ? 'a picture' : 'a box with no words');
+        found.rows.push({ look: '', words: `changes under the pointer: ${a.changes.join(', ')}`, role: 'part', carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'answers', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: words });
+        found.els.push({ el, parts: null }); return found.rows.length - 1;
+      });
+      found.findings.push({ kind: 'answers-pointer', odd, many: [], look: '', beside: false, scope: 'ground', firm: false, changes: a.changes });
+    }
+    pick = null; list();
     spaced = runs(tree, got.units).flatMap((run) => belongs(run, got).map((b) => {
       const part = { axis: run.axis, items: run.items.slice(b.from, b.from + b.groups.length), gaps: run.gaps.slice(b.from, b.from + b.groups.length - 1) };
       // a firm claim: a column, judged only on the gaps between groups of one kind. Rows are left as notes: a row
@@ -825,7 +944,7 @@ export function see(el, root, base, loaded, soften) {
     }
     // one slip, said once: the column's edge is left out where the like things in it already say the same
     evens = evens.filter((e) => e.what !== 'edge' || !evens.some((o) => o.what === 'left' && e.v.slips.every((x) => o.v.slips.some((y) => o.members[y.at] === e.members[x.at]))));
-    evens.sort((a, b) => Number(b.v.firm) - Number(a.v.firm)); epick = null;
+    evens.sort((a, b) => Number(b.v.firm) - Number(a.v.firm)); epick = null; marks = bullets(win);
     // boxes and what they hold
     const boxAt = new Map(); got.units.forEach((u, i) => { if (u.kind === 'box') boxAt.set(got.els[i].el, i); });
     boxed = [];
@@ -900,10 +1019,10 @@ export function see(el, root, base, loaded, soften) {
     // each reading's button says how many firm findings it has, so a person knows where to look first
     const firmIn = { alike: found.findings.filter((f) => f.firm).length, near: spaced.filter((s) => s.tier === 'claim').length, even: evens.filter((e) => e.v.firm).length, held: boxed.filter((h) => h.tier === 'claim').length, loud: shouts.length };
     for (const b of root.querySelectorAll('[data-mode]')) { const n = firmIn[b.dataset.mode]; b.dataset.name ??= b.textContent; b.textContent = n ? `${b.dataset.name} · ${n}` : b.dataset.name; }
-    window.__seen = { got, tree, found, spaced, words, moved, evens, held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
+    window.__seen = { got, tree, found, spaced, words, moved, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
     const rank = { claim: 0, note: 1, agree: 2 }; spaced.sort((a, b) => rank[a.tier] - rank[b.tier] || a.v.r - b.v.r); npick = null; listNear();
     const count = (k) => got.units.filter((u) => u.kind === k).length;
-    $('.tally').textContent = `${count('text')} blocks of text, ${count('picture')} pictures, ${count('box')} drawn boxes and ${count('line')} lines, read at ${win.innerWidth} wide.${settled ? '' : ' The page was still moving after 8 seconds, so it was read as it stood.'}`;
+    $('.tally').textContent = `${count('text')} blocks of text, ${count('picture')} pictures, ${count('box')} drawn boxes and ${count('line')} lines, read at ${win.innerWidth} wide${pressed ? `, ${pressed}` : ''}.${settled ? '' : ' The page was still moving after 8 seconds, so it was read as it stood.'}`;
     steps(); draw();
   };
   const arrive = () => new Promise((done) => {

@@ -7751,15 +7751,61 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the Craft page with the cards that can be pressed outlined, and each page's readings as text,
   in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/score/` (local).
 
+### 178. Five of the engine's misses, fixed by cause (2026-11-29)
+
+- **The itch:** the owner, after the score: "finish the engine ... dont wait for my approval". The score had the
+  engine catching 3 of the 18 shape points a page still shows
+  ([entry 177](#177-the-engine-scored-against-the-experts-21-shape-points-2026-11-29)).
+- **My mistake, found on the way:** the score filed the expert's own home page under "a box is read thinly". That
+  was wrong. The engine read its five link sheets well enough. It never saw them as one set, because the page puts
+  each sheet in a small group of its own under a label. And the comparison that would have caught them, links that
+  leave against links that stay, had been switched off after its first run.
+- **How we found it:** by printing how the seen picture groups that page, one page at a time, before writing any
+  rule.
+- **The system behind it:** a set was only ever one row or one column. Things at the same place in sister groups
+  were strangers to each other. Separately, the engine read a page only at rest, and only what the page's own text
+  holds.
+- **What changed, by cause:**
+  - *Sets.* Things at one place in sister groups built the same way are now a set. His five sheets are one.
+  - *Links that leave.* Back, and narrow: only links that are the whole of their block, a link that names where
+    it goes is left out, and it is never firm.
+  - *Two lists drawn as one.* Two lined-up boxes with one frame, one heading type and one row type, whose rows do
+    different things.
+  - *Pressed.* A screen may name one thing to press before the page is read.
+  - *Hovered.* Read from the page's own style rules: what changes under the pointer, on what, and whether that
+    thing is a control.
+  - *List numbers and bullets.* Their place is worked out from how the browser draws them.
+- **Dead ends:** counting the things inside each tile, for the point about tiles that differ in detail. Sets he
+  did not fault run from 4 to 31 things, so the count separates nothing. The first cut of "a whole list that
+  leaves" marked eleven links inside the sentences of an article. And I had the browser's placing of list numbers
+  wrong by a pixel on the judged page, where the figures are set to one width each.
+- **The proof:** each of the five points read on its own page, live, with a picture. His home page: 5 sheets, 2
+  leave. Max Leiter: "Writing" and "Projects" side by side, one list opening pages under /blog and one leaving the
+  site. Rizwana Khan: the photo changes its filter, background and position under the pointer and is no link.
+  Dima Belyaev, third tab pressed: 4 articles, all leaving, no mark. Shu Ding's article: the list's numbers start
+  about 4px right of the paragraphs' line (3px by the pixels).
+- **The score now:** 8 caught, 1 measured with no verdict, 3 no longer on their pages, 9 missed. All five new
+  catches are "worth a look", none is firm.
+- **What the new readings say elsewhere:** On 45 screens the reading for links that leave marks 10, three of them the expert's own points. The hover reading marks 4, one of them his. The readings for two lists drawn as one and for list numbers mark only the pages he faulted. No judge has looked at the other ten marks.
+- **Still missed, and why:** three need a number for "nearly" at the size of whole blocks, which only marked
+  screens can set. One needs the author's own judgement, one the pixels of pictures, one cannot tell a picture
+  made for sharp screens from one held small, one needs a list tried with more entries, one is about what happens
+  between two states, and one is a proposal.
+- **References:** Rauno Freiberg's portfolio reviews, shared by the owner (`docs/references.md`, 2026-11-26).
+- **Media hooks:** the five pages with the finding outlined, in
+  `docs/research/harvests/raunofreiberg-portfolio-reviews/local/fixed/` (local).
+
 ## Open gaps
 
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
   seen by no judge. Scored against the expert's 21 shape points
-  ([entry 177](#177-the-engine-scored-against-the-experts-21-shape-points-2026-11-29)), it catches 3 of the 18 a
-  page still shows and misses 14: 5 need a press, a hover or another page, 4 are about boxes, 3 about balance and
-  proportion, 1 about list numbers, and 1 is a proposal. Boxes are next. It reads one second state, the page scrolled to its end
+  ([entry 177](#177-the-engine-scored-against-the-experts-21-shape-points-2026-11-29)), it caught 3 of the 18 a
+  page still shows. After the misses were worked through by cause
+  ([entry 178](#178-five-of-the-engines-misses-fixed-by-cause-2026-11-29)) it catches 8, all five new ones as
+  "worth a look". Nine are still missed: three need a number for "nearly" at the size of whole blocks, and the
+  rest need a judgement, pixels or a condition the page does not give. It reads one second state, the page scrolled to its end
   ([entry 176](#176-the-page-scrolled-to-its-end-the-first-second-state-2026-11-28)), with one judged page caught.
   It does not read the other states, or balance and proportion, and many of the
   expert's points need one of those. The words of 40 first screens have been read, and loud against what matters now counts a

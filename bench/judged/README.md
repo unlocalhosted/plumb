@@ -91,7 +91,11 @@ things that can be pressed, things that can be pressed drawn exactly like plain 
 where some jump down the page and some open another. A link that holds a whole row counts once, by its loudest
 piece, and a look is compared only among pieces that sit the same way. The seen picture says how a piece sits
 (`places` in `seen.js`): on the page itself or inside boxes, and in a row beside others drawn the same or not. A
-set of links is one row or one column of the seen picture. What lies wholly on a drawn box counts as inside it,
+set of links is one row or one column of the seen picture, or one place in sister groups built the same way
+(`cousin` in `places`: a label over a sheet, five times over). Links drawn alike where some leave the site and
+some stay are shown as "worth a look", a link that names where it goes left out. Two lined-up boxes drawn the same
+that hold lists of different things are shown too (`twins` in `alike.js`). So is a thing that changes under the
+pointer and is no control, read from the page's own style rules (`answers` in `see.js`). What lies wholly on a drawn box counts as inside it,
 even where the page's code makes the two neighbours (`settle` in `seen.js`). The
 owner has judged its first four findings (journey entry 160). Nothing since has been checked by a judge. Drawn
 boxes are read too, by the look of their frame, and judged by the same rules. `&screen=<id>` opens another screen
@@ -104,7 +108,9 @@ what it says.
 
 A fourth reading, "Rhythm and edges", is the spec's "nearly regular": sets of like things in one row or column
 that almost share an edge, a size or a gap (`kinds` in `see.js` says what is like what; `regular.js`, pure, judges
-one attribute of one set).
+one attribute of one set). A list's numbers and bullets are set against the left edge the paragraphs round it
+keep. They are no text of the page, so their place is worked out from how the browser draws them (`bullets` in
+`see.js`, `mark` in `regular.js`).
 
 A fifth reading, "Boxes and what they hold", is the spec's layer on enclosure in its first cut: text that runs
 past its drawn box, and things cut off where the page draws no edge. The seen picture keeps only what shows: every
@@ -136,6 +142,7 @@ whether the window then holds a link to another page of the same site (`last.js`
 menu fixed to the window counts. A site of one page, and a last screen with buttons that are not links, are not
 judged. A screen of a set can be another address at another width, which is how a long article is read at phone
 width: `"screens": [{ "id": "article-phone", "path": "/…", "width": 390 }]`, opened with `&screen=article-phone`.
+A screen can also name one thing to press before the page is read, such as a tab: `"press": "Talks and articles"`.
 
 Every reading is taken twice, six seconds apart, and a finding that rests on something that moved or changed size
 is left out: a tile that cycles through its own contents is not a page at rest.

@@ -31,3 +31,18 @@ export function judge(values, least = -Infinity) {
   if (!slips.length) return null;
   return { common: Math.round(common * 10) / 10, count, w: Math.round(((count - 1) / n) * 100) / 100, slips, firm: slips.every((o) => Math.abs(o.by) <= SLIP) };
 }
+
+// A list's numbers or bullets against the left edge the text round it keeps (section 16, note of 2026-11-29).
+//   mark(line, at, text)  line: the left edge the paragraphs round the list share
+//                         at:   where the ink of the first number or bullet starts
+//                         text: where the item's own words start
+//                       → null when the words or the mark sit on the line, or the mark is further than DOUBT from
+//                         it (an indent, which is a choice); else { by }: how far the mark starts from the line, in
+//                         pixels, positive to the right
+// "On the line" is two pixels here and not one: the place of a mark is worked out from how the browser draws it and
+// was within a pixel of the drawn ink where that was measured, so one more pixel is allowed for.
+export function mark(line, at, text) {
+  if (Math.abs(text - line) <= SAME) return null;
+  const by = Math.round((at - line) * 10) / 10;
+  return Math.abs(by) <= SAME + 1 || Math.abs(by) > DOUBT ? null : { by };
+}
