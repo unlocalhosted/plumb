@@ -101,7 +101,7 @@ test('finding presentation: real PTYs at 80/140, compact subjects, colour, colli
   const longPath = bounded(pty(root, ['--file', file], 80, cache, true), 80);
   const command = longPath.split('Intended?  ')[1].trim();
   assert.ok(command.includes('\\\n'));
-  const accepted = spawnSync('/bin/sh', ['-c', command.replace(/^plumber/, '"$PLUMBER_NODE" "$PLUMBER_CLI"') + ' --root "$PLUMBER_ROOT"'], {
+  const accepted = spawnSync('/bin/sh', ['-c', command.replace(/^(?:npx -p @unlocalhosted\/react-plumber )?plumber/, '"$PLUMBER_NODE" "$PLUMBER_CLI"') + ' --root "$PLUMBER_ROOT"'], {
     encoding: 'utf8', env: { ...process.env, PLUMBER_NODE: process.execPath, PLUMBER_CLI: cli, PLUMBER_ROOT: root, PLUMBER_CACHE_DIR: cache },
   });
   assert.ifError(accepted.error); assert.equal(accepted.status, 0, accepted.stderr);

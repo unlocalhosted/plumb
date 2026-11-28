@@ -21,7 +21,7 @@ const PAGE = `export function App() {
       <p id="second" className="m-[7px]">Kiln two is cooling</p>
       <div className="h-[900px]" />
       <ul className="flex flex-col gap-s2">
-        {Array.from({ length: n }, (_, i) => <li key={i} className="rounded-[12px] bg-surface p-[8px]"><div className="h-[20px] rounded-[12px] bg-ink" /></li>)}
+        {Array.from({ length: n }, (_, i) => <li key={i} className="rounded-[12px] bg-surface p-[8px]"><div className="h-[40px] rounded-[12px] bg-ink" /></li>)}
       </ul>
     </main>
   );

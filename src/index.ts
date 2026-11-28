@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { loadConfig } from './config.js';
 import { errorMessage, UsageError } from './errors.js';
 import { collectClasses } from './collect/classes.js';
-import { valueSuggestions } from './rules/value-suggestions.js';
+import { split as splitVariants, valueSuggestions } from './rules/value-suggestions.js';
 import { selectorHooks } from './collect/selector-hooks.js';
 import type { ClassSite } from './collect/classes.js';
 import { lowerTailwind } from './lower/tailwind.js';
@@ -29,7 +29,7 @@ import { realQuotes } from './habits/quotes.js';
 import { activeSourceRules, judgeSource } from './packs/source.js';
 import { judgeImitation, suggestImitation } from './imitation/index.js';
 import { tool } from './report.js';
-import type { Declaration, Report } from './report.js';
+import type { Decision, Declaration, Report } from './report.js';
 import { applyLedger } from './ledger/check.js';
 import type { LedgerOptions } from './ledger/types.js';
 import { deadDecisions } from './rules/dead.js';
@@ -216,7 +216,11 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   for (const finding of findings) {
     if (finding.rule !== 'existence/dead-class' || finding.title.includes('nothing imports')) continue;
     const near = valueSuggestions(finding.declaration.value, record.decisions, record.theme);
-    if (near) finding.action = finding.fix = `Did you mean ${near.map(name => `\`${name}\``).join(' or ')}?`;
+    if (!near) continue;
+    finding.action = finding.fix = `Did you mean ${near.map(name => `\`${name}\``).join(' or ')}?`;
+    // the choices the overlay and agents take are the ones the words name, not the spelling answers they replace
+    const variants = splitVariants(finding.declaration.value).variants, site = finding.sites[0]!;
+    finding.choices = near.map(name => ({ family: 'existence' as Decision['family'], name, value: name, refs: [], origin: 'project', tier: 'semantic', why: 'A class Tailwind generates.', source: { file: site.file, line: site.line }, use: { class: name.slice(variants.length).replace(/^!/, ''), css: '' } }));
   }
   const decisionsMs = performance.now() - decisionsStart;
   const provenanceStart = performance.now();

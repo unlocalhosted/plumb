@@ -22,6 +22,7 @@ async function fixture(t, app, extra = {}) {
   await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
   await cp(join(repo, 'overlay/demo/index.html'), join(root, 'index.html'));
   await writeFile(join(root, 'src/App.jsx'), app);
+  if (extra.prepare) await extra.prepare(root);
   const server = await createServer({ root, cacheDir: join(root, '.vite-cache'), configFile: false, plugins: [tailwindcss(), plumb({ watch: false })],
     oxc: { jsx: { runtime: 'automatic', development: true } }, logLevel: 'silent', server: { host: extra.host ?? '127.0.0.1', port: 0 } });
   t.after(() => server.close());
@@ -47,16 +48,21 @@ const CLEAN = `export function App() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-s6 px-s4 pb-s6">
       <button className="rounded-control bg-surface px-s4 py-s2 text-body">Save</button>
-      <span className="text-[11px] uppercase tracking-wider">Status</span>
+      <span className="text-[0.6875rem] uppercase tracking-wider">Status</span>
       <span className="text-body text-ink">clear words</span>
     </main>
   );
 }
 `;
+// clean by today's standard: text sizes in rem grow with the person's text size (the demo writes its body size in px)
+const remBody = async (root) => {
+  const css = join(root, 'src/styles.css');
+  await writeFile(css, (await readFile(css, 'utf8')).replace('--text-body: 14px;', '--text-body: 0.875rem;'));
+};
 
 test('plumber craft on a clean page prints no findings and exits 0', { timeout: 240000 }, async (t) => {
   if (!await readFile(cli).then(() => true, () => false)) return t.skip('Run npm run build first.');
-  const { root, url } = await fixture(t, CLEAN);
+  const { root, url } = await fixture(t, CLEAN, { prepare: remBody });
   const result = await plumber(['--url', url, '--json', '--root', root, '--routes', '/']);
   assert.equal(result.code, 0, result.stdout + result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).findings, []);

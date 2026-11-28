@@ -8,7 +8,7 @@ import { at, built, fixture, hasLine, lineOf, plumber } from './helpers/craft-he
 const APP = `export function App() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-s6 px-s4 py-s6">
-      <button id="frame-button" className="rounded-control bg-surface p-s2 text-body">Save</button>
+      <button id="frame-button" className="self-start rounded-control bg-surface p-s2 text-body">Save</button>
       <section data-example className="flex flex-col gap-s2">
         <table className="text-body">
           <tbody>

@@ -30,8 +30,10 @@ function marker(token: string, markers: string[]): boolean {
   if (/^(group|peer)(\/[^\s]+)?$/.test(token)) return true;
   return markers.some(pattern => matchesGlob(token, pattern));
 }
+// Letters to add, drop, change or swap: two letters typed in the wrong order (`brnad`) are one slip, not two
 function distance(a: string, b: string, cutoff: number): number {
   if (Math.abs(a.length - b.length) > cutoff) return cutoff + 1;
+  let before = new Int32Array(b.length + 1).fill(cutoff + 1);
   let row = new Int32Array(b.length + 1);
   let next = new Int32Array(b.length + 1);
   for (let j = 0; j <= b.length; j++) row[j] = j <= cutoff ? j : cutoff + 1;
@@ -41,10 +43,11 @@ function distance(a: string, b: string, cutoff: number): number {
     let minimum = cutoff + 1;
     for (let j = Math.max(1, i - cutoff); j <= Math.min(b.length, i + cutoff); j++) {
       next[j] = Math.min(next[j - 1]! + 1, row[j]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j]!, before[j - 2]! + 1);
       minimum = Math.min(minimum, next[j]!);
     }
     if (minimum > cutoff) return cutoff + 1;
-    [row, next] = [next, row];
+    [before, row, next] = [row, next, before];
   }
   return row[b.length]!;
 }
@@ -112,7 +115,10 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
       const rest = (name: string) => hint.prefix && name.startsWith(hint.prefix) ? name.slice(hint.prefix.length) : name;
       const step = (v: string) => /^(?:\d+(?:\.\d+)?|\d?x?[sl]|sm|md|lg|base|full|none|px)$/.test(v);
       const restIn = rest(input.base), restHint = rest(hint.base);
-      const near = (step(restIn) && step(restHint)) || distance(restIn, restHint, restIn.length) <= Math.max(1, Math.floor(Math.max(restIn.length, restHint.length) / 3));
+      // the cutoff is the allowance itself: a cutoff past it reads "too far" as exactly the allowance (`gone` was near
+      // `never-collected`)
+      const slips = Math.max(1, Math.floor(Math.max(restIn.length, restHint.length) / 3));
+      const near = (step(restIn) && step(restHint)) || distance(restIn, restHint, slips) <= slips;
       const sharesStart = !!hint.prefix && (hint.theme ? input.base.startsWith(hint.prefix) : prefix(input.base) === hint.prefix);
       if (sharesStart && !near) continue;
       const samePrefix = sharesStart;

@@ -14,8 +14,9 @@ test('white is one cause across three rules: every way it was written, which ren
   // today's findings, per rule: the same white sits under several of them
   const rules = new Set(report.findings.filter(f => f.sites.some(s => /white|#fff/i.test(s.text))).map(f => f.rule));
   assert.ok(rules.has('existence/dead-class') && rules.has('provenance/color/by-value'), [...rules].join());
-  // and the dead class's own finding offers the look-alike first
-  assert.equal(report.findings.find(f => f.rule === 'existence/dead-class' && f.sites[0].text === 'bg-white').choices[0].name, 'bg-warning');
+  // and the dead class's own finding offers the theme's white, alone: the amber `bg-warning` is near by spelling and by
+  // rank, but it is not white
+  assert.deepEqual(report.findings.find(f => f.rule === 'existence/dead-class' && f.sites[0].text === 'bg-white').choices.map(c => c.name), ['bg-on-accent']);
 
   assert.ok(Array.isArray(report.causes), 'the report carries causes');
   const white = report.causes.filter(c => c.family === 'color' && c.label === 'white');

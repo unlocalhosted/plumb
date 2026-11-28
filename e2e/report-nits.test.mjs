@@ -33,20 +33,21 @@ function run(root, args = [], columns = 80, tty = false) {
   return strip(output.stdout);
 }
 
-test('Fix first reasons stay whole in pipes and PTYs; narrow tables omit reasons', async t => {
+test('Fix first keeps each reason and each whole command, side by side when they fit and stacked when they do not', async t => {
   const root = await fixture(t);
-  for (const tty of [false, true]) {
-    const rows = run(root, [], 80, tty).split('Fix first\n')[1].split('\n\n')[0].split('\n').filter(line => line.includes('plumber check'));
-    assert.equal(rows.length, 2);
-    assert.match(rows[0], /tokens missing\s+npx plumber check --rule config$/);
-    assert.match(rows[1], /most in spacing\s+npx plumber check --rule provenance$/);
-    assert.ok(rows.every(row => !row.trim().split(/ {2,}/)[1].includes('…')), rows.join('\n'));
+  const command = /^\s*(?:\S.*\s{2,})?npx -p @unlocalhosted\/react-plumber plumber check --rule (?:config|provenance)$/;
+  for (const [columns, tty] of [[80, false], [80, true], [60, true], [140, true]]) {
+    const shown = run(root, [], columns, tty).split('Fix first\n')[1].split('\n\n')[0];
+    // a command too wide for the terminal continues with a shell backslash: no line is wider, and pasted it is one command
+    assert.ok(shown.split('\n').every(line => [...line].length <= Math.min(columns, tty ? columns : 100)), shown);
+    const block = shown.replace(/ \\\n\s+/g, ' ');
+    // the reason says why the row matters, at every width
+    assert.match(block, /tokens missing/); assert.match(block, /most in spacing/);
+    const commands = block.split('\n').filter(line => line.includes('plumber check'));
+    assert.equal(commands.length, 2, block);
+    assert.ok(commands.every(line => command.test(line)), block);
+    assert.ok(!block.includes('plumber check --rule…'), 'commands are never cut');
   }
-  const narrow = run(root, [], 60, true).split('Fix first\n')[1].split('\n\n')[0];
-  assert.doesNotMatch(narrow, /tokens missing|most in/);
-  assert.ok(narrow.split('\n').filter(line => line.includes('plumber check')).every(line => line.trim().split(/ {2,}/).length === 2));
-  assert.match(narrow, /plumber check --rule config\n/);
-  assert.match(narrow, /plumber check --rule provenance/);
 });
 
 test('top declarations and classes mark counts with × in pipes and PTYs', async t => {

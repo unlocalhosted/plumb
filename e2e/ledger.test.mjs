@@ -344,7 +344,7 @@ test('malformed ledgers and invalid command flags fail with actionable usage err
   assert.ok(run(directory, [], 1).notes.some(note => /ledger\.jsonl:1 skipped: not JSON/.test(note)), 'with no entry left, every finding is new again');
   assert.match(run(directory, ['check', '--why', 'no'], 2).stderr, /--why requires/);
   await save(directory, entries);
-  assert.match(run(directory, ['check', '--base=--not-a-ref'], 2).stderr, /Git comparison/);
+  assert.match(run(directory, ['check', '--base=--not-a-ref'], 2).stderr, /Git couldn't compare/);
   assert.match(run(directory, ['why', 'src/App.tsx:0'], 2).stderr, /one-based/);
 });
 

@@ -45,11 +45,11 @@ async function run(project, args, stderr, status = 2, cwd = project.root) {
   return result;
 }
 const app = { 'package.json': { name: 'site', type: 'module' }, 'src/App.jsx': 'export const App = () => <div />;' };
-const workspaceRow = (path, description) => `  ${`npx plumber --root ${path}`.padEnd(64)}  ${description}\n`;
+const workspaceRow = (path, description) => `  ${`npx -p @unlocalhosted/react-plumber plumber --root ${path}`.padEnd(64)}  ${description}\n`;
 
 test('setup: no project here (also stops at home)', async t => {
   const project = await fixture(t);
-  await run(project, [], '✗ No project here. React Plumber reads a React app: a folder with package.json.\n  → cd into your app, or: npx plumber --root path/to/app\n');
+  await run(project, [], '✗ No project here. React Plumber reads a React app: a folder with package.json.\n  → cd into your app, or: npx -p @unlocalhosted/react-plumber plumber --root path/to/app\n');
   // A synthetic HOME is only a discovery boundary; parent package must not leak in.
   await put(project.root, { 'package.json': {} });
   const home = join(project.root, 'home'); await mkdir(home);
@@ -134,7 +134,7 @@ test('setup: Tailwind-looking classes advise once; plain CSS still checks broken
     assert.doesNotMatch(result.stdout, /does nothing|Tailwind never generates/);
     if (args.includes('--json')) assert.ok(JSON.parse(result.stdout).findings.some(f => f.rule === 'existence/dead-var'));
     else if (args.includes('--agent') || args.includes('--broken')) assert.match(result.stdout, /--missing/);
-    else assert.match(result.stdout, /1 broken style\s+browser drops them\s+npx plumber check --broken/);
+    else assert.match(result.stdout, /1 broken style\s+browser drops them\s+npx -p @unlocalhosted\/react-plumber plumber check --broken/);
   }
 });
 

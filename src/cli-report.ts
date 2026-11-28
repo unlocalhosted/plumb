@@ -4,7 +4,7 @@ import picomatch from 'picomatch';
 import { count } from './messages.js';
 import { formatText, formatVerboseDetails, setupGapFamilies } from './report.js';
 import { findingContext, findingLines, renderFindingLines } from './cli-findings.js';
-import { shorten, table, terminalWidth, visibleWidth, wrap } from './cli-table.js';
+import { commandLines, shorten, table, terminalWidth, visibleWidth, wrap } from './cli-table.js';
 import type { Finding, Report, Site } from './report.js';
 import { formatDeadSummary } from './rules/dead.js';
 import { runnable, runnerOf } from './runner.js';
@@ -75,17 +75,34 @@ function header(report: Report, state?: string): string {
   return wrap(`React Plumber  ${basename(report.root)} · ${theme} · ${number(Object.values(report.files).reduce((sum, n) => sum + n, 0))} files · ${(report.timing.totalMs / 1000).toFixed(1)}s`) + (state ? '\n' + wrap(state) : '');
 }
 
+/** Next steps, each a command and what it does: side by side when every row fits the terminal, otherwise each command
+ * whole on its own line with its words under it, so it can be copied (`npx -p @unlocalhosted/react-plumber plumber
+ * baseline` leaves no room beside it at 80 columns). Commands are written as this project runs them. */
+function steps(rows: [string, string][], root: string): string[] {
+  const runner = runnerOf(root), width = terminalWidth();
+  const commands = rows.map(([command]) => runnable(command, runner));
+  const column = Math.max(20, ...commands.map(command => visibleWidth(command) + 2));
+  if (rows.every(([, what]) => 2 + column + visibleWidth(what) <= width)) return rows.map(([, what], index) => `  ${commands[index]!.padEnd(column)}${what}`);
+  return rows.flatMap(([, what], index) => [...commandLines(commands[index]!, 2, width), wrap(`      ${what}`, width)]);
+}
+
+/** A sentence that ends on a command: the command in brackets when the line fits, else whole on the next line. */
+function pointing(text: string, command: string, root: string): string[] {
+  const shown = runnable(command, runnerOf(root));
+  return visibleWidth(`${text} (${shown})`) <= terminalWidth() ? [`${text} (${shown})`] : [`${text}:`, `  ${shown}`];
+}
+
 function fixTable(rows: string[][]): string[] {
-  // the command is whole, whatever runner it starts with (`pnpm exec plumber check --rule ownership`): the other columns
-  // give way, so it can be copied
+  // the command is whole, whatever runner it starts with (`pnpm exec plumber check --rule ownership`), and the reason
+  // always shows: it says why the row matters. All three side by side when they fit (the first column of 18 shortens
+  // its words with …); otherwise label and reason on one line and the command whole under them
   const commandWidth = Math.max(32, ...rows.map(row => visibleWidth(row[2]!)));
-  // reasons show when they fit beside a first column of 18 (it shortens its words with …)
   const reasonWidth = Math.max(1, terminalWidth() - 2 - 4 - commandWidth - 18);
-  const showReason = rows.every(row => visibleWidth(row[1]!) <= reasonWidth);
-  return table(rows.map(row => [
-    { text: row[0]!, ink: row[0]!.startsWith('✗') ? 'red' as const : 'amber' as const },
-    ...(showReason ? [row[1]!] : []), row[2]!,
-  ]), showReason ? [{ weight: 1 }, { weight: 1 }, { width: commandWidth }] : [{ weight: 1 }, { width: commandWidth }]);
+  const ink = (label: string) => label.startsWith('✗') ? 'red' as const : 'amber' as const;
+  if (rows.every(row => visibleWidth(row[1]!) <= reasonWidth))
+    return table(rows.map(row => [{ text: row[0]!, ink: ink(row[0]!) }, row[1]!, row[2]!]), [{ weight: 1 }, { weight: 1 }, { width: commandWidth }]);
+  const labelWidth = Math.max(...rows.map(row => visibleWidth(row[0]!)));
+  return rows.flatMap(row => [...table([[{ text: row[0]!, ink: ink(row[0]!) }, row[1]!]], [{ width: labelWidth }, { weight: 1 }]), ...commandLines(row[2]!, 6)]);
 }
 
 /** `state` is the one-sentence state of the project (src/onboarding/state.ts), printed under the header. */
@@ -148,10 +165,10 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
   }
   if (!off.length && fix.length) lines.push('', 'Fix first', ...fixTable(fix.map(([what, why, command]) => [what!, why!, runnable(command!, runnerOf(report.root))])));
   if (!report.ledger?.exists) {
-    lines.push('', 'This is your first run, so all of this counts as new.',
-      report.config.path ? '  plumber baseline      record today\'s drift as debt; from then on only new drift fails'
-        : '  plumber init          set up, and record today\'s drift as debt; then only new drift fails',
-      '  Alt+B in dev          see every drift on the page and fix it there');
+    lines.push('', 'This is your first run, so all of this counts as new.', ...steps([
+      report.config.path ? ['plumber baseline', 'record today\'s drift as debt; from then on only new drift fails']
+        : ['plumber init', 'set up, and record today\'s drift as debt; then only new drift fails'],
+      ['Alt+B in dev', 'see every drift on the page and fix it there']], report.root));
   } else {
     const newFindings = select(report, { new: true });
     const groups = findingLines(newFindings), shownGroups = groups.slice(0, 20);
@@ -162,11 +179,11 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
     else lines.push('', 'Nothing new since your baseline.');
     const context = findingContext(shown, path, verbose, false);
     if (context) lines.push('', context);
-    if (groups.length > shownGroups.length) lines.push(`+${groups.length - shownGroups.length} more: plumber check --new`);
+    if (groups.length > shownGroups.length) lines.push(`+${groups.length - shownGroups.length} more: ${runnable('plumber check --new', runnerOf(report.root))}`);
     // counted as the ledger counts it, in places, so it matches what init and baseline recorded (one place can be in
     // several findings, so summing the findings' sites counts some twice)
     const debt = report.ledger.debt;
-    lines.push('', `Known debt: ${count(debt, 'place')}, unchanged (plumber check --debt)`);
+    lines.push('', ...pointing(`Known debt: ${count(debt, 'place')}, unchanged`, 'plumber check --debt', report.root));
     const example = acceptExample(report, shown);
     if (example) lines.push(example);
   }

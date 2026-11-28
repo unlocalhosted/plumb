@@ -164,11 +164,13 @@ test('suggestions prefer theme keys, preserve variants and suppress distant iden
   const cold = run(directory, cache, ['--json']);
   assert.equal(cold.status, 1);
   const findings = new Map(JSON.parse(cold.stdout).findings.map(finding => [finding.declaration.value, finding.fix]));
-  assert.match(findings.get('text-ink-dim'), /text-ink[23]/);
-  assert.match(findings.get('recipe-status-led-live'), /Did you mean `recipe-status-lamp/);
-  assert.match(findings.get('group-data-checked:recipe-status-led-live'), /Did you mean `group-data-checked:recipe-status-lamp/);
+  // a near miss is a typo or a step of one scale (journey 131): `ink-dim` is neither of `ink2` nor `ink3`
+  assert.doesNotMatch(findings.get('text-ink-dim'), /Did you mean/);
+  // the same start with a different rest is a different class, not a typo (`led-live` is no slip of `lamp`)
+  assert.doesNotMatch(findings.get('recipe-status-led-live'), /Did you mean/);
+  assert.doesNotMatch(findings.get('group-data-checked:recipe-status-led-live'), /Did you mean/);
   assert.match(findings.get('mu-palette-eng'), /Did you mean `palette-eng/);
-  assert.match(findings.get('rounded-gone'), /rounded-never-collected/, 'same utility prefix qualifies despite distant spelling; own uncollected theme key wins');
+  assert.doesNotMatch(findings.get('rounded-gone'), /Did you mean/, 'the same start alone is not near: `gone` is no typo of `never-collected`');
   for (const token of ['block-ai-composer', 'block-settings']) assert.doesNotMatch(findings.get(token), /Did you mean/, 'no suggestion when nothing is close');
   assert.deepEqual(JSON.parse(run(directory, cache, ['--json']).stdout).findings, JSON.parse(cold.stdout).findings);
   const source = await readFile(join(directory, 'src/Suggestions.tsx'), 'utf8');

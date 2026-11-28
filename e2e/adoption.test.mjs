@@ -18,11 +18,17 @@ function run(directory, args = [], status = 0, executable = cli) {
   assert.equal(result.status, status, result.stderr || result.stdout);
   return result;
 }
-async function fixture(t) {
+// A project adopting plumber has installed it: its commands are `npx plumber …` and the check after each edit runs the
+// installed copy. `{ installed: false }` is the project that never did (`npx -p @unlocalhosted/react-plumber …`, no hook).
+async function fixture(t, { installed = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-adoption-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   await cp(join(root, 'fixtures/adoption'), directory, { recursive: true });
+  if (installed) await installHere(directory);
   return directory;
+}
+async function installHere(directory) {
+  await file(directory, 'node_modules/@unlocalhosted/react-plumber/package.json', '{"name":"@unlocalhosted/react-plumber","bin":{"plumber":"dist/cli.js"}}\n');
 }
 async function file(directory, path, text) {
   await mkdir(dirname(join(directory, path)), { recursive: true });
@@ -78,7 +84,8 @@ test('three-command transcript: first look, init baseline, detected agents and C
   assert.match(installed, /Wrote .github\/workflows\/plumb.yml/);
   assert.ok((await readFile(join(directory, 'AGENTS.md'), 'utf8')).startsWith('# Team\nKeep this.\n'));
   assert.ok((await readFile(join(directory, 'CLAUDE.md'), 'utf8')).startsWith('# Claude\nKeep this too.'));
-  assert.match(await readFile(join(directory, 'AGENTS.md'), 'utf8'), /npx plumber check --changed --agent/);
+  // the instructions write commands as `plumber …` and say which start to put in front, for any project
+  assert.match(await readFile(join(directory, 'AGENTS.md'), 'utf8'), /^plumber check --changed --agent$/m);
   const claude = JSON.parse(await readFile(join(directory, '.claude/settings.json'), 'utf8'));
   const cursor = JSON.parse(await readFile(join(directory, '.cursor/hooks.json'), 'utf8'));
   assert.deepEqual(claude.permissions, { allow: ['Read'] });
@@ -178,6 +185,23 @@ test('install without agents writes docs only; existing docs and workflow never 
   await assert.rejects(readFile(join(directory, '.claude/settings.json')), { code: 'ENOENT' });
   await assert.rejects(readFile(join(directory, '.cursor/hooks.json')), { code: 'ENOENT' });
   assert.match(await readFile(join(directory, 'AGENTS.md'), 'utf8'), /plumb:start/);
+});
+
+test('a project that never installed plumber gets the instructions, no check after each edit, and how to add it', async t => {
+  const directory = await fixture(t, { installed: false });
+  await file(directory, '.claude/settings.json', '{"permissions":{"allow":["Read"]}}\n');
+  const output = run(directory, ['install', '--agent', 'claude']).stdout;
+  assert.match(output, /Wrote .claude\/skills\/plumber\/SKILL.md/);
+  // the hook runs the installed plumber, so it would fail on every edit: it waits, and the person is told why and how
+  assert.match(output, /No check after each edit yet: plumber isn't installed in this project/);
+  assert.match(output, /Your agent runs it with npx -p @unlocalhosted\/react-plumber plumber until then/);
+  assert.match(output, /install it \(npm i -D @unlocalhosted\/react-plumber\)/);
+  assert.deepEqual(JSON.parse(await readFile(join(directory, '.claude/settings.json'), 'utf8')), { permissions: { allow: ['Read'] } });
+  // and once it is installed, the same command adds the hook
+  await installHere(directory);
+  run(directory, ['install', '--agent', 'claude']);
+  const hooks = JSON.parse(await readFile(join(directory, '.claude/settings.json'), 'utf8'));
+  assert.match(hooks.hooks.PostToolUse[0].hooks[0].command, /plumber check --changed --agent/);
 });
 
 test('nested install puts workflow at git root, scopes approval to ledger owners, preserves parent docs', async t => {

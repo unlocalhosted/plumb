@@ -411,7 +411,7 @@ test('derived causes stay in route JSON; doctor counts causes and excludes unava
     assert.equal(requirement.derived, true);
     assert.equal(requirement.status, 'missing');
     assert.equal(requirement.cause, 'locate.order');
-    assert.equal(requirement.fix.command, 'npx plumber fix locate.order');
+    assert.equal(requirement.fix.command, 'npx -p @unlocalhosted/react-plumber plumber fix locate.order');
   }
   assert.equal(ready.schemaVersion, 1);
   assert.equal(ready.capabilities.find(item => item.id === 'system').available, false);
@@ -513,7 +513,7 @@ test('no baseline, no tokens, executable config, unobserved host are named witho
   const ready = await report();
   assert.equal(item(ready, 'read.styles').status, 'ok');
   assert.equal(item(ready, 'remember.baseline').status, 'missing');
-  assert.equal(item(ready, 'remember.baseline').fix.command, 'npx plumber baseline');
+  assert.equal(item(ready, 'remember.baseline').fix.command, 'npx -p @unlocalhosted/react-plumber plumber baseline');
   assert.equal(item(ready, 'fast.config').status, 'missing');
   assert.equal(item(ready, 'locate.host').status, 'unknown');
   for (const family of ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'z']) assert.equal(item(ready, `read.tokens.${family}`).status, 'missing', family);

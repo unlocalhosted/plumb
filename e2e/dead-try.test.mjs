@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { formatAgent } from '../dist/surfaces/agent.js';
+import { runnable, runnerOf } from '../dist/runner.js';
+
+// the CLI's agent text is the API's with each command written as this project runs it (not installed here: `npx -p …`)
+const asPrinted = (text, directory) => runnable(text, runnerOf(directory));
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = join(root, 'dist/cli.js');
@@ -122,11 +126,11 @@ test('try TSX names nearest decisions, passes named gap, supports agent/text, us
   assert.equal(report.findings[0].sites[0].file, join(directory, 'src/__plumb_try__.tsx'));
   assert.equal(run(directory, ['try', '--json'], '<div className="gap-s3" />').status, 0);
   const agent = run(directory, ['try', '--agent'], '<div className="gap-10" />').stdout;
-  assert.equal(agent, formatAgent(report));
+  assert.equal(agent, asPrinted(formatAgent(report), directory));
   assert.match(agent, /replace `gap-10` with `gap-s2`/);
   assert.match(agent, /replace `gap-10` with `gap-s3`/);
   const clean = json(run(directory, ['try', '--json'], '<div className="gap-s3" />'));
-  assert.equal(run(directory, ['try', '--agent'], '<div className="gap-s3" />').stdout, formatAgent(clean));
+  assert.equal(run(directory, ['try', '--agent'], '<div className="gap-s3" />').stdout, asPrinted(formatAgent(clean), directory));
   assert.match(formatAgent(clean), /^0 new\n/);
   assert.match(run(directory, ['try'], '<div className="gap-10" />').stdout, /gap-10/);
   await writeFile(join(directory, 'src/App.tsx'), 'export const App = () => <div className="gap-10" />;');
@@ -144,7 +148,7 @@ test('try shares per-site agent instructions and preserves hover oracle and owne
   const verify = () => {
     const report = json(run(directory, ['try', '--json'], snippet));
     const output = run(directory, ['try', '--agent'], snippet).stdout;
-    assert.equal(output, formatAgent(report));
+    assert.equal(output, asPrinted(formatAgent(report), directory));
     const spacing = report.findings.find(f => f.rule === 'provenance/spacing');
     assert.equal(spacing.sites.length, 2);
     for (const site of spacing.sites) assert.ok(output.includes(`then edit at src/__plumb_try__.tsx:${site.line}:${site.column}:`));

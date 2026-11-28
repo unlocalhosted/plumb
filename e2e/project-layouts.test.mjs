@@ -64,7 +64,7 @@ test('workspace-pnpm-empty: a declared workspace with no React app under its pat
   const project = await fixture(t, { 'package.json': {}, 'pnpm-workspace.yaml': "packages:\n  - 'apps/*'\n", 'packages/ui/package.json': { dependencies: { react: '*' } } });
   const result = await run(project, [], 2);
   assert.equal(result.stdout, '');
-  assert.equal(result.stderr, '✗ Workspace (pnpm, apps/*) with no React app under those patterns: pnpm-workspace.yaml:1, packages: apps/*.\n  → run in an app: npx plumber --root path/to/app\n');
+  assert.equal(result.stderr, '✗ Workspace (pnpm, apps/*) with no React app under those patterns: pnpm-workspace.yaml:1, packages: apps/*.\n  → run in an app: npx -p @unlocalhosted/react-plumber plumber --root path/to/app\n');
   assert.doesNotMatch(result.stderr, /0 apps/);
 });
 
@@ -106,8 +106,8 @@ test('checkout-as-app: a submodule under apps/ is listed as an app and runs with
   git(project.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', vendored.root, 'apps/vendored');
   await installTailwind(join(project.root, 'apps/vendored'));
   const listed = await run(project, [], 2);
-  assert.match(listed.stderr, /npx plumber --root apps\/vendored\s+Vite · Tailwind 4/);
-  assert.match(listed.stderr, /npx plumber --root apps\/web\s+Next\.js · no Tailwind/);
+  assert.match(listed.stderr, /npx -p @unlocalhosted\/react-plumber plumber --root apps\/vendored\s+Vite · Tailwind 4/);
+  assert.match(listed.stderr, /npx -p @unlocalhosted\/react-plumber plumber --root apps\/web\s+Next\.js · no Tailwind/);
   const inside = json(await run(project, ['state', '--json', '--root', 'apps/vendored']));
   assert.equal(inside.numbers.files.source, 1);
   assert.equal(inside.numbers.entries, 1);
@@ -203,7 +203,7 @@ test('workspace-nx-no-workspaces: nx.json alone declares a workspace; its apps a
   });
   await installTailwind(join(project.root, 'apps/web'));
   const listed = await run(project, [], 2);
-  assert.match(listed.stderr, /^This is a workspace with 1 app\. Pick one:\n  npx plumber --root apps\/web\s+Vite · Tailwind 4\n$/);
+  assert.match(listed.stderr, /^This is a workspace with 1 app\. Pick one:\n  npx -p @unlocalhosted\/react-plumber plumber --root apps\/web\s+Vite · Tailwind 4\n$/);
   const result = await run(project, ['--root', 'apps/web', '--json'], 0);
   assert.ok(json(result));
   const doctor = await run(project, ['doctor', '--verbose', '--root', 'apps/web'], 1);
@@ -230,7 +230,7 @@ test('workspace-turbo, lerna and deno: turbo.json is evidence only; lerna.json#p
   const lerna = await fixture(t, { 'package.json': {}, 'lerna.json': '{ "packages": ["apps/*"] }\n', ...app });
   const lernaState = json(await run(lerna, ['state', '--json']));
   assert.deepEqual([lernaState.kind, lernaState.facts.workspace.value], ['workspace', { tool: 'lerna', patterns: ['apps/*'] }]);
-  assert.match((await run(lerna, [], 2)).stderr, /npx plumber --root apps\/web\s+Next\.js/);
+  assert.match((await run(lerna, [], 2)).stderr, /npx -p @unlocalhosted\/react-plumber plumber --root apps\/web\s+Next\.js/);
   const deno = await fixture(t, { 'package.json': {}, 'deno.json': '{ "workspace": ["./apps/web"] }\n', ...app });
   assert.deepEqual(json(await run(deno, ['state', '--json'])).facts.workspace.value, { tool: 'deno', patterns: ['apps/web'] });
 });

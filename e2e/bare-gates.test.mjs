@@ -62,7 +62,7 @@ test('several apps: the gate lists them and names the command for the first', { 
   assert.equal(result.stdout, '');
   const [first, second, ...rest] = result.stderr.trimEnd().split('\n');
   assert.match(first, /^✗ Found \d+ apps: \w+\/\w+(, \w+\/\w+)*\.$/, result.stderr);
-  assert.match(second, /^ {2}→ Run npx plumber --root \w+\/\w+ \(or the one you mean\)\.$/);
+  assert.match(second, /^ {2}→ Run npx -p @unlocalhosted\/react-plumber plumber --root \w+\/\w+ \(or the one you mean\)\.$/);
   assert.equal(rest.length, 0);
   // naming one of them is the way through
   const chosen = run(['--root', join(root, 'apps/web'), '--no-open']);
@@ -75,7 +75,7 @@ test('a dev config with changes that are not committed stops a run that would se
   git(root, 'init', '-q'); git(root, 'add', '.'); git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'start');
   await writeFile(join(root, 'vite.config.ts'), viteConfig + '// my change\n');
   const before = await readFile(join(root, 'vite.config.ts'), 'utf8');
-  gate(run(['--root', root], await terminal(t)), /^✗ vite\.config\.ts has changes you haven't committed\.$/, /^ {2}→ Commit or stash them, then run npx plumber again\.$/);
+  gate(run(['--root', root], await terminal(t)), /^✗ vite\.config\.ts has changes you haven't committed\.$/, /^ {2}→ Commit or stash them, then run npx -p @unlocalhosted\/react-plumber plumber again\.$/);
   assert.equal(await readFile(join(root, 'vite.config.ts'), 'utf8'), before);
   assert.deepEqual((await readdir(root)).sort(), ['.git', 'package.json', 'src', 'vite.config.ts']);
   // a run that only reads has nothing to protect: it says its three causes as usual

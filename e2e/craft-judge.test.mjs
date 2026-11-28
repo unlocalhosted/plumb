@@ -41,7 +41,8 @@ async function model(t) {
 
 test('judge: no flag and no answers, the run is as before; --judge asks once and keeps the answer; the next run needs no model; CI never asks', { timeout: 600000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
-  const { root, url } = await fixture(t, APP, { styles: STYLES });
+  // the demo writes its text sizes in px, which plumber flags; this page is about the judge, so they are written in rem
+  const { root, url } = await fixture(t, APP, { styles: STYLES + ' @theme { --text-small: 0.75rem; --text-body: 0.875rem; }' });
   const kept = join(root, '.plumber/judge');
   const line = (id) => lineOf(APP, id);
   const run = (extra = [], env = {}) => plumber(['--url', url, '--json', '--root', root, '--no-probe', ...extra], { CI: '', ANTHROPIC_API_KEY: '', ...env });

@@ -91,7 +91,8 @@ test('packed release rebuilds stale dist and installs the shipped CLI', { timeou
   command(consumer, 'git', ['init', '--quiet']);
   command(consumer, process.execPath, [cli, 'install', '--ci']);
   const workflow = await readFile(join(consumer, '.github/workflows/plumb.yml'), 'utf8');
-  assert.equal(metadata.version, '0.7.0');
+  // the packed package is this checkout's release
+  assert.equal(metadata.version, JSON.parse(await readFile(join(repo, 'package.json'), 'utf8')).version);
   assert.ok(workflow.includes(`uses: unlocalhosted/plumb@v${metadata.version}\n`));
   assert.doesNotMatch(workflow, /@main\b/);
   const action = await readFile(join(installed, 'action.yml'), 'utf8');

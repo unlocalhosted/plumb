@@ -55,7 +55,7 @@ export async function cliProject(argument?: string, allowWorkspace = false): Pro
     if (!apps.length) {
       // R7: a declared workspace with nothing under its patterns is a notice with the evidence, never "0 apps. Pick one:".
       const declared = facts.workspace.value!, where = facts.workspace.evidence[0]!;
-      throw new UsageError(`Workspace (${declared.tool}${declared.patterns.length ? `, ${declared.patterns.join(', ')}` : ''}) with no React app under ${declared.patterns.length ? 'those patterns' : 'it'}: ${where.file}:${where.line}, ${where.text}.\n  → run in an app: npx plumber --root path/to/app`);
+      throw new UsageError(`Workspace (${declared.tool}${declared.patterns.length ? `, ${declared.patterns.join(', ')}` : ''}) with no React app under ${declared.patterns.length ? 'those patterns' : 'it'}: ${where.file}:${where.line}, ${where.text}.\n  → run in an app: ${runnerOf(cwd)} plumber --root path/to/app`);
     }
     throw new UsageError(`This is a workspace with ${apps.length} ${apps.length === 1 ? 'app' : 'apps'}. Pick one:\n` +
       table(apps.map(app => [{ text: `${runnerOf(process.cwd())} plumber --root ${shellPath(app.path)}`, path: true }, `${app.kind} · ${app.tailwind ? `Tailwind ${app.tailwind}` : 'no Tailwind'}`]), [{ weight: 2 }, { weight: 1, ink: 'dim' }], { stream: process.stderr }).join('\n'));

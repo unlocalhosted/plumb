@@ -1,4 +1,5 @@
 import type { WriteStream } from 'node:tty';
+import { printed } from './runner.js';
 
 /** Pipes always use 100 columns, regardless of the caller's COLUMNS variable. */
 export function terminalWidth(stream: Pick<WriteStream, 'isTTY' | 'columns'> = process.stdout): number {
@@ -52,7 +53,9 @@ export function table(rows: Cell[][], columns: Column[], options: TableOptions =
   if (spare > 0) widths[widths.length - 1]! += spare;
   return rows.map(row => {
     const parts = columns.map((column, i) => {
-      const cell = row[i] ?? '', value = typeof cell === 'string' ? { text: cell } : cell;
+      // the command as this project runs it is what takes the room (`npx -p @unlocalhosted/react-plumber plumber …`), so
+      // it is written before the cell is measured, not after the line is laid out
+      const cell = row[i] ?? '', value = typeof cell === 'string' ? { text: printed(cell) } : { ...cell, text: printed(cell.text) };
       return { lines: column.wrap ? fold(value.text, widths[i]!) : [shorten(value.text, widths[i]!, value.path ?? column.path)], ink: value.ink ?? column.ink };
     });
     const height = Math.max(...parts.map(part => part.lines.length));
@@ -86,9 +89,20 @@ export function fold(text: string, width: number): string[] {
   if (current) lines.push(current);
   return lines;
 }
+/** A command on its own lines: whole when it fits, otherwise broken between words with a shell `\\`, so a narrow
+ * terminal still shows one command that can be pasted (wrapping it as prose would split it into two). */
+export function commandLines(command: string, indent: number, width = terminalWidth()): string[] {
+  const lines: string[] = [];
+  let line = ' '.repeat(indent) + printed(command).split(' ')[0];
+  for (const word of printed(command).split(' ').slice(1)) {
+    if (visibleWidth(`${line} ${word} \\`) > width && line.trim()) { lines.push(`${line} \\`); line = ' '.repeat(indent + 2) + word; }
+    else line += ` ${word}`;
+  }
+  return [...lines, line];
+}
 /** Prose may use several physical lines; source expressions and cells never do. */
 export function wrap(text: string, width = terminalWidth()): string {
-  return text.split('\n').map(line => {
+  return printed(text).split('\n').map(line => {
     if (visibleWidth(line) <= width) return line;
     const prefix = line.match(/^\s*/)?.[0] ?? '';
     const words = line.trim().split(/\s+/), lines: string[] = [];

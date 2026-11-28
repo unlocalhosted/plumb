@@ -44,7 +44,7 @@ export async function projectGates(root: string, config: string | undefined, set
   const plugin = ready.requirements.find(item => item.id === 'locate.plugin');
   // a project outside Git has no commit to compare with; only a repo can have changes that aren't committed
   if (plugin?.fix?.kind === 'diff' && plugin.fix.dirty && ready.project.repo.value) {
-    throw new UsageError(`${relative(root, resolve(root, plugin.fix.file)) || plugin.fix.file} has changes you haven't committed.\n  → Commit or stash them, then run npx plumber again.`);
+    throw new UsageError(`${relative(root, resolve(root, plugin.fix.file)) || plugin.fix.file} has changes you haven't committed.\n  → Commit or stash them, then run ${runnerOf(root)} plumber again.`);
   }
   return ready;
 }
