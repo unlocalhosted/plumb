@@ -141,3 +141,58 @@ export function stepped(runs) {
   }
   return { steps, strays: strays.sort((a, b) => b.saved - a.saved) };
 }
+
+// The unit a page counts its spaces in (section 21.6): the size that more spaces are a whole number of than chance
+// allows. Every size from 2px up is tried, in half pixels. A space counts when it is at least one unit long and
+// within HALF of a whole number of units; set down blindly it would do that with chance 2 x HALF / unit, so a small
+// unit that fits everything proves nothing and a large one that fits a few proves little. The unit with the fewest
+// expected accidents wins, and is given only when that number is under one.
+//   unit(values)  → null | { unit, on, of, off: [index], nfa }   `off` are the spaces that are not whole units
+export function unit(values, tol = HALF) {
+  if (values.length < 3) return null;
+  const top = Math.min(64, Math.max(...values)), tries = Math.max(1, Math.floor((top - 2) / 0.5) + 1); let best = null;
+  for (let b = 2; b <= top; b += 0.5) {
+    const live = values.map((v, i) => [v, i]).filter(([v]) => v >= b - tol), on = live.filter(([v]) => Math.abs(v - Math.round(v / b) * b) <= tol);
+    const nfa = tries * tail(live.length, on.length, Math.min(1, (2 * tol) / b));
+    if (!best || nfa < best.nfa) best = { unit: b, on: on.length, of: live.length, off: live.filter(([v]) => Math.abs(v - Math.round(v / b) * b) > tol).map(([, i]) => i), nfa };
+  }
+  return best && best.nfa < 1 && best.on >= 3 ? best : null;
+}
+
+// The columns behind a page's lines (section 21.6). A set of lines is a lattice when more of them fall on evenly
+// spaced places than chance allows: every spacing from 24px up to half the range is tried from every line.
+//   lattice(at)  at: where the lines are → null | { every, from, on: [where], of, nfa }
+//   columns(starts, ends, things)  the lines things start on and the lines they end on, and the things themselves
+//                 as [{ x, w }] → null | { count, width, gap,
+//                 from, at, every, nfa } when both fall on one spacing more than chance allows: so many columns,
+//                 each so wide, so far apart, the first starting at `from`
+export function lattice(at) {
+  const n = at.length; if (n < 3) return null;
+  const lo = Math.min(...at), range = Math.max(...at) - lo, tries = Math.max(1, (range / 2 - 24) / 0.5 + 1) * n; let best = null;
+  for (let every = 24; every <= range / 2; every += 0.5) for (const phase of at) {
+    const on = at.filter((x) => { const m = (x - phase) / every; return Math.abs(m - Math.round(m)) * every <= SAME; });
+    if (on.length < 3) continue;
+    const nfa = tries * tail(n, on.length, Math.min(1, (2 * SAME) / every));
+    // of two spacings that hold the same lines, the wider is the grid and the narrower a divisor of it
+    if (!best || nfa < best.nfa || (nfa === best.nfa && every > best.every)) best = { every, from: Math.min(...on), on: on.sort((a, b) => a - b), of: n, nfa };
+  }
+  return best && best.nfa < 1 ? best : null;
+}
+export function columns(starts, ends, things = null) {
+  // both lattices are looked for at once: starts and ends on one spacing is far less likely than either alone
+  const ns = starts.length, ne = ends.length; if (ns < 3 || ne < 3) return null;
+  const all = [...starts, ...ends], range = Math.max(...all) - Math.min(...all), tries = Math.max(1, (range / 2 - 24) / 0.5 + 1) * ns * ne;
+  const fit = (at, every) => { let best = []; for (const phase of at) { const on = at.filter((x) => { const m = (x - phase) / every; return Math.abs(m - Math.round(m)) * every <= SAME; }); if (on.length > best.length) best = on; } return best.sort((a, b) => a - b); };
+  let best = null;
+  for (let every = 24; every <= range / 2; every += 0.5) {
+    const s = fit(starts, every), e = fit(ends, every); if (s.length < 3 || e.length < 3) continue;
+    const p = Math.min(1, (2 * SAME) / every), nfa = tries * tail(ns, s.length, p) * tail(ne, e.length, p);
+    if (!best || nfa < best.nfa || (nfa === best.nfa && every > best.every)) best = { every, s, e, nfa };
+  }
+  if (!best || best.nfa >= 1) return null;
+  const from = best.s[0], first = best.e.find((x) => x > from + SAME); if (first === undefined) return null;
+  const width = (((first - from) % best.every) + best.every) % best.every || best.every;
+  // the same drawn things have to carry both edges: three or more that start on the lattice and are a column wide
+  if (things && things.filter((t) => best.s.some((x) => Math.abs(t.x - x) <= SAME) && Math.abs(t.w - width) <= 2 * SAME).length < 3) return null;
+  return { count: best.s.length, width: Math.round(width * 10) / 10, gap: Math.round((best.every - width) * 10) / 10, from, at: best.s, every: best.every, nfa: best.nfa };
+}

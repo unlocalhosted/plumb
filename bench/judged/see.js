@@ -12,7 +12,7 @@ import { boxOf, grow, levels, places, runs, settle, RATIO } from './seen.js';
 import { judge, twins } from './alike.js';
 import { judge as near, RATIO as APART } from './near.js';
 import { judge as regular, mark as slipOf } from './regular.js';
-import { aligned, shared, stepped, HALF } from './chance.js';
+import { aligned, shared, stepped, unit, columns, HALF } from './chance.js';
 import { judge as louder, heads, ranked, pictured } from './loud.js';
 import { judge as ending } from './last.js';
 
@@ -483,7 +483,8 @@ const CSS = `
   .t-near { --h: var(--pl-butter); } .t-agree { --h: var(--pl-mint, var(--pl-sky)); }
   .gap { position: absolute; box-sizing: border-box; background: color-mix(in oklab, var(--h) 55%, transparent); box-shadow: 0 0 0 1px var(--pl-halo); border-radius: 2px; }
   .t-odd { --h: var(--pl-pink); } .g.odd { border-width: 3px; border-radius: 6px; }
-  .rule { position: absolute; top: 0; width: 1.5px; background: var(--pl-sky); } .rule.middle { background: var(--pl-lilac); } .rule.end { background: var(--pl-mint, var(--pl-sky)); }
+  .band { position: absolute; top: 0; background: color-mix(in oklab, var(--pl-pink) 11%, transparent); box-shadow: inset 1px 0 0 color-mix(in oklab, var(--pl-pink) 45%, transparent), inset -1px 0 0 color-mix(in oklab, var(--pl-pink) 45%, transparent); }
+  .rule { position: absolute; top: 0; width: 1px; background: var(--pl-sky); } .rule.r-middle { background: var(--pl-lilac); } .rule.r-end { background: var(--pl-butter); }
   .finds { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pl-space-3); }
   .finds button { display: grid; gap: var(--pl-space-2); width: 100%; text-align: left; padding: var(--pl-space-5); border: 0; border-radius: 14px; background: var(--pl-paper-2); color: inherit; cursor: pointer; font: inherit; }
   .finds button[aria-pressed="true"] { outline: 2.5px solid var(--pl-pink); }
@@ -829,10 +830,13 @@ export function see(el, root, base, loaded, soften) {
   const side = (s) => (lined.runs[s.run].axis === 'y' ? (s.by > 0 ? 'to the right' : 'to the left') : (s.by > 0 ? 'below' : 'above'));
   const listLines = () => {
     const p = lined.page, n = (t) => p.filter((l) => l.type === t).length;
+    const odds = (nfa) => (nfa >= 0.01 ? `${nfa.toFixed(2)} times on a page like this` : `less than once in ${nfa < 1e-12 ? 'a million million' : nfa < 1e-6 ? 'a million' : nfa < 1e-3 ? 'a thousand' : 'a hundred'} pages like this`);
     const list = (xs, unit) => (xs.length ? xs.map((s) => `${Math.round(s.at * 10) / 10}${unit} (${s.members.length})`).join(', ') : 'none that chance could not have made');
     const stepLi = (s, k) => { const run = lined.runs[s.run]; return `<li><button type="button" data-step="${k}" aria-pressed="${k === spick}"><b>Worth a look: a space ${Math.abs(s.by)}px ${s.by > 0 ? 'wider' : 'tighter'} than its step</b><span>${s.step.members.length} of the ${run.gaps.length} spaces in this ${run.axis === 'y' ? 'column' : 'row'} are ${Math.round(s.step.at * 10) / 10}px. This one is ${Math.round(run.gaps[s.gap] * 10) / 10}px.</span><span><em>${esc(words(run.items[s.gap]))}</em> · <em>${esc(words(run.items[s.gap + 1]))}</em></span><span>How we know: with it on the step the page is ${s.saved} bits shorter to describe, and chance would make ${s.nfa < 0.01 ? 'fewer than 0.01' : s.nfa.toFixed(2)} like it on a page like this.</span></button></li>`; };
     $('.lines').innerHTML = `<div><h2>The page's recipe</h2><p>What this page is made of, worked out from what is drawn. Nothing is read from the page's code and no number was picked by hand. A line, a step or a size belongs to the recipe when more things share it than chance would allow on a page this size and this full. A miss is a thing just off the recipe: far enough to be seen, closer than chance would leave it, and simpler to describe as “on the recipe, a little off” than as standing on its own. No judge has checked this.</p></div>
       <div><h2>Its lines</h2><p>${lined.things} drawn things. ${many(p.length, 'line runs', 'lines run')} down this page: ${n('start')} that things start on, ${n('middle')} that they are centred on and ${n('end')} that they end on. ${lined.on} of the ${lined.things} things sit on at least one.</p></div>
+      <div><h2>Its columns</h2><p>${lined.cols ? `${lined.cols.count} columns, each ${lined.cols.width}px wide and ${lined.cols.gap}px apart, the first starting ${Math.round(lined.cols.from)}px in. Found from where things start and end, not from the page's code. Lines that evenly spaced would happen by chance ${odds(lined.cols.nfa)}.` : 'No even columns that chance could not have made.'}</p></div>
+      <div><h2>Its unit</h2><p>${lined.beat ? `This page counts in ${lined.beat.unit}s. ${lined.beat.on} of the ${lined.beat.of} spaces between its boxes and pictures are a whole number of ${lined.beat.unit}px. That would happen by chance ${odds(lined.beat.nfa)}.${lined.beat.off.length ? ` ${many(lined.beat.off.length, 'space is', 'spaces are')} not: ${[...new Set(lined.beat.off.map((i) => `${Math.round(lined.hard[i].g * 10) / 10}px`))].slice(0, 8).join(', ')}.` : ''}` : `No unit that chance could not have made (${lined.hard.length} spaces between boxes and pictures; spaces beside text are left out, because a block of text carries its own line spacing).`}</p></div>
       <div><h2>Its steps</h2><p>The spaces it repeats between neighbours, with how many times: ${list(lined.scale, 'px')}.</p></div>
       <div><h2>Its type</h2><p>The sizes it sets text in, with how many pieces: ${list(lined.type, 'px')}.</p></div>
       ${lined.steps.strays.length ? `<ul class="finds">${lined.steps.strays.map(stepLi).join('')}</ul>` : ''}
@@ -840,8 +844,13 @@ export function see(el, root, base, loaded, soften) {
   };
   const drawLines = () => {
     const html = [], h = stage.clientHeight;
-    if (gpick === null && spick === null) for (const l of lined.page) html.push(`<div class="rule ${l.type}" style="left:${l.at - 0.75}px;height:${h}px;opacity:${Math.min(1, 0.2 + l.members.length / 10)}"></div>`);
     const between = (run, m) => { const c = nowOf(run.items[m]), e = nowOf(run.items[m + 1]); if (!c.w || !e.w) return null; return run.axis === 'y' ? { x: Math.min(c.x, e.x), y: c.y + c.h, w: Math.max(c.x + c.w, e.x + e.w) - Math.min(c.x, e.x), h: Math.max(2, e.y - c.y - c.h) } : { x: c.x + c.w, y: Math.min(c.y, e.y), w: Math.max(2, e.x - c.x - c.w), h: Math.max(c.y + c.h, e.y + e.h) - Math.min(c.y, e.y) }; };
+    if (gpick === null && spick === null) {
+      // the columns, as a design tool would draw a layout grid, and the spaces that are not whole units
+      if (lined.cols) for (const x of lined.cols.at) html.push(`<div class="band" style="left:${x}px;width:${lined.cols.width}px;height:${h}px"></div>`);
+      if (lined.beat) for (const i of lined.beat.off) { const o = lined.hard[i], r = between(lined.runs[o.run], o.gap); if (r) html.push(`<div class="gap t-near" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></div>`); }
+    }
+    if (gpick === null && spick === null) for (const l of lined.page) html.push(`<div class="rule r-${l.type}" style="left:${l.at - 0.75}px;height:${h}px;opacity:${Math.min(1, 0.2 + l.members.length / 10)}"></div>`);
     lined.steps.strays.forEach((s, k) => {
       if (gpick !== null || (spick !== null && spick !== k)) return;
       const run = lined.runs[s.run], r = between(run, s.gap); if (!r) return;
@@ -947,10 +956,13 @@ export function see(el, root, base, loaded, soften) {
     const sides = runs(tree, got.units).map((r) => ({ axis: r.axis, items: r.items, gaps: r.gaps, boxes: r.items.map(boxOf) }));
     // the page's own steps and type sizes: every space between neighbours, and the size of every piece of text
     const spaces = sides.flatMap((r) => r.gaps).filter((g) => g > HALF), sizes = found.rows.filter((r) => r.kind === 'text' && r.size).map((r) => r.size);
-    const byAt = (a, b) => a.at - b.at;
+    const byAt = (a, b) => a.at - b.at, solid = (n) => n.type === 'box' || (n.type === 'unit' && ['box', 'picture'].includes(got.units[n.unit].kind));
+    const hard = sides.flatMap((r, ri) => r.gaps.map((g, k) => ({ g, run: ri, gap: k })).filter((o) => o.g > HALF && solid(r.items[o.gap]) && solid(r.items[o.gap + 1])));
     const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3);
     const down = ['start', 'middle', 'end'].flatMap((type) => shared(drawn.map(({ u }) => (type === 'start' ? u.x : type === 'middle' ? u.x + u.w / 2 : u.x + u.w)), win.innerWidth).map((l) => ({ type, at: l.at, nfa: l.nfa, members: l.members.map((m) => drawn[m].i) })));
     lined = { ...aligned(sides), runs: sides, page: down, things: drawn.length, on: new Set(down.flatMap((l) => l.members)).size, steps: stepped(sides),
+      hard, beat: unit(hard.map((o) => o.g), 0.25), // boxes and pictures are set down exactly: a quarter pixel covers a browser's rounding
+      cols: columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w }))),
       scale: spaces.length ? shared(spaces, Math.max(...spaces), HALF).sort(byAt) : [], type: sizes.length ? shared(sizes, Math.max(...sizes), 0.05).sort(byAt) : [] };
     gpick = null; spick = null; listLines();
     spaced = runs(tree, got.units).flatMap((run) => belongs(run, got).map((b) => {
@@ -1073,7 +1085,7 @@ export function see(el, root, base, loaded, soften) {
     // each reading's button says how many firm findings it has, so a person knows where to look first
     const firmIn = { alike: found.findings.filter((f) => f.firm).length, near: spaced.filter((s) => s.tier === 'claim').length, even: evens.filter((e) => e.v.firm).length, held: boxed.filter((h) => h.tier === 'claim').length, loud: shouts.length };
     for (const b of root.querySelectorAll('[data-mode]')) { const n = firmIn[b.dataset.mode]; b.dataset.name ??= b.textContent; b.textContent = n ? `${b.dataset.name} · ${n}` : b.dataset.name; }
-    window.__seen = { got, tree, found, spaced, words, moved, lined: { page: lined.page, strays: lined.strays.map((s) => ({ ...s, line: { at: s.line.at, members: s.line.members.length }, of: lined.runs[s.run].boxes.length, axis: lined.runs[s.run].axis, text: words(lined.runs[s.run].items[s.item]) })), things: lined.things, on: lined.on, scale: lined.scale.map((s) => [Math.round(s.at * 10) / 10, s.members.length]), type: lined.type.map((s) => [s.at, s.members.length]), steps: lined.steps.strays.map((s) => ({ by: s.by, at: s.step.at, keep: s.step.members.length, of: lined.runs[s.run].gaps.length, saved: s.saved, nfa: s.nfa })) }, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
+    window.__seen = { got, tree, found, spaced, words, moved, lined: { page: lined.page, strays: lined.strays.map((s) => ({ ...s, line: { at: s.line.at, members: s.line.members.length }, of: lined.runs[s.run].boxes.length, axis: lined.runs[s.run].axis, text: words(lined.runs[s.run].items[s.item]) })), things: lined.things, on: lined.on, beat: lined.beat && { ...lined.beat, off: lined.beat.off.map((i) => lined.hard[i].g) }, cols: lined.cols, scale: lined.scale.map((s) => [Math.round(s.at * 10) / 10, s.members.length]), type: lined.type.map((s) => [s.at, s.members.length]), steps: lined.steps.strays.map((s) => ({ by: s.by, at: s.step.at, keep: s.step.members.length, of: lined.runs[s.run].gaps.length, saved: s.saved, nfa: s.nfa })) }, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
     const rank = { claim: 0, note: 1, agree: 2 }; spaced.sort((a, b) => rank[a.tier] - rank[b.tier] || a.v.r - b.v.r); npick = null; listNear();
     const count = (k) => got.units.filter((u) => u.kind === k).length;
     $('.tally').textContent = `${count('text')} blocks of text, ${count('picture')} pictures, ${count('box')} drawn boxes and ${count('line')} lines, read at ${win.innerWidth} wide${pressed ? `, ${pressed}` : ''}.${settled ? '' : ' The page was still moving after 8 seconds, so it was read as it stood.'}`;
