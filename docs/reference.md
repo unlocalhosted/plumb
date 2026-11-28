@@ -225,7 +225,7 @@ using the route.
 - On Next webpack, the first load compiles on request and Next may reload the page once before React hydrates it; a
   click in that window waits for hydration (up to 15 s), then answers, or says "Still loading".
   In about one first click in six, React has not yet linked that element, and the answer comes from React's stacks
-  instead of the stamp (docs/briefs/hydration-first-click.md).
+  instead of the stamp.
 - Library-drawn elements inside server components, and lines inside MDX pages, are not answered yet.
 - CSS Modules, PostCSS-generated declarations, Tailwind v3 and CSS-in-JS are found by line (stamps work with any
   styling) but not yet judged or fixed in full; `plumber doctor` says what is supported in your project.
@@ -285,7 +285,7 @@ Inputs: `base` defaults to the PR base SHA; `working-directory` defaults to `.`;
 
 Fetch the base history (`fetch-depth: 0`). Review events rerun the gate after approval or dismissal. Fork PRs have read-only default tokens, so posting comments requires a separately designed trusted workflow; this example needs a writable token. Use a reviewed Action SHA. Avoid running this dependency/compiler pipeline with privileged tokens on untrusted code through `pull_request_target`. Non-PR runs need an explicit `base` and produce annotations/summary without a PR comment.
 
-Verification and limits: [notes on these reports](https://github.com/unlocalhosted/plumb/blob/main/docs/layers/9-surfaces.md). The Action runner and approval script are tested over disposable fixture PRs and GitHub API response fixtures, with a local REST server. This verifies create/update, approval failure/success and CLI execution; it is not a hosted GitHub run.
+The Action runner and approval script are tested over disposable fixture PRs and GitHub API response fixtures, with a local REST server. This verifies create/update, approval failure/success and CLI execution; it is not a hosted GitHub run.
 
 ### Migrating older projects
 

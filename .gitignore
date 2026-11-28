@@ -66,3 +66,23 @@ docs/films/*-draft/
 # harvests: screenshots of other people's sites and their posts word for word stay local
 /docs/research/harvests/*/local/
 /bench/judged/sets/rauno-*/
+
+# Working notes stay on this disk, out of the public repository (2026-11-29): briefs, QA notes, run results, film
+# drafts, research and plans. Sessions and skills read them at these paths; git history still has what was committed.
+/docs/briefs/
+/docs/qa/
+/docs/verification/
+/docs/films/
+/docs/roadmap/
+/docs/layers/
+/docs/homepage-skill/
+/docs/research/
+/docs/craft/
+/docs/state-machines/
+/docs/copy/
+/docs/reviews/
+/docs/writeups/
+/docs/ROADMAP.md
+/BENCHMARK.md
+/PRODUCT.md
+/.impeccable/
