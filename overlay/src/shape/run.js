@@ -31,6 +31,12 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
       const name = new URL(route.request().url()).pathname.split('/').pop();
       try { route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: readFileSync(join(here, name)) }); } catch { route.fulfill({ status: 404, body: '' }); }
     });
+    // what failed while the page loaded: a request that got no answer, a socket that broke. A page whose backend
+    // did not answer often sits on its loading screen, and that screen is then what gets read. (A request the page
+    // itself gave up on is not a failure.)
+    const failed = new Set(), host = (u) => { try { return new URL(u).host; } catch { return u; } };
+    page.on('requestfailed', (r) => { if (!/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) failed.add(host(r.url())); });
+    page.on('websocket', (ws) => ws.on('socketerror', () => failed.add(host(ws.url()))));
     await page.goto(address, { waitUntil: 'load', timeout });
     // A page that draws itself after it loads is read once it has gone quiet: no more requests for half a second
     // (a loading state can sit still for longer than that), then the same number of elements on six looks half a
@@ -39,6 +45,11 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     await page.waitForTimeout(wait);
     for (let k = 0, last = -1, same = 0; k < 40 && same < 6; k++) { const n = await page.evaluate(() => document.querySelectorAll('body *').length); same = n === last ? same + 1 : 0; last = n; await page.waitForTimeout(500); }
     if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
+    // A page is read at rest: anything moving that will stop (a fade, a slide coming in) is waited for, by the same
+    // twenty seconds. What never stops (a spinner, a ticker) is counted, since it is why a look may not hold.
+    const moving = (endless) => page.evaluate((endless) => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity) !== endless).length, endless).catch(() => 0);
+    for (let k = 0; k < 40 && (await moving(false)); k++) await page.waitForTimeout(500);
+    const endless = await moving(true);
     // the first screen as pixels, for where the eye is pulled
     await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
     // twice, a moment apart: a page that moves gives two pictures, and a stop that changes place between them is
@@ -46,7 +57,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     const shot = await page.screenshot({ type: 'png' }); await page.waitForTimeout(400);
     const again = await page.screenshot({ type: 'png' });
     const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);
-    read.shot = shot; read.again = again; read.tall = 900;
+    read.shot = shot; read.again = again; read.tall = 900; read.failed = [...failed]; read.endless = endless;
     if (keep) read.page = page; else await page.close();
     return read;
   };
@@ -114,7 +125,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 }
 
 export function formatShape(data) {
-  if (!data.things) return `Nothing is drawn at ${data.address}: the page is empty, still loading, or behind a sign-in.\n`;
+  if (!data.things) return `Nothing is drawn at ${data.address}: the page is empty, still loading, or behind a sign-in.${data.failed?.length ? ` While it loaded, ${data.failed.length === 1 ? 'a connection' : `${data.failed.length} connections`} failed (${data.failed.slice(0, 3).join(', ')}).` : ''}\n`;
   const narrow = data.narrow ?? null, kept = narrow?.kept ?? null;
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, list = (xs, unit = 'px') => xs.map(([v, n]) => `${v}${unit} (${n})`).join(', ') || 'none that chance could not have made';
   const DOING = { plain: 'do nothing', page: 'open another page of the site', jump: 'jump within this page', leaves: 'leave the site', control: 'do something here' };
@@ -125,7 +136,10 @@ export function formatShape(data) {
   const wide = (data.eye?.map.width ?? 0) * (data.eye?.map.cell ?? 0), tall = (data.eye?.map.height ?? 0) * (data.eye?.map.cell ?? 0), third = (v, of, names) => names[Math.min(2, Math.max(0, Math.floor((3 * v) / of)))];
   const place = (b) => { const row = third(b.y + b.h / 2, tall, ['top', 'middle', 'bottom']), col = third(b.x + b.w / 2, wide, ['left', 'middle', 'right']); return row === 'middle' && col === 'middle' ? 'in the middle of the screen' : `at the ${row === 'middle' ? '' : `${row} `}${col} of the screen`; };
   const name = (s) => (s.what ? `"${cut(s.what)}"` : s.named ? `${s.kind === 'picture' ? 'a picture' : 'a thing with no words,'} named "${cut(s.named)}"` : `${s.kind === 'picture' ? 'a picture with no name' : 'a thing with no words or name'}, ${place(s.box)}`);
-  out.push(`${data.address}  at ${data.width} wide`, '');
+  out.push(`${data.address}  at ${data.width} wide`);
+  if (data.failed?.length) out.push(`  While it loaded, ${many(data.failed.length, 'connection', 'connections')} failed (${data.failed.slice(0, 3).join(', ')}${data.failed.length > 3 ? ', …' : ''}). If little is drawn below, this may be a loading or error screen.`);
+  if (data.endless) out.push(`  ${many(data.endless, 'thing on it never stops', 'things on it never stop')} moving, so two looks at it may differ.`);
+  out.push('');
   out.push('WHAT IT IS MADE OF');
   out.push(`  ${many(data.things, 'drawn thing', 'drawn things')}. ${r.lines.start + r.lines.middle + r.lines.end} lines run down the page (${r.lines.start} that things start on, ${r.lines.middle} they are centred on, ${r.lines.end} they end on). ${r.lines.on} things sit on at least one.`);
   if (data.shown?.length) { const n = data.shown.reduce((s, x) => s + x.things, 0), said = data.shown.filter((x) => x.why === 'said').length, scaled = data.shown.length - said; out.push(`  ${many(n, 'more thing is', 'more things are')} inside ${many(data.shown.length, 'picture', 'pictures')} that the page builds out of HTML: a screen of a product, an icon made of parts (${[said && `${said} the page itself marks as not there to be used`, scaled && `${scaled} drawn at another size than ${scaled === 1 ? 'it is' : 'they are'} built at`].filter(Boolean).join(', ')}). What is inside ${data.shown.length === 1 ? 'it' : 'them'} is not held against the page's lines, steps, sizes or looks. It still counts towards how busy the page is.`); }
@@ -230,6 +244,6 @@ export function formatShape(data) {
   if (B) short.push(`  It takes ${aScreen(B, data)} bits a screen to write this page down (${num(B.bits)} in all, ${each(B.bits, every(data))} a thing); its lines, steps and copies save ${Math.round(B.saves * 100)}% of what its places and spaces would take with none.`);
   if (data.eye) { const e = data.eye, first = e.stops[0]; short.push(`  The eye goes first to ${name(first)}${e.head ? (e.head.stop === 1 ? ', which is also its largest text' : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.${e.spread ? ` The pull on the first screen is spread as if ${e.spread.places} things pulled equally, of ${e.spread.of}.` : ''}`); }
   if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
-  out.splice(2, 0, 'IN SHORT', ...short, '');
+  out.splice(out.indexOf('') + 1, 0, 'IN SHORT', ...short, '');
   return out.join('\n') + '\n';
 }

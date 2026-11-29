@@ -8292,6 +8292,23 @@ into its own browser. Your app isn't changed.", then the findings.
   look is not known: nobody's eyes were tracked.*
 - **Media hooks:** the owner's home page with the pull drawn over it, before and after.
 
+### 200. A loading screen is named, and a page is read at rest (2026-11-29)
+
+- **The itch:** three times in one day the command read the owner's app while its backend was not answering,
+  and reported the loading screen as the page.
+- **How we found it:** the owner's problems page came back as 13 things where it has 967, with nothing to say
+  why.
+- **The system behind it:** the reading waited for the page to go quiet and took quiet for ready. A loading
+  screen that waits on a dead connection is very quiet.
+- **What we tried, what we chose and why:** the reading cannot know what a page should look like, so it does
+  not guess. It says what it saw happen: which connections failed while the page loaded. It also waits for
+  anything moving that has an end, and counts what never stops.
+- **The fix and the proof:** on a page made with a request and a socket to a port nothing listens on, the
+  reading says one connection failed and that what follows may be a loading or error screen. On the owner's
+  home page it says two things never stop moving. *The line could not be shown on the owner's app itself: its
+  backend was answering again by then.*
+- **Media hooks:** the two printouts of the problems page, 13 things and 967.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10354,6 +10371,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: where the eye is pulled now counts the direction of edges, the third part of the
   model it is built on.
   [Entry 199](#199-the-direction-of-edges-in-the-eyes-pull-2026-11-29)
+- Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
+  is not taken for the page.
+  [Entry 200](#200-a-loading-screen-is-named-and-a-page-is-read-at-rest-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

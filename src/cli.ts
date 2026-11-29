@@ -359,7 +359,8 @@ async function main(): Promise<void> {
         if (next.things) reading = next;
       }
     } finally { await browser.close(); }
-    if (!reading.things) throw new UsageError(`Nothing is drawn at ${address}: the page is empty, still loading, or behind a sign-in.\n  → give it longer (plumber shape --wait 5000), or pass the page's address: plumber shape --url http://localhost:5173/`);
+    const failed = Array.isArray(reading.failed) ? (reading.failed as string[]) : [];
+    if (!reading.things) throw new UsageError(`Nothing is drawn at ${address}: the page is empty, still loading, or behind a sign-in.${failed.length ? ` While it loaded, ${failed.length === 1 ? 'a connection' : `${failed.length} connections`} failed (${failed.slice(0, 3).join(', ')}).` : ''}\n  → give it longer (plumber shape --wait 5000), or pass the page's address: plumber shape --url http://localhost:5173/`);
     if (found.length) process.stderr.write(`Reading ${reading.address}, ${found.length > 1 ? 'the dev server in this project that draws a page' : 'the dev server running in this project'}${found.length > 1 ? ` (also running: ${found.filter(url => !String(reading.address).startsWith(url)).join(', ')}; --url picks one)` : ''}.\n`);
     process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...reading }, null, 2)}\n` : formatShape(reading));
     if (ask.picture && !args.values.json) process.stderr.write(`Drawn over the page: ${ask.picture}-recipe.png and ${ask.picture}-eye.png\n`);
