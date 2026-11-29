@@ -18,10 +18,13 @@
 //     pages one sheet for the site, naming the page that departs from it (32)
 //   - the main action is the labelled filled button the first screen draws once; a field, a toggle switched on and a
 //     button with no words are roles of their own (27, 30)
+//   - the live view's tidy preview restyles a one-off look like its role and puts the page back exactly, and its eye
+//     view outlines the main action (34)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -205,6 +208,37 @@ test('--system over several pages writes one sheet for the site and names the pa
   assert.match(r.stdout, /--heading-2-size: [0-9.]+rem;/);
   // the heading level drawn another way on the second page is named with that page
   assert.ok(/Heading 2[^*]*\/site-b/.test(r.stdout), r.stdout);
+});
+
+test('the live view tidies a one-off look into its role and puts it back exactly, and lights the main action', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const { chromium } = await import('playwright');
+  const { seenAt } = await import(join(repo, 'overlay/src/shape/run.js'));
+  const browser = await chromium.launch(); t.after(() => browser.close());
+  const open = async (path) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.route('**/__plumber__/**', (r) => { const f = join(repo, 'overlay/src', decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); });
+    await page.goto(`${url}${path}`);
+    const shot = await page.screenshot(), read = await page.evaluate(async () => { const { survey } = await import('/__plumber__/shape/survey.js'); return { ...survey(window, location.host), tall: innerHeight }; });
+    const eye = seenAt({ ...read, shot, again: shot }); if (eye) delete eye.map;
+    await page.evaluate(async (eye) => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.v = await shapeView(window, { eye }); await window.v.open(); }, eye);
+    return page;
+  };
+  // the paragraph set in pixels, apart from the rest, takes the body's size; T again leaves its style as it was
+  const page = await open('scale'), odd = page.locator('.odd'), size = () => odd.evaluate((e) => getComputedStyle(e).fontSize);
+  const was = await odd.evaluate((e) => e.getAttribute('style'));
+  assert.equal(await size(), '15px');
+  await page.keyboard.press('t'); await page.waitForTimeout(600);
+  assert.equal(await size(), await page.locator('p').first().evaluate((e) => getComputedStyle(e).fontSize));
+  await page.keyboard.press('t'); await page.waitForTimeout(600);
+  assert.equal(await size(), '15px');
+  assert.equal(await odd.evaluate((e) => e.getAttribute('style')), was);
+  // E numbers where the eye goes and outlines the main action, the labelled filled button
+  const act = await open('action');
+  await act.keyboard.press('e'); await act.waitForTimeout(600);
+  const drawn = await act.evaluate(() => { const r = document.querySelector('[data-plumber-shape]').shadowRoot, o = r.querySelector('.act')?.getBoundingClientRect(), b = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Start a route').getBoundingClientRect(); return { stops: r.querySelectorAll('.stop').length, around: !!o && o.left < b.left && o.right > b.right && o.top < b.top && o.bottom > b.bottom }; });
+  assert.ok(drawn.stops >= 3, JSON.stringify(drawn));
+  assert.ok(drawn.around, JSON.stringify(drawn));
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

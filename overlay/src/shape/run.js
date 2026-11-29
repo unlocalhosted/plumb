@@ -358,7 +358,7 @@ function jobs(palette) {
 // the looks drawn once or twice, each folded into the nearest style of its role (section 33), said in words
 function tidy(text, STYLE) {
   return folds(text, STYLE).map((f) => (f.why ? { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : 'differs from every style of its role in three things or more: drawn its own way, and left' }
-    : { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.style ? `style ${f.style + 1}` : 'its token', change: unlike(f.from, f.to) }));
+    : { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to) }));
 }
 
 // The page's own design system, written as tokens (section 29). Every primitive gives one part: the roles give the

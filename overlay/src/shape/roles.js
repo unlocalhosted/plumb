@@ -133,26 +133,31 @@ export const contrast = (a, b) => { const x = lum(a), y = lum(b); return x == nu
 // contrast WCAG 2, 1.4.11, asks of parts of an interface told apart), with the fewest parts of the look to change,
 // a colour costing one more where two of the role's styles differ by colour alone (then the colour tells them apart).
 // A fold changes one or two things (ours); a look three or more apart from every style is drawn its own way.
-//   folds(list, STYLE) → [{ role, pieces, text, from, to, main, style, why, ground }]
+// Plain text roles are named by their size against the body (smaller, larger), so a one-off plain look may fold into
+// the nearest plain style of any of them; between two as near, the nearer size.
+//   folds(list, STYLE) → [{ role, pieces, text, from, to, main, into, style, why, ground }]
 //     from, to   the look now and the look it would take; `to` is null when it is left, and `why` says why:
 //                'ground' (no style of its role on a ground like its own) or 'far' (three things or more from all)
-//     style      which of the role's styles it goes to: 0 its token, 1 its second style, …
+//     into       the role it goes to (its own, or for plain text another plain text role); style: which of that role's
+//                styles, 0 its token, 1 its second, …
 export function folds(list, STYLE = 3) {
-  const out = [];
+  const out = [], stylesOf = (r) => r.looks.map((l, k) => ({ l, k, role: r.name })).filter(({ l, k }) => !k || l.pieces >= STYLE);
+  const plainStyles = list.filter((r) => r.kind === 'text' && r.looks?.length).flatMap(stylesOf);
   for (const r of list) {
     if (!r.looks?.length || r.kind === 'box' || r.kind === 'picture') continue;
-    const styles = r.looks.map((l, k) => ({ l, k })).filter(({ l, k }) => !k || l.pieces >= STYLE);
+    const own = stylesOf(r), styles = r.kind === 'text' ? plainStyles : own;
     const parts = (l) => (l.look ?? '').split('|'), only = (a, b) => { const d = parts(a).map((v, j) => (v !== parts(b)[j] ? j : -1)).filter((j) => j >= 0); return d.length === 1 && d[0] === 3; };
-    const telling = styles.some((x) => styles.some((y) => x !== y && only(x.l, y.l)));
+    const telling = own.some((x) => own.some((y) => x !== y && only(x.l, y.l)));
     for (const l of r.looks.slice(1)) {
       if (l.pieces >= STYLE) continue;
       const q = parts(l), cost = (apart) => apart.length + (telling && apart.includes(3) ? 1 : 0);
       const alike = (a, b) => a === b || (contrast(a, b) ?? 1) < 3;
-      const near = styles.filter(({ l: m }) => alike(m.ground, l.ground)).map(({ l: m, k }) => ({ k, m, apart: parts(m).map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => cost(a.apart) - cost(b.apart))[0];
+      const gap = (m) => Math.abs((m.size ?? 0) - (l.size ?? 0));
+      const near = styles.filter(({ l: m }) => alike(m.ground, l.ground)).map(({ l: m, k, role }) => ({ k, m, role, apart: parts(m).map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => cost(a.apart) - cost(b.apart) || gap(a.m) - gap(b.m))[0];
       const base = { role: r.name, pieces: l.pieces, text: (l.text ?? '').slice(0, 24), from: l.look, main: r.looks[0].look, ground: l.ground };
       if (!near) out.push({ ...base, to: null, why: 'ground' });
       else if (cost(near.apart) > 2) out.push({ ...base, to: null, why: 'far' });
-      else out.push({ ...base, to: near.m.look, style: styles.findIndex((x) => x.k === near.k), why: null });
+      else out.push({ ...base, to: near.m.look, into: near.role, style: styles.filter((x) => x.role === near.role).findIndex((x) => x.k === near.k), why: null });
     }
   }
   return out.sort((a, b) => b.pieces - a.pieces);

@@ -16,7 +16,8 @@
   `--system` writes the page's own design system as CSS custom properties, named by role, with colours named by
   their job, each style a role is drawn in, and the looks drawn once or twice proposed as folds. Over several routes
   it writes one sheet for the site and names the pages that depart from it. The reading also finds the page's main
-  action and says whether the eye goes to it.
+  action (the labelled button that stands out most) and says whether the eye goes to it. In `--live`, T shows the
+  page drawn with its tidier system and E numbers where the eye goes. A page is read as soon as it stops drawing.
 
 ## 0.8.0 · 2026-11-28
 

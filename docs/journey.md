@@ -8578,6 +8578,43 @@ into its own browser. Your app isn't changed.", then the findings.
   left, and five folds bring the sheet to 580 of 582.
 - **Media hooks:** the folds comment beside the pieces it names.
 
+### 217. The page tidied in front of you, and the eye drawn on it (2026-11-30)
+
+- **The itch:** the tidier sheet and the eye's stops were text in a terminal. A designer judges them by looking at
+  the page.
+- **How we found it:** the owner wants the engine to feel like magic. The live window could already draw the page's
+  lines, so it was the place.
+- **The system behind it:** the live view knew only misses one at a time; the system readings stayed in the command.
+- **What we tried, what we chose and why:** two modes of the live view, each a state of its table. T restyles every
+  one-off look like an element the page already draws in its target style, outlines what changed and rings what is
+  left. E numbers the eye's first five stops and outlines the main action. The first pictures failed our own bar:
+  numbers sat on words ("ry a problem"), the page's lines stayed drawn, the caption sat on the page's own toolbar,
+  and the lit miss stayed in eye mode. Numbers now take the first place clear of words, everything else steps back,
+  and the caption moved to the bottom left. Leaving a mode left two `transition` styles behind on elements given
+  several changes; undo now runs last-first and the page goes back to the letter.
+- **The fix and the proof:** on the owner's home page E lights "Try a problem" as stop 2; on the problems page T
+  restyles seven pieces and leaves two. A test checks the restyle and that the page goes back exactly.
+- **Media hooks:** the home page with numbered stops, the problems page
+  tidied.
+
+### 218. The main action that stands out, and a read that waits less (2026-11-30)
+
+- **The itch:** checked by eye on six saved pages, the main action was wrong on two. "View Resume", white on a near
+  white page, was named over the dark "Get in Touch"; on a dark page painted by a wrapper, a grey demo button won.
+  And the command took 10 to 15 seconds a page.
+- **How we found it:** pictures of each page with the eye view drawn on it; times kept with each reading.
+- **The system behind it:** the main action was picked by size, and emphasis was never measured. The wait for a page
+  to go still sampled a count every half second after a fixed wait.
+- **What we tried, what we chose and why:** a main action's fill must stand out at 3:1 from what is behind it (WCAG
+  2, 1.4.11), and the one that stands out most wins; each button is measured against the fill behind it, not the
+  page's. Sentences with a link no longer compete. The wait now watches the count in the page every tenth of a
+  second, and ends when it holds or when no new count appears. Speeding up the eye was set aside: its cost is the
+  published model's first blur.
+- **The fix and the proof:** both wrong pages now name the button a person would; a tonal "Sign up" is no longer
+  called a main action. The problems page reads in 8.7 to 10.6 seconds where it took 12.2; system design in 7.4
+  where it took 10.5, with the same things read. The home page still takes 9 seconds: it draws for eight.
+- **Media hooks:** the "Get in Touch" page before and after.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11035,6 +11072,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   (entry 214).
 - `plumber shape --system` over several routes writes one sheet for the whole site and names the pages that depart
   from it (entry 215).
+- `plumber shape --live`: T shows the page drawn with its tidier system, E numbers where the eye goes and outlines
+  the main action; the main action is now the button that stands out most from what is behind it (entries 217, 218).
+- `plumber shape` reads a page 2 to 3.5 seconds sooner on pages that have finished drawing (entry 218).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).
