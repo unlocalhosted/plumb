@@ -68,7 +68,7 @@ Usage: plumber [check] [--json] [--verbose] [--root <dir>] [--config <path>]
        plumber check [--base <git-ref>] [--changed] [--strict-ledger]
        plumber check [--sarif | --agent [--top <n>|all] | --format github]
        plumber census --url <dev server> [--routes / /settings] [--max <n>] [--json]
-       plumber shape [--url <dev server>] [<route>] [--narrow <width>] [--text-size <px>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--json]
+       plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--json]
        plumber craft [--url <dev server>] [--routes / /settings] [--json] [--sarif <file>] [--timeout <ms>] [--only <check,check>] [--no-pairs] [--no-probe] [--probe drag] [--probe-budget <n>] [--scope <selector>] [--record-probe <dir>] [--judge]
        plumber agent-docs
        plumber install [--ci] [--list] [--agent <name> ...] | install --hooks [--list]
@@ -169,7 +169,7 @@ async function main(): Promise<void> {
   if (args.values.decline?.length && command !== 'propose') throw new UsageError('--decline requires plumber propose.\n  → plumber propose --decline spacing=13px');
   if (args.values.decline?.length && args.values.write) throw new UsageError('Choose --decline or --write.\n  → plumber propose --write');
   if (!Object.hasOwn(commandFlags, command)) throw new UsageError(unknownName('command', command, Object.keys(commandFlags)));
-  if (command === 'craft' || command === 'census' ? false : command === 'shape' ? args.positionals.length > 2 : (explaining || inspecting || comparingTokens || command === 'fix' || command === 'apply') ? args.positionals.length !== 2 : command === 'accept' || command === 'undo' ? args.positionals.length > 2 : args.positionals.length > 1) {
+  if (command === 'craft' || command === 'census' ? false : command === 'shape' ? false : (explaining || inspecting || comparingTokens || command === 'fix' || command === 'apply') ? args.positionals.length !== 2 : command === 'accept' || command === 'undo' ? args.positionals.length > 2 : args.positionals.length > 1) {
     throw new UsageError(`Unexpected arguments for plumber ${command}.\n  → plumber --help`);
   }
   if (args.values.json && ['install', 'doctor'].includes(command)) throw new UsageError(`plumber ${command} prints text; remove --json.\n  → plumber ${command}`);
@@ -360,7 +360,16 @@ async function main(): Promise<void> {
       return;
     }
     const { launchChromium } = await import('./craft-run.js');
-    const { shapeRun, formatShape } = await import('../overlay/src/shape/run.js');
+    const { shapeRun, shapeSite, formatShape, formatSite } = await import('../overlay/src/shape/run.js');
+    // Several routes: the site's pages read together, each as it is and what they say differently (section 25)
+    const routes = args.positionals.slice(1);
+    if (routes.length > 1) {
+      const browser = await launchChromium();
+      let site;
+      try { site = await shapeSite(browser, { ...ask, addresses: routes.map(r => new URL(r, args.values.url).href) }); } finally { await browser.close(); }
+      process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...site }, null, 2)}\n` : formatSite(site));
+      return;
+    }
     const browser = await launchChromium();
     let reading;
     try {

@@ -49,7 +49,7 @@ npx plumber shape --url http://localhost:5173/ settings --narrow 390
 ```
 
 - `--url <address>` is your dev server. Without it, Plumber reads the one running in this project.
-- A route after the command is the page to read. The default is `/`.
+- A route after the command is the page to read. The default is `/`. With several routes, it reads the pages together and says where they draw a heading level or their shared header differently.
 - `--width <px>` is how wide the page is read. The default is 1440.
 - `--narrow <px>` reads the page again at a second width, and says what it keeps and what misses there.
 - `--text-size <px>` reads the page again with the browser’s text size set larger, as a person can set it, and says whether its headings still read as headings.

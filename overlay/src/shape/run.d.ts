@@ -5,4 +5,7 @@ export type ShapeReading = Record<string, unknown>;
 export function shapeRun(browser: import('playwright').Browser, ask: ShapeAsk): Promise<ShapeReading>;
 /** The reading drawn on the page in a window; resolves when the window is closed. `said` is called once it is drawn. */
 export function shapeLive(browser: import('playwright').Browser, ask: { address: string; wait?: number; timeout?: number; said?: (found: { lines: number; misses: number }) => void }): Promise<{ lines: number; misses: number }>;
+/** Several pages of one site read together. */
+export function shapeSite(browser: import('playwright').Browser, ask: Omit<ShapeAsk, 'address'> & { addresses: string[] }): Promise<{ pages: ShapeReading[]; across: Record<string, unknown> }>;
+export function formatSite(site: { pages: ShapeReading[]; across: Record<string, unknown> }): string;
 export function formatShape(reading: ShapeReading): string;

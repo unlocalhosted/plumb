@@ -8424,6 +8424,22 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the owner's problems page at 16px and at 24px, side by side, with its section headings and
   the body they head.
 
+### 206. Pages of one site, read together (2026-11-29)
+
+- **The itch:** a page was always judged alone. A designer also asks whether a page speaks its site's language.
+- **How we found it:** the scope review: "one language" was named on the first day and never built.
+- **The system behind it:** every reading took one address.
+- **What we tried, what we chose and why:** the first form compared every role across pages and set a short
+  monospaced label on a list page, which that page calls its body, against the paragraphs of another. Body is
+  named within a page, so only what is the same thing on every page is compared: heading levels, which the
+  markup names, and the same words in the same place, which are the site's own header and footer.
+- **The fix and the proof:** `plumber shape` takes several routes and says each page in one line, then what
+  they draw differently. On two made pages sharing a header it finds the drifted heading level and the drifted
+  header link and nothing else; a test case covers it. On the owner's app it finds only the menu item that marks
+  the section you are in, and says that such an item is drawn apart on purpose. *Not run on another real site's
+  pages: none that can be served now has several.*
+- **Media hooks:** none.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10586,6 +10602,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: the reading names the roles a page's text plays and holds them against the eye and
   against a larger text size; a heading that stops reading as one when a person turns up their text is said.
   [Entry 205](#205-primitives-that-combine-roles-2026-11-29)
+- Also in the local build: `plumber shape` takes several routes and says where the pages of one site draw a heading
+  level or their shared header differently.
+  [Entry 206](#206-pages-of-one-site-read-together-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)

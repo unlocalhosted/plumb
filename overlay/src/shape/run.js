@@ -24,7 +24,7 @@ import { png } from './png.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
 
-export async function shapeRun(browser, { address, width = 1440, narrow: narrowWidth = null, text: textSize = null, press = null, wait = 1500, picture = null, timeout = 60000 }) {
+export async function shapeRun(browser, { address, width = 1440, narrow: narrowWidth = null, text: textSize = null, press = null, wait = 1500, picture = null, timeout = 60000, pieces = false }) {
   const readAt = async (width, keep = false, fontSize = null) => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
     // A person's own text size: the browser's default, which text set in rem and em follows and text set in px does
@@ -138,6 +138,8 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   }
   const kept = narrow && survives(data.shape, narrow.shape);
   if (larger) delete larger.shape;
+  // every piece of text with its role, size and look, for a reading of several pages together
+  if (pieces) data.pieces = data.shape?.sized ?? [];
   if (kept) data.narrow = { width: narrow.width, things: narrow.things, shown: narrow.shown, reach: narrow.reach, screen: narrow.screen, kept, recipe: narrow.recipe, misses: narrow.misses, busy: narrow.busy };
   delete data.shape;
   if (data.eye) data.eye.map = { width: data.eye.map.width, height: data.eye.map.height, cell: data.eye.map.cell, values: Array.from(data.eye.map.map, (v) => Math.round(v * 1000) / 1000) };
@@ -165,6 +167,71 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   said(found);
   await page.waitForEvent('close', { timeout: 0 }).catch(() => {});
   return found;
+}
+
+const drawn = (x) => `${x.size}px${x.weight >= 600 ? ' bold' : x.weight >= 500 ? ' medium' : ''}`;
+// how a second look differs from a role's first, in words: only what differs is said (the parts of a look, in
+// the order the page reader builds it: typeface, size, weight, colour, underline, case, slant, box, strength, mark)
+const unlike = (a, b) => {
+    const p = (a ?? '').split('|'), q = (b ?? '').split('|'), said = [];
+    if (p[0] !== q[0]) said.push(`in ${q[0]}`);
+    if (p[1] !== q[1] || p[2] !== q[2]) said.push(drawn({ size: parseFloat(q[1]), weight: Number(q[2]) }));
+    if (p[3] !== q[3]) said.push(`in ${q[3]}`);
+    if (p[4] !== q[4]) said.push(q[4] ? 'underlined' : 'not underlined');
+    if (p[5] !== q[5]) said.push(q[5] === 'uppercase' ? 'in capitals' : q[5] === 'none' ? 'in its own case' : q[5]);
+    if (p[6] !== q[6]) said.push(q[6]);
+    if (p[7] !== q[7]) said.push(q[7] ? 'in a box' : 'out of a box');
+    if (p[8] !== q[8]) said.push('fainter or stronger');
+    if (p[9] !== q[9]) said.push(q[9] ? 'with a mark' : 'without a mark');
+    return said.join(', ') || 'another way';
+};
+
+// Several pages of one site read together (section 25): each page as it is, and what its pages say differently.
+// A role drawn one way on one page and another way on the next is a site that speaks two languages; so are the same
+// words, found once on every page (a shared header, a footer), drawn differently from page to page.
+export async function shapeSite(browser, ask) {
+  const pages = [];
+  for (const address of ask.addresses) pages.push(await shapeRun(browser, { ...ask, address, pieces: true }));
+  const read = pages.filter((p) => p.things), across = { roles: [], shared: [] };
+  // each role's main look on each page that has it, with how many pieces carry it there
+  const roleLooks = new Map();
+  // Only roles the markup names the same on every page are compared: a heading level is the page's own word, the same
+  // on each page. Body and the other text are named within a page (by which carries the most words), so on a list page
+  // and an article they are different things and are not set against each other.
+  for (const p of read) for (const r of p.roles?.list ?? []) { if (r.kind !== 'heading') continue; const m = roleLooks.get(r.name) ?? roleLooks.set(r.name, []).get(r.name); m.push({ page: p.address, look: r.looks[0].look, size: r.size, weight: r.weight, pieces: r.looks[0].pieces }); }
+  for (const [name, list] of roleLooks) {
+    if (list.length < 2) continue;
+    const ways = new Map(); for (const x of list) (ways.get(x.look) ?? ways.set(x.look, []).get(x.look)).push(x);
+    if (ways.size > 1) across.roles.push({ name, ways: [...ways.values()].sort((a, b) => b.length - a.length).map((xs) => ({ look: xs[0].look, size: xs[0].size, weight: xs[0].weight, pages: xs.map((x) => x.page) })) });
+  }
+  // The same words in the same place on every page read: the site's own header and footer. Once on each page, and
+  // not a link to the page itself (a link that marks where you are is drawn apart on purpose, and is left out).
+  const once = read.map((p) => { const c = new Map(); for (const [text, role, , look, x, y] of p.pieces ?? []) { if (!text) continue; const k = c.get(text); c.set(text, k ? null : { role, look, x, y }); } return c; });
+  if (once.length >= 2) for (const [text, first] of once[0]) {
+    if (!first || /^Heading /.test(first.role ?? '') || !once.every((c) => c.get(text) && Math.abs(c.get(text).x - first.x) <= 1 && Math.abs(c.get(text).y - first.y) <= 1)) continue; // headings are compared as roles
+    const looks = once.map((c, k) => ({ look: c.get(text).look, page: read[k].address }));
+    if (new Set(looks.map((l) => l.look)).size > 1) across.shared.push({ text, looks });
+  }
+  for (const p of pages) delete p.pieces;
+  return { pages, across };
+}
+
+export function formatSite(site) {
+  const { pages, across } = site, many = (n, one, more) => `${n} ${n === 1 ? one : more}`, path = (a) => { try { return new URL(a).pathname; } catch { return a; } };
+  const out = [`${many(pages.length, 'page', 'pages')} of one site, read together`, ''];
+  out.push('EACH PAGE');
+  for (const p of pages) {
+    if (!p.things) { out.push(`  ${path(p.address).padEnd(16)} nothing is drawn${p.failed?.length ? ` (a connection failed: ${p.failed[0]})` : ''}`); continue; }
+    const m = p.misses, total = m.edges.length + m.spaces.length + m.sizes.length + m.shapes.length + m.copies.length, B = p.busy, screens = Math.max(1, (p.reach ?? 0) / Math.max(1, p.screen ?? 900));
+    out.push(`  ${path(p.address).padEnd(16)} ${String(p.things).padStart(5)} things, ${many(p.roles?.list?.length ?? 0, 'role', 'roles')}, ${many(total, 'miss', 'misses')}${B ? `, ${Math.round(B.bits / screens)} bits a screen` : ''}`);
+  }
+  out.push('', 'ACROSS ITS PAGES  (what the pages say differently)');
+  for (const r of across.roles) out.push(`  ${r.name} is drawn ${many(r.ways.length, 'way', 'ways')}: ${r.ways.map((w, k) => `${k ? unlike(r.ways[0].look, w.look) : drawn(w)} on ${w.pages.map(path).join(', ')}`).join('; ')}.`);
+  for (const s of across.shared.slice(0, 8)) out.push(`  "${s.text.slice(0, 40)}", in the same place on every page, is drawn ${new Set(s.looks.map((l) => l.look)).size} ways: ${s.looks.map((l, k) => `${k && l.look !== s.looks[0].look ? unlike(s.looks[0].look, l.look) : drawn({ size: parseFloat(l.look.split('|')[1]), weight: Number(l.look.split('|')[2]) })} on ${path(l.page)}`).join('; ')}.`);
+  if (across.shared.length > 8) out.push(`  and ${across.shared.length - 8} more pieces of shared text.`);
+  if (!across.roles.length && !across.shared.length) out.push('  nothing: every heading level, and every piece of text the pages share, is drawn the same way on each.');
+  out.push('  (Heading levels, and text in the same place on every page, are compared. Body and other text are named within each page, and are not. A menu item that marks the section you are in is drawn apart on purpose.)');
+  return out.join('\n') + '\n';
 }
 
 export function formatShape(data) {
@@ -219,22 +286,6 @@ export function formatShape(data) {
   // the roles its text plays (section 24)
   const R = data.roles;
   if (R?.list?.length) {
-    const drawn = (x) => `${x.size}px${x.weight >= 600 ? ' bold' : x.weight >= 500 ? ' medium' : ''}`;
-    // how a second look differs from a role's first, in words: only what differs is said (the parts of a look, in
-    // the order the page reader builds it: typeface, size, weight, colour, underline, case, slant, box, strength, mark)
-    const unlike = (a, b) => {
-      const p = (a ?? '').split('|'), q = (b ?? '').split('|'), said = [];
-      if (p[0] !== q[0]) said.push(`in ${q[0]}`);
-      if (p[1] !== q[1] || p[2] !== q[2]) said.push(drawn({ size: parseFloat(q[1]), weight: Number(q[2]) }));
-      if (p[3] !== q[3]) said.push(`in ${q[3]}`);
-      if (p[4] !== q[4]) said.push(q[4] ? 'underlined' : 'not underlined');
-      if (p[5] !== q[5]) said.push(q[5] === 'uppercase' ? 'in capitals' : q[5] === 'none' ? 'in its own case' : q[5]);
-      if (p[6] !== q[6]) said.push(q[6]);
-      if (p[7] !== q[7]) said.push(q[7] ? 'in a box' : 'out of a box');
-      if (p[8] !== q[8]) said.push('fainter or stronger');
-      if (p[9] !== q[9]) said.push(q[9] ? 'with a mark' : 'without a mark');
-      return said.join(', ') || 'another way';
-    };
     out.push('ITS ROLES  (what each kind of text is for, from how it is drawn, what it does and what the markup calls it)');
     for (const r of R.list) {
       const more = r.looks.slice(1), shown = more.slice(0, 3).map((x) => `${unlike(r.looks[0].look, x.look)} ×${x.pieces}`).join('; ');
