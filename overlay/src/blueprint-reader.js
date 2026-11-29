@@ -126,8 +126,7 @@ export class Reader {
       // the page again: it will change again in a moment, and it is not judged while it moves (live.js)
       const records = quiet(all);
       if (!records.length) return;
-      const pinned = this.#host.pinnedElement;
-      const relevant = records.some((r) => !r.target.closest?.('plumb-overlay') && r.target !== pinned && (!this.#scope || this.#scope.contains(r.target)) && (r.type === 'childList' || r.attributeName === 'class' || r.attributeName === STAMP_ATTRIBUTE));
+      const relevant = records.some((r) => !r.target.closest?.('plumb-overlay') && (!this.#scope || this.#scope.contains(r.target)) && (r.type === 'childList' || r.attributeName === 'class' || r.attributeName === STAMP_ATTRIBUTE));
       if (relevant) { this.#changed(); if (handsBusy()) whenIdle(this.#scanLater); else this.#throttled(() => this.#scan(true)); }
     });
     this.#mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'open', 'hidden', STAMP_ATTRIBUTE] });

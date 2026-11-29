@@ -76,26 +76,6 @@ function useDrifts(root) {
   return fixed;
 }
 
-// The part Plumber's reading is open on, if it's on this card (the overlay says when it pins and unpins).
-function useReading(box) {
-  const [part, setPart] = useState(null);
-  useEffect(() => {
-    const pin = (e) => setPart(box.current?.contains(e.detail.element) ? e.detail.element : null);
-    const unpin = () => setPart(null);
-    addEventListener('plumb:pin', pin);
-    addEventListener('plumb:unpin', unpin);
-    return () => (removeEventListener('plumb:pin', pin), removeEventListener('plumb:unpin', unpin));
-  }, [box]);
-  // the part lifts while it's read; the lift is a translate, so it never fights the overlay's style previews
-  useEffect(() => {
-    if (!part) return;
-    part.style.transition = 'translate 300ms cubic-bezier(.2,.8,.2,1)';
-    part.style.translate = '0 -2px';
-    return () => (part.style.translate = '');
-  }, [part]);
-  return part;
-}
-
 function useParts(box, deps) {
   const [rects, setRects] = useState({});
   useLayoutEffect(() => {
@@ -140,7 +120,7 @@ function useZero(done) {
   return stage;
 }
 
-// Opens Plumber's own reading on a part, the same as Alt-clicking it.
+// Opens Blueprint on a part, the same as Alt-clicking it.
 function inspect(el) {
   document.querySelector('plumb-overlay')?.pin?.(el);
 }
@@ -149,7 +129,6 @@ export function Hero() {
   const page = usePage();
   const box = useRef(null);
   const fixed = useDrifts(box);
-  const reading = useReading(box);
   const rects = useParts(box, [fixed.size]);
   const [shown, setShown] = useState(false);
   const narrow = useNarrow();
@@ -230,22 +209,8 @@ export function Hero() {
         </AnimatePresence>
       </div>
 
-      {/* while Plumber reads a part, the page dims around the stage */}
-      <AnimatePresence>
-        {reading && (
-          <motion.div
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-0 z-(--z-dim) bg-foreground/8"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          />
-        )}
-      </AnimatePresence>
-
       {/* the stage: the drifted card, held on a blue panel, the field breathing inside it */}
-      <div className={`relative flex min-h-130 ${reading ? 'z-(--z-bar)' : ''} flex-col overflow-hidden rounded-lg bg-stage p-6 text-stage-foreground shadow-lift lg:col-span-7 max-sm:min-h-105`}>
+      <div className="relative flex min-h-130 flex-col overflow-hidden rounded-lg bg-stage p-6 text-stage-foreground shadow-lift lg:col-span-7 max-sm:min-h-105">
         <Field turbulence={zero >= 2 ? 0 : Math.max(left / HERO_DRIFTS.length, done ? 1 / HERO_DRIFTS.length : 0)} />
         <div className="relative z-(--z-raised) flex items-center gap-3">
           <span className="rounded-full bg-stage-foreground/15 px-3 py-1 font-mono text-sm">DriftedCard.jsx</span>

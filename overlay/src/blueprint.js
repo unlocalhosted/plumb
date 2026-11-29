@@ -99,7 +99,7 @@ export class Blueprint {
   #craft; #items = []; #selection; #changes; #holding = false;
   #scope = null; // an Alt+click: the element read, with what's inside it; null is the whole page (Alt+B)
 
-  // host: the overlay element (readMarks, pin, pinnedElement, occluders); root: its shadow root;
+  // host: the overlay element (readMarks, pin, occluders); root: its shadow root;
   // theme: { decisions() } for the craft engine's scales (craft.js)
   constructor(host, root, { onState, onProgress, theme, onSelect } = {}) {
     this.#host = host;
