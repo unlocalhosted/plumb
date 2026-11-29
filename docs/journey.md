@@ -8356,6 +8356,29 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the Alt card on Twenty naming its line; the logo's findings before (on the skeleton) and after (on
   the Avatar); a count of placed elements before and after, by page.
 
+### 182. Words that only looked as if they touched (2026-11-29)
+
+- **The itch:** on Twenty, more than half of plumber's wrong findings (22 of 37 places) said one text was drawn on top
+  of another, and in every one the words stood clear on the page.
+- **How we found it:** Twenty's answer key (entry 181). Each wrong place was opened and the reason written down.
+- **The system behind it:** the check compared the full extent of each piece of text, not the part a person can see.
+  It already dropped text that was mostly clipped. It still measured all of whatever was left, and it treated every
+  box that clips as cutting at its own edge. Three things on Twenty hid text in ways it missed:
+  - A name cut short with an ellipsis was measured as if its hidden letters ran on into the next cell.
+  - Twenty's button keeps a "..." for its loading state in a box that cuts away its own left 24px. At rest the dots
+    are never seen, but the check counted them as drawn over the button's words.
+  - The table's sticky footer is filled white and covers the last row. It is written as `color(display-p3 1 1 1)`, a
+    colour form plumber skips when judging colours. Because of that, the footer looked unfilled, and the row under
+    it looked as if it shared the footer's surface.
+- **The fix:** only the part of the text left in sight is measured. A box that clips with `inset()` cuts where the
+  inset says. Whether a box is filled is read from its alpha in any colour space. This is separate from the colour
+  reader, which still leaves `display-p3` unjudged.
+- **The proof:** on the 10 Twenty pages that had these places, a run of just this check now finds none (was 22
+  places). The test with crafting-ui's two real collisions and five lookalikes still passes: the real two are found
+  and the lookalikes are not. On the answer key, plumber is now right on 92% of judged places (from 86%) and 90% of
+  distinct ones (from 79%).
+- **Media hooks:** the Twenty people table, its footer over the last row, before and after.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -10026,6 +10049,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)
+- Plumber no longer says two texts touch when one of them is hidden (cut off by an ellipsis, clipped away, or under
+  a sticky footer). On Twenty that removes 22 false alarms, and plumber is right on 92% of judged places, up from 86%.
+  [Entry 182](#182-words-that-only-looked-as-if-they-touched-2026-11-29)
 
 - The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
   change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title

@@ -538,10 +538,9 @@ and none in `web/design/parts`.
 
 Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinct places plumber gets wrong. By cause:
 
-- **Text drawn over text, measured where it is hidden (22).** The check measures a text's whole box, but the part
-  it counts is clipped by its table cell, cut by an ellipsis, hidden by a clip-path (Twenty's button keeps a second,
-  clipped label for its width animation), or under the table's sticky footer. Fixing this one cause would take the
-  score on judged places from 86% to about 93%.
+- ~~**Text drawn over text, measured where it is hidden (22).**~~ Fixed 2026-11-29 (journey entry 182): only the part
+  of the text in sight is measured, `inset()` clips cut where they say, and a fill counts in any colour space. The
+  score on judged places is now 92%.
 - **Cut-off text with a tooltip (3).** Twenty shows the rest of a cut-off text in a hover tooltip
   (`OverflowingTextWithTooltip`, `AppTooltip` anchored by id), which the check doesn't see.
 - **Corner radius on an icon (2).** "Concentric corners" judged an icon's `<svg>`, which has no drawn box.

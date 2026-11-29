@@ -2583,7 +2583,7 @@ function textLines(facts) {
   const blockOf = (el) => { for (let n = el; n; n = n.parentElement) { const d = facts.style(n).display; if (!/^inline/.test(d) && d !== 'contents') return n; } return document.body; };
   // the painted thing the words are drawn on: the nearest box with a fill of its own
   const surfaces = new Map();
-  const surfaceOf = (el) => { if (!el || el === document.body) return document.body; let v = surfaces.get(el); if (!v) { const st = facts.style(el), bg = rgb(st.backgroundColor); v = (bg && bg[3] > 0.5) || st.backgroundImage !== 'none' ? el : surfaceOf(el.parentElement); surfaces.set(el, v); } return v; };
+  const surfaceOf = (el) => { if (!el || el === document.body) return document.body; let v = surfaces.get(el); if (!v) { const st = facts.style(el); v = fillAlpha(st.backgroundColor) > 0.5 || st.backgroundImage !== 'none' ? el : surfaceOf(el.parentElement); surfaces.set(el, v); } return v; };
   // the box the words can be seen in: every box above them that clips, met together (a rolling number's window)
   const clips = new Map();
   const clipOf = (el) => {
@@ -2592,8 +2592,9 @@ function textLines(facts) {
     const up = clipOf(el.parentElement), st = facts.style(el);
     let v = up;
     if (st.overflow !== 'visible' || st.clipPath !== 'none') {
-      const r = facts.rect(el);
-      v = up ? { left: Math.max(r.left, up.left), top: Math.max(r.top, up.top), right: Math.min(r.right, up.right), bottom: Math.min(r.bottom, up.bottom) } : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      const r = facts.rect(el), cut = insetOf(st.clipPath, r);
+      const box = { left: r.left + cut[3], top: r.top + cut[0], right: r.right - cut[1], bottom: r.bottom - cut[2] };
+      v = up ? { left: Math.max(box.left, up.left), top: Math.max(box.top, up.top), right: Math.min(box.right, up.right), bottom: Math.min(box.bottom, up.bottom) } : box;
     }
     clips.set(el, v);
     return v;
@@ -2616,17 +2617,41 @@ function textLines(facts) {
       for (const q of range.getClientRects()) {
         if (q.width <= 2 || q.height <= 2) continue;
         // more than half of it cut away by a box that clips: not something anyone reads
+        // and only the part left in sight is measured: a name cut with an ellipsis ends at its cell's edge, not where its
+        // hidden letters would run on into the next cell (Twenty's tables, 2026-11-29)
+        let left = q.left, right = q.right;
         if (clip) {
           const w = Math.min(q.right, clip.right) - Math.max(q.left, clip.left), h = Math.min(q.bottom, clip.bottom) - Math.max(q.top, clip.top);
           if (w <= 0 || h <= 0 || w * h < q.width * q.height / 2) continue;
+          left = Math.max(q.left, clip.left); right = Math.min(q.right, clip.right);
         }
         const base = q.top + (q.height - (m.ascent + m.descent)) / 2 + m.ascent;
-        all.push({ el, block, surface, placed, left: q.left, right: q.right, capTop: base - m.capHeight, base, space, size, words: n.nodeValue.trim().replace(/\s+/g, ' ') });
+        all.push({ el, block, surface, placed, left, right, capTop: base - m.capHeight, base, space, size, words: n.nodeValue.trim().replace(/\s+/g, ' ') });
       }
     }
   }
   LINES.set(facts, all);
   return all;
+}
+// how opaque a fill is, in any colour space: whether a box is painted doesn't need its colour placed (Twenty fills its
+// sticky table footer with color(display-p3 1 1 1), which rgb() leaves unjudged, so the rows under it read as collisions)
+function fillAlpha(css) {
+  const c = rgb(css);
+  if (c) return c[3];
+  const m = /^\w+\((.*)\)$/.exec(String(css ?? '').trim());
+  if (!m) return 0;
+  const a = m[1].split('/')[1];
+  return a === undefined ? 1 : a.trim().endsWith('%') ? parseFloat(a) / 100 : parseFloat(a);
+}
+// what a clip-path: inset(…) cuts off each side, in px [top, right, bottom, left]; a box that cuts its own edge in hides
+// what sits there (Twenty's Button keeps a "..." for loading under a 24px left inset: never seen at rest). Other shapes
+// (circle, polygon) are left as the whole box.
+function insetOf(clipPath, r) {
+  const m = /^inset\(([^)]*)\)/.exec(clipPath || '');
+  if (!m) return [0, 0, 0, 0];
+  const v = m[1].replace(/\bround\b.*$/, '').trim().split(/\s+/).map((x, i) => (x.endsWith('%') ? parseFloat(x) / 100 * (i % 2 ? r.width : r.height) : parseFloat(x) || 0));
+  const [t, ri = t, b = t, l = ri] = v;
+  return [t, ri, b, l];
 }
 // two glyphs of one text: each a character or two, and their nearest shared box is one line tall
 function oneWord(a, b, facts) {
