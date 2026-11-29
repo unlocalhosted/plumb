@@ -8242,6 +8242,21 @@ into its own browser. Your app isn't changed.", then the findings.
   shares, which the wide page does not have.
 - **Media hooks:** the owner's printout at two widths.
 
+### 197. How many places compete for the eye (2026-11-29)
+
+- **The itch:** the reading said "nothing on this screen stands out" of the owner's home page, which is a
+  picture and a headline on a bare ground.
+- **How we found it:** reading the owner's printout again while the busy number was being built.
+- **The system behind it:** that line came from a cut-off picked by hand: the first stop pulling less than
+  twice as hard as the fifth.
+- **What we tried, what we chose and why:** the pull that falls on a screen's things is a share for each, and
+  the entropy of those shares, as a power of two, is how many things pulling equally would be as spread. It is
+  printed beside how many things the screen has, so no cut-off is needed.
+- **The fix and the proof:** the owner's home page reads as if 4.2 things pulled equally, of 24; the problems
+  page 18.7 of 88. A dense grid of icons and lists on a saved page reads 39.1 of 70, and a page with one large
+  blue card 4.7 of 43. One sparse page reads higher than it looks to us (14.6 of 34). *Five pages and our eye.*
+- **Media hooks:** the eye pictures of the owner's home and problems pages, side by side.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10298,6 +10313,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: the reading names the palettes a page's looks are made from (typefaces, sizes, weights,
   colours, fills), and at a second width it names what misses there.
   [Entry 196](#196-a-looks-cost-and-the-narrow-pages-misses-2026-11-29)
+- Also in the local build: the reading says how many places compete for the eye on the first screen, in place
+  of a hand-picked cut-off for "nothing stands out".
+  [Entry 197](#197-how-many-places-compete-for-the-eye-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)
