@@ -1323,6 +1323,8 @@ export function mountXray(o) {
     },
     // a note for your agent about the element the card is on, any element, not only one with an issue
     note() { if (shown && !noting) startNote(); },
+    // something the card shows about this element arrived late (its line, asked for when it has no stamp): drawn again
+    redraw(el) { if (el && shown === el) refresh(); },
     // Alt + scroll walked to another level (the parent, or back down): the card and its drawing follow, not pinned
     peek(el) { if (!el?.isConnected || o.paused?.()) return; lastOn = null; zone = null; ready = true; draw(el); },
     // what the card keeps clear of moved: placed again, once a frame at most

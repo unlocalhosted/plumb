@@ -539,6 +539,7 @@ class PlumbOverlay extends HTMLElement {
   #xray = null; #xrayByAlt = false; #xrayResults = null;
   // the X-ray pinned by an Alt-click outside Blueprint: up until a plain click on the page (not on plumber) or Esc
   #xrayPinOff = null;
+  #xrayGone = null; // ends what the X-ray listens for while it is up
   #pinXray() {
     this.#xrayPinOff?.();
     const done = () => { this.#xrayPinOff?.(); if (this.#xray && !this.#blueprint?.active && !this.#armed) this.#toggleXray(); };
@@ -551,7 +552,7 @@ class PlumbOverlay extends HTMLElement {
   } // results said again after a write's reload
   #barSeen = null; // the bar the X-ray card keeps clear of, watched while the X-ray is on
   #toggleXray() {
-    if (this.#xray) { this.#xrayPinOff?.(); this.#barSeen?.disconnect(); this.#barSeen = null; this.#xray.destroy(); this.#xray = null; this.#root.querySelector('.xr-host')?.remove(); this.removeAttribute('data-xray'); return; }
+    if (this.#xray) { this.#xrayPinOff?.(); this.#xrayGone?.abort(); this.#barSeen?.disconnect(); this.#barSeen = null; this.#xray.destroy(); this.#xray = null; this.#root.querySelector('.xr-host')?.remove(); this.removeAttribute('data-xray'); return; }
     this.#ready?.dismiss();
     this.setAttribute('data-xray', '');
     if (!this.#root.querySelector('style[data-xray]')) {
@@ -590,7 +591,23 @@ class PlumbOverlay extends HTMLElement {
       if (f === 'spacing' || f === 'size') { const base = rootPx(getComputedStyle(document.documentElement).getPropertyValue('--spacing') || '0.25rem') || 4; return MULTIPLES.map((n) => [n * base, String(n)]); }
       return BUILT[f] ?? [];
     };
-    const where = (el) => { const p = placeOf(el); if (!p) return null; const m = /^(.*):(\d+):\d+$/.exec(p); return m ? `${m[1]}:${m[2]}` : p; };
+    // An element with no stamp (React 17/18 drawing through styled components, a library's element) still has a line:
+    // the one plumber finds for a click. Asked once per element, then the card is drawn again with it. Twenty's cards
+    // said "not tied to a line yet" for good, though every element on the page had its line (2026-11-29). An edit
+    // plumber applies can move lines, so the answers are dropped then.
+    let located = new WeakMap();
+    this.#xrayGone = new AbortController();
+    addEventListener('plumb:applied', () => { located = new WeakMap(); }, { signal: this.#xrayGone.signal });
+    const where = (el) => {
+      const p = placeOf(el);
+      if (p) { const m = /^(.*):(\d+):\d+$/.exec(p); return m ? `${m[1]}:${m[2]}` : p; }
+      if (!el?.isConnected) return null;
+      if (!located.has(el)) {
+        const asked = located; asked.set(el, null);
+        locate(el).then((at) => { if (at?.file && at.line && located === asked) { asked.set(el, `${at.file}:${at.line}`); this.#xray?.redraw?.(el); } }, () => {});
+      }
+      return located.get(el);
+    };
     const nameOf = (el) => componentOf(el) ?? el.localName;
     const self = this;
     this.#xray = mountXray({
