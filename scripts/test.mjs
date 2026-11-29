@@ -39,6 +39,7 @@ const RESERVE_MB = 2000; // left for the machine and whatever else lives on it
 // Files that cannot share the machine, and why.
 const ALONE = {
   'e2e/session-burst.test.mjs': 'gates on latency',
+  'e2e/blueprint-next-performance.test.mjs': 'gates on latency (Next against Vite)',
   'e2e/bare-page.test.mjs': 'holds port 7331',
   'e2e/packaging.test.mjs': 'rebuilds dist and packs the package',
   'e2e/next-install.test.mjs': 'packs the package',
