@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // bippy (MIT, react-grab's fiber and source layer) ships ES modules that only import each other, so they are served as is.
 const vendor: Record<string, string> = { 'vendor/bippy/source.js': 'source.js', 'vendor/bippy/core.js': 'core.js', 'vendor/bippy/rdt-hook.js': 'rdt-hook.js' };
@@ -27,5 +28,20 @@ export async function overlayClient(module = 'client.js'): Promise<string> {
   }
   // Ship the audited ES modules; an old, untracked overlay/dist bundle must
   // never replace them or silently discard dependency license headers.
-  return readFile(new URL('../../overlay/' + module, import.meta.url), 'utf8');
+  const code = await readFile(new URL('../../overlay/' + module, import.meta.url), 'utf8');
+  return process.env.PLUMBER_SM_TRACE && module.endsWith('.js') ? recorded(module, code) : code;
+}
+
+// PLUMBER_SM_TRACE=<folder>: every step the overlay's machines take is recorded and posted back (sm spec 17), to be
+// checked against their tables with `sm conform <folder>/*.jsonl`. For plumber's own tests and development only: sm is
+// read from PLUMBER_SM (default: ../sm beside this repository), and a file it cannot read is served as it is.
+let instrument: ((file: string, text: string, options: { endpoint: string }) => Promise<{ text: string }>) | null | undefined;
+async function recorded(module: string, code: string): Promise<string> {
+  if (instrument === undefined) {
+    const sm = process.env.PLUMBER_SM ?? new URL('../../../sm', import.meta.url).pathname;
+    try { instrument = (await import(pathToFileURL(join(sm, 'src', 'trace.mjs')).href)).instrument; }
+    catch (err) { instrument = null; console.warn(`[plumber] PLUMBER_SM_TRACE is set, but sm could not be loaded from ${sm}: ${String(err)}`); }
+  }
+  if (!instrument) return code;
+  try { return (await instrument('overlay/' + module, code, { endpoint: '/__plumb/sm-trace' })).text; } catch { return code; }
 }

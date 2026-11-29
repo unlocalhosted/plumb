@@ -3,8 +3,8 @@ import { statePath, stateDirectory } from '../paths.js';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { appendFile, mkdir, rm } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { Session } from './index.js';
@@ -376,6 +376,18 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
     const accept = request.header('accept') ?? '';
     if (method === 'system-page' && /text\/html/.test(accept) && !/application\/json/.test(accept)) {
       return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, body: SYSTEM_PAGE };
+    }
+    // the overlay's recorded steps (PLUMBER_SM_TRACE, hosts/client.ts), appended for `sm conform`; from this machine only
+    if (method === 'sm-trace' && process.env.PLUMBER_SM_TRACE && request.method === 'POST') {
+      const address = (request.peerAddress ?? '').replace(/^::ffff:/i, '');
+      if (address !== '::1' && !address.startsWith('127.')) return refuse(403, 'Steps are taken from this machine only.', 'forbidden');
+      const chunks: Buffer[] = [];
+      for await (const chunk of request.body) chunks.push(Buffer.from(chunk));
+      const steps = (() => { try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return null; } })();
+      if (!Array.isArray(steps)) return refuse(400, 'Steps are a JSON array.', 'bad-request');
+      await mkdir(process.env.PLUMBER_SM_TRACE, { recursive: true });
+      await appendFile(join(process.env.PLUMBER_SM_TRACE, 'runs.jsonl'), steps.map((x) => JSON.stringify(x)).join('\n') + '\n');
+      return { status: 204, headers, body: '' };
     }
     const client = options.client === true && isOverlayModule(method);
     if (client) headers['Cross-Origin-Embedder-Policy'] = 'require-corp';

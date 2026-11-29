@@ -5,6 +5,9 @@
 #   scripts/test-remote.sh browser         arguments go to scripts/test.mjs on the other side
 #   PLUMB_TEST_HOST=other scripts/test-remote.sh
 #   PLUMB_TEST_LANE=name scripts/test-remote.sh    a folder of its own (default: the branch's name)
+#   PLUMB_SM_TRACE=1 scripts/test-remote.sh …   also send sm (../sm, its last commit), record every step the overlay's
+#                                               machines take, and bring the runs back to .test-logs-remote/sm-runs/
+#                                               for `npm run sm -- conform .test-logs-remote/sm-runs/runs.jsonl`
 #
 # Each branch runs in its own folder on the box (projects/ci/<lane>/plumb): two sessions sharing one folder replaced
 # each other's checkout in the middle of a run (2026-11-13).
@@ -27,14 +30,29 @@ trap 'rm -f "$bundle"' EXIT
 git bundle create "$bundle" "refs/heads/$branch" refs/remotes/origin/main >/dev/null 2>&1
 $ssh_ "mkdir -p projects/ci/$lane"
 scp -q -o BatchMode=yes "$bundle" "$host:projects/ci/$lane/plumb.bundle"
+trace=${PLUMB_SM_TRACE:-}
+if [ -n "$trace" ]; then
+  sm=$(cd "$root/../sm" && pwd)
+  smbundle=$(mktemp -t sm-bundle.XXXXXX)
+  git -C "$sm" bundle create "$smbundle" HEAD >/dev/null 2>&1
+  scp -q -o BatchMode=yes "$smbundle" "$host:projects/ci/$lane/sm.bundle"
+  rm -f "$smbundle"
+fi
 
 # The remote side is a script file, never an inline command: an inline `pkill -f` matches its own shell.
 $ssh_ "cat > projects/ci/$lane/run.sh" <<'REMOTE'
 #!/bin/sh
 set -eu
-branch=$1; sha=$2; lane=$3; shift 3
+branch=$1; sha=$2; lane=$3; trace=$4; shift 4
 mkdir -p ~/projects/ci/$lane
 cd ~/projects/ci/$lane
+if [ "$trace" = 1 ]; then
+  # sm beside plumb, where plumber looks for it (hosts/client.ts); installed when its lockfile changed
+  [ -d sm/.git ] || git clone -q sm.bundle sm
+  smlock=$(sha1sum sm/package-lock.json 2>/dev/null || true)
+  git -C sm fetch -q ../sm.bundle HEAD && git -C sm reset -q --hard FETCH_HEAD
+  [ -d sm/node_modules ] && [ "$smlock" = "$(sha1sum sm/package-lock.json)" ] || (cd sm && npm ci > ../sm-ci.log 2>&1)
+fi
 [ -d plumb/.git ] || git clone -q plumb.bundle plumb 2>/dev/null || { git init -q plumb; }
 cd plumb
 if [ -f test.pid ] && kill -0 "$(cat test.pid)" 2>/dev/null; then echo "A run is already going here (pid $(cat test.pid)). Stop it first."; exit 3; fi
@@ -48,12 +66,13 @@ npm run build > build.log 2>&1
 # the two folders with dependencies of their own, as CI installs them; without them their tests cannot start
 [ ! -f site/package.json ] || [ -d site/node_modules ] || npm ci --prefix site > site-ci.log 2>&1 || true
 [ ! -f overlay/showcase/package.json ] || [ -d overlay/showcase/node_modules ] || npm ci --prefix overlay/showcase > showcase-ci.log 2>&1 || true
-rm -rf test.log test.exit mem.log
+rm -rf test.log test.exit mem.log sm-runs
+if [ "$trace" = 1 ]; then export PLUMBER_SM_TRACE="$PWD/sm-runs"; else unset PLUMBER_SM_TRACE; fi
 nohup sh -c 'while [ ! -f test.exit ]; do echo "$(date +%s) used_mb=$(free -m | awk "/Mem:/{print \$3}") chrome=$(pgrep -c -f chrom) load=$(cut -d" " -f1 /proc/loadavg)" >> mem.log; sleep 20; done' > /dev/null 2>&1 &
 nohup sh -c 'node scripts/test.mjs "$@" > test.log 2>&1; echo $? > test.exit' sh "$@" > /dev/null 2>&1 &
 echo $! > test.pid
 REMOTE
-$ssh_ "sh projects/ci/$lane/run.sh '$branch' '$sha' '$lane' $*"
+$ssh_ "sh projects/ci/$lane/run.sh '$branch' '$sha' '$lane' '${trace:+1}' $*"
 
 echo "Running $sha on $host…"
 # The run is detached over there: a dropped connection here loses nothing. Every step that talks to the box is tried
@@ -67,6 +86,7 @@ rm -rf "$root/.test-logs-remote"; mkdir -p "$root/.test-logs-remote"
 fetched=""
 for try in 1 2 3 4 5 6; do scp -q -r -o BatchMode=yes -o ConnectTimeout=20 "$host:$dir/test.log" "$host:$dir/mem.log" "$host:$dir/.test-logs" "$root/.test-logs-remote/" 2>/dev/null && fetched=1 && break; sleep 10; done
 [ -n "$fetched" ] || { echo "The run exited $code on $host but its logs could not be fetched. Read them there: $dir/test.log"; exit 2; }
+[ -z "$trace" ] || scp -q -r -o BatchMode=yes -o ConnectTimeout=20 "$host:$dir/sm-runs" "$root/.test-logs-remote/" 2>/dev/null || echo "No steps were recorded (sm-runs is missing on $host)."
 sed -n '/ runs in /,$p' "$root/.test-logs-remote/test.log"
 echo "Peak memory: $(sed -E 's/.*used_mb=([0-9]+).*/\1/' "$root/.test-logs-remote/mem.log" | sort -n | tail -1) MB. Logs: .test-logs-remote/"
 exit "$code"
