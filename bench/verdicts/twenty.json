@@ -327,6 +327,17 @@
   },
   {
    "route": "/object/company/20202020-a305-41e7-8c72-ba44072a4c58",
+   "rule": "craft/concentric-radius",
+   "file": "src/modules/ui/layout/show-page/components/ShowPageSummaryCard.tsx",
+   "line": 153,
+   "said": "This 2px corner sits 0px inside a 4px corner. Use 4px.",
+   "verdict": "unsure",
+   "why": "the logo has 2px corners inside a 4px wrapper at no inset; whether the wrapper shows its corner was not checked",
+   "judged": "2026-11-29",
+   "by": "Claude (one reader, not independent)"
+  },
+  {
+   "route": "/object/company/20202020-a305-41e7-8c72-ba44072a4c58",
    "rule": "craft/declared-gap",
    "file": "src/modules/page-layout/widgets/fields/components/FieldsWidgetGroupContainer.tsx",
    "line": 48,
@@ -432,6 +443,17 @@
    "said": "This is a 32px picture drawn at 40px. A sharp screen needs twice the drawn size, so it reads soft.",
    "verdict": "wrong",
    "why": "pinned to the loading skeleton's line (143); the logo it is about is drawn by the Avatar at 153. A React 18 record that landed on another opening, fixed in locate.js",
+   "judged": "2026-11-29",
+   "by": "Claude (one reader, not independent)"
+  },
+  {
+   "route": "/object/company/20202020-a305-41e7-8c72-ba44072a4c58",
+   "rule": "craft/icon-soft",
+   "file": "src/modules/ui/layout/show-page/components/ShowPageSummaryCard.tsx",
+   "line": 153,
+   "said": "This is a 32px picture drawn at 40px. A sharp screen needs twice the drawn size, so it reads soft.",
+   "verdict": "right",
+   "why": "a 32px logo drawn at 40px, soft on any screen",
    "judged": "2026-11-29",
    "by": "Claude (one reader, not independent)"
   },
@@ -1895,6 +1917,17 @@
    "said": "Tapping this flashes it grey on a phone.",
    "verdict": "right",
    "why": "a div with an onClick and the tap highlight left to the browser (same check and line, judged on /objects/companies)",
+   "judged": "2026-11-29",
+   "by": "Claude (one reader, not independent)"
+  },
+  {
+   "route": "/object/person/20202020-b305-41e7-8c72-ba44072a4c58",
+   "rule": "craft/touch-manipulation",
+   "file": "src/modules/ui/layout/show-page/components/ShowPageSummaryCard.tsx",
+   "line": 153,
+   "said": "Tapping this flashes it grey on a phone.",
+   "verdict": "right",
+   "why": "the avatar takes a click to upload a picture, and its tap highlight is left to the browser",
    "judged": "2026-11-29",
    "by": "Claude (one reader, not independent)"
   },
