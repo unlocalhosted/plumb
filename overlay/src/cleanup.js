@@ -208,6 +208,54 @@ class SiteCensus {
   }
 }
 
+// The colour tokens renamed by their job: closed (its entry, when there is a plan), open, being written, done (with its Undo), being undone. Reset
+// when the clean-up starts or stops; an answer after that is no one's.
+/** @machine */
+export const CLEANUP_NAMES = {
+  id: 'cleanup-names',
+  owner: 'Cleanup',
+  field: '#names',
+  send: '#sendNames',
+  token: '#run',
+  initial: 'closed',
+  cancel: ['reset'],
+  states: {
+    closed:  { on: { show: 'open', resumeDone: 'done' }, ignores: ['reset', 'hide'] },
+    open:    { on: { hide: 'closed', go: 'going', reset: 'closed' } },
+    going:   { flight: 'go', on: { wrote: 'done', failed: 'open', reset: 'closed' } },
+    done:    { on: { undo: 'undoing', reset: 'closed' } },
+    undoing: { flight: 'undo', on: { undone: 'closed', undoFailed: 'done', reset: 'closed' } },
+  },
+  flights: { go: { ifLeft: 'drop' }, undo: { ifLeft: 'drop' } },
+  promises: {
+    goTaken: { answered: 'go', why: 'a step that was written always says so, with its Undo' },
+    waitsEnd: { settles: ['going', 'undoing'], why: 'the step never stays on its busy button once the answer is back' },
+  },
+};
+// Light and dark colours made one role each: closed (its entry, when there is a plan), open, being written, done (with its Undo), being undone. Reset
+// when the clean-up starts or stops; an answer after that is no one's.
+/** @machine */
+export const CLEANUP_ROLES = {
+  id: 'cleanup-roles',
+  owner: 'Cleanup',
+  field: '#roles',
+  send: '#sendRoles',
+  token: '#run',
+  initial: 'closed',
+  cancel: ['reset'],
+  states: {
+    closed:  { on: { show: 'open', resumeDone: 'done' }, ignores: ['reset', 'hide'] },
+    open:    { on: { hide: 'closed', go: 'going', reset: 'closed' } },
+    going:   { flight: 'go', on: { wrote: 'done', failed: 'open', reset: 'closed' } },
+    done:    { on: { undo: 'undoing', reset: 'closed' } },
+    undoing: { flight: 'undo', on: { undone: 'closed', undoFailed: 'done', reset: 'closed' } },
+  },
+  flights: { go: { ifLeft: 'drop' }, undo: { ifLeft: 'drop' } },
+  promises: {
+    goTaken: { answered: 'go', why: 'a step that was written always says so, with its Undo' },
+    waitsEnd: { settles: ['going', 'undoing'], why: 'the step never stays on its busy button once the answer is back' },
+  },
+};
 export class Cleanup {
   #show = null; #marks = null; // the show playing: its stop, and the marks it draws on the page
   #host; #el = null; #pass = 0; #done = new Map(); #state = CLEANUP.initial; #p = null; #page = null; #err = null; #preview = new StylePreview(); #held = false; #saved = null;
@@ -219,8 +267,20 @@ export class Cleanup {
     import('./speeds-pass.js').then((m) => { this.#swaps.speeds = new m.SpeedsPass(); }, () => {}),
     import('./states-pass.js').then((m) => { this.#swaps.states = new m.StatesPass(); }, () => {})]);
   // renaming the colour tokens by job: null until the colour step reads a plan; then { plan, open, busy, done, err }
-  #rn = null;
-  #dk = null; // light and dark roles: { plan, open, busy, done, err } (src/onboarding/dark-pairs.ts, read from the server once)
+  #rn = null; // the renaming step's plan and result: { plan, done, err } (its phase is #names)
+  #dk = null; // light and dark roles: { plan, done, err } (src/onboarding/dark-pairs.ts, read from the server once; its phase is #roles)
+  #names = CLEANUP_NAMES.initial;
+  #sendNames(event) {
+    const next = CLEANUP_NAMES.states[this.#names]?.on?.[event];
+    if (next) this.#names = next;
+    return !!next;
+  }
+  #roles = CLEANUP_ROLES.initial;
+  #sendRoles(event) {
+    const next = CLEANUP_ROLES.states[this.#roles]?.on?.[event];
+    if (next) this.#roles = next;
+    return !!next;
+  }
   // One run at a time (docs/state-machines/cleanup-spec.md): every move the person makes (start, a pass read, Esc out of
   // the preview, Apply, Undo, stop) is a new run; an answer that comes back for an older run changes nothing on screen
   #run = 0;
@@ -250,10 +310,10 @@ export class Cleanup {
   get previewing() { return this.#state === 'preview'; }
 
   async start() {
-    this.#pass = 0; this.#done.clear(); this.#saved = null; this.#rn = null; this.#dk = null;
+    this.#pass = 0; this.#done.clear(); this.#saved = null; this.#rn = null; this.#dk = null; this.#sendNames('reset'); this.#sendRoles('reset');
     await this.#read();
   }
-  stop() { this.#run++; this.#settle(); keep(null); this.#listen(false); this.#held = false; this.#preview.clear((el, f) => f()); for (const sw of Object.values(this.#swaps)) sw.clear(); this.#send('stop'); this.#p = null; this.#host.render(); }
+  stop() { this.#run++; this.#sendNames('reset'); this.#sendRoles('reset'); this.#settle(); keep(null); this.#listen(false); this.#held = false; this.#preview.clear((el, f) => f()); for (const sw of Object.values(this.#swaps)) sw.clear(); this.#send('stop'); this.#p = null; this.#host.render(); }
 
   // back after a reload its own write or undo caused: the step written (with its Undo), or the page read again
   async resume() {
@@ -274,7 +334,7 @@ export class Cleanup {
       if (live.length) { this.#host.wrote?.({ undo: live.map(({ id, file, label }) => ({ change: id, file, label })), trace: { group: v.names.group } }, W.colour.names.done(v.names.names, files)); this.#host.announce?.(W.colour.names.done(v.names.names, files)); }
     }
     if (run !== this.#run) return;
-    if (v.names) this.#rn = { plan: null, open: false, busy: false, err: null, done: v.names };
+    if (v.names) { this.#rn = { plan: null, err: null, done: v.names }; this.#sendNames('resumeDone'); }
     if (v.state === 'writing' && v.group) return this.#resumeWriting(v, pass);
     this.#run++;
     if (v.state === 'done') { this.#send('resumeDone'); this.#resumeDone(v, pass); }
@@ -402,7 +462,7 @@ export class Cleanup {
   bar() {
     const s = this.#state, k = PASSES[this.#pass], S = this.#words, W2 = W;
     // the colour names and the light and dark roles open as a list: the bar steps aside for the panel's body
-    if (s === 'noCensus' || (k === 'colour' && (this.#rn?.open || this.#rn?.busy || this.#dk?.open || this.#dk?.busy))) return null;
+    if (s === 'noCensus' || (k === 'colour' && (['open', 'going', 'undoing'].includes(this.#names) || ['open', 'going', 'undoing'].includes(this.#roles)))) return null;
     const TOY = { text: 'type', spacing: 'gap', colour: 'fill', icons: 'icon', radius: 'corner', sizes: 'size', shadows: 'shadow', speeds: 'motion', states: 'opacity' };
     const strip = `<span class="passes" role="list" aria-label="${esc(W2.passes)}">${PASSES.map((p, i) => {
       const st = this.#done.get(p), kind = i === this.#pass ? 'now' : st === 'done' ? 'done' : st === 'kept' ? 'kept' : st ? 'skipped' : 'soon';
@@ -495,8 +555,8 @@ export class Cleanup {
     const html = this.#swapBody(acts, close);
     if (PASSES[this.#pass] !== 'colour' || this.#state === 'writing' || this.#state === 'reading') return html;
     // the roles list open is the panel's one job: the pass's own words step back, so its button stays in view
-    if (this.#dk?.open || this.#dk?.busy) return `<div class="body">${this.#rolesHtml()}</div>`;
-    if (this.#rn?.open || this.#rn?.busy) return `<div class="body">${this.#namesHtml()}</div>`;
+    if (['open', 'going', 'undoing'].includes(this.#roles)) return `<div class="body">${this.#rolesHtml()}</div>`;
+    if (['open', 'going', 'undoing'].includes(this.#names)) return `<div class="body">${this.#namesHtml()}</div>`;
     const names = this.#namesHtml(), at = html.lastIndexOf('<div class="acts"');
     return names && at > 0 ? html.slice(0, at) + names + html.slice(at) : html + names;
   }
@@ -523,92 +583,95 @@ export class Cleanup {
     if (this.#rn) return this.#rn;
     let plan = null;
     try { const declared = declaredColours(), tokens = paletteOf().filter((t) => !declared || declared.has(t.short)); const r = renameMap(tokens.map((t) => ({ short: t.short, kind: t.kind, usage: t.usage }))); const css = new Map(tokens.map((t) => [t.short, t.css])); if (Object.keys(r.map).length) plan = { ...r, css }; } catch { plan = null; }
-    this.#rn = { plan, open: false, busy: false, done: null, err: null };
+    this.#rn = { plan, done: null, err: null };
     return this.#rn;
   }
   #namesHtml() {
     const N = W.colour.names, rn = this.#namesPlan(), plan = rn.plan;
     if (!plan && !rn.done) return '';
     // an undo of many files takes a while: it says so while it runs, never the old result with a dead button
-    if (rn.done && rn.busy) return `<div class="names"><div class="sub" role="status">${esc(N.undoing(rn.done.files))}</div></div>`;
-    if (rn.done) return `<div class="names"><div class="sub">${esc(N.done(rn.done.names, rn.done.files))}</div><div class="nacts"><button type="button" class="cu-btn soft" data-cu="names-undo"${rn.busy ? ' disabled' : ''}>${esc(N.undo)}</button></div></div>`;
+    if (this.#names === 'undoing' && rn.done) return `<div class="names"><div class="sub" role="status">${esc(N.undoing(rn.done.files))}</div></div>`;
+    if (this.#names === 'done' && rn.done) return `<div class="names"><div class="sub">${esc(N.done(rn.done.names, rn.done.files))}</div><div class="nacts"><button type="button" class="cu-btn soft" data-cu="names-undo">${esc(N.undo)}</button></div></div>`;
     const ORDER = ['fg', 'muted', 'faint', 'on-accent', 'ground', 'surface', 'sunken', 'line', 'accent', 'success', 'warning', 'danger', 'info'], rank = (n) => { const i = ORDER.indexOf(n.replace(/-(hover|active|soft|strong|disabled|\d)$/, '')); return i < 0 ? ORDER.length : i; };
     const pairs = Object.entries(plan.map).sort((a, b) => rank(a[1]) - rank(b[1]) || a[1].localeCompare(b[1])), [from, to] = pairs.find(([k]) => k === 'fg' || k === 'foreground') ?? pairs[0];
     // only when asked (token-spec §5): one quiet entry, the plan behind it
-    if (!rn.open) return `<div class="names quiet"><div class="nacts"><button type="button" class="cu-btn quiet" data-cu="names-open">${esc(N.open)}</button></div></div>`;
+    if (this.#names === 'closed') return `<div class="names quiet"><div class="nacts"><button type="button" class="cu-btn quiet" data-cu="names-open">${esc(N.open)}</button></div></div>`;
     const rows = pairs.map(([old, next]) => `<li><span class="sw" aria-hidden="true" style="background:${esc(plan.css.get(old) ?? 'transparent')}"></span><span class="nm">${esc(next)}<small>${esc(N.was(old))}</small></span></li>`).join('');
     const keptNames = plan.kept.map((k) => k.short);
     const kept = keptNames.length ? `<div class="sub">${esc(N.kept(keptNames.length > 1 ? `${keptNames.slice(0, -1).join(', ')} and ${keptNames.at(-1)}` : keptNames[0]))}</div>` : '';
     // the problem, then the action, then the detail: the panel has a fixed height, and the button must stay in view
     return `<div class="names"><div class="nhead">${esc(N.head(pairs.length))}</div><div class="sub">${esc(N.sub(from, to))}</div>${kept}<div class="sub">${esc(N.everywhere)}</div>`
       + (rn.err ? `<div class="error">${esc(rn.err)}</div>` : '')
-      + `<div class="nacts"><button type="button" class="cu-btn soft" data-cu="names-go"${rn.busy ? ' disabled' : ''}>${esc(rn.busy ? N.renaming : rn.err ? N.retry : N.rename)}</button><button type="button" class="cu-btn quiet" data-cu="names-close"${rn.busy ? ' disabled' : ''}>${esc(N.notNow)}</button></div>`
+      + `<div class="nacts"><button type="button" class="cu-btn soft" data-cu="names-go"${this.#names === 'going' ? ' disabled' : ''}>${esc(this.#names === 'going' ? N.renaming : rn.err ? N.retry : N.rename)}</button><button type="button" class="cu-btn quiet" data-cu="names-close"${this.#names === 'going' ? ' disabled' : ''}>${esc(N.notNow)}</button></div>`
       + `<ol class="ladder nlist dk" aria-label="${esc(N.list)}">${rows}</ol></div>`;
   }
   async #rename() {
-    const rn = this.#rn; if (!rn?.plan || rn.busy) return;
-    rn.busy = true; rn.err = null; this.#host.render();
+    const rn = this.#rn; if (!rn?.plan || !this.#sendNames('go')) return;
+    const run = this.#run;
+    rn.err = null; this.#host.render();
     const N = W.colour.names, i = this.#pass, group = `cleanup-names-${Date.now().toString(36)}`, names = Object.keys(rn.plan.map).length;
     // the write may reload the page: kept first, so the panel comes back on this step with its Undo (resume)
     keep({ state: 'renaming', pass: i, group, names: { names, files: 0, group, to: Object.values(rn.plan.map) }, done: Object.fromEntries(this.#done) });
     const r = await answered(this.#host.rename(rn.plan.map, N.done(names, 0), { step: W.pass.colour, laws: ['similarity'], group }), group);
-    if (r?.ok || r?.landed) {
-      rn.done = { names, files: r.files ?? 0, group, to: Object.values(rn.plan.map) }; rn.open = false;
-      keep({ state: 'read', pass: i, names: rn.done, done: Object.fromEntries(this.#done) });
-      this.#host.wrote?.({ undo: r.undo ?? [], trace: { group } }, N.done(names, rn.done.files));
-      this.#host.announce?.(N.done(names, rn.done.files));
-    } else { keep(null); rn.err = r?.why || N.failed; }
-    rn.busy = false; this.#host.render();
+    const ok = !!(r?.ok || r?.landed);
+    // what was written is said, with its Undo, whatever the clean-up does now
+    if (ok) this.#host.wrote?.({ undo: r.undo ?? [], trace: { group } }, N.done(names, r.files ?? 0));
+    if (ok) this.#host.announce?.(N.done(names, r.files ?? 0));
+    if (run !== this.#run) return; // stopped or started again meanwhile: the step was reset, and is read again
+    if (ok) { rn.done = { names, files: r.files ?? 0, group, to: Object.values(rn.plan.map) }; keep({ state: 'read', pass: i, names: rn.done, done: Object.fromEntries(this.#done) }); }
+    else { keep(null); rn.err = r?.why || N.failed; }
+    this.#sendNames(ok ? 'wrote' : 'failed'); this.#host.render();
   }
   // colours set twice at each place, light and dark, as one role each: the project's plan, asked for once; the step
   // shows only when there is one
   #rolesPlan() {
     if (this.#dk) return this.#dk;
-    this.#dk = { plan: null, open: false, busy: false, done: null, err: null };
+    this.#dk = { plan: null, done: null, err: null };
     this.#life.wait(request('dark-roles', {}, { throws: true })).then((plan) => { if (this.#dk && plan?.roles?.length) { this.#dk.plan = plan; this.#host.render(); } }, () => {});
     return this.#dk;
   }
   #rolesHtml() {
     const N = W.colour.roles, dk = this.#rolesPlan(), plan = dk.plan;
     if (!plan && !dk.done) return '';
-    if (dk.done && dk.busy) return `<div class="names"><div class="sub" role="status">${esc(N.undoing(dk.done.files))}</div></div>`;
-    if (dk.done) return `<div class="names"><div class="sub">${esc(N.done(dk.done.roles, dk.done.places, dk.done.files))}</div><div class="nacts"><button type="button" class="cu-btn soft" data-cu="roles-undo"${dk.busy ? ' disabled' : ''}>${esc(N.undo)}</button></div></div>`;
-    if (!dk.open) return `<div class="names quiet"><div class="nacts"><button type="button" class="cu-btn quiet" data-cu="roles-open">${esc(N.open)}</button></div></div>`;
+    if (this.#roles === 'undoing' && dk.done) return `<div class="names"><div class="sub" role="status">${esc(N.undoing(dk.done.files))}</div></div>`;
+    if (this.#roles === 'done' && dk.done) return `<div class="names"><div class="sub">${esc(N.done(dk.done.roles, dk.done.places, dk.done.files))}</div><div class="nacts"><button type="button" class="cu-btn soft" data-cu="roles-undo">${esc(N.undo)}</button></div></div>`;
+    if (this.#roles === 'closed') return `<div class="names quiet"><div class="nacts"><button type="button" class="cu-btn quiet" data-cu="roles-open">${esc(N.open)}</button></div></div>`;
     const roles = plan.roles, places = roles.reduce((n, r) => n + r.places.length, 0), first = roles[0], folds = roles.reduce((n, r) => n + (r.merged?.length ?? 0), 0);
     // each swatch is the role in both schemes: its light colour, then its dark one (interaction-principles 18c)
     const css = (c) => (/^[a-z]+(-\d{2,3})?(\/\d+)?$/.test(c) ? `var(--color-${c.replace(/\/\d+$/, '')})` : 'transparent');
     const rows = roles.map((r) => `<li><span class="sw dk" aria-hidden="true" style="--l:${esc(css(r.light))};--d:${esc(css(r.dark))}"></span><span class="nm">${esc(r.replacement)}<small>${esc(N.row(r.light, r.dark, r.places.length))}${r.merged?.length ? ` ${esc(N.near(r.merged.length))}` : ''}</small></span></li>`).join('');
     // the problem, then the action, then the detail: the panel has a fixed height, and the button must stay in view
-    const acts = `<div class="nacts"><button type="button" class="cu-btn soft" data-cu="roles-go"${dk.busy ? ' disabled' : ''}>${esc(dk.busy ? N.going : dk.err ? N.retry : N.go)}</button><button type="button" class="cu-btn quiet" data-cu="roles-close"${dk.busy ? ' disabled' : ''}>${esc(N.notNow)}</button></div>`;
+    const acts = `<div class="nacts"><button type="button" class="cu-btn soft" data-cu="roles-go"${this.#roles === 'going' ? ' disabled' : ''}>${esc(this.#roles === 'going' ? N.going : dk.err ? N.retry : N.go)}</button><button type="button" class="cu-btn quiet" data-cu="roles-close"${this.#roles === 'going' ? ' disabled' : ''}>${esc(N.notNow)}</button></div>`;
     return `<div class="names"><div class="nhead">${esc(N.head(places, roles.length))}</div><div class="sub">${esc(N.sub(`${first.places[0].light} ${first.places[0].dark}`, first.places[0].light.replace(/(?:[a-z]+-\d{2,3}|white|black)(?:\/\d+)?$/, first.name)))}</div>`
       + `<div class="sub">${esc(folds ? `${N.moves(folds)} ${N.everywhere}` : N.everywhere)}</div>`
       + (dk.err ? `<div class="error">${esc(dk.err)}</div>` : '') + acts
       + `<ol class="ladder nlist dk" aria-label="${esc(N.list)}">${rows}</ol></div>`;
   }
   async #makeRoles() {
-    const dk = this.#dk; if (!dk?.plan || dk.busy) return;
-    dk.busy = true; dk.err = null; this.#host.render();
+    const dk = this.#dk; if (!dk?.plan || !this.#sendRoles('go')) return;
+    const run = this.#run;
+    dk.err = null; this.#host.render();
     const N = W.colour.roles, group = `cleanup-roles-${Date.now().toString(36)}`, plan = dk.plan;
     const r = await answered(this.#host.darkRoles(N.done(plan.roles.length, 0, 0), { step: W.pass.colour, laws: ['similarity'], group }), group);
-    if (r?.ok || r?.landed) {
-      dk.done = { roles: r.roles ?? plan.roles.length, places: r.places ?? 0, files: r.files ?? 0, group }; dk.open = false;
-      const said = N.done(dk.done.roles, dk.done.places, dk.done.files);
-      this.#host.wrote?.({ undo: r.undo ?? [], trace: { group } }, said);
-      this.#host.announce?.(said);
-    } else dk.err = r?.why || N.failed;
-    dk.busy = false; this.#host.render();
+    const ok = !!(r?.ok || r?.landed);
+    const done = ok ? { roles: r.roles ?? plan.roles.length, places: r.places ?? 0, files: r.files ?? 0, group } : null;
+    // what was written is said, with its Undo, whatever the clean-up does now
+    if (done) { const said = N.done(done.roles, done.places, done.files); this.#host.wrote?.({ undo: r.undo ?? [], trace: { group } }, said); this.#host.announce?.(said); }
+    if (run !== this.#run) return; // stopped or started again meanwhile: the step was reset
+    if (done) dk.done = done; else dk.err = r?.why || N.failed;
+    this.#sendRoles(ok ? 'wrote' : 'failed'); this.#host.render();
   }
   async #rolesUndo() {
-    const dk = this.#dk; if (!dk?.done || dk.busy) return;
+    const dk = this.#dk; if (!dk?.done || !this.#sendRoles('undo')) return;
     const run = this.#run;
-    dk.busy = true; this.#host.render();
+    this.#host.render();
     try {
       await this.#host.undo(dk.done.group);
       this.#host.announce?.(W.colour.roles.undone);
       if (run !== this.#run) return; // the person moved on meanwhile: the undo is said, the step in hand is theirs
-      this.#dk = null; this.#host.render(); return;
+      this.#dk = null; this.#sendRoles('undone'); this.#host.render(); return;
     }
-    catch (error) { dk.busy = false; dk.err = error?.message || W.colour.roles.failed; }
+    catch (error) { if (run !== this.#run) return; dk.err = error?.message || W.colour.roles.failed; this.#sendRoles('undoFailed'); }
     this.#host.render();
   }
   // the server reads the theme again after an undo: ask until the names the undo took away are gone (about 5 seconds at most)
@@ -621,19 +684,19 @@ export class Cleanup {
     }
   }
   async #renameUndo() {
-    const rn = this.#rn; if (!rn?.done || rn.busy) return;
-    rn.busy = true; this.#host.render();
+    const rn = this.#rn; if (!rn?.done || !this.#sendNames('undo')) return;
+    this.#host.render();
     const run = this.#run;
     try {
       await this.#host.undo(rn.done.group);
       this.#host.announce?.(W.colour.names.undone);
       if (run !== this.#run) return;
-      this.#rn = null; keep({ state: 'read', pass: this.#pass, done: Object.fromEntries(this.#done) });
+      this.#rn = null; this.#sendNames('undone'); keep({ state: 'read', pass: this.#pass, done: Object.fromEntries(this.#done) });
       await this.#settledTheme(rn.done.to ?? Object.values(rn.plan?.map ?? {}));
       if (run !== this.#run) return;
       this.#rn = null; await this.#readPass(this.#pass); return;
     }
-    catch (error) { rn.busy = false; rn.err = error?.message || W.colour.names.failed; }
+    catch (error) { if (run !== this.#run) return; rn.err = error?.message || W.colour.names.failed; this.#sendNames('undoFailed'); }
     this.#host.render();
   }
 
@@ -647,12 +710,12 @@ export class Cleanup {
     else if (act === 'cancel') this.#togglePreview(false);
     else if (act === 'skip' || act === 'next') this.#next();
     else if (act === 'undo') this.#undo();
-    else if (act === 'names-open') { this.#rn.open = true; this.#host.render(); }
-    else if (act === 'names-close') { this.#rn.open = false; this.#rn.err = null; this.#host.render(); }
+    else if (act === 'names-open') { this.#sendNames('show'); this.#host.render(); }
+    else if (act === 'names-close') { this.#sendNames('hide'); this.#rn.err = null; this.#host.render(); }
     else if (act === 'names-go') this.#rename();
     else if (act === 'names-undo') this.#renameUndo();
-    else if (act === 'roles-open') { this.#dk.open = true; this.#host.render(); }
-    else if (act === 'roles-close') { this.#dk.open = false; this.#dk.err = null; this.#host.render(); }
+    else if (act === 'roles-open') { this.#sendRoles('show'); this.#host.render(); }
+    else if (act === 'roles-close') { this.#sendRoles('hide'); this.#dk.err = null; this.#host.render(); }
     else if (act === 'roles-go') this.#makeRoles();
     else if (act === 'roles-undo') this.#rolesUndo();
     else if (act === 'site') this.#readSite();

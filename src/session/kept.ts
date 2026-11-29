@@ -68,7 +68,8 @@ class Interner {
   }
 }
 
-/** The packer's passes, in order: every declaration, then every finding, then the sections; then the table is done. */
+/** The packer's passes, in order: every declaration, every finding, then the sections it writes out (the header, the
+ * strings, the JSON bodies, then the files a few hundred at a time); then the table is done. */
 /** @machine */
 export const PACKING: Machine = {
   id: 'reading-packer',
@@ -77,8 +78,11 @@ export const PACKING: Machine = {
   initial: 'declarations',
   states: {
     declarations: { on: { declared: 'findings' } },
-    findings:     { on: { found: 'sections' } },
-    sections:     { on: { packed: 'done' } },
+    findings:     { on: { found: 'header' } },
+    header:       { on: { headed: 'strings' } },
+    strings:      { on: { stringsOut: 'jsons' } },
+    jsons:        { on: { jsonsOut: 'files' } },
+    files:        { on: { packed: 'done' } },
     done:         { final: true },
   },
 };
@@ -95,7 +99,7 @@ export class ReadingPacker {
     if (next) this.phase = next;
     return !!next;
   }
-  private sections: Buffer[] = []; private chunk = 0; private said = createHash('sha256');
+  private sections: Buffer[] = []; private said = createHash('sha256');
   private say(numbers: Numbers | number[]): void { const view = Int32Array.from(numbers); this.said.update(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)); }
   private counts = { declarations: 0, findings: 0 };
   constructor(readonly report: Report) {}
@@ -164,11 +168,11 @@ export class ReadingPacker {
       }
       this.send('found'); this.at = 0;
     }
-    if (this.phase === 'sections') {
-      // the tables first, then the files a few hundred at a time: no one piece is long to write out
-      if (this.chunk === 0) { this.sections.push(serialize({ magic: MAGIC, version: VERSION, paths: this.paths.values, decisions: report.decisions })); this.said.update(JSON.stringify([this.paths.values, report.decisions])); this.chunk = 1; if (performance.now() > until) return false; }
-      if (this.chunk === 1) { this.sections.push(serialize(this.strings.values)); this.said.update(JSON.stringify(this.strings.values)); this.chunk = 2; if (performance.now() > until) return false; }
-      if (this.chunk === 2) { this.sections.push(serialize(this.jsons.values)); this.said.update(JSON.stringify(this.jsons.values)); this.chunk = 3; if (performance.now() > until) return false; }
+    // the tables first, then the files a few hundred at a time: no one piece is long to write out
+    if (this.phase === 'header') { this.sections.push(serialize({ magic: MAGIC, version: VERSION, paths: this.paths.values, decisions: report.decisions })); this.said.update(JSON.stringify([this.paths.values, report.decisions])); this.send('headed'); if (performance.now() > until) return false; }
+    if (this.phase === 'strings') { this.sections.push(serialize(this.strings.values)); this.said.update(JSON.stringify(this.strings.values)); this.send('stringsOut'); if (performance.now() > until) return false; }
+    if (this.phase === 'jsons') { this.sections.push(serialize(this.jsons.values)); this.said.update(JSON.stringify(this.jsons.values)); this.send('jsonsOut'); if (performance.now() > until) return false; }
+    if (this.phase === 'files') {
       while (this.at < this.files.length) {
         // numbers go out as typed arrays: smaller, and the same bytes every time
         const stored: PackedFile<Int32Array>[] = [];

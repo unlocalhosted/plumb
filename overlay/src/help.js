@@ -13,6 +13,7 @@
  *          anywhere: a tip never stands in the way of what the person does next, so it takes no key, Esc included
  * ───────────────────────────────────────────────────────── */
 import { esc } from './choices.js';
+import { Scope } from './scope.js';
 
 export const HELP_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M4.6 4.6a1.45 1.45 0 1 1 2 1.35c-.4.18-.6.48-.6.9v.35" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/><circle cx="6" cy="8.85" r=".7" fill="currentColor"/></svg>';
 
@@ -73,8 +74,51 @@ const store = {
   mark(key) { try { localStorage.setItem(`plumb:hint:${key}`, '1'); } catch {} },
 };
 
+// The help sheet (the dock's ? button): closed or open.
+/** @machine */
+export const HELP_SHEET = {
+  id: 'help-sheet',
+  owner: 'Help',
+  field: '#sheetState',
+  initial: 'closed',
+  cancel: ['close'],
+  states: {
+    closed: { on: { open: 'open' }, ignores: ['close'] },
+    open:   { on: { close: 'closed' }, ignores: ['open'] },
+  },
+};
+// The one line about a mode, the first time it is used: hidden, or shown until the next thing the person does.
+/** @machine */
+export const HELP_HINT = {
+  id: 'help-hint',
+  owner: 'Help',
+  field: '#hintState',
+  send: '#sendHint',
+  initial: 'hidden',
+  cancel: ['dismiss'],
+  states: {
+    hidden: { on: { show: 'shown' }, ignores: ['dismiss'] },
+    shown:  { on: { dismiss: 'hidden' }, ignores: ['show'] },
+  },
+};
+
 export class Help {
-  #sheet; #hint; #button; #avoid; #quiet; #said = new Set(); #timer = 0; #fit = 0;
+  #sheet; #hint; #button; #avoid; #quiet; #said = new Set();
+  #sheetState = HELP_SHEET.initial;
+  #send(event) {
+    const next = HELP_SHEET.states[this.#sheetState]?.on?.[event];
+    if (next) this.#sheetState = next;
+    return !!next;
+  }
+  #hintState = HELP_HINT.initial;
+  #sendHint(event) {
+    const next = HELP_HINT.states[this.#hintState]?.on?.[event];
+    if (next) this.#hintState = next;
+    return !!next;
+  }
+  // what a shown hint starts (its timers, its placing, the listeners that take it away): dismissing it ends them all
+  #hintScope = new Scope();
+  #sheetScope = new Scope(); // the open sheet's frame: closing it ends it
 
   // button: the dock's ? button
   // avoid() → the rects the hint never covers (the fix bar): it sits above them, as they are now (a bar that appears or
@@ -94,16 +138,18 @@ export class Help {
     this.#hint.addEventListener('click', (e) => { if (e.target.closest('button')) this.#unhint(); });
   }
 
-  get open() { return !this.#sheet.hidden; }
+  get open() { return this.#sheetState === 'open'; }
   occluders() { return [this.#sheet, this.#hint].filter((e) => !e.hidden).map((e) => e.getBoundingClientRect()); }
 
   toggle(on = !this.open) {
     this.#button.setAttribute('aria-pressed', String(on));
-    if (!on) { this.#sheet.removeAttribute('data-on'); this.#sheet.hidden = true; return; }
+    if (!on) { this.#sheetScope.end(); this.#send('close'); this.#sheet.removeAttribute('data-on'); this.#sheet.hidden = true; return; }
     this.#opened?.(); // one pop-up at a time (widget.js #owner)
     this.#unhint();
+    this.#send('open');
     this.#sheet.hidden = false;
-    requestAnimationFrame(() => this.#sheet.setAttribute('data-on', ''));
+    this.#sheetScope.end(); this.#sheetScope = new Scope();
+    this.#sheetScope.frame(() => this.#sheet.setAttribute('data-on', ''));
     this.#sheet.focus({ preventScroll: true });
   }
 
@@ -112,29 +158,31 @@ export class Help {
     if (this.#said.has(key) || store.seen(key) || this.open || this.#quiet?.()) return;
     this.#said.add(key);
     store.mark(key);
-    clearTimeout(this.#timer);
+    this.#hintScope.end(); this.#hintScope = new Scope();
+    const scope = this.#hintScope;
+    this.#sendHint('show');
     this.#hint.innerHTML = `<span>${esc(HINTS[key])}</span><button type="button" aria-label="Dismiss">Got it</button>`;
     this.#hint.hidden = false;
     this.#place();
     // the surfaces it keeps clear of come and go while it shows (Blueprint's bar arrives after the Alt that said it)
-    clearInterval(this.#fit); this.#fit = setInterval(() => this.#place(), 120);
-    requestAnimationFrame(() => this.#hint.setAttribute('data-on', ''));
-    this.#timer = setTimeout(() => this.#unhint(), HOLD);
-    // the next thing the person does takes the tip away (after this task, so the key that opened the mode doesn't)
-    setTimeout(() => { addEventListener('keydown', this.#unhint, true); addEventListener('pointerdown', this.#unhint, true); }, 0);
+    const fit = () => { this.#place(); scope.timeout(fit, 120); };
+    scope.timeout(fit, 120);
+    scope.frame(() => this.#hint.setAttribute('data-on', ''));
+    scope.timeout(() => this.#unhint(), HOLD);
+    // the next thing the person does takes the tip away (after this task, so the key that opened the mode doesn't); a
+    // hint dismissed before then adds nothing (its scope has ended)
+    scope.timeout(() => { scope.listen(window, 'keydown', this.#unhint, true); scope.listen(window, 'pointerdown', this.#unhint, true); }, 0);
   }
   #place() {
-    if (this.#hint.hidden) return clearInterval(this.#fit);
+    if (this.#hintState !== 'shown') return;
     if (this.#quiet?.()) return this.#unhint();
     this.#hint.style.removeProperty('inset-block-end');
     const r = this.#hint.getBoundingClientRect(), over = (this.#avoid?.() ?? []).filter((a) => a?.width && r.left < a.right && a.left < r.right && r.top < a.bottom && a.top < r.bottom);
     if (over.length) this.#hint.style.insetBlockEnd = `${innerHeight - Math.min(...over.map((a) => a.top)) + 8}px`;
   }
   #unhint = () => {
-    clearInterval(this.#fit);
-    removeEventListener('keydown', this.#unhint, true);
-    removeEventListener('pointerdown', this.#unhint, true);
-    clearTimeout(this.#timer);
+    this.#hintScope.end();
+    this.#sendHint('dismiss');
     this.#hint.removeAttribute('data-on');
     this.#hint.hidden = true;
   };

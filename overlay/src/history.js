@@ -181,7 +181,34 @@ export const HISTORY_PRESS = {
   },
 };
 
+// The strip itself: closed, open, or folding back into the dock (an animation the close waits for). Opened again while
+// it folds, it stays open: the fold that finishes then is declined.
+/** @machine */
+export const HISTORY_VIEW = {
+  id: 'history-view',
+  owner: 'History',
+  field: '#view',
+  send: '#sendView',
+  token: '#run',
+  initial: 'closed',
+  states: {
+    closed:  { on: { open: 'open' } },
+    open:    { on: { close: 'closing' }, ignores: ['open', 'folded'] },
+    closing: { flight: 'fold', on: { folded: 'closed', open: 'open' } },
+  },
+  flights: { fold: { ifLeft: 'drop' } },
+  promises: {
+    foldEnds: { settles: 'closing', why: 'History never stays half folded' },
+  },
+};
+
 export class History {
+  #view = HISTORY_VIEW.initial;
+  #sendView(event) {
+    const next = HISTORY_VIEW.states[this.#view]?.on?.[event];
+    if (next) this.#view = next;
+    return !!next;
+  }
   #undoing = HISTORY_UNDO.initial;
   #run = 0; // History's time on the page: destroy() moves it on, and an answer that lands after that is no one's
   #send(event) {
@@ -233,7 +260,7 @@ export class History {
     this.#resume();
   }
 
-  get open() { return !this.#strip.hidden; }
+  get open() { return this.#view === 'open'; }
   occluders() { return [this.#toast, this.#strip].filter((e) => !e.hidden).map((e) => e.getBoundingClientRect()); }
 
   // A write landed: say it, with Undo. `result` is the server's answer (it carries `undo`); `text` says it in words.
@@ -276,6 +303,7 @@ export class History {
     this.#button.setAttribute('aria-pressed', String(on));
     if (!on) return this.#close();
     this.#host.opened?.(); // one pop-up at a time (widget.js #owner)
+    this.#sendView('open');
     this.#strip.hidden = false;
     this.#seen.clear();
     this.#at = -1;
@@ -306,11 +334,15 @@ export class History {
     return motion.finished.catch(() => {});
   }
   async #close() {
-    const strip = this.#strip;
+    if (!this.#sendView('close')) return;
+    const strip = this.#strip, run = this.#run;
     try { sessionStorage.removeItem(RESUME_TT); } catch {}
     this.#show(-1);
     this.#mark(null);
     await this.#grow(true);
+    if (run !== this.#run) return;
+    // opened again while it folded: it stays open (open declines the fold that finished)
+    if (!this.#sendView('folded')) return;
     strip.hidden = true;
     this.#button.focus({ preventScroll: true });
   }
@@ -617,7 +649,7 @@ export class History {
     if (open && Date.now() - open.at < 15000) this.#life.timeout(() => {
       if (this.open) return;
       this.#button.setAttribute('aria-pressed', 'true');
-      this.#strip.hidden = false; this.#seen.clear(); this.#at = -1; this.#status = 'loading';
+      this.#sendView('open'); this.#strip.hidden = false; this.#seen.clear(); this.#at = -1; this.#status = 'loading';
       this.#render(); this.#load(20);
       if (open.said) this.#host.announce?.(open.said);
     }, 150);
