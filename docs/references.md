@@ -537,6 +537,20 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   the command lists the first things the eye is pulled to. The edge-direction maps are left out.
 - Used in: `docs/briefs/shape-engine.md` section 21.20, [journey entry 189](journey.md#189-where-the-eye-is-pulled-from-the-pages-pixels-2026-11-29).
 
+## 2026-11-29 · The simplicity principle (found by us)
+
+- What: Chater and Vitányi (2003), "Simplicity: a unifying principle in cognitive science?", Trends in Cognitive
+  Sciences 7(1), 19-22. Read in full, four pages, as a PDF in the browser from a copy on one author's
+  publications page:
+  https://www.dectech.co.uk/publications/LinksNick/FoundationsTheoryAndMethodology/simplicity,%20unifying%20principle%20in%20cognitive%20science.pdf.
+  The two studies it cites for "easier to process and remember" (Garner 1974) and "less random" (Falk and
+  Konold 1997) were not opened.
+- Why we looked: the shape reading spoke in three measures and nothing put its lines in one order. The owner
+  asked for "the spec for one scale".
+- What it changed: one unit for every kind of miss, the bits a thing adds to the page's shortest description,
+  and an order by those bits times the chance that the miss is a slip.
+- Used in: `docs/briefs/shape-engine.md` section 21.23, [journey entry 192](journey.md#192-one-scale-for-every-kind-of-miss-2026-11-29).
+
 ## 2026-11-29 · Jeffreys' scale for how strong evidence is (found by us)
 
 - What: the scale in Harold Jeffreys, "Theory of Probability" (3rd edition, 1961), for the odds between two

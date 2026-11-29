@@ -24,7 +24,7 @@
 // to, since those are the words. So text is compared on where it starts and how it is drawn, never on its size,
 // and the spaces between parts are compared, not where each part ends up.
 
-import { shared, near, shorter, SAME, WEBER, HALF, WORTH } from './chance.js';
+import { shared, near, shorter, adds, SAME, WEBER, HALF, WORTH } from './chance.js';
 
 const LEAST = 3;
 const kids = (n) => n.children ?? [];
@@ -105,7 +105,7 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
   for (const t of tries) {
     if (!t.visible) continue;
     const nfa = near(Math.abs(t.by), t.range, t.lines, tries.length), saved = shorter(Math.abs(t.by), t.range, t.lines);
-    if (nfa < 1 && saved >= WORTH) strays.push({ set: t.set, copy: t.copy, part: t.part, what: t.what, at: t.at, by: Math.round(t.by * 10) / 10, shared: Math.round(t.shared * 10) / 10, of: t.of, saved: Math.round(saved * 10) / 10, nfa });
+    if (nfa < 1 && saved >= WORTH) strays.push({ set: t.set, copy: t.copy, part: t.part, what: t.what, at: t.at, by: Math.round(t.by * 10) / 10, shared: Math.round(t.shared * 10) / 10, of: t.of, saved: Math.round(saved * 10) / 10, nfa, adds: adds(Math.abs(t.by) / SAME) });
   }
   // a part that is off carries everything inside it off by the same amount: the outermost says it once
   const outer = strays.filter((x) => !strays.some((y) => y !== x && y.set === x.set && y.copy === x.copy && y.what === x.what && x.part.startsWith(`${y.part}.`) && (x.what === 'look' || Math.abs(x.by - y.by) <= SAME)));

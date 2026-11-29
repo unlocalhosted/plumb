@@ -76,6 +76,17 @@ export const bits = (n) => { let b = Math.log2(2.865064), t = Math.log2(Math.max
 // with the thing at a place of its own somewhere in `range`. One bit says which side it is off to.
 export const shorter = (delta, range, lines) => Math.log2(Math.max(1, range / SAME)) - (Math.log2(lines) + 1 + bits(Math.max(1, Math.round(delta / SAME))));
 
+// What a thing adds to the page's shortest description when it is `steps` off a value the page keeps (section
+// 21.23): one bit for which way, and the whole-number code for how far. `steps` are the smallest steps a person
+// can tell apart, never pixels: the saving above is the author's side (was it meant), this is the reader's side
+// (how much there is to see). A thing on the kept value adds nothing.
+export const adds = (steps) => Math.round((1 + bits(Math.max(1, Math.round(steps)))) * 10) / 10;
+
+// How likely a miss is a slip, from the bits its description saves (section 21.23). A description L bits shorter
+// is 2^L times as probable, so with even odds beforehand the chance is 1 / (1 + 2^-L): 1.66 bits is about 3 in 4,
+// no saving is 1 in 2, and a description that comes out longer is under that. The even odds are ours.
+export const slip = (saved) => 1 / (1 + 2 ** -(saved ?? 0));
+
 export const near = (delta, range, lines, tests) => tests * Math.min(1, (2 * delta * lines) / range);
 export const seen = (delta, apart) => delta > Math.max(SAME, apart * WEBER);
 
@@ -108,7 +119,7 @@ export function aligned(runs) {
         const line = of.reduce((a, c) => (Math.abs(at[type](b) - c.at) < Math.abs(at[type](b) - a.at) ? c : a)), by = at[type](b) - line.at;
         // how far the thing is from the nearest thing on that line, along the row or column
         const [s, e] = along(b), apart = Math.min(...line.members.map((m) => { const [ms, me] = along(run.boxes[m]); return Math.max(0, ms - e, s - me); }));
-        tries.push({ run: r, item: i, type, by, line, range, lines: of.length, visible: seen(Math.abs(by), apart) });
+        tries.push({ run: r, item: i, type, by, line, range, lines: of.length, visible: seen(Math.abs(by), apart), unit: Math.max(SAME, apart * WEBER) });
       }
     });
   });
@@ -116,7 +127,7 @@ export function aligned(runs) {
   for (const t of tries) {
     if (!t.visible) { best.set(`${t.run}:${t.item}`, null); continue; } // too close to tell apart: it is on the line
     const nfa = near(Math.abs(t.by), t.range, t.lines, tries.length), saved = shorter(Math.abs(t.by), t.range, t.lines), key = `${t.run}:${t.item}`;
-    if (nfa < 1 && saved >= WORTH && best.get(key) !== null && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10 });
+    if (nfa < 1 && saved >= WORTH && best.get(key) !== null && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10, adds: adds(Math.abs(t.by) / t.unit) });
   }
   return { lines, strays: [...best.values()].filter(Boolean).sort((a, b) => b.saved - a.saved) };
 }
@@ -146,14 +157,14 @@ export function stepped(runs) {
       // are not the same measurement, and a step that no space of this kind keeps says nothing about this one.
       const peers = run.faces ? mine.filter((s) => s.members.some((m) => run.faces[m] === run.faces[i])) : mine; if (!peers.length) continue;
       const step = peers.reduce((a, c) => (Math.abs(g - c.at) < Math.abs(g - a.at) ? c : a));
-      tries.push({ run: r, gap: i, by: g - step.at, step, range, steps: mine.length, visible: Math.abs(g - step.at) > Math.max(SAME, step.at * WEBER) }); // under a pixel is how the letters fell, not a choice
+      tries.push({ run: r, gap: i, by: g - step.at, step, range, steps: mine.length, visible: Math.abs(g - step.at) > Math.max(SAME, step.at * WEBER), unit: Math.max(SAME, step.at * WEBER) }); // under a pixel is how the letters fell, not a choice
     }
   });
   const strays = [];
   for (const t of tries) {
     if (!t.visible) continue;
     const nfa = near(Math.abs(t.by), t.range, t.steps, tries.length), saved = Math.log2(Math.max(1, t.range / HALF)) - (Math.log2(t.steps) + 1 + bits(Math.max(1, Math.round(Math.abs(t.by) / HALF))));
-    if (nfa < 1 && saved >= WORTH) strays.push({ run: t.run, gap: t.gap, by: Math.round(t.by * 10) / 10, step: t.step, nfa, saved: Math.round(saved * 10) / 10 });
+    if (nfa < 1 && saved >= WORTH) strays.push({ run: t.run, gap: t.gap, by: Math.round(t.by * 10) / 10, step: t.step, nfa, saved: Math.round(saved * 10) / 10, adds: adds(Math.abs(t.by) / t.unit) });
   }
   return { steps, strays: strays.sort((a, b) => b.saved - a.saved) };
 }
@@ -227,7 +238,7 @@ export function shaped(things) {
   const strays = [];
   for (const t of tries) {
     const d = Math.abs(t.by), nfa = tries.length * Math.min(1, (2 * d * lines.length) / range), saved = Math.log2(Math.max(1, range / same)) - (Math.log2(lines.length) + 1 + bits(Math.max(1, Math.round(d / same))));
-    if (d > same && nfa < 1 && saved >= WORTH) strays.push({ item: t.item, is: Math.exp(v[t.item]), shape: Math.exp(t.line.at), by: Math.exp(t.by) - 1, nfa, saved: Math.round(saved * 10) / 10 });
+    if (d > same && nfa < 1 && saved >= WORTH) strays.push({ item: t.item, is: Math.exp(v[t.item]), shape: Math.exp(t.line.at), by: Math.exp(t.by) - 1, nfa, saved: Math.round(saved * 10) / 10, adds: adds(d / same) });
   }
   return { shapes: lines.map((l) => ({ at: Math.exp(l.at), members: l.members })).sort((a, b) => b.members.length - a.members.length), strays: strays.sort((a, b) => b.saved - a.saved) };
 }
@@ -242,13 +253,22 @@ export function fine(values, recipe, same = 0.05) {
   // one step between two sizes is not a habit: a grain needs three sizes, so two steps, to be the page's own
   const rec = [...recipe].sort((a, b) => a - b); if (rec.length < 3) return [];
   const grain = Math.min(...rec.slice(1).map((v, k) => v / rec[k])), loose = new Map();
+  // the page's sizes from smallest to largest, counted in steps a person can tell apart: what it costs to write a
+  // size of its own
+  const step = Math.log(1 + WEBER), span = Math.log(Math.max(...values, ...rec) / Math.min(...values, ...rec)) / step, own = Math.log2(Math.max(1, span));
   values.forEach((v, i) => { if (!rec.some((r) => Math.abs(r - v) <= same)) (loose.get(v) ?? loose.set(v, []).get(v)).push(i); });
   const out = [];
   for (const [value, members] of loose) {
     const near = rec.reduce((a, c) => (Math.abs(Math.log(c / value)) < Math.abs(Math.log(a / value)) ? c : a)), ratio = Math.max(value / near, near / value);
     // Off, and not a step of its own: nearer to a size the page has than to where its next step would fall (less
     // than half the grain, as ratios), and far enough from that size to be told from it (one part in sixty).
-    if (Math.log(ratio) < Math.log(grain) / 2 && ratio - 1 > WEBER) out.push({ value, members, near, by: ratio - 1, grain: grain - 1 });
+    if (Math.log(ratio) < Math.log(grain) / 2 && ratio - 1 > WEBER) {
+      // The same account as an edge off a line. `saved`: how much shorter "that size, so many steps off" is than
+      // a size of its own. Sizes fill a small range, so it is often no shorter, and then the evidence is weak.
+      // `adds`: whichever is shorter for the pieces together, each written as a near miss or one new size.
+      const d = Math.log(ratio) / step, miss = Math.log2(rec.length) + 1 + bits(Math.max(1, Math.round(d)));
+      out.push({ value, members, near, by: ratio - 1, grain: grain - 1, saved: Math.round((own - miss) * 10) / 10, adds: Math.round(Math.min(members.length * adds(d), own) * 10) / 10 });
+    }
   }
   return out.sort((a, b) => a.by - b.by);
 }

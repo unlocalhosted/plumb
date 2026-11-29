@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { survives } from './change.js';
+import { slip } from './chance.js';
 import { pull, stops, shares } from './pull.js';
 import { png } from './png.js';
 
@@ -135,23 +136,33 @@ export function formatShape(data) {
   out.push(`  Things built the same way: ${data.copies.length ? `${many(data.copies.length, 'set', 'sets')} (${data.copies.join(', ')} copies)` : 'no three neighbours'}.`);
   out.push(`  Groups: ${data.groups.breaks} breaks between groups, ${data.groups.sure} sure (19 in 20 or more), ${data.groups.twoWays} that read two ways.`, '');
   const m = data.misses, total = m.edges.length + m.spaces.length + m.sizes.length + m.shapes.length + m.copies.length;
-  out.push(`WHAT MISSES IT  (${total}; each is worth a look, none is a verdict)`);
-  for (const e of m.edges) out.push(`  edge   "${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.  [${e.weight}: ${e.saved} bits]`);
-  for (const s of m.spaces) out.push(`  space  between "${s.between[0]}" and "${s.between[1]}": ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px.  [${s.weight}: ${s.saved} bits]`);
-  for (const f of m.sizes) out.push(`  type   ${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px the page uses; its own sizes are never closer than ${f.grain}%.`);
-  for (const s of m.shapes) out.push(`  shape  a picture ${s.wide} by ${s.tall} is ${Math.abs(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the ${form(s.shape)} the page keeps.  [${s.weight}: ${s.saved} bits]`);
-  for (const c of m.copies) out.push(`  copy   one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.${c.saved != null ? `  [${c.weight}: ${c.saved} bits]` : ''}`);
+  // One list across the kinds, the miss that adds most to describing the page first (section 21.23). `adds` is
+  // the order; the bits saved, where a kind has them, are the evidence that the miss is a slip.
+  const rows = [
+    ...m.edges.map((e) => ({ kind: 'edge', adds: e.adds, saved: e.saved, weight: e.weight, text: `"${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.`, short: `"${cut(e.what)}" sits ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares` })),
+    ...m.spaces.map((x) => ({ kind: 'space', adds: x.adds, saved: x.saved, weight: x.weight, text: `between "${x.between[0]}" and "${x.between[1]}": ${x.is}px where ${x.keep} of ${x.of} spaces are ${x.step}px.`, short: `the space between "${cut(x.between[0], 24)}" and "${cut(x.between[1], 24)}" is ${x.is}px where its neighbours keep ${x.step}px` })),
+    ...m.sizes.map((f) => ({ kind: 'type', adds: f.adds, saved: f.saved, text: `${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px the page uses; its own sizes are never closer than ${f.grain}%.`, short: `${many(f.pieces, 'piece', 'pieces')} of text at ${f.size}px beside the ${f.near}px the page uses ("${cut(f.what, 24)}")` })),
+    ...m.shapes.map((x) => ({ kind: 'shape', adds: x.adds, saved: x.saved, weight: x.weight, text: `a picture ${x.wide} by ${x.tall} is ${Math.abs(x.by)}% ${x.by > 0 ? 'wider' : 'taller'} than the ${form(x.shape)} the page keeps.`, short: `a picture ${x.wide} by ${x.tall} is off the ${form(x.shape)} the page keeps` })),
+    ...m.copies.map((c) => ({ kind: 'copy', adds: c.adds, saved: c.saved ?? null, weight: c.weight, text: `one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.`, short: `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest` })),
+  ];
+  // what a miss weighs: the bits it adds, times how likely it is a slip (even odds where nothing says)
+  for (const x of rows) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
+  rows.sort((a, b) => b.weighs - a.weighs);
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const bitsOf = (v) => `${(v ?? 0).toFixed(1).padStart(5)} bits`;
+  out.push(`WHAT MISSES IT  (${total}; by the bits each adds to describing the page times how likely it is a slip, most first; each is worth a look, none is a verdict)`);
+  for (const x of rows) out.push(`  ${bitsOf(x.weighs)}  ${x.kind.padEnd(5)}  ${x.text}  [adds ${x.adds} bits; ${x.saved != null ? `a slip ${pct(x.likely)} likely, ${x.saved} bits saved` : 'nothing says whether it was meant'}]`);
   if (!total) out.push('  nothing.');
   if (data.mend.before) {
     const DIR = { x: ['left', 'right'], y: ['up', 'down'] }, way = (v) => `${Math.abs(v.by)}px ${DIR[v.along][v.by < 0 ? 0 : 1]}`;
     out.push('', `PUT RIGHT TOGETHER  (the ${many(data.mend.before, 'miss', 'misses')} of edge and space)`);
-    out.push(`  ${many(data.mend.moves.length, 'change clears', 'changes clear')} ${data.mend.before - data.mend.after} of them${data.mend.after ? `; ${data.mend.after} cannot be put right without making another` : ' and breaks nothing the page keeps'}.`);
+    out.push(`  ${many(data.mend.moves.length, 'change clears', 'changes clear')} ${data.mend.before - data.mend.after} of them${data.mend.after ? `; ${data.mend.after} cannot be put right without making another` : ` and ${data.mend.moves.length === 1 ? 'breaks' : 'break'} nothing the page keeps`}.`);
     for (const v of data.mend.moves) out.push(`  ${v.kind === 'close' ? `the space between "${v.what[0]}" and "${v.what[1]}" ${v.by < 0 ? 'closed' : 'opened'} by ${Math.abs(v.by)}px` : v.kind === 'stretch' ? `one edge of "${v.what[0]}" moved ${way(v)}` : `"${v.what[0]}" moved ${way(v)}`}${v.clears > 1 ? `: clears ${v.clears} misses at once` : ''}.`);
     for (const b of data.mend.bound) out.push(`  held: "${b.what.join('" and "')}" is off by ${Math.abs(b.by)}px, and putting it right ${b.costs > 0 ? `makes ${many(b.costs, 'new miss', 'new misses')}` : 'trades it for another'}. Two of the page's habits disagree here.`);
   }
   out.push('', 'WHAT ITS LOOKS LEAVE UNSAID');
   out.push(`  How things are drawn settles ${Math.round(data.looks.told * 100)}% of what the ${data.looks.things} things do. ${data.looks.bits} bits are left, in ${many(data.looks.sets.length, 'look', 'looks')}.`);
-  for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike ${s.boxed ? 'inside boxes' : 'on the open page'} (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${(n === 1 ? DOES : DOING)[role]} ("${eg.slice(0, 22)}")`).join(', ')}`);
+  for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike ${s.boxed ? 'inside boxes' : 'on the open page'} (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${(n === 1 ? DOES : DOING)[role]} ("${eg.slice(0, 22)}")`).join(', ')}${s.saved == null ? '' : s.saved > 0 ? `  [a rule the odd ones break: ${Math.round(slip(s.saved) * 100)}% likely]` : '  [no rule: this look was never tied to one deed]'}`);
   for (const w of data.looks.ways.slice(0, 4)) out.push(`  ${w.kind === 'box' ? 'Boxes' : 'Pieces of text'} that ${DOING[w.role]}: drawn ${w.looks.length} ways (${w.looks.slice(0, 10).join(', ')}).`);
   out.push('', 'DRAWN TOGETHER, BUILT APART');
   for (const c of data.crossings.slice(0, 10)) out.push(`  "${c.drawn.join('" + "')}" are one group to the eye; the page built part of that with "${c.builtWith.join('", "')}".`);
@@ -181,10 +192,10 @@ export function formatShape(data) {
   }
   // The reading in a few lines, first: one line for each question a person asks of a page (does it hold together,
   // can I tell what does what, where do I look, does it survive being made narrow). Each is a count from below.
-  const telling = [...m.edges.map((e) => [e.saved, `"${cut(e.what)}" sits ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares`]), ...m.spaces.map((x) => [x.saved, `the space between "${cut(x.between[0], 24)}" and "${cut(x.between[1], 24)}" is ${x.is}px where its neighbours keep ${x.step}px`]), ...m.shapes.map((x) => [x.saved, `a picture ${x.wide} by ${x.tall} is off the shape the page keeps`]), ...m.copies.map((c) => [c.saved ?? 0, `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest`]), ...m.sizes.map((f) => [0, `text at ${f.size}px beside the ${f.near}px the page uses`])].sort((a, b) => b[0] - a[0])[0]?.[1];
-  const short = [`  ${total ? `${many(total, 'thing misses', 'things miss')} what the page keeps to, among ${data.things}.${telling ? ` Most telling: ${telling}.` : ''}` : `Nothing misses what the page keeps to, among ${many(data.things, 'thing', 'things')}.`}`];
-  const odd = data.looks.sets.reduce((n, x) => n + x.things - Math.max(...x.does.map(([, k]) => k)), 0);
-  short.push(odd ? `  ${many(odd, 'thing is', 'things are')} drawn exactly like others that do something else (${many(data.looks.sets.length, 'look', 'looks')}).` : '  How a thing is drawn tells what it does, everywhere.');
+  const DID = { plain: ['does nothing', 'do nothing'], page: ['opens a page', 'open a page'], jump: ['jumps within the page', 'jump within the page'], leaves: ['leaves the site', 'leave the site'], control: ['does something here', 'do something here'] };
+  const all = [...rows.map((x) => ({ adds: x.weighs, text: x.short })), ...data.looks.sets.map((x) => ({ adds: x.bits * slip(x.saved), text: `${x.things} ${x.kind === 'box' ? 'boxes' : 'pieces of text'} are drawn alike and do different things (${x.does.map(([role, n]) => `${n} ${DID[role][n === 1 ? 0 : 1]}`).join(', ')})` }))].sort((a, b) => b.adds - a.adds);
+  const sum = all.reduce((n, x) => n + x.adds, 0);
+  const short = all.length ? [`  What this page probably did not mean adds about ${sum.toFixed(1)} bits to describing it, among ${many(data.things, 'thing', 'things')}. Most first:`, ...all.slice(0, 3).map((x) => `    ${bitsOf(x.adds)}  ${x.text}.`), ...(all.length > 3 ? [`    and ${all.length - 3} more below.`] : [])] : [`  Nothing breaks this page's own recipe, among ${many(data.things, 'thing', 'things')}, and how a thing is drawn tells what it does everywhere.`];
   if (data.eye) { const e = data.eye, flat = e.stands && e.stands < 2, first = e.stops[0]; short.push(`  ${flat ? `Nothing on the first screen stands out: its strongest thing (${name(first)}) pulls only ${e.stands.toFixed(1)} times as hard as its fifth` : `The eye goes first to ${name(first)}`}${e.head ? (e.head.stop === 1 ? (flat ? '' : ', which is also its largest text') : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.`); }
   if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
   out.splice(2, 0, 'IN SHORT', ...short, '');

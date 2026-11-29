@@ -8125,6 +8125,32 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the four pictures of what the first form marked (kept outside the repository: they are
   crops of other people's pages), and the owner's printout before and after.
 
+### 192. One scale for every kind of miss (2026-11-29)
+
+- **The itch:** the reading spoke in three measures (bits saved, bits a look leaves unsaid, a ratio of pull),
+  and nothing said which line mattered most. The owner: "keep building, write the spec for one scale".
+- **How we found it:** the four lines at the top of the printout could not be put in order.
+- **The system behind it:** each instrument was built with its own number, and no instrument had to answer to
+  the others.
+- **What we tried, what we chose and why:** the simplicity principle (Chater and Vitányi 2003, read in full)
+  says the mind takes the shortest description of what it sees, and the more structure it finds the easier the
+  thing is to take in. So the first scale was the bits a thing adds to the page's shortest description,
+  counted in steps a person can tell apart. Checked against 16 marks judged by eye, it got 28 of 54 pairs in
+  the right order; the old order got 47. Type sizes caused it: none of the six was a mark a designer would
+  point at, and a size 10% off adds more bits than an edge 7px off. The old order had them last only because
+  they carried no number. The fix came from the theory: a large difference is the one most likely meant, so
+  what a miss weighs is the bits it adds times the chance that it is a slip. That needed evidence for the two
+  kinds that had none. For a type size it is the account an edge gets. For a look it is whether "one deed,
+  with exceptions" is shorter to write than the look's own mix of deeds.
+- **The fix and the proof:** every miss now says what it adds, how likely it is a slip, and the two together.
+  The reading opens with their sum and the first three across kinds. By what a miss weighs the same check
+  gives 48 of 54, and 19 of 24 among edges and spaces alone, where either number by itself gives 17. On the
+  owner's problems page the sum is 8.3 bits among 967 things: 4.7 from one piece of plain text drawn like 18
+  links, 3.0 from a line 5px off its column's middle. *The verdicts were ours and there are only 54 pairs, so
+  one pair more than the old order proves little. No look has been judged against an edge.*
+- **Media hooks:** the two score tables (first form and second), and the owner's printout with the new first
+  lines.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10095,6 +10121,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: that reading opens with up to four lines that say what it adds up to, and lists the
   spaces a page repeats across a row and down a column apart.
   [Entry 191](#191-a-test-for-close-spaces-that-did-not-earn-its-place-2026-11-29)
+- Also in the local build: every miss says the bits it adds to describing the page and how likely it is a slip,
+  and the reading lists misses of every kind in one order, by the two together.
+  [Entry 192](#192-one-scale-for-every-kind-of-miss-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)
