@@ -8,7 +8,7 @@
 //               role (what the page is built to do with it), for alike.js. The look is read from styles; the role
 //               from tags, roles and addresses, which is the weaker reading the spec allows where there is no source.
 //   see(...)    the view: the page in a frame, the tree from seen.js outlined over it one level at a time.
-import { boxOf, grow, levels, places, runs, settle, RATIO } from './seen.js';
+import { boxOf, grow, levels, places, runs, settle, sided, RATIO } from './seen.js';
 import { judge, twins } from './alike.js';
 import { judge as near, RATIO as APART } from './near.js';
 import { judge as regular, mark as slipOf } from './regular.js';
@@ -37,11 +37,17 @@ export function read(win) {
   // A unit is what shows. A box that clips (a scroller, a carousel, a clamped paragraph) hides what lies past its
   // edge, so each unit is cut down to the part inside every clipping box round it, and one wholly outside is not a
   // unit. `cut` keeps how much was hidden on each side, and `clips` the boxes that did it.
+  // a thing that is turned or slanted, or sits inside one, has no edge to line up: the box round it is not what is drawn
+  const slant = new Map(), turned = (e) => {
+    if (!e || e === doc.documentElement) return false;
+    if (!slant.has(e)) { const t = win.getComputedStyle(e).transform, m = /^matrix\(([^)]+)\)/.exec(t)?.[1].split(',').map(Number); slant.set(e, t.startsWith('matrix3d') || (!!m && (Math.abs(m[1]) > 0.001 || Math.abs(m[2]) > 0.001)) || turned(e.parentElement)); }
+    return slant.get(e);
+  };
   const lay = [];  // every block's own left and right edge: the lines the layout has set
   const push = (kind, el, parent, r, parts, clip) => {
     const x0 = Math.max(r.left, clip.x0), y0 = Math.max(r.top, clip.y0), x1 = Math.min(r.left + r.width, clip.x1), y1 = Math.min(r.top + r.height, clip.y1);
     if (kind === 'line' ? x1 - x0 <= 0 || y1 - y0 <= 0 : x1 - x0 < 3 || y1 - y0 < 3) return -1;
-    units.push({ parent, kind, x: x0, y: y0, w: x1 - x0, h: y1 - y0, cut: { l: x0 - r.left, r: r.left + r.width - x1, t: y0 - r.top, b: r.top + r.height - y1 } });
+    units.push({ parent, kind, x: x0, y: y0, w: x1 - x0, h: y1 - y0, cut: { l: x0 - r.left, r: r.left + r.width - x1, t: y0 - r.top, b: r.top + r.height - y1 }, ...(turned(el) ? { turned: true } : {}) });
     els.push({ el, parts, clips: clip.by }); return units.length - 1;
   };
   const inline = (s) => s.display === 'inline' || s.display === 'contents';
@@ -125,6 +131,17 @@ const CARRIER = 'a[href], button, [role="button"], [role="link"], [role="tab"], 
 const bare = (h) => h.replace(/^www\./, '');
 // a link kept by the web archive points at the archive: the address it stood for is inside its path
 const real = (url) => { const m = url.host === 'web.archive.org' && /^\/web\/\d+[a-z_]*\/(https?:\/\/.+)$/.exec(url.pathname + url.search + url.hash); try { return m ? new URL(m[1]) : url; } catch { return url; } };
+
+// The kind of edge each unit has, for seen.js's `sided`: a box or a picture is drawn to its edge, and a block of
+// text ends wherever its font, its size and its line height put the letters inside its box.
+export function faces(win, got) {
+  const known = new Map();
+  return (i) => {
+    if (got.units[i].kind !== 'text') return 'drawn';
+    if (!known.has(i)) { const s = win.getComputedStyle(got.els[i].el); known.set(i, `${s.fontFamily} ${s.fontSize}/${s.lineHeight}`); }
+    return known.get(i);
+  };
+}
 
 export function pieces(win, site, seen) {
   const doc = win.document, rows = [], els = [], carriers = new Map();
@@ -1001,12 +1018,12 @@ export function see(el, root, base, loaded, soften) {
       found.findings.push({ kind: 'answers-pointer', odd, many: [], look: '', beside: false, scope: 'ground', firm: false, changes: a.changes });
     }
     pick = null; list();
-    const sides = runs(tree, got.units).map((r) => ({ axis: r.axis, items: r.items, gaps: r.gaps, boxes: r.items.map(boxOf) }));
+    const sides = sided(tree, got.units, faces(win, got));
     // the page's own steps and type sizes: every space between neighbours, and the size of every piece of text
-    const spaces = sides.flatMap((r) => r.gaps).filter((g) => g > HALF), sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part'), sizes = sized.map(({ r }) => r.size);
+    const spaces = sides.flatMap((r) => r.gaps).filter((g) => g > HALF), sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part' && !got.units[r.unit]?.turned), sizes = sized.map(({ r }) => r.size);
     const byAt = (a, b) => a.at - b.at, solid = (n) => n.type === 'box' || (n.type === 'unit' && ['box', 'picture'].includes(got.units[n.unit].kind));
     const hard = sides.flatMap((r, ri) => r.gaps.map((g, k) => ({ g, run: ri, gap: k })).filter((o) => o.g > HALF && solid(r.items[o.gap]) && solid(r.items[o.gap + 1])));
-    const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3);
+    const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3 && !u.turned);
     const down = ['start', 'middle', 'end'].flatMap((type) => shared(drawn.map(({ u }) => (type === 'start' ? u.x : type === 'middle' ? u.x + u.w / 2 : u.x + u.w)), win.innerWidth).map((l) => ({ type, at: l.at, nfa: l.nfa, members: l.members.map((m) => drawn[m].i) })));
     lined = { ...aligned(sides), runs: sides, page: down, things: drawn.length, on: new Set(down.flatMap((l) => l.members)).size, steps: stepped(sides),
       spaces: spaces.length, pieces: sizes.length, hard, beat: unit(hard.map((o) => o.g), 0.25), // boxes and pictures are set down exactly: a quarter pixel covers a browser's rounding

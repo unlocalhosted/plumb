@@ -30,6 +30,15 @@ export const SAME = 1, WEBER = 1 / 60;
 
 const lnChoose = (() => { const f = [0]; return (n, k) => { for (let i = f.length; i <= n; i++) f.push(f[i - 1] + Math.log(i)); return f[n] - f[k] - f[n - k]; }; })();
 
+// How much shorter the story has to be before it is said. A description that is L bits long is a probability of
+// 2^-L, so the bits one story saves over another are the log of the odds between them, and Jeffreys' scale for
+// such odds (Theory of Probability, 1961) is in powers of ten: under 10^(1/2) to 1, "barely worth mentioning";
+// to 10, "substantial"; to 10^(3/2), "strong"; to 100, "very strong"; above, "decisive". In bits: 1.66, 3.32, 4.98
+// and 6.64. A miss is said from "substantial" up.
+const TEN = Math.log2(10);
+export const WORTH = TEN / 2;
+export const weigh = (bits) => (bits >= 2 * TEN ? 'decisive' : bits >= 1.5 * TEN ? 'very strong' : bits >= TEN ? 'strong' : bits >= WORTH ? 'substantial' : 'bare');
+
 export function tail(n, k, p) {
   if (k <= 0) return 1;
   if (k > n || p <= 0) return 0;
@@ -85,11 +94,14 @@ export function aligned(runs) {
   runs.forEach((run, r) => {
     const col = run.axis === 'y', lo = (b) => (col ? b.x : b.y), size = (b) => (col ? b.w : b.h), along = (b) => (col ? [b.y, b.y + b.h] : [b.x, b.x + b.w]);
     const at = { start: lo, middle: (b) => lo(b) + size(b) / 2, end: (b) => lo(b) + size(b) };
-    const range = Math.max(...run.boxes.map(at.end)) - Math.min(...run.boxes.map(at.start));
-    const mine = Object.keys(at).flatMap((type) => shared(run.boxes.map(at[type]), range).map((l) => ({ run: r, type, ...l })));
+    // a thing that is turned has no edge to line up: the box round it is not what is drawn (`skip`)
+    const live = run.boxes.map((_, i) => i).filter((i) => !run.skip?.[i]); if (live.length < 2) return;
+    const boxes = live.map((i) => run.boxes[i]), range = Math.max(...boxes.map(at.end)) - Math.min(...boxes.map(at.start));
+    const mine = Object.keys(at).flatMap((type) => shared(boxes.map(at[type]), range).map((l) => ({ run: r, type, ...l, members: l.members.map((m) => live[m]) })));
     lines.push(...mine);
     const on = new Set(mine.flatMap((l) => l.members));
-    run.boxes.forEach((b, i) => {
+    live.forEach((i) => {
+      const b = run.boxes[i];
       if (on.has(i)) return;
       for (const type of Object.keys(at)) {
         const of = mine.filter((l) => l.type === type); if (!of.length) continue;
@@ -104,7 +116,7 @@ export function aligned(runs) {
   for (const t of tries) {
     if (!t.visible) { best.set(`${t.run}:${t.item}`, null); continue; } // too close to tell apart: it is on the line
     const nfa = near(Math.abs(t.by), t.range, t.lines, tries.length), saved = shorter(Math.abs(t.by), t.range, t.lines), key = `${t.run}:${t.item}`;
-    if (nfa < 1 && saved > 0 && best.get(key) !== null && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10 });
+    if (nfa < 1 && saved >= WORTH && best.get(key) !== null && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10 });
   }
   return { lines, strays: [...best.values()].filter(Boolean).sort((a, b) => b.saved - a.saved) };
 }
@@ -122,22 +134,26 @@ export const HALF = 0.5;
 export function stepped(runs) {
   const steps = [], tries = [];
   runs.forEach((run, r) => {
-    const gaps = run.gaps.map((g, i) => [g, i]).filter(([g]) => g > HALF); if (gaps.length < 3) return;
+    const gaps = run.gaps.map((g, i) => [g, i]).filter(([g, i]) => g > HALF && !run.skip?.[i] && !run.skip?.[i + 1]); if (gaps.length < 3) return;
     const values = gaps.map(([g]) => g), range = Math.max(...values), mine = shared(values, range, HALF).map((s) => ({ run: r, ...s, members: s.members.map((m) => gaps[m][1]) }));
     if (!mine.length) return;
     steps.push(...mine);
     const on = new Set(mine.flatMap((s) => s.members));
     for (const [g, i] of gaps) {
       if (on.has(i)) continue;
-      const step = mine.reduce((a, c) => (Math.abs(g - c.at) < Math.abs(g - a.at) ? c : a));
-      tries.push({ run: r, gap: i, by: g - step.at, step, range, steps: mine.length, visible: Math.abs(g - step.at) > Math.max(HALF, step.at * WEBER) });
+      // A space is held only against spaces between the same kinds of edge (`faces`). Where text ends inside its
+      // box depends on its size and its line height, so the space under a heading and the space under a paragraph
+      // are not the same measurement, and a step that no space of this kind keeps says nothing about this one.
+      const peers = run.faces ? mine.filter((s) => s.members.some((m) => run.faces[m] === run.faces[i])) : mine; if (!peers.length) continue;
+      const step = peers.reduce((a, c) => (Math.abs(g - c.at) < Math.abs(g - a.at) ? c : a));
+      tries.push({ run: r, gap: i, by: g - step.at, step, range, steps: mine.length, visible: Math.abs(g - step.at) > Math.max(SAME, step.at * WEBER) }); // under a pixel is how the letters fell, not a choice
     }
   });
   const strays = [];
   for (const t of tries) {
     if (!t.visible) continue;
     const nfa = near(Math.abs(t.by), t.range, t.steps, tries.length), saved = Math.log2(Math.max(1, t.range / HALF)) - (Math.log2(t.steps) + 1 + bits(Math.max(1, Math.round(Math.abs(t.by) / HALF))));
-    if (nfa < 1 && saved > 0) strays.push({ run: t.run, gap: t.gap, by: Math.round(t.by * 10) / 10, step: t.step, nfa, saved: Math.round(saved * 10) / 10 });
+    if (nfa < 1 && saved >= WORTH) strays.push({ run: t.run, gap: t.gap, by: Math.round(t.by * 10) / 10, step: t.step, nfa, saved: Math.round(saved * 10) / 10 });
   }
   return { steps, strays: strays.sort((a, b) => b.saved - a.saved) };
 }
@@ -200,17 +216,20 @@ export function columns(starts, ends, things = null) {
 // A page's own grain (section 21.9). The smallest difference a page uses on purpose between two values of one kind
 // is the finest thing it does on purpose. A value outside the recipe that sits closer to a recipe value than that
 // cannot be a step of the page's own: it is finer than anything the page does.
-//   fine(values, recipe)  values: one per thing; recipe: the values the page keeps (two or more)
+//   fine(values, recipe)  values: one per thing; recipe: the values the page keeps (three or more)
 //                         → [{ value, members: [index], near, by, grain }]  `by` and `grain` are ratios less one:
 //                         a size is told from another by proportion, so sizes are compared as ratios
 export function fine(values, recipe, same = 0.05) {
-  const rec = [...recipe].sort((a, b) => a - b); if (rec.length < 2) return [];
+  // one step between two sizes is not a habit: a grain needs three sizes, so two steps, to be the page's own
+  const rec = [...recipe].sort((a, b) => a - b); if (rec.length < 3) return [];
   const grain = Math.min(...rec.slice(1).map((v, k) => v / rec[k])), loose = new Map();
   values.forEach((v, i) => { if (!rec.some((r) => Math.abs(r - v) <= same)) (loose.get(v) ?? loose.set(v, []).get(v)).push(i); });
   const out = [];
   for (const [value, members] of loose) {
     const near = rec.reduce((a, c) => (Math.abs(Math.log(c / value)) < Math.abs(Math.log(a / value)) ? c : a)), ratio = Math.max(value / near, near / value);
-    if (ratio < grain) out.push({ value, members, near, by: ratio - 1, grain: grain - 1 });
+    // Off, and not a step of its own: nearer to a size the page has than to where its next step would fall (less
+    // than half the grain, as ratios), and far enough from that size to be told from it (one part in sixty).
+    if (Math.log(ratio) < Math.log(grain) / 2 && ratio - 1 > WEBER) out.push({ value, members, near, by: ratio - 1, grain: grain - 1 });
   }
   return out.sort((a, b) => a.by - b.by);
 }

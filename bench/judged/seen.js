@@ -156,6 +156,22 @@ export function places(tree, units) {
   return out;
 }
 
+// The rows and columns of the seen picture as the judges of chance.js take them: each thing's box, which things are
+// turned (`skip`: the box round a turned thing is not its edge), and for each space the kinds of edge it lies
+// between (`faces`). `face(unit)` names a unit's edge: every box and picture has the same exact edge, and a block
+// of text has the edge its font, size and line height give it. Across a row the edges of text are its letters, so
+// every space there is of one kind.
+export function sided(tree, units, face = () => '') {
+  const inside = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) inside(c, out); return out; };
+  return runs(tree, units).map((r) => {
+    const us = r.items.map((it) => inside(it)), y = r.axis === 'y';
+    // the unit of each neighbour that reaches furthest towards the space
+    const last = (l) => l.reduce((a, i) => (units[i].y + units[i].h > units[a].y + units[a].h ? i : a)), first = (l) => l.reduce((a, i) => (units[i].y < units[a].y ? i : a));
+    return { axis: r.axis, items: r.items, gaps: r.gaps, boxes: r.items.map(boxOf), skip: us.map((l) => l.some((i) => units[i].turned)),
+      faces: r.gaps.map((_, k) => (y && us[k].length && us[k + 1].length ? `${face(last(us[k]))} > ${face(first(us[k + 1]))}` : '')) };
+  });
+}
+
 // every row and column of the seen picture as one sequence: the things in order along it, and the gap between each
 // two neighbours, and whether a drawn line lies in that gap. A split inside a split along the same direction is
 // the same row, so it is laid flat into it.

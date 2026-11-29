@@ -59,11 +59,18 @@ out.push(`  Things built the same way: ${data.copies.length ? `${many(data.copie
 out.push(`  Groups: ${data.groups.breaks} breaks between groups, ${data.groups.sure} sure (19 in 20 or more), ${data.groups.twoWays} that read two ways.`, '');
 const m = data.misses, total = m.edges.length + m.spaces.length + m.sizes.length + m.copies.length;
 out.push(`WHAT MISSES IT  (${total}; each is worth a look, none is a verdict)`);
-for (const e of m.edges) out.push(`  edge   "${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.  [${e.saved} bits, chance ${e.chance.toFixed(2)}]`);
-for (const s of m.spaces) out.push(`  space  between "${s.between[0]}" and "${s.between[1]}": ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px.  [${s.saved} bits, chance ${s.chance.toFixed(2)}]`);
+for (const e of m.edges) out.push(`  edge   "${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.  [${e.weight}: ${e.saved} bits]`);
+for (const s of m.spaces) out.push(`  space  between "${s.between[0]}" and "${s.between[1]}": ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px.  [${s.weight}: ${s.saved} bits]`);
 for (const f of m.sizes) out.push(`  type   ${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px the page uses; its own sizes are never closer than ${f.grain}%.`);
-for (const c of m.copies) out.push(`  copy   one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.${c.saved != null ? `  [${c.saved} bits, chance ${c.chance.toFixed(2)}]` : ''}`);
+for (const c of m.copies) out.push(`  copy   one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.${c.saved != null ? `  [${c.weight}: ${c.saved} bits]` : ''}`);
 if (!total) out.push('  nothing.');
+if (data.mend.before) {
+  const DIR = { x: ['left', 'right'], y: ['up', 'down'] }, way = (v) => `${Math.abs(v.by)}px ${DIR[v.along][v.by < 0 ? 0 : 1]}`;
+  out.push('', `PUT RIGHT TOGETHER  (the ${many(data.mend.before, 'miss', 'misses')} of edge and space)`);
+  out.push(`  ${many(data.mend.moves.length, 'change clears', 'changes clear')} ${data.mend.before - data.mend.after} of them${data.mend.after ? `; ${data.mend.after} cannot be put right without making another` : ' and breaks nothing the page keeps'}.`);
+  for (const v of data.mend.moves) out.push(`  ${v.kind === 'close' ? `the space between "${v.what[0]}" and "${v.what[1]}" ${v.by < 0 ? 'closed' : 'opened'} by ${Math.abs(v.by)}px` : v.kind === 'stretch' ? `one edge of "${v.what[0]}" moved ${way(v)}` : `"${v.what[0]}" moved ${way(v)}`}${v.clears > 1 ? `: clears ${v.clears} misses at once` : ''}.`);
+  for (const b of data.mend.bound) out.push(`  held: "${b.what.join('" and "')}" is off by ${Math.abs(b.by)}px, and putting it right ${b.costs > 0 ? `makes ${many(b.costs, 'new miss', 'new misses')}` : 'trades it for another'}. Two of the page's habits disagree here.`);
+}
 out.push('', 'WHAT ITS LOOKS LEAVE UNSAID');
 out.push(`  How things are drawn settles ${Math.round(data.looks.told * 100)}% of what the ${data.looks.things} things do. ${data.looks.bits} bits are left, in ${many(data.looks.sets.length, 'look', 'looks')}.`);
 for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${DOING[role]} ("${eg.slice(0, 22)}")`).join(', ')}`);

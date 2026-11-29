@@ -7,22 +7,28 @@
 //     width, things           the window's width, and how many drawn things were read
 //     groups                  { breaks, sure, twoWays } of the page grouped by chance (group.js)
 //     recipe                  { lines: { start, middle, end, on }, columns, unit, steps, type } (chance.js)
-//     misses                  { edges, spaces, sizes, copies } each a list, most telling first
+//     misses                  { edges, spaces, sizes, copies } each a list, most telling first. Each says where it
+//                             is: `at` the thing's box on the page, `among` the box round the row, column or set
 //     copies                  how many copies each set of things built the same way has (copies.js)
 //     looks                   { things, told, bits, sets, ways } how things are drawn against what they do (maps.js)
 //     crossings               groups that cut across what the page built together
+//     mend                    { before, after, moves, bound } the edge and space misses put right together (mend.js)
 //     marks, answers          list numbers off the text's line; things that answer the pointer and do nothing
 //     shape                   { tree, units, texts } for setting this reading against another (change.js)
 //   }
 
-import { read, pieces, bullets, answers } from './see.js';
-import { settle, grow, places, runs, boxOf } from './seen.js';
-import { aligned, shared, stepped, unit, columns, fine, HALF } from './chance.js';
+import { read, pieces, bullets, answers, faces } from './see.js';
+import { settle, grow, places, sided, boxOf } from './seen.js';
+import { aligned, shared, stepped, unit, columns, fine, weigh, HALF } from './chance.js';
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
+import { mend } from './mend.js';
 
 const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
 const tenth = (v) => Math.round(v * 10) / 10;
+// where a thing is on the page, and the smallest box round several: what a caller needs to point at a reading
+const spot = (b) => ({ x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) });
+const round = (bs) => { const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y)); return spot({ x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y }); };
 
 export function survey(win, site) {
   const got = read(win); got.units = settle(got.units);
@@ -39,16 +45,16 @@ export function survey(win, site) {
   });
 
   // the recipe
-  const sides = runs(tree, got.units).map((r) => ({ axis: r.axis, items: r.items, gaps: r.gaps, boxes: r.items.map(boxOf) }));
-  const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3);
+  const sides = sided(tree, got.units, faces(win, got));
+  const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3 && !u.turned);
   const down = ['start', 'middle', 'end'].flatMap((type) => shared(drawn.map(({ u }) => (type === 'start' ? u.x : type === 'middle' ? u.x + u.w / 2 : u.x + u.w)), win.innerWidth).map((l) => ({ type, at: l.at, members: l.members })));
   const solid = (n) => n.type === 'box' || (n.type === 'unit' && ['box', 'picture'].includes(got.units[n.unit].kind));
   const hard = sides.flatMap((r) => r.gaps.filter((g, k) => g > HALF && solid(r.items[k]) && solid(r.items[k + 1])));
   const spaces = sides.flatMap((r) => r.gaps).filter((g) => g > HALF);
-  const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part'), sizes = sized.map(({ r }) => r.size);
+  const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part' && !got.units[r.unit]?.turned), sizes = sized.map(({ r }) => r.size);
   const byAt = (a, b) => a.at - b.at, type = sizes.length ? shared(sizes, Math.max(...sizes), 0.05).sort(byAt) : [], beat = unit(hard, 0.25);
   const cols = columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w })));
-  const edges = aligned(sides), steps = stepped(sides);
+  const edges = aligned(sides), steps = stepped(sides), mended = mend(tree, got.units, faces(win, got));
   const drawnAs = new Map(); found.rows.forEach((r) => { if (r.kind === 'text' && r.unit >= 0 && !drawnAs.has(r.unit)) drawnAs.set(r.unit, r); });
   const lookCount = new Map(); for (const r of found.rows) if (r.kind === 'text') lookCount.set(r.look, (lookCount.get(r.look) ?? 0) + 1);
   const same = copies(tree2, got.units, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0);
@@ -69,6 +75,7 @@ export function survey(win, site) {
     if (best) crossings.push({ drawn: [...g.us].map(said), builtWith: [...best.us].filter((i) => !g.us.has(i)).slice(0, 3).map(said), sure: g.sure });
   }
 
+  const onPage = (el) => { const r = el.getBoundingClientRect(); return { x: r.x + win.scrollX, y: r.y + win.scrollY, w: r.width, h: r.height }; };
   const looks = unsaid(found.rows), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   return {
     width: win.innerWidth, things: drawn.length, groups: { breaks, sure, twoWays },
@@ -80,14 +87,18 @@ export function survey(win, site) {
       type: type.map((s) => [tenth(s.at), s.members.length]),
     },
     misses: {
-      edges: edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', saved: s.saved, chance: s.nfa }; }),
-      spaces: steps.strays.map((s) => { const run = sides[s.run]; return { between: [words(run.items[s.gap]), words(run.items[s.gap + 1])], is: tenth(run.gaps[s.gap]), step: tenth(s.step.at), keep: s.step.members.length, of: run.gaps.length, saved: s.saved, chance: s.nfa }; }),
-      sizes: fine(sizes, type.map((t) => t.at)).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, grain: Math.round(f.grain * 1000) / 10, pieces: f.members.length, what: sized[f.members[0]].r.text })),
-      copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, saved: c.saved, chance: c.nfa })),
+      edges: edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(run.boxes[s.item]), among: round(run.boxes), line: Math.round(s.line.at * 10) / 10 }; }),
+      spaces: steps.strays.map((s) => { const run = sides[s.run]; return { between: [words(run.items[s.gap]), words(run.items[s.gap + 1])], is: tenth(run.gaps[s.gap]), step: tenth(s.step.at), keep: s.step.members.length, of: run.gaps.length, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: round([boxOf(run.items[s.gap]), boxOf(run.items[s.gap + 1])]), among: round(run.items.map(boxOf)) }; }),
+      sizes: fine(sizes, type.map((t) => t.at)).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, grain: Math.round(f.grain * 1000) / 10, pieces: f.members.length, what: sized[f.members[0]].r.text, at: spot(onPage(found.els[sized[f.members[0]].i].el)) })),
+      copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, saved: c.saved, weight: c.saved != null ? weigh(c.saved) : undefined, chance: c.nfa, at: round(c.at.map(boxOf)), among: round(same.sets[c.set].nodes.map(boxOf)) })),
     },
     copies: same.sets.map((s) => s.nodes.length),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
     crossings,
+    // the misses put right together: the fewest changes that clear the most, and the misses no change clears
+    mend: { before: mended.before, after: mended.after,
+      moves: mended.moves.map((m) => ({ kind: m.kind, what: m.nodes.map(words), by: m.by, along: m.axis, clears: m.clears, at: round(m.nodes.map(boxOf)) })),
+      bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     shape: { tree: tree2, units: got.units.map((u) => ({ kind: u.kind })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
