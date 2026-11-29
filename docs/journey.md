@@ -8327,6 +8327,27 @@ into its own browser. Your app isn't changed.", then the findings.
   case fails. *The docs section was not opened as a rendered page: the laptop was at 15 of 16 GB.*
 - **Media hooks:** none.
 
+### 202. Where the reading should be felt (2026-11-29)
+
+- **The itch:** the owner asked "describe few magical things the user will feel, do we have anything till
+  now?".
+- **How we found it:** answering honestly. The reading finds things a person would be surprised a program
+  knows, and gives every one of them as a line of text in a terminal.
+- **The system behind it:** the engine was built as an instrument and read by the person who built it. Nothing
+  about it was designed for the person whose page it is.
+- **What we tried, what we chose and why:** three ways to show it on the page that differ in kind: the page's
+  own lines drawn over it with the one miss lit, the misses pinned one at a time with no grid, and the eye's
+  walk played as a tour. The pick is the first, walked in the order of the second. The grid is the part a
+  person recognises as theirs and never told plumber about; a list of misses with no ground is what every
+  checker gives; a tour gives a person at work nothing to do.
+- **The fix and the proof:** none yet. The spec's new section 22 has the question the surface answers, the
+  options, the pick, what it must not do, and five layers in order. The hard part is named: the reading gives
+  a move, and how a move becomes a line of code is not known. It was not started today because another
+  session is changing the overlay's files, and the design-site prototypes need a dev server the laptop had no
+  room for.
+- **Media hooks:** the owner's home page with its lines drawn on it and with the eye's stops, the two
+  pictures the command makes today.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
