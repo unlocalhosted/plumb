@@ -71,6 +71,12 @@ reserved.)
 
 ## Doesn't do yet
 
+- **The page check's own server starts from nothing on every run (2026-11-29).** On an app without plumber
+  installed (cal.com), `plumber craft` starts its own server, which spends about 24 s analysing the whole project
+  before it answers, every run, though nothing changed. Keeping that analysis between runs, keyed by its inputs, is
+  the fix (docs/briefs/engine-scaling.md, the cold start). The four extra views also share one slow Next dev server:
+  side by side they took 37 s, not the 14 hoped for (journey entry 212).
+
 - **The shape engine, beyond its first build (2026-11-27).** In the bench and not in plumber. Not reached: the
   meaning of words (which thing matters most), the page in a second state (under the pointer, a tab pressed,
   scrolled), balance and proportion, a row cut off by the window, list bullets off the text's line, "nearly alike".

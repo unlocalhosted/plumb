@@ -497,6 +497,7 @@ export class Craft {
   }
   #again = null; #restTimer = 0;
   #rules; #theme; #cache = new WeakMap(); // el → { sig, marks, page, wide }
+  #verdicts = new WeakMap(); // el → its last verdict and what it was given (verdict.js memo)
   #late = new Set(); // elements judged while a fact they asked for was still on its way
   #askers = new WeakMap(); #judging = null; // x → the elements whose rules asked what the source says of x
   // told when a late fact (an icon's ink) lands: judge the page again
@@ -537,7 +538,7 @@ export class Craft {
   get theme() { return this.#theme; }
 
   // Everything measured is measured again on the next run (a resize, a write, the page changed under us).
-  invalidate() { this.#cache = new WeakMap(); this.#late.clear(); }
+  invalidate() { this.#cache = new WeakMap(); this.#verdicts = new WeakMap(); this.#late.clear(); }
   // an icon's ink landed: only the elements that asked for one are judged again; the rest of the page keeps its findings
   inked() { for (const el of this.#late) this.#cache.delete(el); this.#late.clear(); this.onFacts?.(); }
   // what the source says of these elements landed: only the elements whose rules asked about them are judged again
@@ -612,7 +613,7 @@ export class Craft {
       // waits it shows what it last had. When the last slice lands the page is handed over again. A Craft with
       // nobody to tell (the card's own) judges everything now, as before.
       const queue = [], until = this.#again ? performance.now() + SLICE : Infinity;
-      if (this.#now) this.#cache = new WeakMap(); // judging what is drawn this moment: nothing kept from a moment before
+      if (this.#now) { this.#cache = new WeakMap(); this.#verdicts = new WeakMap(); } // judging what is drawn this moment: nothing kept from a moment before
       const judged = items.map((item, i) => {
         if (!still[i]) return { ...item, marks: [...item.marks] };
         const el = item.el, hit = this.#cache.get(el);
@@ -624,7 +625,7 @@ export class Craft {
       });
       this.#pump(queue, facts, page);
       const t3 = performance.now();
-      const out = verdicts(judged, { facts, theme: this.#theme, rules: this.rules });
+      const out = verdicts(judged, { facts, theme: this.#theme, rules: this.rules, memo: this.#verdicts });
       const t4 = performance.now();
       performance.measure('plumb:craft-theme', { start: t0, end: t1 }); performance.measure('plumb:craft-moving', { start: t1, end: t2 });
       performance.measure('plumb:craft-rules', { start: t2, end: t3 }); performance.measure('plumb:craft-verdicts', { start: t3, end: t4 });

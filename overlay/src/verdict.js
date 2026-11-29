@@ -40,7 +40,13 @@ const meets = (a, b) => a.some((f) => b.includes(f));
 const folded = (m) => ({ rule: m.rule, what: m.what, title: m.title, because: m.because });
 const rank = (m) => (m.family === 'craft' ? m.craft?.confidence ?? 0 : 1);
 
-export function verdicts(items, { rules, facts, theme }) {
+// what a verdict is given: the element's classes and style, its open marks, and whether the theme had loaded. The same
+// again means the same verdict: verify reruns only element rules on the element as its fix leaves it (whole-page rules
+// are skipped), so nothing else on the page changes it. A page of a thousand icons was judged again whole on each of
+// 50 hand-offs, 115 s of a 167 s read (crafting-ui's icons, 2026-11-29)
+const givenOf = (el, open, theme) => `${theme?.loaded ? 1 : 0}|${classesOf(el)}|${el.getAttribute('style') ?? ''}|${JSON.stringify(open.map((m) => [m.rule, m.ledger, m.text, m.value, m.title, m.craft?.confidence, m.craft?.suggest]))}`;
+
+export function verdicts(items, { rules, facts, theme, memo }) {
   const byId = new Map(rules.map((r) => [r.id, r]));
   // a check can be written as two rules with one id (craft/scroll-cue: a half that reads the still page, a half that
   // reads what a scroll showed). byId keeps only the last; composing asks every half, or the one that has nothing to
@@ -50,6 +56,8 @@ export function verdicts(items, { rules, facts, theme }) {
     // recorded drift (debt, exceptions) is the past, kept as it is; only what is new is judged together
     const open = item.marks.filter((m) => m.family === 'craft' || m.ledger === 'new');
     const rest = item.marks.filter((m) => !open.includes(m));
+    const given = memo && facts && theme && item.el ? givenOf(item.el, open, theme) : null, was = given && memo.get(item.el);
+    if (was && was.given === given) return { ...item, marks: [...rest, ...was.marks] };
     const marks = open.map((m) => annotate(m, byId));
     const out = new Set();
     for (const m of marks) for (const g of marks) if (m !== g && !out.has(m) && m.refines.includes(g.rule) && meets(m.facets, g.facets)) { out.add(g); m.also.push(folded(g), ...g.also); }
@@ -73,8 +81,9 @@ export function verdicts(items, { rules, facts, theme }) {
       if (facts && theme) for (const m of craft) verify(m, item.el, byId, rules, facts, theme, marks);
       Object.defineProperty(k, 'craftUnder', { value: craft, enumerable: false });
     }
-    const keep = new Set(kept);
-    return { ...item, marks: [...rest, ...marks.filter((m) => keep.has(m))] };
+    const keep = new Set(kept), mine = marks.filter((m) => keep.has(m));
+    if (given) memo.set(item.el, { given, marks: mine });
+    return { ...item, marks: [...rest, ...mine] };
   });
 }
 

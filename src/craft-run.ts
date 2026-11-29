@@ -144,16 +144,20 @@ async function takePairs(browser: Browser, url: string, main: Page, timeout: num
   await settle(main);
   const needs = await ask<{ dark: boolean; scrolled: boolean; held: boolean; bigtext?: boolean; data?: boolean }>(main, { op: 'needs' });
   const give = async (condition: string, data: unknown) => { if (process.env.PLUMBER_TIME) process.stderr.write(`time main pair-done ${condition}\n`); if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: ${condition} pair ${JSON.stringify(data)?.slice(0, 600)}\n`); if (data) await ask(main, { op: 'pair', condition, data }); };
-  if (needs.dark) await give('dark', await inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
+  // each condition is a page of its own: taken side by side, handed over in the same order (taken one after another
+  // they were 45 s of cal.com's 109 s apps page, 2026-11-29)
+  const takes: [string, Promise<unknown>][] = [];
+  if (needs.dark) takes.push(['dark', inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'snapshot' });
-  }).catch(quiet('dark')));
-  if (needs.scrolled) await give('scrolled', await takeScrolled(browser, url, timeout).catch(quiet('scrolled')));
-  if (needs.held) await give('held', await takeHeld(browser, url, timeout).catch(quiet('held')));
-  if (needs.bigtext) await give('bigtext', await takeLargerText(browser, url, timeout).catch(quiet('bigtext')));
+  }).catch(quiet('dark'))]);
+  if (needs.scrolled) takes.push(['scrolled', takeScrolled(browser, url, timeout).catch(quiet('scrolled'))]);
+  if (needs.held) takes.push(['held', takeHeld(browser, url, timeout).catch(quiet('held'))]);
+  if (needs.bigtext) takes.push(['bigtext', takeLargerText(browser, url, timeout).catch(quiet('bigtext'))]);
   // other data: the page opened once more, only when it has a table; the page itself stretches a column and puts it back
-  if (needs.data) await give('data', await inside(browser, url, { viewport: desktop }, timeout, async page => {
+  if (needs.data) takes.push(['data', inside(browser, url, { viewport: desktop }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
-  }).catch(quiet('data')));
+  }).catch(quiet('data'))]);
+  for (const [condition, taken] of takes) await give(condition, await taken);
 }
 
 // The windows a page is read in: a full HD monitor, an HD laptop (the main read's own), an iPhone, a large Samsung phone.
@@ -236,6 +240,11 @@ export async function launchChromium(): Promise<Browser> {
 
 /** Whether the app's page loads plumber's overlay itself (plumber wired into its dev server). */
 async function loadsOverlay(browser: Browser, url: string): Promise<boolean> {
+  // a dev server with plumber answers its client with a script; without it the answer is a 404 or the app's own page
+  // (a single-page app's fallback). That is known in one request, not after a page load and a 5 s wait (cal.com, 2026-11-29)
+  const served = await fetch(new URL('/__plumb/client.js?direct=1', url), { signal: AbortSignal.timeout(10000) })
+    .then((r) => r.ok && /javascript/.test(r.headers.get('content-type') ?? ''), () => true);
+  if (!served) return false;
   const page = await browser.newPage();
   try {
     await page.goto(url, { waitUntil: 'load', timeout: 30000 }).catch(() => {});
@@ -290,9 +299,9 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
   let stopOwn: (() => Promise<void>) | undefined;
   try {
     const pages: CraftPage[] = [], base = await reachable(options.url);
-    if (!await loadsOverlay(browser, new URL(options.routes[0] ?? '/', base).href)) {
+    if (!await timed(null, 'loads-overlay', () => loadsOverlay(browser, new URL(options.routes[0] ?? '/', base).href))) {
       process.stderr.write('Plumber isn\'t set up in this app\'s dev server, so the check brings its own copy into its own browser. Your app isn\'t changed.\n');
-      stopOwn = await carryOverlay(browser, options.root, base);
+      stopOwn = await timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base));
     }
     if (options.proof || options.only?.length) proofRun(browser, options.proof?.without ?? [], options.only);
     for (const route of options.routes) {

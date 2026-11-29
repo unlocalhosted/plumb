@@ -8898,6 +8898,39 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the scale's end labels under their bar; the 36px timeline mark with its label cut off before the
   next one; the booking row with the date on the left and the button's icon 940px away.
 
+### 212. The page check, made faster where it waited (2026-11-29)
+
+- **The itch:** the owner, after the answer-key runs: "lets do a performance pass now", then "these are not fast,
+  also why are you processing icons svg?". A page took 40 seconds to 3 minutes; crafting-ui's icon gallery took
+  about 3.
+- **How we found it:** the page check's own timer (`PLUMBER_TIME=1`), which prints each step and the overlay's
+  `performance.measure` totals, on cal.com and crafting-ui on vm-agent. Then the old build against the new one,
+  alternating, one page at a time, nothing else running.
+- **The system behind it:**
+  - *Judged again, whole, at every hand-off.* The page is read in batches as elements are placed in the code. At each
+    batch the rules' results were kept, but the step after them was not: every element's verdict, with each fix tried
+    on a copy of the page, was worked out again for the whole page. On the icon gallery that was 50 times, 115 s of a
+    167 s read.
+  - *Icons read shape by shape.* Inside an `<svg>` the reader skipped a library's shapes but read the app's own, so
+    a gallery drawn in its own JSX handed over every path and group. No check had a finding on a shape on four apps'
+    pages; only words in an svg had any.
+  - *Waiting to learn plumber wasn't there.* On an app without plumber installed, the check loaded the page and
+    waited 5 s for the overlay before bringing its own.
+  - *Four views one after another.* The page in other states (loading, larger text, other data) was opened one at a
+    time, each its own page.
+- **The fix:** a verdict is kept while its element's classes, style and findings are the same (what it depends on:
+  the fix is tried with element rules only). Inside an svg only words are read. Whether plumber is installed is one
+  request to the dev server. The other views are opened side by side and handed over in the same order.
+- **The proof:** old build against new on vm-agent, same commit otherwise. Crafting-ui's icons: 179, 148, 189 and
+  187 s before; 21, 20, 19 and 20 s after, the same 27 findings each time (917 elements read instead of about
+  1,100). Its motion vocabulary: 50 and 52 s before, 43 and 47 s after, the same 55 findings. Cal.com's event setup:
+  87 and 88 s before, 74 and 73 s after; its apps page 114 and 107 s before, 107 and 97 s after. Forty local tests of
+  the page check pass.
+- **What is left:** on cal.com, which doesn't have plumber installed, plumber's own server spends about 24 s
+  analysing the whole project before it answers, on every run, and the four views share one slow Next dev server
+  (about 37 s together). Both are in the backlog.
+- **Media hooks:** the icon gallery's timer before and after (179 s, 20 s); the 50 hand-offs as a strip.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -10836,6 +10869,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   the judged false ones (1,210 right places kept, 113 wrong ones gone). Lost findings were the runs, or one finding
   with two places, which the keys now record as one.
   [Entry 211](#211-three-more-answer-keys-and-what-a-lost-finding-really-was-2026-11-29)
+- The page check reads crafting-ui's icon gallery in 20 s instead of about 3 minutes, with the same findings, and
+  other pages 10 to 15% faster: a verdict is kept between hand-offs, and icons are no longer read shape by shape.
+  [Entry 212](#212-the-page-check-made-faster-where-it-waited-2026-11-29)
 
 - The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
   change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title

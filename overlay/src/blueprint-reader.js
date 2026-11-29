@@ -45,6 +45,9 @@
 import { quiet, startLive, handsBusy, whenIdle } from './live.js'; // what is moving, and whether the person is scrolling
 import { inCode, isNote, placeKey } from './blueprint-panel.js';
 import { STAMP_ATTRIBUTE, stampOf, parseStamp } from './stamp.js';
+// what is read inside an <svg>: words set in type (#scan_)
+const SVG_WORDS = /^(?:text|tspan|textPath|foreignObject)$/;
+
 
 const WAVE = 128; // per-element readings in flight at once (each is batched by api.js into one round trip per tick)
 const PAGE = 1024; // stamped elements per page request; every chunk is sent at once
@@ -210,9 +213,12 @@ export class Reader {
   #scan_(changed) {
     const pool = this.#scope ? (this.#scope.isConnected ? [this.#scope, ...this.#scope.querySelectorAll('*')] : []) : document.body.querySelectorAll('*');
     for (const el of pool) {
-      // inside an <svg>, only authored JSX (stamped) is read: a <text> with a type class is a decision, a library's paths are drawing
+      // inside an <svg>, only authored words are read: a <text> with a type class is a decision. Shapes are the drawing,
+      // a library's or the app's own: an icon gallery drawn in its own JSX read every path and group of 90 icons as
+      // elements, and no check has a finding on a shape on four apps' pages (crafting-ui, 2026-11-29). The <svg> itself
+      // is read: its size and colour are decisions
       const stamp = stampOf(el) ?? null;
-      if ((el.ownerSVGElement && !stamp) || el.closest('plumb-overlay') || el.localName === 'script' || el.localName === 'style') continue;
+      if ((el.ownerSVGElement && (!stamp || !SVG_WORDS.test(el.localName))) || el.closest('plumb-overlay') || el.localName === 'script' || el.localName === 'style') continue;
       const classes = el.getAttribute('class')?.trim() ?? '';
       const sig = `${stamp}|${classes}`;
       let id = this.#ids.get(el);

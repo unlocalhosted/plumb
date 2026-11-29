@@ -319,10 +319,12 @@ export class Session extends EventEmitter {
     const session = new Session(options);
     ignoreCache(session.root);
     try {
-      await session.start(); await session.scan(true);
-      await session.request('inventory', { files: session.retainedFiles() });
+      // PLUMBER_TIME=1: each start-up stage's time on stderr, as the page check's steps are (craft-page.ts)
+      const stage = async (what: string, work: () => Promise<unknown>) => { const from = Date.now(); try { await work(); } finally { if (process.env.PLUMBER_TIME) process.stderr.write(`time session ${what} ${Date.now() - from}\n`); } };
+      await stage('start', () => session.start()); await stage('scan', () => session.scan(true));
+      await stage('inventory', () => session.request('inventory', { files: session.retainedFiles() }));
       if (options.watch !== false) session.observe();
-      await session.checkKept().catch(() => {});
+      await stage('check-kept', () => session.checkKept().catch(() => {}));
       session.keepLater();
       return session;
     } catch (error) { await session.close(); throw error; }
