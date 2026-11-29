@@ -8817,6 +8817,36 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   122 of 122 pass, with one new file for both rules.
 - **Media hooks:** the four-step clean-up trace next to the line in `stop()` that prevents it.
 
+### 9. All 17 machines get their tables (2026-11-29)
+
+- **The itch:** after entry 8, the owner: "now convert all 17 into declared machines".
+- **How we found it:** the 17 were the new rule's findings, recorded as debt in the baseline.
+- **The system behind it:** a table says which states exist and which event moves which. Code with no table keeps
+  that in booleans and strings written from many places, and `sm` checks a class's async code only once it has a
+  table. Declaring a table
+  switches on `sm`'s other checks for the whole class, and they found what the hand audit of 2026-11-07 had listed
+  and nobody had fixed: Blueprint's write slots that a second write could clear, the words card taking answers for an
+  element it had already left, timers and frames that outlived the overlay, History never torn down.
+- **What we tried, what we chose and why:** a table per concern rather than one big table per class (the overlay has
+  four: server health, Alt, who opened the X-ray, the retry button). Each owner got one token for "this time on the
+  page", moved on only when it is torn down, so answers from unrelated work don't cancel each other. The words card
+  got a token per element it opens on, because reading the element again after a write moves its read counter. The engine's
+  flags became tables beside the code (`.state/machines/`), as the engine's other tables are, so engine code didn't
+  change. Two places where I was wrong, caught by the tools: my words-card table let a second read answer from "ready" with
+  no flight, and everystate found the late answer it let through; the model then assumed one state per flight, and
+  was fixed to remember which state started each answer. The detector also learned that a flag set and reset inside
+  one synchronous call (a `try/finally` guard) is no state between events: three of the words card's flags were that.
+  Counting ahead on a hidden copy spans Break it's toys, so it became its own small class with its own token.
+- **The fix and the proof:** `sm check` finds 0 implicit machines (from 17); 36 machines are declared; the 10 with
+  async work pass the everystate model (7 to 165 states each). Looked at on the Ledger example after each layer:
+  Blueprint on and off; the words card opened, a letter spacing written, read back and undone; Alt held, let go, by the
+  pointer, sticky; Space through the glass; History opened and one change undone from it; Break it's Extreme turned
+  off and on at once ran once. No console errors from the changed code. Not looked at running: the spacing layer (its
+  class is created nowhere), the readiness panel's copy and apply (the example is fully set up), the engine's tables
+  (checked by `sm` only).
+- **Media hooks:** the words card writing to a heading and reading it back; the everystate trace for the words card's
+  second read before its "reloading" state existed.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -10341,6 +10371,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- For anyone changing plumber: every piece of state in the overlay and the engine now has a declared table, and the
+  overlay drops answers that land after it, or the card that asked, has moved on.
+  [State chapter, entry 9](#9-all-17-machines-get-their-tables-2026-11-29)
 - For anyone changing plumber: state that behaves like a machine but has no table now stops the edit, and every
   declared machine with async work is checked by a model checker for late answers that move it.
   [State chapter, entry 8](#8-a-machine-without-a-table-now-blocks-the-edit-2026-11-29)

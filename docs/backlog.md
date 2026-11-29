@@ -158,16 +158,19 @@ reserved.)
 
 ### State machines without a table (2026-11-29)
 
-`sm check` finds these and the baseline holds them as debt; each one leaves the baseline when it gets a table (in the
-file, or a sidecar in `.state/machines/`). Found by `sm/implicit-machine`, entry 8 of the journey's state chapter.
+All 17 that `sm/implicit-machine` found are declared now (journey, state chapter, entries 8 and 9); the baseline holds
+none, so a new one blocks the edit. What the conversions turned up and left open:
 
-- String phases: Blueprint's mode (`blueprint.js`), the words card (`texteditor.js`), the dock's server health
-  (`widget.js`), the engine's reading packer (`src/session/kept.ts`).
-- Booleans that steer together: the page reader, Break it, History, the spacing card, the readiness panel, the words
-  card, the overlay itself (5 flags), the glass, the engine session (7 flags), the engine worker.
-- One flag held across an await with no token: Changes, the craft panel, the session coordinator.
-- Clean-up's machine is safe from a late answer only because `stop()` changes its token: its `done` state also takes
-  `failed`, which a read can send. The fix panel and the words editor don't depend on the token for this.
+- The spacing layer (`Spacing` in `layoutcard.js`) is created nowhere; only its CSS and `Layout` are imported. Remove
+  it, or wire it back.
+- Break it's hidden copy throws in its Narrower sweep: `sourceOf` of an element with no parent (`squeeze`). Seen on
+  the code before these changes too.
+- The words card shows "12px small" for a heading whose size (`text-5xl`, 48px) is not on the project's type scale:
+  the server has no current value for it, and the card shows a step instead of the size drawn.
+- The engine's tables are the config form: every write is checked against its table, but there is no token, so the
+  engine's answers after an await are not checked the way the overlay's are.
+- Clean-up holds 18 of the 19 remaining stale-answer findings (`sm/flight-check`), and its safety from a late answer
+  depends on `stop()` changing its token.
 
 ### Blueprint
 
