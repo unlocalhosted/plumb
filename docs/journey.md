@@ -9051,6 +9051,30 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the Changes button reading "Waiting for the clean-up…" while a clean-up step is written; the
   four-step story that found the race.
 
+### 12. The detector's blind spots (2026-11-29)
+
+- **The itch:** after promises and systems, "next": the shapes of state the detector could not see. A step counter, a
+  machine kept in an object's properties, and a machine whose code nothing runs (the spacing layer was found by a
+  person, not by the checker).
+- **How we found it:** measured on plumb before writing a rule. One numbered phase; six fields that hold an object or
+  `null`, three of them modes and three results waiting to be shown; seven objects holding flags set from several
+  methods.
+- **The system behind it:** the detector read state at one level: a field's own value. A step written as
+  `{ plan, open, busy, done, err }`, or a panel whose `hidden` was its open/closed state, held a machine one level down.
+- **What we tried, what we chose and why:** "null or an object" was not made a rule: it cannot tell a mode from a
+  result, and a rule that is wrong half the time gets ignored. The flags inside the object were the real signal, so
+  that is the rule, followed through aliases (`const dk = this.#dk`). The check for unused machines was too eager at
+  first: it flagged every one-file test, and would flag any library's classes. It now reports only a class nobody uses
+  in a file the repo does use.
+- **The fix and the proof:** five more machines have tables: the reading packer's steps, the clean-up's renaming and
+  dark-roles steps, the help sheet and its hint, History's strip. Two real bugs went with them. History, reopened during
+  its fold, closed anyway; it stays open now. And the help hint's 0 ms timer could add its listeners after the hint was
+  already gone (the audit's #20); its timers and listeners now end when it does. The spacing layer is advice, as decided;
+  the retired reading card's `#pinned.peeking` waits for the owner's word on removing that code. sm's tests: 137 of 137.
+  Tried on the Ledger example: History reopened mid-fold, the hint shown and dismissed, the renaming step opened,
+  written, undone.
+- **Media hooks:** History opened, closed and opened again inside its fold, before and after.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -10575,6 +10599,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- History no longer closes when you reopen it while it folds away. [State chapter, entry 12](#12-the-detectors-blind-spots-2026-11-29)
 - Applying in Changes and a clean-up step no longer write the same files at once: each waits for the other and says
   so. Every part that waits on the server promises it always takes the answer and never waits forever, and the
   machine checker proves it. [State chapter, entry 11](#11-tables-that-promise-and-machines-checked-together-2026-11-29)

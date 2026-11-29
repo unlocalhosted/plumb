@@ -164,6 +164,8 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
 - Left as it is (the owner, 2026-11-29: "Leave it for now"): the spacing layer (`Spacing` in `layoutcard.js`) is
   created nowhere since the element card was retired, and it holds the owner's own uncommitted edits (spacing set in
   an element's own style). Later: remove it, or bring spacing drags to the X-ray card.
+- Open, the owner's call: the retired reading card in `widget.js` (`#pinCard`, `#pinned`; "kept for a later removal;
+  nothing opens it") holds a machine (`#pinned.peeking`), recorded in the baseline. Remove the card, or keep it as debt.
 
 ### Blueprint
 
