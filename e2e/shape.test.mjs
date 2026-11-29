@@ -170,7 +170,9 @@ test('--system writes the roles as CSS custom properties, in rem of the page roo
   const r = await shape(['--url', `${url}scale`, '--system']);
   assert.equal(r.code, 0, r.stderr);
   // CSS is output another tool reads, so its declarations are what is held here
-  for (const line of ['--heading-1-size: 3rem;', '--heading-2-size: 1.125rem;', '--body-size: 0.875rem;', '--heading-2-weight: 600;']) assert.ok(r.stdout.includes(line), `${line}\n${r.stdout}`);
+  for (const line of ['--heading-1-size: 3rem;', '--heading-2-size: 1.125rem;', '--body-size: 0.875rem;', '--heading-2-weight: 600;', '--body-line-height: 1.5;']) assert.ok(r.stdout.includes(line), `${line}\n${r.stdout}`);
+  // roles that share a colour point at one colour token
+  assert.match(r.stdout, /--heading-2-color: var\(--color-[a-z0-9-]+\);/);
   assert.match(r.stdout, /^:root \{$/m);
 });
 

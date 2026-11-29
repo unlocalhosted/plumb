@@ -244,7 +244,11 @@ export function pieces(win, site, seen) {
     // What the page's markup says the text is: a heading, at a level (section 24). Only plain text is a heading here:
     // a link inside a heading does what a link does, and its level is still kept.
     const hd = el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]'), level = hd ? Number(hd.getAttribute('aria-level')) || Number(hd.localName.slice(1)) || 2 : 0;
-    rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast,
+    // its line height and letter spacing, in pixels (normal leading is about 1.2 of the size; normal spacing is none),
+    // and how many lines it runs to, from its letters' height: kept beside the look, not in it, so looks compare as before
+    const fs = parseFloat(st.fontSize) || 16, leading = st.lineHeight === 'normal' ? fs * 1.2 : parseFloat(st.lineHeight) || fs * 1.2, tracking = st.letterSpacing === 'normal' ? 0 : parseFloat(st.letterSpacing) || 0;
+    const lines = Math.max(1, Math.round(box.height / leading));
+    rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, leading, tracking, lines, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast,
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.

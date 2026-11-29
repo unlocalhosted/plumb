@@ -118,7 +118,7 @@ export function survey(win, site, { live = false } = {}) {
   const textRows = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.role !== 'part' && r.role !== 'here' && !r.shown && !got.units[r.unit]?.turned);
   const textUnits = got.units.filter((u) => u.kind === 'text'), holds = (b) => textUnits.filter((u) => u.x + u.w / 2 >= b.x && u.x + u.w / 2 <= b.x + b.w && u.y + u.h / 2 >= b.y && u.y + u.h / 2 <= b.y + b.h).length;
   const boxRows = found.rows.filter((r) => r.kind === 'box' && r.role !== 'part' && !r.shown && r.unit >= 0 && !got.units[r.unit]?.turned);
-  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
+  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
     boxRows.map((r) => ({ look: r.look, role: r.role, inner: holds(got.units[r.unit]), words: r.words })));
   // A heading and what it heads (section 28). By the pure distance law a thing groups with the neighbour it is
   // nearer to, and past a ratio of about 1.5 the farther grouping is almost never seen (section 13). So a heading

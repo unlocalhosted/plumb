@@ -8503,6 +8503,8 @@ into its own browser. Your app isn't changed.", then the findings.
   Heading 2 at 1.125rem, the body at 0.75rem, panels and buttons with their fills, borders and corners, and says
   its tokens draw 36% of the page's text and what is off the system. A test case covers a made page.
 - **Media hooks:** the token sheet beside the page it was read from.
+  Later the same day: each role carries its line height and letter spacing, colours are a palette the roles
+  share by `var()` (four on the owner's problems page), and the body is the text that runs to several lines.
 
 ## Open gaps
 

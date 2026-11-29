@@ -257,18 +257,27 @@ export function scaleWords(sc, root = 16) {
 // what is off them. It describes the page; it is not a proposal of a better one.
 export function formatSystem(data) {
   if (!data.things) return `/* Nothing is drawn at ${data.address}. */\n`;
-  const R = data.roles?.list ?? [], r = data.recipe, root = r.root || 16, sc = r.scale;
+  const R = data.roles?.list ?? [], r = data.recipe, root = r.root || 16, sc = r.scale, many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const rem = (px) => `${+(px / root).toFixed(4)}rem`, px = (v) => `${tenthOf(v)}px`;
   const out = [`/* The design system ${data.address} draws, read from the page by plumber shape --system.`, ' * Each name is a role its text or boxes play, from how it is drawn, what it does and what the markup calls it.', ' * Each value is the one that role uses most on this page. */', ':root {'];
   // type
   const text = R.filter((x) => x.kind !== 'box');
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-  out.push(`  /* Type, in rem of the ${root}px root. ${sc ? cap(scaleWords(sc, root)) : 'No type scale that chance could not have made.'} */`);
+  const typeNote = (`  /* Type, in rem of the ${root}px root. ${sc ? cap(scaleWords(sc, root)) : 'No type scale that chance could not have made.'} */`);
+  const spaceLines = [];
+  // Colours are a palette the roles share: each colour named after the first role (in the order above) that uses it,
+  // and every role, and every box, points at one. A page with few colours shows it at once.
+  const palette = new Map(), colourOf = (hex, who) => { if (!hex) return null; if (!palette.has(hex)) palette.set(hex, { name: `--color-${who}`, users: [] }); palette.get(hex).users.push(who); return `var(${palette.get(hex).name})`; };
+  const textLines = [];
   for (const x of text) {
     const [family, , weight, ink] = (x.looks[0].look ?? '').split('|'), s = slug(x.name), size = x.looks[0].size ?? x.size;
-    const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '';
-    out.push(`  --${s}-font: "${family}";`, `  --${s}-size: ${rem(size)};  /* ${px(size)}${steps}${x.looks.length > 1 ? `; ${x.looks.length - 1} other ${x.looks.length === 2 ? 'look' : 'looks'} too` : ''} */`, `  --${s}-weight: ${weight};`, `  --${s}-color: ${ink};`);
+    const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '', lead = x.looks[0].leading ?? x.leading, track = x.looks[0].tracking ?? x.tracking ?? 0;
+    textLines.push(`  --${s}-font: "${family}";`, `  --${s}-size: ${rem(size)};  /* ${px(size)}${steps}${x.looks.length > 1 ? `; ${x.looks.length - 1} other ${x.looks.length === 2 ? 'look' : 'looks'} too` : ''} */`, `  --${s}-weight: ${weight};`);
+    // line height as a ratio of the size, letter spacing in em: both follow the size wherever the role is used
+    if (lead) textLines.push(`  --${s}-line-height: ${+(lead / size).toFixed(3)};  /* ${px(lead)} */`);
+    if (Math.abs(track) >= 0.05) textLines.push(`  --${s}-letter-spacing: ${+(track / size).toFixed(3)}em;  /* ${px(track)} */`);
+    textLines.push(`  --${s}-color: ${colourOf(ink, s)};`);
   }
   // spaces
   const steps = new Map(); for (const [way, list] of [['across', r.steps?.across ?? []], ['down', r.steps?.down ?? []]]) for (const [v, n] of list) { const k = tenthOf(v), e = steps.get(k) ?? steps.set(k, { v: k, across: 0, down: 0 }).get(k); e[way] += n; }
@@ -276,20 +285,22 @@ export function formatSystem(data) {
   // The spaces are as the eye measures them, from the letters and not from the boxes, so they are not the values in
   // the code (a line's own leading sits inside them). They are said, and not written as tokens.
   if (sp.length) {
-    out.push('', `  /* Spaces it repeats between neighbours, as the eye measures them from the letters (not the values in the code)${r.unit ? `; between boxes and pictures it counts in ${r.unit.unit}s` : ''}:`);
-    out.push(`     ${sp.map((e) => `${px(e.v)} (${[e.across && `${e.across} across`, e.down && `${e.down} down`].filter(Boolean).join(', ')})`).join(', ')} */`);
+    spaceLines.push('', `  /* Spaces it repeats between neighbours, as the eye measures them from the letters (not the values in the code)${r.unit ? `; between boxes and pictures it counts in ${r.unit.unit}s` : ''}:`);
+    spaceLines.push(`     ${sp.map((e) => `${px(e.v)} (${[e.across && `${e.across} across`, e.down && `${e.down} down`].filter(Boolean).join(', ')})`).join(', ')} */`);
   }
   // boxes
   const boxes = R.filter((x) => x.kind === 'box' && x.name !== 'Shape');
-  if (boxes.length) {
-    out.push('', '  /* Boxes */');
-    for (const x of boxes) {
-      const [, fill, edge, corner] = (x.looks[0].look ?? '').split('|'), s = slug(x.name);
-      if (fill) out.push(`  --${s}-fill: ${fill.replace(/\/(\d+)%$/, (m, a) => `${Math.round(Number(a) * 2.55).toString(16).padStart(2, '0')}`)};`);
-      if (edge) out.push(`  --${s}-border: ${edge.replace(' ', ' solid ')};`);
-      if (corner !== undefined && corner !== '') out.push(`  --${s}-radius: ${Number(corner) > 999 ? '9999px' : `${corner}px`};${Number(corner) > 999 ? '  /* round ends */' : ''}`);
-    }
+  const boxLines = [];
+  for (const x of boxes) {
+    const [, fill, edge, corner] = (x.looks[0].look ?? '').split('|'), s = slug(x.name);
+    if (fill) boxLines.push(`  --${s}-fill: ${colourOf(fill.replace(/\/(\d+)%$/, (m, a) => `${Math.round(Number(a) * 2.55).toString(16).padStart(2, '0')}`), s)};`);
+    if (edge) { const [w, c] = edge.split(' '); boxLines.push(`  --${s}-border: ${w} solid ${colourOf(c, `${s}-border`)};`); }
+    if (corner !== undefined && corner !== '') boxLines.push(`  --${s}-radius: ${Number(corner) > 999 ? '9999px' : `${corner}px`};${Number(corner) > 999 ? '  /* round ends */' : ''}`);
   }
+  const colours = [...palette].map(([hex, c]) => `  ${c.name}: ${hex};${c.users.length > 1 ? `  /* ${c.users.length} roles: ${[...new Set(c.users)].join(', ')} */` : ''}`);
+  out.splice(out.indexOf(':root {') + 1, 0, `  /* Colours: ${many(palette.size, 'colour', 'colours')} for its text and boxes */`, ...colours, '');
+  out.push(typeNote, ...textLines, ...spaceLines);
+  if (boxLines.length) out.push('', '  /* Boxes */', ...boxLines);
   out.push('}', '');
   // how much of the page these cover, and what is off them
   const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + (x.looks[0].pieces ?? 0), 0);

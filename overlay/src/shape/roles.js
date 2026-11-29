@@ -39,17 +39,21 @@ export function roles(texts, boxes = []) {
   const looks = new Map();
   for (const t of texts) { if (!t.look) continue; (looks.get(t.look) ?? looks.set(t.look, []).get(t.look)).push(t); }
   const most = (list, key) => { const c = new Map(); for (const x of list) c.set(key(x), (c.get(key(x)) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
-  const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, words: list.reduce((n, t) => n + (t.words ?? 0), 0) }));
-  const plain = sets.filter((s) => s.role === 'plain'), body = plain.reduce((a, s) => (!a || s.words > a.words ? s : a), null);
+  const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
+  const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)),
+    words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + ((t.lines ?? 1) > 1 ? t.words ?? 0 : 0), 0) }));
+  // The body is the text a person reads: of the plain looks, the one carrying the most words in pieces that run to
+  // more than one line. A page with no such text has its body in the plain look carrying the most words at all.
+  const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
   const named = sets.map((s) => {
     const kind = s.role === 'heading' ? 'heading' : LINKS.has(s.role) ? 'link' : s.role === 'control' ? 'control' : 'text';
     const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body ? 'Body' : body && s.size > body.size ? 'Text larger than body' : body && s.size < body.size ? 'Text smaller than body' : 'Text the size of body';
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, pieces: s.list.length, words: s.words, level: s.level };
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
   const rank = (r) => (r.kind === 'heading' ? r.level : r.name === 'Body' ? 10 : r.kind === 'text' ? 11 : r.kind === 'link' ? 12 : 13);
-  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), looks: list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, pieces: r.pieces })) }; })
+  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), looks: list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces })) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
