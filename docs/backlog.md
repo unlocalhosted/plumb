@@ -168,6 +168,8 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   `widget.js`, and the sm baseline is empty (journey, state chapter, entry 13).
 - `e2e/text-edit.test.mjs` still asserts that no reading card is left open after a word edit. It always passes now;
   drop the line the next time that file is touched.
+- Recorded runs (journey, state chapter, entry 14): no test run reaches Changes' Apply or the fix panel's write and
+  undo, so those links are not yet checked against real runs; the engine's machines are not recorded.
 
 ### Blueprint
 

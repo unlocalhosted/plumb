@@ -9151,6 +9151,25 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   tests pass on vm-agent (28 of 28).
 - **Media hooks:** none; nothing a person sees changed.
 
+### 14. Checking the overlay's real runs against its tables (2026-11-29)
+
+- **The itch:** after the reading card, "next". The tables and links of this chapter were proven on a model, and
+  nothing showed the overlay moves the way the model says. "Blueprint leaving closes the fix panel" was a claim.
+- **The system behind it:** sm reads the code by parsing, which shows where state changes but not in what order. A link
+  is a claim about order.
+- **What we chose and why:** sm got a recorder and `sm conform` (sm's spec section 17, its journey chapter 13). Plumber
+  serves the overlay with the recorder in it only when `PLUMBER_SM_TRACE` names a folder, so nothing changes otherwise.
+  `PLUMB_SM_TRACE=1 scripts/test-remote.sh` sends sm to vm-agent with the run and brings the recorded steps back.
+- **The fix and the proof:** a Ledger session (Blueprint opened on an element, a fix card held, Blueprint closed)
+  conformed on all 7 models it touched. The overlay's browser tests on vm-agent recorded 62 runs and 597 steps across
+  14 machines, and all 272 checks conform. Blueprint leaving closed the fix panel in the same task each time it
+  happened, and the clean-up read and wrote only while the panel allowed it. No difference was found, so nothing in the
+  overlay changed. One test failed in that run, the Next-against-Vite latency ratio, which runs alone by design. Alone
+  it passes with and without recording.
+- **Not covered:** Changes' Apply, the fix panel's write and undo, and the engine's machines. No test run reached the
+  first three, and the engine's state changes are not recorded yet.
+- **Media hooks:** the late-close finding sm reports on a hand-made run, beside a real run that conforms.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -10675,6 +10694,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- For anyone changing plumber: a run of the overlay can be recorded and checked against its state tables
+  (`PLUMBER_SM_TRACE`, `sm conform`); 272 checks over the browser tests' runs conform. [State chapter, entry 14](#14-checking-the-overlays-real-runs-against-its-tables-2026-11-29)
 - For anyone changing plumber: the overlay no longer carries the retired reading card, about 600 lines that never
   ran and a field every key handler checked. [State chapter, entry 13](#13-removing-the-retired-reading-card-2026-11-29)
 - History no longer closes when you reopen it while it folds away. [State chapter, entry 12](#12-the-detectors-blind-spots-2026-11-29)
