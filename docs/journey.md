@@ -8275,6 +8275,23 @@ into its own browser. Your app isn't changed.", then the findings.
   reading of a page that has come to rest, and pages marked for colours that drifted.
 - **Media hooks:** none.
 
+### 199. The direction of edges in the eye's pull (2026-11-29)
+
+- **The itch:** the eye's reading named a model with three kinds of map and built two. The owner: "keep
+  building, do the edge direction next".
+- **How we found it:** it was written down as left out on the day the reading was built (entry 189).
+- **The system behind it:** the first paper does not say how its edge filters are made. It points to another,
+  and that one had not been read.
+- **What we tried, what we chose and why:** the second paper (Greenspan and others 1994, section 2, read in a
+  browser) makes them from what the reading already has: a level of the picture less its blurred copy, times a
+  wave running one of four ways, blurred again. Nothing new had to be chosen.
+- **The fix and the proof:** the reading is now the average of brightness, colour and edge direction. Ten
+  pages were read before and after. The first stop changed on one: a large picture that holds half the
+  screen's pull now comes before a small pill. On the owner's home page the "Try a problem" button moved above
+  the headline. *This makes the reading nearer to the model it names. Whether it is nearer to where people
+  look is not known: nobody's eyes were tracked.*
+- **Media hooks:** the owner's home page with the pull drawn over it, before and after.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10334,6 +10351,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: the reading says how many places compete for the eye on the first screen, in place
   of a hand-picked cut-off for "nothing stands out".
   [Entry 197](#197-how-many-places-compete-for-the-eye-2026-11-29)
+- Also in the local build: where the eye is pulled now counts the direction of edges, the third part of the
+  model it is built on.
+  [Entry 199](#199-the-direction-of-edges-in-the-eyes-pull-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

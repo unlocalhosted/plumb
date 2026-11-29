@@ -537,6 +537,19 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   the command lists the first things the eye is pulled to. The edge-direction maps are left out.
 - Used in: `docs/briefs/shape-engine.md` section 21.20, [journey entry 189](journey.md#189-where-the-eye-is-pulled-from-the-pages-pixels-2026-11-29).
 
+## 2026-11-29 · How the edge filters of the saliency model are made (found by us)
+
+- What: Greenspan, Belongie, Goodman, Perona, Rakshit and Anderson (1994), "Overcomplete steerable pyramid
+  filters and rotation invariance", CVPR 1994, pages 222-228. Section 2 through equation 4 (pages 222 and 223)
+  read as a PDF in the browser from
+  https://vision.ucsd.edu/sites/default/files/publications/pdfs/Overcomplete%20Steerable%20Pyramid%20Filters%20and%20Rotation%20Invariance.pdf.
+  The rest not read.
+- Why we looked: the saliency paper's third kind of map, the direction of edges, points here for its filters,
+  and the eye's reading had left that map out.
+- What it changed: `overlay/src/shape/pull.js` makes the four directions of edge the way this paper does and
+  adds them to the reading.
+- Used in: `docs/briefs/shape-engine.md` section 21.30, [journey entry 199](journey.md#199-the-direction-of-edges-in-the-eyes-pull-2026-11-29).
+
 ## 2026-11-29 · Telling two colours apart (found by us)
 
 - What: Wikipedia, "Color difference", https://en.wikipedia.org/wiki/Color_difference: the CIE76 section (the

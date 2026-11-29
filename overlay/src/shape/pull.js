@@ -2,7 +2,7 @@
 // picture in, a map of pull out, and the things on the screen in the order they would be looked at.
 //
 // This is the model of Itti, Koch and Niebur (1998), "A model of saliency-based visual attention for rapid scene
-// analysis", as far as its intensity and colour go. A place pulls the eye when it differs from what surrounds it.
+// analysis": its intensity, its colour and the direction of its edges. A place pulls the eye when it differs from what surrounds it.
 // The picture is made smaller eight times over, each time by half. A fine copy (the centre) is set against a
 // coarse one (the surround) and the difference kept, for brightness and for two pairs of opposed colours. Each
 // such map is then weighed by how much one place in it stands out from the rest: a map with one strong peak
@@ -13,7 +13,9 @@
 //     I(c,s) = |I(c) - I(s)|   RG(c,s) = |(R(c) - G(c)) - (G(s) - R(s))|   BY(c,s) = |(B(c) - Y(c)) - (Y(s) - B(s))|
 //     N(map): scale it to a fixed top M, find the mean m of its other local peaks, multiply it by (M - m)^2
 //     the maps of one kind are brought to scale 4 and added; the two sums are weighed by N again and averaged
-// *Left out, and ours to answer for:* the paper's third kind of map, the direction of edges. And the paper moves
+//     O(c,s,way) = |O(c,way) - O(s,way)| for four directions of edge (made below); the three sums are weighed
+//     again and averaged
+// *Ours to answer for:* the paper moves
 // a spot of fixed size from peak to peak; here a peak belongs to the smallest thing on the page that holds it, and
 // once a thing has been looked at the whole of it is set aside (`stops`).
 //
@@ -49,6 +51,22 @@ const weigh = (m) => {
   }
   const k = (1 - (n ? sum / n : 0)) ** 2; for (let i = 0; i < a.length; i++) a[i] *= k; return { a, w, h };
 };
+// The direction of edges (the paper's third kind of map), made the way the paper's own source makes it: Greenspan
+// and others (1994), "Overcomplete steerable pyramid filters and rotation invariance", section 2.
+//   eq. 1  the Laplacian of a level is the level less its blurred copy, with the same five-tap blur as above
+//   eq. 2  O = LPF[ e^(i k.r) L ]: the Laplacian times a wave running one way, blurred again
+//   eq. 3  four ways: k = (pi/2)(1, 0), (pi sqrt2/4)(1, 1), (pi/2)(0, 1), (pi sqrt2/4)(-1, 1), which are edges
+//          at 0, 45, 90 and 135 degrees; r is measured from the middle of the picture
+// What is kept is the strength of that wave at each place (the size of the complex number): how much edge of that
+// direction is there. The paper subsamples after; here each level keeps its own size, as the other maps do.
+const laplace = ({ a, w, h }) => { const b = blur(a, w, h), out = new Float32Array(w * h); for (let i = 0; i < out.length; i++) out[i] = a[i] - b[i]; return { a: out, w, h }; };
+const WAYS = [[Math.PI / 2, 0], [(Math.PI * Math.SQRT2) / 4, (Math.PI * Math.SQRT2) / 4], [0, Math.PI / 2], [(-Math.PI * Math.SQRT2) / 4, (Math.PI * Math.SQRT2) / 4]];
+const oriented = ({ a, w, h }, [kx, ky]) => {
+  const re = new Float32Array(w * h), im = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, p = kx * (x - w / 2) + ky * (y - h / 2); re[i] = a[i] * Math.cos(p); im[i] = a[i] * Math.sin(p); }
+  const br = blur(re, w, h), bi = blur(im, w, h); for (let i = 0; i < out.length; i++) out[i] = Math.hypot(br[i], bi[i]);
+  return { a: out, w, h };
+};
 const add = (maps, W, H) => { const out = new Float32Array(W * H); for (const m of maps) { const r = m.w === W && m.h === H ? m.a : at(m, W, H); for (let i = 0; i < out.length; i++) out[i] += r[i]; } return { a: out, w: W, h: H }; };
 
 export function pull({ width: w, height: h, channels, data }) {
@@ -65,8 +83,11 @@ export function pull({ width: w, height: h, channels, data }) {
     // the surround holds the opposite pair (G - R, Y - B), so the two are added in size
     colour.push(weigh(across(pRG[c], pRG[c + d], -1)), weigh(across(pBY[c], pBY[c + d], -1)));
   }
-  const a = weigh(add(bright, four.w, four.h)), b = weigh(add(colour, four.w, four.h)), map = new Float32Array(four.w * four.h);
-  for (let i = 0; i < map.length; i++) map[i] = (a.a[i] + b.a[i]) / 2;
+  // the paper's eq. 4 and 7: for each direction the centre against the surround at the same six pairs of scales,
+  // each weighed, added and weighed again; then the four directions added
+  const lap = pI.map((level, k) => (k >= 2 ? laplace(level) : null)), ways = WAYS.map((k) => { const O = lap.map((L) => L && oriented(L, k)), maps = []; for (const c of [2, 3, 4]) for (const d of [3, 4]) maps.push(weigh(across(O[c], O[c + d]))); return weigh(add(maps, four.w, four.h)); });
+  const a = weigh(add(bright, four.w, four.h)), b = weigh(add(colour, four.w, four.h)), e = weigh(add(ways, four.w, four.h)), map = new Float32Array(four.w * four.h);
+  for (let i = 0; i < map.length; i++) map[i] = (a.a[i] + b.a[i] + e.a[i]) / 3;
   return { map, width: four.w, height: four.h, cell: w / four.w };
 }
 
