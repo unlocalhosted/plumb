@@ -381,13 +381,15 @@ export class Session extends EventEmitter {
   }
   /** Starts a new worker, sharing one start between everyone who asks while it boots. */
   private restart(): Promise<void> {
-    return this.starting ??= this.start().finally(() => { this.starting = undefined; });
+    const era = this.era;
+    return this.starting ??= this.start().finally(() => { if (era === this.era) this.starting = undefined; });
   }
   private rejectPending(error: Error): void { for (const p of this.pending.values()) p.reject(error); this.pending.clear(); }
   private async request<T>(method: string, params: object = {}): Promise<T> {
     if (this.closed) throw new UsageError('Session is closed. Start a new session.');
+    const era = this.era;
     if (this.lost || this.starting) await this.restart();
-    if (this.closed) throw new UsageError('Session is closed. Start a new session.');
+    if (era !== this.era || this.closed) throw new UsageError('Session is closed. Start a new session.');
     const id = ++this.id;
     return new Promise<T>((resolveValue, reject) => { this.pending.set(id, { resolve: value => resolveValue(value as T), reject }); this.worker.postMessage({ id, method, params }); });
   }
@@ -629,10 +631,11 @@ export class Session extends EventEmitter {
     this.timer = setTimeout(() => {
       // a many-file write reconciles its own files when it ends; the net waits for it, as the watcher does
       if (this.deferred) { this.refreshAfterWrite = true; if (!this.closed) this.poll(); return; }
-      const start = performance.now();
+      const start = performance.now(), era = this.era;
       void this.refresh().catch(error => this.emit('diagnostic', error)).finally(() => {
+        if (era !== this.era) return; // closed while it checked: no next check
         this.pollCost = performance.now() - start;
-        if (!this.closed) this.poll();
+        this.poll();
       });
     }, wait);
   }
@@ -669,7 +672,14 @@ export class Session extends EventEmitter {
     return [...changed];
   }
   /** Reconcile retained stats; opt into a full inventory only for explicit recovery. */
-  refresh(full = false): Promise<string[]> { if (!this.refreshing) { forgetProjectFacts(); this.refreshing = this.serialize(() => this.reconcile(undefined, full)).finally(() => { this.refreshing = undefined; }); } return this.refreshing; }
+  refresh(full = false): Promise<string[]> {
+    if (!this.refreshing) {
+      forgetProjectFacts();
+      const era = this.era;
+      this.refreshing = this.serialize(() => this.reconcile(undefined, full)).finally(() => { if (era === this.era) this.refreshing = undefined; });
+    }
+    return this.refreshing;
+  }
   private serializeRead<T>(run: () => Promise<T>): Promise<T> { return this.batchRead ? run() : this.serialize(run); }
   /** Coordinator holds the write barrier while one reconciliation serves this read cohort. */
   batch<T>(query: string[] | undefined, run: () => Promise<T>): Promise<T> {
@@ -2212,7 +2222,8 @@ export class Session extends EventEmitter {
   spacingUnit(): Promise<SpacingUnit | null> {
     const generation = this.pageGeneration;
     if (this.unitKept?.generation === generation) return Promise.resolve(this.unitKept.value);
-    return this.read<SpacingUnit | null>('spacingUnit').then(value => { this.unitKept = { generation, value }; return value; });
+    const era = this.era;
+    return this.read<SpacingUnit | null>('spacingUnit').then(value => { if (era === this.era) this.unitKept = { generation, value }; return value; });
   }
   /** The craft spec in effect (docs/briefs/craft-spec.md): the standard, the project's config over it, the token target. */
   spec(): Promise<ProjectSpec> { return this.read('spec'); }
@@ -2255,6 +2266,9 @@ export class Session extends EventEmitter {
   private kept: (KeptStats & { ms: number; packMs: number; longestMs: number; slices: number; at: number; directory: string }) | undefined;
   private keepTimer?: NodeJS.Timeout;
   private keeping = false;
+  /** The session's life: close() moves it on, and work outside the queue that answers after that writes nothing
+   * (.state/machines/engine-transaction.json names it; the queue and the coordinator keep everything else one at a time). */
+  private era = 0;
   private keptDirectory(): string {
     return join(cacheDirectory(this.root), 'kept', createHash('sha256').update(JSON.stringify(['kept-v3', buildId(), process.versions.v8, this.root])).digest('hex').slice(0, 32));
   }
@@ -2327,6 +2341,7 @@ export class Session extends EventEmitter {
   private async keep(): Promise<void> {
     if (this.closed || this.keeping || this.failure) return;
     this.keeping = true;
+    const era = this.era;
     try {
       const revision = this.revision, directory = this.keptDirectory();
       const { files, directories } = this.inputs_();
@@ -2349,11 +2364,13 @@ export class Session extends EventEmitter {
       await atomicWrite(join(directory, 'receipt.json'), JSON.stringify({ version: 4, build: buildId(), v8: process.versions.v8, root: this.root, table: stats.hash, bytes: stats.bytesHash, files, directories, resolutions: resolved }));
       // one table per project: a table kept by another build of plumber can never be read by this one
       for (const other of await readdir(dirname(directory)).catch(() => [] as string[])) if (other !== 'warm.jsonl' && join(dirname(directory), other) !== directory) await rm(join(dirname(directory), other), { recursive: true, force: true }).catch(() => {});
+      // the files were written meanwhile: a change since (or a close) means this table describes a project that is gone
+      if (era !== this.era || revision !== this.revision) return;
       this.kept = { ...stats, at: Date.now(), directory };
       // the check: with the same inputs, is the fresh table the kept one?
       if (awaited && this.warm) { this.warm.matched = stats.hash === awaited; await this.warmLine(); }
       this.emit('kept', this.kept);
-    } finally { this.keeping = false; }
+    } finally { if (era === this.era) this.keeping = false; }
   }
   /** Where these words are written: JSX text in the element, an attribute at it or a use site, or a literal in source. */
   textAt(file: string, line: number, column: number, words: string, owners?: string): Promise<TextAtResult> {
@@ -2423,7 +2440,7 @@ export class Session extends EventEmitter {
   }
   private position(value: number): number { if (!Number.isSafeInteger(value) || value < 1) throw new UsageError('Line and column must be positive integers.'); return value; }
   async close(): Promise<void> {
-    if (this.closed) return; this.closed = true;
+    if (this.closed) return; this.closed = true; this.era++;
     if (this.timer) clearInterval(this.timer); if (this.debounce) clearTimeout(this.debounce); if (this.keepTimer) clearTimeout(this.keepTimer); if (this.healTimer) clearTimeout(this.healTimer);
     for (const watcher of this.watchers) watcher.close();
     this.rejectPending(new Error('Session is closed.')); if (this.worker) await this.worker.terminate(); this.removeAllListeners();

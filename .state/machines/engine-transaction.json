@@ -1,10 +1,39 @@
 {
   "schema": 1,
   "id": "engine-transaction",
-  "binding": { "file": "src/session/engine.ts", "owner": "Session", "flags": ["transaction"] },
+  "binding": {
+    "file": "src/session/engine.ts",
+    "owner": "Session",
+    "flags": [
+      "transaction"
+    ],
+    "token": "era",
+    "queue": [
+      "serialize",
+      "serializeRead",
+      "batch",
+      "applying"
+    ],
+    "serialCalls": true
+  },
   "initial": "idle",
   "states": {
-    "idle":     { "is": { "transaction": false }, "on": { "apply": "applying" } },
-    "applying": { "is": { "transaction": true },  "on": { "applied": "idle", "failed": "idle" } }
+    "idle": {
+      "is": {
+        "transaction": false
+      },
+      "on": {
+        "apply": "applying"
+      }
+    },
+    "applying": {
+      "is": {
+        "transaction": true
+      },
+      "on": {
+        "applied": "idle",
+        "failed": "idle"
+      }
+    }
   }
 }

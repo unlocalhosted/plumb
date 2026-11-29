@@ -150,7 +150,8 @@ async function quiet(): Promise<void> {
 function buildLater(): void {
   // PLUMB_BACKGROUND=0: built only when asked (tests of the per-file path, a machine short of CPU)
   if (environment('BACKGROUND') === '0' || building?.revision === revision || !dirty && raw) return;
-  const job: NonNullable<typeof building> = { revision, urgent: false, done: Promise.resolve() };
+  const run = revision; // the revision this build is of: an update moves it on, and the build is stale
+  const job: NonNullable<typeof building> = { revision: run, urgent: false, done: Promise.resolve() };
   let sliceStart = 0;
   const check = () => { if (job.revision !== revision) throw new Stale(); };
   const resume = async () => {
@@ -173,12 +174,13 @@ function buildLater(): void {
       const view = (await backgroundWork.run(job, () => analyze({ ...options, ledger: false }, undefined, state))).report;
       // handed over between requests, never in the middle of one
       if (!job.urgent) await resume();
-      check(); settle(view); releaseLater();
+      if (run !== revision) throw new Stale();
+      settle(view); releaseLater();
     } catch (error) {
       if (!(error instanceof Stale)) console.error(`[plumber] the whole-app report could not be built in the background: ${errorMessage(error)}`);
     } finally {
       if (state.pause === pause) state.pause = undefined;
-      if (building === job) building = undefined;
+      if (run === revision && building === job) building = undefined;
     }
   })();
 }
@@ -559,10 +561,16 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
   }
   throw new Error(`Unknown method: ${method}.`);
 }
-let queue = Promise.resolve();
+// One request at a time: every message, and the health the ready message carries, run through this queue in order.
+let queue: Promise<unknown> = Promise.resolve();
+function enqueue<T>(run: () => Promise<T>): Promise<T> {
+  const next = queue.then(run);
+  queue = next.then(() => undefined, () => undefined);
+  return next;
+}
 parentPort!.on('message', ({ id, method, params }) => {
   waiting++;
-  queue = queue.then(async () => {
+  void enqueue(async () => {
     try {
       const start = performance.now();
       const result = await dispatch(method, params);
@@ -587,5 +595,5 @@ try {
   released = preparedSummary();
   sharedInputs = new Set([...state.configurationFiles, ...state.compilerFiles, ...project.decisions.map(d => d.source.file), ...project.decisionInventory?.map(d => d.source.file) ?? []]);
   buildLater();
-  parentPort!.postMessage({ ready: true, health: await dispatch('health', {}), dependencies: dependencies(), patterns: [...state.patterns], files: sourceFiles(), configurationFiles: [...state.configurationFiles], entryGraph: [...state.entryGraph], ...queryInputs() });
+  parentPort!.postMessage({ ready: true, health: await enqueue(() => dispatch('health', {})), dependencies: dependencies(), patterns: [...state.patterns], files: sourceFiles(), configurationFiles: [...state.configurationFiles], entryGraph: [...state.entryGraph], ...queryInputs() });
 } catch (error) { parentPort!.postMessage({ startupError: errorMessage(error), errorStack: error instanceof Error ? error.stack : undefined, usageError: error instanceof UsageError, ...(error instanceof UsageError ? { errorCode: error.code } : {}) }); }

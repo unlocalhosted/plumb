@@ -219,7 +219,8 @@ const hot = createHotContext('/__plumb/client.js');
 hot.on('vite:afterUpdate', invalidateSourceMaps);
 hot.on('plumb:applied', (data) => dispatchEvent(new CustomEvent('plumb:applied', { detail: data })));`, injectTo: 'head' }];
     } },
-    async closeBundle() { if (!restarts) { await release?.(); release = undefined; } },
+    // let go before the await: a server configured meanwhile sets its own release, which this must not clear
+    async closeBundle() { if (!restarts) { const letGo = release; release = undefined; await letGo?.(); } },
   };
 }
 
