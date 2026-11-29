@@ -130,6 +130,10 @@ export const READINESS_READ = {
     reading: { flight: 'account', on: { answered: 'idle' }, ignores: ['read'] }, // asked again while reading: the read out answers both
   },
   flights: { account: { ifLeft: 'drop' } },
+  promises: {
+    accountTaken: { answered: 'account', why: 'the setup the engine reports is always shown' },
+    readEnds: { settles: 'reading', why: 'the setup panel never stays on its reading once the answer is back' },
+  },
 };
 // The footer's Copy for agent: says it copied for a moment, then goes back.
 /** @machine */
