@@ -25,6 +25,8 @@
 //                     bits    what is left unsaid, in bits, over the whole page
 //                     sets    the looks that leave something unsaid, most bits first:
 //                             [{ bits, each, members: [index], does: [[role, [index]]] }]  `does` most common first
+//                     ways    the other way round, for things that can be pressed: [role, kind, [[index]...]], each
+//                             inner list the things of that deed drawn one way, the commonest way first
 // A set of fewer than LEAST things is not reported: two things that differ are two things.
 
 const LEAST = 3;
@@ -45,5 +47,8 @@ export function unsaid(things) {
     const each = entropy(does.map(([, l]) => l.length)); bits += each * members.length;
     if (members.length >= LEAST) sets.push({ bits: Math.round(each * members.length * 10) / 10, each: Math.round(each * 100) / 100, members, does });
   }
-  return { things: kept.length, told: base ? Math.round((1 - bits / base) * 100) / 100 : 1, bits: Math.round(bits * 10) / 10, sets: sets.sort((a, b) => b.bits - a.bits) };
+  // the other way round: one kind of deed, and the looks it is given. Each is [role, [[members drawn one way], ...]]
+  // with the commonest look first. A look used once for a deed that has a common look is where a page has drifted.
+  const ways = [...by(kept.filter((i) => things[i].role !== 'plain'), (t) => `${t.kind}|${t.role}`)].map(([k, members]) => [k.split('|')[1], k.split('|')[0], [...by(members, (t) => t.look).values()].sort((a, b) => b.length - a.length)]).sort((a, b) => b[2].length - a[2].length);
+  return { things: kept.length, told: base ? Math.round((1 - bits / base) * 100) / 100 : 1, bits: Math.round(bits * 10) / 10, sets: sets.sort((a, b) => b.bits - a.bits), ways };
 }
