@@ -8098,6 +8098,33 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the command's printout for the owner's problems page, and the two pictures it draws
   (kept on the owner's machine: they show the owner's app).
 
+### 191. A test for close spaces that did not earn its place (2026-11-29)
+
+- **The itch:** the owner ran the new command on their problems page. The list of spaces the page repeats
+  showed 36.9px and 38.6px side by side, which reads like a slip. The first stop of the eye was printed at 2% and the
+  second at 13% with nothing to say why. And the one line worth reading was thirty lines down.
+- **How we found it:** the owner's run, read line by line. Then every space of that page listed by direction
+  and by what stands on each side of it.
+- **The system behind it:** the recipe pooled every space of a page into one list. The 36.9px spaces are across
+  a row (a problem's picture to its number) and the 38.6px ones are down the page (a section's heading to its
+  first row). Nobody ever sees them side by side. The printout was a list of instruments in the order they were
+  built, with no line that says what they add up to.
+- **What we tried, what we chose and why:** a test for two steps too close to be two choices, by the rule the
+  engine already uses for type sizes. On 24 saved pages its first form marked four pairs. Opened as pictures:
+  dates before titles, a portrait against a small icon, icons inside mock screenshots, a calendar's day letters.
+  A designer would point at none. A tighter form, on 38 pages, marked the calendar alone, and on a page made
+  with a real drift (8px and 9px beside the same icon) it said nothing, because one pixel is the floor every
+  space is held to. Two spaces can be held against each other only when the same things stand on each side,
+  and two older readings already cover that (copies of one thing, and one row or column). The test was taken
+  out.
+- **The fix and the proof:** the recipe lists the steps across a row and the steps down a column apart. The
+  printout opens with up to four lines: what misses and which miss is most telling, how many things are drawn
+  like others that do something else, where the eye goes first, and what is gone when narrow. The eye's stops
+  say what their two numbers are. On three pages of the owner's app nothing else in the reading changed
+  (`diff` against the printouts saved before, with the changed lines left out).
+- **Media hooks:** the four pictures of what the first form marked (kept outside the repository: they are
+  crops of other people's pages), and the owner's printout before and after.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10046,6 +10073,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - In the local build, not yet released: `plumber shape` reads a page's shape (the lines, spaces, sizes and
   picture shapes it keeps, what misses them, the fewest changes that put that right, and where the eye is pulled).
   Nothing is judged; every miss is worth a look. [Entry 190](#190-the-shape-reading-becomes-a-command-of-plumber-2026-11-29)
+- Also in the local build: that reading opens with up to four lines that say what it adds up to, and lists the
+  spaces a page repeats across a row and down a column apart.
+  [Entry 191](#191-a-test-for-close-spaces-that-did-not-earn-its-place-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)
