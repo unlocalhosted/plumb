@@ -470,8 +470,29 @@ const MOTION = /(?:^|;)\s*(?:transform(?:-origin|-box)?|translate|rotate|scale|o
 const stillStyle = (style) => style.replace(MOTION, '').trim();
 const sigOf = (el) => `${el.getAttribute('class') ?? ''}|${el.parentElement?.getAttribute('class') ?? ''}|${stillStyle(el.getAttribute('style') ?? '')}|${el.textContent?.length ?? 0}`;
 
+// Waiting for what moves to stop: while animations that end are running, one wait is out, and its end judges again.
+/** @machine */
+export const CRAFT_REST = {
+  id: 'craft-rest',
+  owner: 'Craft',
+  field: '#rest',
+  token: '#run',
+  initial: 'idle',
+  states: {
+    idle:    { on: { wait: 'waiting' } },
+    waiting: { flight: 'still', on: { settled: 'idle' } }, // every animation that ends has ended: the page is judged again
+  },
+  flights: { still: { ifLeft: 'drop' } },
+};
+
 export class Craft {
-  #again = null; #waiting = false; #restTimer = 0;
+  #rest = CRAFT_REST.initial; #run = 0;
+  #send(event) {
+    const next = CRAFT_REST.states[this.#rest]?.on?.[event];
+    if (next) this.#rest = next;
+    return !!next;
+  }
+  #again = null; #restTimer = 0;
   #rules; #theme; #cache = new WeakMap(); // el → { sig, marks, page, wide }
   #late = new Set(); // elements judged while a fact they asked for was still on its way
   #askers = new WeakMap(); #judging = null; // x → the elements whose rules asked what the source says of x
@@ -553,9 +574,9 @@ export class Craft {
       // what moves (animations, and what JavaScript rewrites frame by frame) is read once, shared (live.js): an
       // element asks its ancestors, not every animation on the page
       const moving = (el) => !this.#now && isLive(el);
-      if (ending.length && this.#again && !this.#waiting) {
-        this.#waiting = true;
-        Promise.allSettled(ending.map((a) => a.finished)).then(() => { this.#waiting = false; this.#again?.(); });
+      if (ending.length && this.#again && this.#send('wait')) {
+        const run = ++this.#run;
+        Promise.allSettled(ending.map((a) => a.finished)).then(() => { if (run !== this.#run) return; this.#send('settled'); this.#again?.(); });
       }
       const t1 = performance.now();
       const still = items.map((item) => item.checked !== false && !moving(item.el));

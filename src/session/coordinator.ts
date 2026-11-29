@@ -2,12 +2,34 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { Session } from './engine.js';
 import { errorMessage, UsageError } from '../errors.js';
 import { isReadMethod } from './methods.js';
+import type { Machine } from '../state-machine.js';
+
+// One drain of the queue at a time: a call that arrives while it runs joins the queue it is draining.
+/** @machine */
+export const DRAIN: Machine = {
+  id: 'coordinator-drain',
+  owner: 'module',
+  field: 'draining',
+  token: 'drainRun',
+  initial: 'idle',
+  states: {
+    idle:    { on: { drain: 'running' } },
+    running: { flight: 'calls', on: { drained: 'idle' } }, // the queue is empty: the next call starts a new drain
+  },
+  flights: { calls: { ifLeft: 'drop' } },
+};
 
 interface Call { id: number; method: string; args: unknown[]; deadline: number; json?: boolean }
 const port = parentPort!;
 const errorDetails = (error: unknown) => ({ errorStack: error instanceof Error ? error.stack : undefined, usageError: error instanceof UsageError, ...(error instanceof UsageError ? { errorCode: error.code } : {}) });
 const queue: Call[] = [];
-let running = false;
+let draining: string = DRAIN.initial;
+let drainRun = 0;
+function send(event: string): boolean {
+  const next = DRAIN.states[draining]?.on?.[event];
+  if (next) draining = next;
+  return !!next;
+}
 const read = (call: Call) => isReadMethod(call.method);
 try {
   const session = await Session.create(workerData);
@@ -32,7 +54,8 @@ try {
     } catch (error) { port.postMessage({ id: call.id, error: errorMessage(error), ...errorDetails(error), ...await snapshot() }); }
   }
   async function drain() {
-    if (running) return; running = true;
+    if (!send('drain')) return;
+    const run = ++drainRun;
     try {
       while (queue.length) {
         const cohort = [queue.shift()!];
@@ -66,7 +89,7 @@ try {
         }); }
         catch (error) { for (const call of active) port.postMessage({ id: call.id, error: errorMessage(error), ...errorDetails(error), ...await snapshot() }); }
       }
-    } finally { running = false; }
+    } finally { if (run === drainRun) send('drained'); }
   }
   port.on('message', (call: Call) => {
     if (queue.length >= 512 || Date.now() >= call.deadline) { port.postMessage({ id: call.id, busy: true }); return; }

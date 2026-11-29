@@ -62,9 +62,30 @@ export const CHANGES_CSS = `
 const KIND = (prop) => (/^margin/.test(prop) ? 'm' : /^padding/.test(prop) ? 'p' : /gap$/.test(prop) ? 'g' : /radius/.test(prop) ? 'r' : /border/.test(prop) ? 'b' : 'c');
 const X = '<svg viewBox="0 0 12 12" width="11" height="11"><path d="M3 3l6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 
+/** @machine */
+export const CHANGES = {
+  id: 'changes',
+  owner: 'Changes',
+  field: '#phase',
+  token: '#run',
+  initial: 'idle',
+  states: {
+    idle:     { on: { apply: 'applying' } },
+    applying: { flight: 'apply', on: { applied: 'idle' } }, // Apply's answer: what was written leaves the list, what failed says why
+  },
+  flights: { apply: { ifLeft: 'drop' } },
+};
+
 export class Changes {
   #el; #items = new Map(); // element → { name, props: Map<prop, { from, to }>, why }
-  #at = null; #busy = false; #sending = new Map(); // el → { props: Map<prop, to>, swaps: Map<key, change> }: what Apply sent and is writing now
+  #phase = CHANGES.initial; #run = 0;
+  #send(event) {
+    const next = CHANGES.states[this.#phase]?.on?.[event];
+    if (next) this.#phase = next;
+    return !!next;
+  }
+  get #busy() { return this.#phase === 'applying'; }
+  #at = null; #sending = new Map(); // el → { props: Map<prop, to>, swaps: Map<key, change> }: what Apply sent and is writing now
   #unused = null; #onAccept; #onSelect; #onShow; #onDiscard; #onPut; #rows = [];
 
   // onAccept([{ el, name, props: [{ prop, from, to }] }]) → Promise<[{ el, ok, why? }]>; onSelect(el) lights it
@@ -167,12 +188,14 @@ export class Changes {
   discardAll() { for (const el of [...this.#items.keys()]) this.discard(el); }
 
   async accept() {
-    if (this.#busy || !this.#items.size) return;
-    this.#busy = true; this.render();
+    if (!this.#items.size || !this.#send('apply')) return;
+    const run = ++this.#run;
+    this.render();
     // what is sent, exactly: a change made while it is written (a new step, another fix) is not part of it, and stays
     for (const [el, i] of this.#items) this.#sending.set(el, { props: new Map([...i.props].map(([prop, c]) => [prop, c.to])), swaps: new Map(i.swaps) });
     const batch = [...this.#items].map(([el, i]) => ({ el, name: i.name, classes: i.classes, props: [...i.props].map(([prop, c]) => ({ prop, from: c.from, to: c.to })), writes: [...i.swaps.values()].map((c) => c.write), styles: Object.assign({}, ...[...i.swaps.values()].map((c) => c.styles ?? {})), site: i.site ?? null }));
     const results = (await this.#onAccept?.(batch).catch((error) => batch.map((b) => ({ el: b.el, ok: false, why: error?.message })))) ?? [];
+    if (run !== this.#run) return;
     for (const r of results) {
       const item = this.#items.get(r.el);
       if (!item) continue;
@@ -196,7 +219,7 @@ export class Changes {
       }
     }
     this.#sending.clear();
-    this.#busy = false;
+    this.#send('applied');
     if (!this.#items.has(this.#at)) this.#at = [...this.#items.keys()][0] ?? null;
     this.render();
   }
