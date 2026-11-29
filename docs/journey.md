@@ -8068,7 +8068,8 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Dead end kept in view:** it gives no verdict. Whether the loudest thing is the most important one still
   needs to know what is important.
 - **Media hooks:** the pull map as a red wash over a page with the stops numbered in blue is the picture of this
-  engine so far. The owner's own home page reads picture, headline, button.
+  engine so far. The owner's own home page reads picture, headline, button. `--picture <name>` on the command
+  saves it, and a second picture of the whole page with the lines its things keep drawn down it.
 - Spec: `docs/briefs/shape-engine.md` section 21.20.
 
 ## Open gaps
