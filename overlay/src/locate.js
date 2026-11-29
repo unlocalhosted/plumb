@@ -374,17 +374,18 @@ async function usageOf(element, fiber, options) {
     if (!index || index.untracked) continue;
     if (index.stale) return refuse('source-mismatch', index.stale);
     const at = { file: index.file, line: frame.lineNumber, column: frame.columnNumber + 1 };
-    let row = index.rows.find(row => row.kind === 'component' && atRow(frame, row));
     // React 18's record is of the file as its compiler saw it: a plugin that rewrote the file first (Linaria taking its
     // style blocks out) moved every line up (Twenty's layout, recorded at 49, opens at 69). The served module maps the
-    // record to its opening (recordedOpening). Without a served module: lines are only ever taken out, so the opening
-    // sits at or below the record, and when the component opens exactly once there in the file, that is its place;
-    // twice or more, it stays unplaced
-    if (!row && old) {
-      const opening = await recordedOpening(old);
-      if (opening) row = index.rows.find(row => row.kind === 'component' && atRow(opening, row));
+    // record to its opening (recordedOpening), and that comes first: a moved record can land exactly on another
+    // opening (Twenty's company logo, recorded at 143:9 where the loading skeleton opens; its Avatar opens at 153).
+    // Without a served module: the record as it stands, then, as lines are only ever taken out, the one opening of the
+    // component at or below the record; twice or more, it stays unplaced
+    const opening = old ? await recordedOpening(old) : null;
+    let row = opening ? index.rows.find(row => row.kind === 'component' && atRow(opening, row)) : null;
+    if (!row && !opening) row = index.rows.find(row => row.kind === 'component' && atRow(frame, row));
+    if (!row && old && !opening) {
       const name = nameOf(up), same = index.rows.filter(row => row.kind === 'component' && row.tag === name);
-      if (!row && same.length === 1 && same[0].line >= frame.lineNumber) row = same[0];
+      if (same.length === 1 && same[0].line >= frame.lineNumber) row = same[0];
     }
     if (!row) return refuse('not-indexed', { ...at, component: nameOf(up), step: 'usage-off-an-opening' });
     const link = { file: index.file, line: row.line, column: row.column, component: row.tag, props: row.props.filter(carrier), usage: true };
