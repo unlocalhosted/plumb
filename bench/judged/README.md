@@ -167,7 +167,9 @@ the edge and space misses right together: it tries each fix on a copy of the pag
 reads the page again, and keeps the change that leaves the fewest misses. `shaped` in `chance.js` finds the shapes
 a page keeps for its pictures. A thing that is turned is marked when the page is read and left out by every judge,
 a space is held only against spaces between the same kinds of edge, and a miss is said only when it is at least
-"substantial" on Jeffreys' scale (1.66 bits).
+"substantial" on Jeffreys' scale (1.66 bits). `pull.js` (pure) is the saliency model of Itti, Koch and Niebur
+(1998) for brightness and colour: from the pixels of the first screen it gives a map of where the eye is pulled,
+and the command lists the first things it lands on (`png.mjs` reads the screenshot).
 
 **Without the bench.** `node bench/judged/shape.mjs <address>` reads any page from the command line and prints its
 recipe, what misses it, the fewest changes that put the misses right, what its looks leave unsaid and where the

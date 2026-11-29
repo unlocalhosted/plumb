@@ -523,6 +523,20 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   shorter to describe as a miss. `bench/judged/chance.js`.
 - Used in: `docs/briefs/shape-engine.md` section 21.3, [journey entry 180](journey.md#180-the-pages-own-lines-found-by-chance-alone-2026-11-29).
 
+## 2026-11-29 · The saliency model of Itti, Koch and Niebur (found by us)
+
+- What: Itti, Koch and Niebur (1998), "A model of saliency-based visual attention for rapid scene analysis", IEEE
+  Transactions on Pattern Analysis and Machine Intelligence 20(11), read as a PDF in the browser from
+  https://www.cse.psu.edu/~rtc12/CSE597E/papers/Itti_etal98pami.pdf: the abstract and section 2 through equation
+  7 (the colour channels, the six pairs of scales, the normalisation, the sums). The rest not read. And Itti
+  (2007), "Visual salience", Scholarpedia 2(9):3327, http://www.scholarpedia.org/article/Visual_salience: the
+  sections on the framework and on competing for representation, read on the page.
+- Why we looked: every try at "what is loud" had worked from styles, and what pulls the eye is a property of
+  the picture.
+- What it changed: `bench/judged/pull.js` computes the model's brightness and colour maps from a screenshot and
+  the command lists the first things the eye is pulled to. The edge-direction maps are left out.
+- Used in: `docs/briefs/shape-engine.md` section 21.20, [journey entry 189](journey.md#189-where-the-eye-is-pulled-from-the-pages-pixels-2026-11-29).
+
 ## 2026-11-29 · Jeffreys' scale for how strong evidence is (found by us)
 
 - What: the scale in Harold Jeffreys, "Theory of Probability" (3rd edition, 1961), for the odds between two

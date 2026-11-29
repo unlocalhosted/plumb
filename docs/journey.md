@@ -8048,6 +8048,29 @@ into its own browser. Your app isn't changed.", then the findings.
   off the repository). `node bench/judged/shape.mjs <address>` now prints "PUT RIGHT TOGETHER" and the shapes.
 - Spec: `docs/briefs/shape-engine.md` sections 21.17 to 21.19.
 
+### 189. Where the eye is pulled, from the page's pixels (2026-11-29)
+
+- **The itch:** "loud against important" had failed twice. Every earlier try worked from boxes and styles: the
+  size of text, its weight, its colour. None of them looked at the screen.
+- **How we found it:** the wider reading ([entry 184](#184-the-wider-map-of-mathematics-for-this-2026-11-29))
+  had named the measured models of where the eye goes as the way in.
+- **The system behind it:** what pulls the eye is a property of the picture, a place that differs from what
+  surrounds it, and a list of styles cannot hold that. A grey button on a grey page and the same button on a
+  white page have the same styles.
+- **What we tried, what we chose and why:** the model of Itti, Koch and Niebur (1998), read in the paper, because
+  it needs nothing but the pixels and every step of it is written down. Its edge-direction maps are left out for
+  now. The paper's moving spot was changed for the page's own things: a peak belongs to the smallest thing that
+  holds it. Reading a screenshot's pixels needed no library, only zlib.
+- **The fix and the proof:** the command now ends with the first five stops on the first screen and how the pull
+  is shared. The map was drawn over eight pages and looked at. On six it points where an eye would. On a plain
+  text page it has nothing to rank and says so. On one it prefers three small icons to a very large headline,
+  which is the model's known blind spot: it knows nothing of size, faces, words or the top left.
+- **Dead end kept in view:** it gives no verdict. Whether the loudest thing is the most important one still
+  needs to know what is important.
+- **Media hooks:** the pull map as a red wash over a page with the stops numbered in blue is the picture of this
+  engine so far. The owner's own home page reads picture, headline, button.
+- Spec: `docs/briefs/shape-engine.md` section 21.20.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -8067,8 +8090,11 @@ into its own browser. Your app isn't changed.", then the findings.
   ([entry 187](#187-two-trees-that-cross-one-kind-drawn-several-ways-and-the-engine-on-the-command-line-2026-11-29)).
   Every mark was then cut out as a picture and judged, and 69 became 16
   ([entry 188](#188-every-mark-looked-at-as-a-picture-and-the-misses-put-right-together-2026-11-29)).
+  Where the eye is pulled on the first screen is read from the pixels
+  ([entry 189](#189-where-the-eye-is-pulled-from-the-pages-pixels-2026-11-29)), with no verdict.
   Still open: the owner looking at those 16, since the eye so far was ours; pages marked for what is missing;
-  the comparison of widths in the view; clutter and where people look; and moving it from the bench into plumber.
+  the comparison of widths in the view; a model of where people look that was trained on interfaces; and moving
+  it from the bench into plumber.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
