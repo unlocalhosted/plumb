@@ -8718,6 +8718,38 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Not done:** none of these fixes has a test of its own yet. The old pinned card in `widget.js` is still there: its
   only safety net is the Blueprint tests, which are red on `main`, so it waits for them.
 
+### 8. A machine without a table now blocks the edit (2026-11-29)
+
+- **The itch:** the owner shared everystate, a TLA+ model checker with no Java, and asked to "find all of the
+  implicit state machines in my app" and to "combine both to make sure such things never exist".
+- **How we found it:** the state oracle (`sm`, the tool beside plumb that checks every `@machine` table on each edit)
+  had one rule for state with no table, an advice-only check on booleans. On this checkout it named one class. The
+  hand audit of 2026-11-07 had listed 27 in the overlay alone.
+- **The system behind it:** `sm` could only check state someone had already declared. State nobody declared was
+  invisible to it, and that is where the audit's bugs were: a busy flag set before an `await` and cleared after it, a
+  string phase set from six places, the dock's server health written by two code paths.
+- **What we tried, what we chose and why:** a new rule, `sm/implicit-machine`, reads every class and module for three
+  shapes: a string field set to two or more values and compared against them (a call of a setter like
+  `#set('off')` counts as setting it); two or more booleans set from two or more places and read as conditions; one
+  boolean set true before an `await` and false after it. It is an error, so the edit hook blocks on it. The old
+  advice rule is retired, because the new one covers it and blocks. Today's 17 are written into the baseline as debt:
+  editing those files doesn't block, but a new one does, and so does a new flag added to an old one, because the
+  finding's key names its fields. For everystate, `sm prove` turns each declared table with a flight into a TLA+
+  model. The table gives the moves. The code gives two facts: which events the code sends after an `await` (those
+  can arrive late), and which events change the token. The property is that a late answer from a state already
+  left never moves the machine. `sm check` runs it for the machines in the edited file, as `sm/stale-answer`. The
+  first model took every event out of a flight state as that flight's answer, so a lamp's own toggle button counted
+  as a late answer. Reading the answers from the code fixed that.
+- **The fix and the proof:** on plumb, `sm check` names 17 machines without a table: 4 string phases (Blueprint's
+  mode, the words card, the dock's health, the engine's reading packer), 10 groups of booleans, 3 lone in-flight
+  flags. `sm prove` checks the three declared machines with flights: clean-up (165 states), the fix panel (140),
+  the words editor (47), all clean in under a second. To see it fail, each model was run again with no event
+  changing the token. Clean-up fails in four steps: start a read, stop it, resume into done, and the old read's
+  `failed` lands and moves done to error. Its real `stop()` changes the token, which is why it holds. The fix panel
+  and the words editor still pass with that change: their answers only count in their own states. sm's own tests:
+  122 of 122 pass, with one new file for both rules.
+- **Media hooks:** the four-step clean-up trace next to the line in `stop()` that prevents it.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -10242,6 +10274,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- For anyone changing plumber: state that behaves like a machine but has no table now stops the edit, and every
+  declared machine with async work is checked by a model checker for late answers that move it.
+  [State chapter, entry 8](#8-a-machine-without-a-table-now-blocks-the-edit-2026-11-29)
 - In the local build, not yet released: `plumber shape` reads a page's shape (the lines, spaces, sizes and
   picture shapes it keeps, what misses them, the fewest changes that put that right, and where the eye is pulled).
   Nothing is judged; every miss is worth a look. [Entry 190](#190-the-shape-reading-becomes-a-command-of-plumber-2026-11-29)

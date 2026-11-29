@@ -609,3 +609,9 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   first, then the seen and meant pictures as two graphs with a map between them, then the recipe as repetition
   inside repetition.
 - Used in: `docs/briefs/shape-engine.md` section 21.2, [journey entry 184](journey.md#184-the-wider-map-of-mathematics-for-this-2026-11-29).
+
+## 2026-11-29 · everystate, a TLA+ model checker with no Java (shared by the owner)
+- What: [github.com/mattzcarey/everystate](https://github.com/mattzcarey/everystate), a Rust TLA+ checker with TLC's output and exit codes, a WebAssembly build, trace conformance, and an agent skill (`formal-verification`).
+- Why: "install this and run check 'find all of the implicit state machines in my app' … combine both to make sure such things never exist".
+- What it changed: the state oracle (`sm`) gained a rule that blocks state with no table, and `sm prove`, which writes each declared table with a flight as a TLA+ model and checks it with everystate for late answers. The skill is in `.claude/skills/formal-verification` for promises written by hand.
+- Used in: journey, chapter "State that can't go wrong by design", entry 8; `../sm` 0.4.0 (spec sections 3.10 and 15).

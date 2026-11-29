@@ -156,6 +156,19 @@ reserved.)
 - **Later:** hover and pressed states · surface levels · shadcn's foreground colours · growing hero
   titles · the speed items · the remaining defensive tips · the 80-column report · the flaky tests.
 
+### State machines without a table (2026-11-29)
+
+`sm check` finds these and the baseline holds them as debt; each one leaves the baseline when it gets a table (in the
+file, or a sidecar in `.state/machines/`). Found by `sm/implicit-machine`, entry 8 of the journey's state chapter.
+
+- String phases: Blueprint's mode (`blueprint.js`), the words card (`texteditor.js`), the dock's server health
+  (`widget.js`), the engine's reading packer (`src/session/kept.ts`).
+- Booleans that steer together: the page reader, Break it, History, the spacing card, the readiness panel, the words
+  card, the overlay itself (5 flags), the glass, the engine session (7 flags), the engine worker.
+- One flag held across an await with no token: Changes, the craft panel, the session coordinator.
+- Clean-up's machine is safe from a late answer only because `stop()` changes its token: its `done` state also takes
+  `failed`, which a read can send. The fix panel and the words editor don't depend on the token for this.
+
 ### Blueprint
 
 - A section that lives in its own file is not counted until it mounts: its problems join the count only once it is
