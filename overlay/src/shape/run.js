@@ -20,9 +20,44 @@ import { survives } from './change.js';
 import { slip } from './chance.js';
 import { pull, stops, shares } from './pull.js';
 import { png } from './png.js';
+import { folds, contrast } from './roles.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
+
+// Where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed. `d` is a
+// reading with `shot` (and `again`, a moment later) of the first screen, and `tall` its height.
+export function seenAt(d) {
+  let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.says?.[i] ?? d.shape.texts[i], named: d.shape.names?.[i] ?? null })).filter((u) => u.y < d.tall && u.y + u.h > 0 && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
+  // a thing that can be pressed stands for the words and pictures inside it
+  const press = things.filter((t) => t.kind === 'box'), inside = (t, b) => t.x >= b.x - 1 && t.y >= b.y - 1 && t.x + t.w <= b.x + b.w + 1 && t.y + t.h <= b.y + b.h + 1;
+  for (const b of press) { const held = things.filter((t) => t !== b && t.kind !== 'box' && inside(t, b)); if (!b.text) b.text = held.find((t) => t.text)?.text ?? null; for (const t of held) t.gone = true; }
+  things = things.filter((t) => !t.gone);
+  if (things.length < 3) return null;
+  const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), second = d.again ? stops(pull(png(d.again)), things, 5) : order, sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
+  const texts = things.filter((t) => t.kind === 'text' && t.size), head = texts.length ? texts.reduce((a, t) => (t.size > a.size ? t : a)) : null;
+  // the heading the markup ranks highest on this screen, and which stop it is (loud against important, section 24)
+  const roleOf = (t) => d.shape.roleOf?.[t.i] ?? null, top = (d.roles?.list ?? []).find((r) => r.kind === 'heading')?.name, main = top ? things.find((t) => roleOf(t) === top) : null;
+  // How many places compete for the eye. The pull that falls on the things is a share for each; the entropy of
+  // those shares, as a power of two, is how many things pulling equally would be as spread as this screen is. One
+  // clear focus gives a number near one; a screen where nothing leads gives a number near how many things it has.
+  // The page's main action (section 30). Fluent 2: "Only use one primary button in a layout for the most important
+  // action"; Android's TV buttons: "The more important the action is, the more emphasis its button should have", and
+  // a filled button has "the most visual impact". So the main action is a filled button, and one the first screen
+  // draws once or twice: a filled button repeated down a list (three or more alike) is that list's, not the page's.
+  // Of several, the largest. Then two views are set side by side: what the drawing says is the main action, and what
+  // the pixels pull to. It should pull harder than anything else that can be pressed.
+  const lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does));
+  const filledAll = pressed.filter(({ t }) => roleOf(t) === 'Button, filled'), alike = (x) => filledAll.filter((y) => lookOf(y.t) === lookOf(x.t)).length;
+  const filled = filledAll.filter((x) => alike(x) <= 2), act = filled.reduce((a, x) => (!a || x.t.w * x.t.h > a.t.w * a.t.h ? x : a), null);
+  const action = act && { what: act.t.text ?? null, named: act.t.named, box: { x: act.t.x, y: act.t.y, w: act.t.w, h: act.t.h }, stop: order.findIndex((o) => o.thing === act.k) + 1, share: share[act.k], filled: filled.length, others: filled.filter((x) => x !== act).map((x) => x.t.text ?? x.t.named ?? null),
+    louder: pressed.filter((x) => x !== act && share[x.k] > share[act.k]).sort((a, b) => share[b.k] - share[a.k]).map((x) => ({ what: x.t.text ?? x.t.named ?? null, role: roleOf(x.t), times: share[x.k] / Math.max(share[act.k], 1e-9) })) };
+  const on = share.reduce((n, v) => n + v, 0), spread = on > 0 ? 2 ** share.reduce((h, v) => (v > 0 ? h - (v / on) * Math.log2(v / on) : h), 0) : null;
+  return { spread: spread && { places: Math.round(spread * 10) / 10, of: things.length }, stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, role: roleOf(things[o.thing]), share: o.share, strength: o.peak / order[0].peak, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
+    on: { pressed: sum((t) => PRESS.has(t.does)), pictures: sum((t) => t.kind === 'picture' && !PRESS.has(t.does)), text: sum((t) => t.kind === 'text' && !PRESS.has(t.does)) },
+    head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 },
+    main: main && { what: main.text, role: top, stop: order.findIndex((o) => things[o.thing] === main) + 1 }, action, pressable: pressed.length, map: p };
+}
 
 export async function shapeRun(browser, { address, width = 1440, narrow: narrowWidth = null, text: textSize = null, press = null, wait = 1500, picture = null, timeout = 60000, pieces = false }) {
   const readAt = async (width, keep = false, fontSize = null) => {
@@ -67,38 +102,6 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   let data, narrow = null;
   data = await readAt(width, !!picture); if (narrowWidth) narrow = await readAt(narrowWidth);
   const larger = textSize ? await readAt(width, false, textSize) : null;
-  // where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed
-  const seenAt = (d) => {
-    let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.says?.[i] ?? d.shape.texts[i], named: d.shape.names?.[i] ?? null })).filter((u) => u.y < d.tall && u.y + u.h > 0 && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
-    // a thing that can be pressed stands for the words and pictures inside it
-    const press = things.filter((t) => t.kind === 'box'), inside = (t, b) => t.x >= b.x - 1 && t.y >= b.y - 1 && t.x + t.w <= b.x + b.w + 1 && t.y + t.h <= b.y + b.h + 1;
-    for (const b of press) { const held = things.filter((t) => t !== b && t.kind !== 'box' && inside(t, b)); if (!b.text) b.text = held.find((t) => t.text)?.text ?? null; for (const t of held) t.gone = true; }
-    things = things.filter((t) => !t.gone);
-    if (things.length < 3) return null;
-    const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), second = d.again ? stops(pull(png(d.again)), things, 5) : order, sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
-    const texts = things.filter((t) => t.kind === 'text' && t.size), head = texts.length ? texts.reduce((a, t) => (t.size > a.size ? t : a)) : null;
-    // the heading the markup ranks highest on this screen, and which stop it is (loud against important, section 24)
-    const roleOf = (t) => d.shape.roleOf?.[t.i] ?? null, top = (d.roles?.list ?? []).find((r) => r.kind === 'heading')?.name, main = top ? things.find((t) => roleOf(t) === top) : null;
-    // How many places compete for the eye. The pull that falls on the things is a share for each; the entropy of
-    // those shares, as a power of two, is how many things pulling equally would be as spread as this screen is. One
-    // clear focus gives a number near one; a screen where nothing leads gives a number near how many things it has.
-    // The page's main action (section 30). Fluent 2: "Only use one primary button in a layout for the most important
-    // action"; Android's TV buttons: "The more important the action is, the more emphasis its button should have", and
-    // a filled button has "the most visual impact". So the main action is a filled button, and one the first screen
-    // draws once or twice: a filled button repeated down a list (three or more alike) is that list's, not the page's.
-    // Of several, the largest. Then two views are set side by side: what the drawing says is the main action, and what
-    // the pixels pull to. It should pull harder than anything else that can be pressed.
-    const lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does));
-    const filledAll = pressed.filter(({ t }) => roleOf(t) === 'Button, filled'), alike = (x) => filledAll.filter((y) => lookOf(y.t) === lookOf(x.t)).length;
-    const filled = filledAll.filter((x) => alike(x) <= 2), act = filled.reduce((a, x) => (!a || x.t.w * x.t.h > a.t.w * a.t.h ? x : a), null);
-    const action = act && { what: act.t.text ?? null, named: act.t.named, box: { x: act.t.x, y: act.t.y, w: act.t.w, h: act.t.h }, stop: order.findIndex((o) => o.thing === act.k) + 1, share: share[act.k], filled: filled.length, others: filled.filter((x) => x !== act).map((x) => x.t.text ?? x.t.named ?? null),
-      louder: pressed.filter((x) => x !== act && share[x.k] > share[act.k]).sort((a, b) => share[b.k] - share[a.k]).map((x) => ({ what: x.t.text ?? x.t.named ?? null, role: roleOf(x.t), times: share[x.k] / Math.max(share[act.k], 1e-9) })) };
-    const on = share.reduce((n, v) => n + v, 0), spread = on > 0 ? 2 ** share.reduce((h, v) => (v > 0 ? h - (v / on) * Math.log2(v / on) : h), 0) : null;
-    return { spread: spread && { places: Math.round(spread * 10) / 10, of: things.length }, stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, role: roleOf(things[o.thing]), share: o.share, strength: o.peak / order[0].peak, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
-      on: { pressed: sum((t) => PRESS.has(t.does)), pictures: sum((t) => t.kind === 'picture' && !PRESS.has(t.does)), text: sum((t) => t.kind === 'text' && !PRESS.has(t.does)) },
-      head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 },
-      main: main && { what: main.text, role: top, stop: order.findIndex((o) => things[o.thing] === main) + 1 }, action, pressable: pressed.length, map: p };
-  };
   data.eye = seenAt(data); delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
   // --picture <name>: the reading drawn over the page itself. <name>-recipe.png is the whole page with the lines its
   // things keep (blue where they start, green where they are centred, violet where they end), its columns as bands,
@@ -174,7 +177,14 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(wait);
   for (let k = 0, last = -1, same = 0; k < 40 && same < 6; k++) { const n = await page.evaluate(() => document.querySelectorAll('body *').length); same = n === last ? same + 1 : 0; last = n; await page.waitForTimeout(500); }
-  const found = await page.evaluate(async () => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.__plumberShape = await shapeView(window); return await window.__plumberShape.open(); });
+  // Where the eye goes on the first screen needs the screen's pixels, which a page cannot take of itself: the first
+  // screen is taken here, twice a moment apart as the command does, and the stops are handed to the view.
+  await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
+  const shot = await page.screenshot({ type: 'png' }); await page.waitForTimeout(400);
+  const again = await page.screenshot({ type: 'png' });
+  const read = await page.evaluate(async () => { const { survey } = await import('/__plumber__/shape/survey.js'); return { ...survey(window, location.host), tall: window.innerHeight }; });
+  let eye = null; try { eye = seenAt({ ...read, shot, again }); if (eye) delete eye.map; } catch { eye = null; }
+  const found = await page.evaluate(async (eye) => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.__plumberShape = await shapeView(window, { eye }); return await window.__plumberShape.open(); }, eye);
   said(found);
   await page.waitForEvent('close', { timeout: 0 }).catch(() => {});
   return found;
@@ -303,13 +313,6 @@ export function scaleWords(sc, root = 16) {
 // the fill most boxes have is `surface`; a fill only buttons have is `accent`; a border colour is `border`. How much a
 // colour stands out is its contrast with the surface, by WCAG 2's relative luminance. A colour that does two jobs takes
 // the one that comes first in that order, since text is what a person reads.
-const lum = (hex) => {
-  const m = /^#([0-9a-f]{3,8})$/i.exec(hex ?? ''); if (!m) return null;
-  const h = m[1].length <= 4 ? m[1].split('').map((c) => c + c).join('') : m[1];
-  const ch = [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-};
-const contrast = (a, b) => { const x = lum(a), y = lum(b); return x == null || y == null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 function jobs(palette) {
   const all = [...palette].map(([hex, c]) => ({ hex, c, words: (as) => c.uses.filter((u) => as.includes(u.as)).reduce((n, u) => n + (u.words || 1), 0) }));
   // a fill that lets what is behind show through is a tint laid on a surface, not a surface (#rrggbbaa)
@@ -329,30 +332,10 @@ function jobs(palette) {
   }
 }
 
-// the looks drawn once or twice, each folded into the nearest style of its role (section 33)
+// the looks drawn once or twice, each folded into the nearest style of its role (section 33), said in words
 function tidy(text, STYLE) {
-  const folds = [];
-  for (const r of text) {
-    const styles = r.looks.map((l, k) => ({ l, k })).filter(({ l, k }) => !k || l.pieces >= STYLE);
-    // Where two of a role's styles differ by their colour alone, the colour tells them apart (kinds of tag, states):
-    // a fold that changes a colour then changes what the piece says, and costs one change more.
-    const parts = (l) => (l.look ?? '').split('|'), only = (a, b) => { const d = parts(a).map((v, j) => (v !== parts(b)[j] ? j : -1)).filter((j) => j >= 0); return d.length === 1 && d[0] === 3; };
-    const telling = styles.some((x) => styles.some((y) => x !== y && only(x.l, y.l)));
-    for (const l of r.looks.slice(1)) {
-      if (l.pieces >= STYLE) continue;
-      const q = parts(l), cost = (apart) => apart.length + (telling && apart.includes(3) ? 1 : 0);
-      // only into a style drawn on a ground like its own: words on a dark fill are not words on the page's white.
-      // Two grounds are told apart at 3:1, the contrast WCAG 2 (1.4.11) asks of parts of an interface told apart.
-      const alike = (a, b) => a === b || (contrast(a, b) ?? 1) < 3;
-      const near = styles.filter(({ l: m }) => alike(m.ground, l.ground)).map(({ l: m, k }) => ({ k, m, apart: parts(m).map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => cost(a.apart) - cost(b.apart))[0];
-      if (!near) { folds.push({ role: r.name, pieces: l.pieces, what: (l.text ?? '').slice(0, 24), alone: `is drawn on ${l.ground}, where no style of its role is: a style of its own, or a role apart` }); continue; }
-      // a fold is a change of one or two things (ours); a look three or more apart from every style is drawn its own
-      // way on purpose (a wordmark), and is left
-      if (cost(near.apart) > 2) { folds.push({ role: r.name, pieces: l.pieces, what: (l.text ?? '').slice(0, 24), alone: 'differs from every style of its role in three things or more: drawn its own way, and left' }); continue; }
-      folds.push({ role: r.name, pieces: l.pieces, what: (l.text ?? '').slice(0, 24) || unlike(r.looks[0].look, l.look), into: near.k ? `style ${styles.indexOf(styles.find((x) => x.k === near.k)) + 1}` : 'its token', change: unlike(l.look, near.m.look) });
-    }
-  }
-  return folds.sort((a, b) => b.pieces - a.pieces);
+  return folds(text, STYLE).map((f) => (f.why ? { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : 'differs from every style of its role in three things or more: drawn its own way, and left' }
+    : { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.style ? `style ${f.style + 1}` : 'its token', change: unlike(f.from, f.to) }));
 }
 
 // The page's own design system, written as tokens (section 29). Every primitive gives one part: the roles give the

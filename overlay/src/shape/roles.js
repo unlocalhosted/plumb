@@ -117,3 +117,43 @@ export function roles(texts, boxes = [], pictures = []) {
   };
   return { roles: out, order: { pairs, wrong, worst: worst.slice(0, 6) }, byLook, views };
 }
+
+// How far apart two colours stand, by WCAG 2's relative luminance: the contrast ratio, 1 to 21. null for a colour
+// that is not written as #rgb, #rrggbb or #rrggbbaa.
+export const lum = (hex) => {
+  const m = /^#([0-9a-f]{3,8})$/i.exec(hex ?? ''); if (!m) return null;
+  const h = m[1].length <= 4 ? m[1].split('').map((c) => c + c).join('') : m[1];
+  const ch = [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+};
+export const contrast = (a, b) => { const x = lum(a), y = lum(b); return x == null || y == null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+// A tidier sheet (section 33). A role's look carried by STYLE pieces or more is a style of the role; a look carried
+// by fewer is folded into the nearest style: drawn on a ground like its own (two grounds are told apart at 3:1, the
+// contrast WCAG 2, 1.4.11, asks of parts of an interface told apart), with the fewest parts of the look to change,
+// a colour costing one more where two of the role's styles differ by colour alone (then the colour tells them apart).
+// A fold changes one or two things (ours); a look three or more apart from every style is drawn its own way.
+//   folds(list, STYLE) → [{ role, pieces, text, from, to, main, style, why, ground }]
+//     from, to   the look now and the look it would take; `to` is null when it is left, and `why` says why:
+//                'ground' (no style of its role on a ground like its own) or 'far' (three things or more from all)
+//     style      which of the role's styles it goes to: 0 its token, 1 its second style, …
+export function folds(list, STYLE = 3) {
+  const out = [];
+  for (const r of list) {
+    if (!r.looks?.length || r.kind === 'box' || r.kind === 'picture') continue;
+    const styles = r.looks.map((l, k) => ({ l, k })).filter(({ l, k }) => !k || l.pieces >= STYLE);
+    const parts = (l) => (l.look ?? '').split('|'), only = (a, b) => { const d = parts(a).map((v, j) => (v !== parts(b)[j] ? j : -1)).filter((j) => j >= 0); return d.length === 1 && d[0] === 3; };
+    const telling = styles.some((x) => styles.some((y) => x !== y && only(x.l, y.l)));
+    for (const l of r.looks.slice(1)) {
+      if (l.pieces >= STYLE) continue;
+      const q = parts(l), cost = (apart) => apart.length + (telling && apart.includes(3) ? 1 : 0);
+      const alike = (a, b) => a === b || (contrast(a, b) ?? 1) < 3;
+      const near = styles.filter(({ l: m }) => alike(m.ground, l.ground)).map(({ l: m, k }) => ({ k, m, apart: parts(m).map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => cost(a.apart) - cost(b.apart))[0];
+      const base = { role: r.name, pieces: l.pieces, text: (l.text ?? '').slice(0, 24), from: l.look, main: r.looks[0].look, ground: l.ground };
+      if (!near) out.push({ ...base, to: null, why: 'ground' });
+      else if (cost(near.apart) > 2) out.push({ ...base, to: null, why: 'far' });
+      else out.push({ ...base, to: near.m.look, style: styles.findIndex((x) => x.k === near.k), why: null });
+    }
+  }
+  return out.sort((a, b) => b.pieces - a.pieces);
+}

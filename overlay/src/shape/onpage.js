@@ -17,7 +17,10 @@
  *  view.close()       everything this drew and moved is taken back
  *  view.current       the lit miss in plain words, for a bar to say: { words, value, sure, code, at, seen, moved }
  *                     `code`: the declaration that puts it right, and the rule that wrote it
- *  Keys while open: → and ← step, Enter presses, Esc closes. A miss that is off the screen is gone to first.
+ *  view.tidy()        the page drawn with the tidier sheet (section 34), as a preview; again, to put it back
+ *  view.eye()         where the eye goes on the first screen, numbered, and the main action; again, to put it away
+ *  Keys while open: → and ← step, Enter presses, T tidies, E shows the eye, Esc closes. A miss that is off the
+ *  screen is gone to first.
  *  Pointing at any piece of text shows the role it plays (Heading 2, Body, Link) and outlines the pieces drawn alike.
  *
  * What is drawn: the page's lines in the instrument hue with the halo every plumber line has; a line more things
@@ -28,6 +31,7 @@
  * ───────────────────────────────────────────────────────── */
 import { survey } from './survey.js';
 import { slip } from './chance.js';
+import { folds } from './roles.js';
 import { Scope } from '../scope.js';
 import { LANGUAGE_CSS } from '../language.js';
 import { BEAT, SPRING } from '../motion-beats.js';
@@ -40,11 +44,16 @@ export const SHAPE_VIEW = {
   token: '#run',
   initial: 'off',
   states: {
-    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread'] },
+    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread', 'tidy', 'eye'] },
     // waiting for the page to come to rest: a page read while it fades in is read wrong
-    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread'] },
-    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', close: 'off' }, ignores: ['open', 'rested'] },
-    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread'] },
+    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye'] },
+    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested'] },
+    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye'] },
+    // the page drawn with the tidier sheet (section 34): every look drawn once or twice takes the style of its role
+    // it is nearest to, as a preview
+    tidied:  { on: { tidy: 'shown', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread'] },
+    // where the eye goes on the first screen, numbered, and the page's main action (section 34)
+    eyed:    { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread'] },
   },
   flights: { rest: { ifLeft: 'drop' } },
 };
@@ -69,8 +78,20 @@ const CSS = `
   .hit:focus-visible { outline: 2px solid var(--pl-border-focus, var(--pl-instrument)); outline-offset: 3px; }
   .pl-pill { position: absolute; opacity: 0; transition: opacity ${BEAT.out}ms; }
   .layer[data-point] .pl-pill { opacity: 1; }
+  /* the tidier sheet: what took a style is outlined in the instrument hue, what is left is ringed in coral */
+  .fold { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1px var(--pl-instrument), 0 0 0 2px var(--pl-halo); }
+  .left { position: absolute; box-sizing: border-box; border: 1px dashed var(--pl-off); border-radius: 4px; box-shadow: 0 0 0 1px var(--pl-halo); }
+  /* the eye's stops, numbered in the order the eye would jump; the main action outlined */
+  .stop { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; display: grid; place-items: center; background: var(--pl-sky); color: var(--pl-sky-on); font: 600 12px/1 var(--pl-font-ui, system-ui); box-shadow: 0 0 0 2px var(--pl-halo); }
+  .act { position: absolute; box-sizing: border-box; border: 2px solid var(--pl-mint); border-radius: 6px; box-shadow: 0 0 0 1px var(--pl-halo); }
+  /* bottom left: pages keep their own floating bars in the middle of the foot */
+  .say { position: fixed; left: 20px; bottom: 20px; }
+  /* in a mode the page's lines step back: the mode is the one thing on the page */
+  .layer[data-mode] .ln { display: none; }
+  .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
+  @keyframes come { from { opacity: 0; } }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln { animation: none; } .own, .ring, .pl-pill { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln, .fold, .left, .stop, .act { animation: none; } .own, .ring, .pl-pill { transition: none; } }
 `;
 const px = (v) => `${Math.round(v * 10) / 10}px`;
 // A line along a left or right edge is drawn just outside it, so the hairline and its halo never sit on the first
@@ -92,9 +113,11 @@ class ShapeView {
   #seenTo = 0;  // how far down the page has been on screen: ground seen for the first time may have just been drawn
   #roles = new Map(); // each piece of text's element → { role, size }, and each role → its elements
   #byRole = new Map(); #pointed = null;
+  #folds = [];  // the looks drawn once or twice, and the style of their role each would take (roles.js)
+  #eye = null;  // where the eye goes on the first screen, from the command's pixels (run.js seenAt), or none
   #moves = 0;   // scrolls, resizes and changes to the page so far: only the last of a burst reads the page again
   #count = 0;   // how many elements the page had when it was last read
-  constructor(win, tokensCss) { this.#win = win; this.#tokens = tokensCss; }
+  constructor(win, tokensCss, eye = null) { this.#win = win; this.#tokens = tokensCss; this.#eye = eye; }
 
   /** Read the page and draw it, once it has come to rest. Resolves with what was found, as plain data. */
   async open() {
@@ -125,6 +148,7 @@ class ShapeView {
     // the pieces drawn exactly alike are the ones outlined: all the links of a page are one role and many looks
     this.#roles = new Map((reading.roleEls ?? []).map((x) => [x.el, x])); this.#byRole = new Map();
     for (const x of reading.roleEls ?? []) (this.#byRole.get(x.look) ?? this.#byRole.set(x.look, []).get(x.look)).push(x.el);
+    this.#folds = folds(reading.roles?.list ?? []);
     const host = doc.createElement('div'), root = host.attachShadow({ mode: 'open' });
     host.setAttribute('data-plumber-shape', '');
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
@@ -192,6 +216,20 @@ class ShapeView {
     // going back relights the same miss, which listens again by itself
     if (was === 'shown') { this.#move(m); this.#arm(); } else this.#restore(true);
     return this.current;
+  }
+
+  /** The page drawn with the tidier sheet, as a preview; again, to put it back. */
+  tidy() {
+    if (!this.#send('tidy')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    if (this.#phase === 'tidied') this.#tidied(); else this.#light();
+  }
+
+  /** Where the eye goes on the first screen, numbered, and the page's main action; again, to put it away. */
+  eye() {
+    if (!this.#send('eye')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    if (this.#phase === 'eyed') this.#eyed(); else this.#light();
   }
 
   close() {
@@ -354,14 +392,83 @@ class ShapeView {
       if (e.key === 'Escape') { e.preventDefault(); this.close(); }
       else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); this.step(e.key === 'ArrowRight' ? 1 : -1); }
       else if (e.key === 'Enter' && layer.getRootNode().activeElement !== hit) { e.preventDefault(); this.press(); }
+      else if (e.key === 't' || e.key === 'T') { e.preventDefault(); this.tidy(); }
+      else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); this.eye(); }
     }, true);
   }
 
+  // what the two modes drew, taken away
+  #clearModes() { this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .stop, .act, .say') ?? [])]) e.remove(); }
+  // a fixed line of words at the foot of the window, for a mode
+  #say(words, hue = 'sky') { const p = this.#win.document.createElement('span'); p.className = 'pl-pill say'; p.dataset.hue = hue; p.style.opacity = '1'; p.textContent = words; this.#layer.append(p); }
+  #box(el) { const r = el.getBoundingClientRect(); return { x: r.left + this.#win.scrollX, y: r.top + this.#win.scrollY, w: r.width, h: r.height }; }
+
+  // The page drawn with the tidier sheet (section 34): each look drawn once or twice takes the style of its role it is
+  // nearest to, copied from an element the page already draws in that style, so nothing is invented. What took a
+  // style is outlined; what the sheet leaves (drawn its own way, or on a ground no style is on) is ringed in coral.
+  #tidied() {
+    const layer = this.#layer, doc = this.#win.document, undo = [], calm = this.#calm();
+    layer.setAttribute('data-mode', 'tidy');
+    const PROPS = ['font-family', 'font-size', 'font-weight', 'color', 'text-transform', 'font-style', 'letter-spacing'];
+    const took = [], left = [];
+    for (const f of this.#folds) {
+      const els = this.#byRole.get(f.from) ?? [];
+      if (!f.to) { left.push(...els); continue; }
+      const model = this.#byRole.get(f.to)?.[0]; if (!model) continue;
+      const ms = this.#win.getComputedStyle(model);
+      for (const el of els) {
+        const es = this.#win.getComputedStyle(el), change = PROPS.filter((p) => es.getPropertyValue(p) !== ms.getPropertyValue(p));
+        for (const p of change) this.#set(undo, el, p, ms.getPropertyValue(p), 'color, font-size, letter-spacing', calm);
+        if (change.length) took.push(el);
+      }
+    }
+    this.#undo = undo;
+    const mark = () => {
+      for (const el of took) { const b = this.#box(el), e = doc.createElement('div'); e.className = 'fold'; e.style.cssText = `left:${px(b.x - 3)};top:${px(b.y - 3)};width:${px(b.w + 6)};height:${px(b.h + 6)}`; layer.append(e); }
+      for (const el of left) { const b = this.#box(el), e = doc.createElement('div'); e.className = 'left'; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(e); }
+    };
+    // the outlines are drawn where the pieces land, once the change has played
+    if (calm) mark(); else this.#scope.timeout(mark, BEAT.move);
+    this.#say(took.length || left.length ? `Tidier sheet · ${took.length} ${took.length === 1 ? 'piece takes' : 'pieces take'} a style${left.length ? ` · ${left.length} left as drawn` : ''} · T puts it back` : 'Every piece of text is already drawn in a style of its role · T to go back');
+    this.#arm();
+  }
+
+  // Where the eye goes on the first screen (section 34), from the command's reading of its pixels (21.20): each stop
+  // numbered at its strongest point, and the page's main action (section 30) outlined in mint, with the stop it is.
+  #eyed() {
+    const layer = this.#layer, doc = this.#win.document, e = this.#eye;
+    layer.setAttribute('data-mode', 'eye');
+    if (!e?.stops?.length) { this.#say('No reading of where the eye goes on this page · E to go back', 'butter'); this.#arm(); return; }
+    this.#win.scrollTo({ top: 0, behavior: this.#calm() ? 'auto' : 'smooth' });
+    // Each number sits just outside its thing and never on a word: left of its first line, else right, above or
+    // below, the first place clear of every block of words and every number already placed. A thing inside an
+    // earlier stop's thing (the words in a button) is placed against that thing, so the two numbers do not meet.
+    const R = 11, things = [], dots = [], wide = doc.documentElement.scrollWidth;
+    const hits = (x, y) => x - R < 0 || x + R > wide || y - R < 0 || this.#solid.some((u) => u.words && x + R > u.x && x - R < u.x + u.w && y + R > u.y && y - R < u.y + u.h) || dots.some((d) => Math.hypot(d.x - x, d.y - y) < 2 * R + 4);
+    e.stops.forEach((s, k) => {
+      const own = s.box, b = things.find((p) => own.x >= p.x - 1 && own.x + own.w <= p.x + p.w + 1 && own.y >= p.y - 1 && own.y + own.h <= p.y + p.h + 1) ?? own, mid = b.y + Math.min(b.h, 28) / 2;
+      const tries = [[b.x - R - 5, mid], [b.x + b.w + R + 5, mid], [b.x + Math.min(b.w, 40) / 2, b.y - R - 5], [b.x + Math.min(b.w, 40) / 2, b.y + b.h + R + 5]];
+      const [x, y] = tries.find(([x, y]) => !hits(x, y)) ?? tries[0];
+      const d = doc.createElement('div'); d.className = 'stop'; d.textContent = String(k + 1); d.style.cssText = `left:${px(x)};top:${px(y)}`; layer.append(d);
+      things.push(own); dots.push({ x, y });
+    });
+    const A = e.action;
+    if (A) { const b = A.box, o = doc.createElement('div'); o.className = 'act'; o.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(o); }
+    const said = A ? (A.what ? `"${A.what.slice(0, 28)}"` : 'its main action') : null;
+    this.#say(!A ? 'Where the eye goes first · no button here is drawn as the main action · E to go back'
+      : A.louder?.length ? `Where the eye goes first · the main action ${said} is ${A.stop ? `stop ${A.stop}` : 'not in the first five'}, and ${A.louder.length} pressable ${A.louder.length === 1 ? 'thing pulls' : 'things pull'} harder · E to go back`
+      : `Where the eye goes first · the main action ${said} is ${A.stop ? `stop ${A.stop}` : 'not in the first five'}, and pulls hardest of what can be pressed · E to go back`, A && !A.louder?.length ? 'mint' : A ? 'coral' : 'sky');
+    this.#arm();
+  }
+
+  #calm() { return this.#win.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  // A declaration set on the page's own element, remembered so it can be put back to the letter
+  #set(undo, el, prop, value, moving, calm) { const s = el.style, was = [s.getPropertyValue(prop), s.getPropertyValue('transition')]; undo.push({ back: () => s.setProperty(prop, was[0]), tidy: () => { s.setProperty('transition', was[1]); if (el.getAttribute('style') === '') el.removeAttribute('style'); } }); if (!calm) s.setProperty('transition', `${moving} ${BEAT.move}ms ${SPRING}`); s.setProperty(prop, value); }
+
   // the fix as a move: the thing goes where the page keeps such things, on the overlay's spring, and the mark lands
   #move(m) {
-    const layer = this.#layer, calm = this.#win.matchMedia('(prefers-reduced-motion: reduce)').matches, undo = [];
-    // what is set on the page's own element is remembered, so it can be put back to the letter
-    const set = (el, prop, value, moving) => { const s = el.style, was = [s.getPropertyValue(prop), s.getPropertyValue('transition')]; undo.push({ back: () => s.setProperty(prop, was[0]), tidy: () => { s.setProperty('transition', was[1]); if (el.getAttribute('style') === '') el.removeAttribute('style'); } }); if (!calm) s.setProperty('transition', `${moving} ${BEAT.move}ms ${SPRING}`); s.setProperty(prop, value); };
+    const layer = this.#layer, calm = this.#calm(), undo = [];
+    const set = (el, prop, value, moving) => this.#set(undo, el, prop, value, moving, calm);
     if (m.kind === 'edge') {
       const shift = m.in === 'column' ? `${px(-m.by)} 0px` : `0px ${px(-m.by)}`;
       // The fix as it would be written (section 23): the one declaration that puts the thing on its line, set to
@@ -382,8 +489,10 @@ class ShapeView {
   #restore(again = false) {
     const undo = this.#undo; this.#undo = null;
     if (undo) {
-      for (const u of undo) u.back();
-      let done = false; const tidy = () => { if (!done) { done = true; for (const u of undo) u.tidy(); } };
+      // last set, first put back: an element given several declarations remembers, for each, what the one before left
+      const back = [...undo].reverse();
+      for (const u of back) u.back();
+      let done = false; const tidy = () => { if (!done) { done = true; for (const u of back) u.tidy(); } };
       if (again) { this.#scope.timeout(tidy, BEAT.move + 40); this.#scope.onEnd(tidy); } else tidy();
     }
     if (again && this.#layer) { this.#light(); this.#layer.setAttribute('data-point', ''); }
@@ -391,7 +500,7 @@ class ShapeView {
 }
 
 /** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
-export async function shapeView(win = window, { tokensCss } = {}) {
+export async function shapeView(win = window, { tokensCss, eye = null } = {}) {
   const tokens = tokensCss ?? await win.fetch(new URL('../tokens.css', import.meta.url)).then((r) => r.text());
-  return new ShapeView(win, tokens);
+  return new ShapeView(win, tokens, eye);
 }
