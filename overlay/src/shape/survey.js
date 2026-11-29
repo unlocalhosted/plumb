@@ -125,7 +125,7 @@ export function survey(win, site, { live = false } = {}) {
   const picRows = picUnits.map(({ u, i }) => { const el = got.els[i].el; return { i, w: u.w, h: u.h, round: roundOf(el, u), press: !!el.closest?.('a[href], button, [role="button"]') }; });
   const picLook = new Map(picRows.map((p) => [p.i, `pic|${Math.round(p.w)}x${Math.round(p.h)}|${p.round ? 'round' : ''}`]));
   const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
-    boxRows.map((r) => ({ look: r.look, role: r.role, field: r.field, chosen: r.chosen, inner: holds(got.units[r.unit]), words: r.words })), picRows);
+    boxRows.map((r) => ({ look: r.look, role: r.role, field: r.field, chosen: r.chosen, choice: r.choice, inner: holds(got.units[r.unit]), words: r.words })), picRows);
   // A heading and what it heads (section 28). By the pure distance law a thing groups with the neighbour it is
   // nearer to, and past a ratio of about 1.5 the farther grouping is almost never seen (section 13). So a heading
   // should sit nearer to what it heads than to what comes before it. Three views: the markup says what is a heading,

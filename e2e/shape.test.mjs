@@ -14,7 +14,10 @@
 //   - pages of one site read together say where they draw a heading level or their shared header differently (25)
 //   - type sizes that are whole steps of a fraction of the root are found as that step; a step of a pixel is not (26)
 //   - a heading as near to what is before it as to what it heads is said; one set apart over its section is not (28)
-//   - --system writes the page's roles as CSS custom properties, in rem of the page's root (29)
+//   - --system writes the page's roles as CSS custom properties, in rem of the page's root (29), and over several
+//     pages one sheet for the site, naming the page that departs from it (32)
+//   - the main action is the labelled filled button the first screen draws once; a field, a toggle switched on and a
+//     button with no words are roles of their own (27, 30)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -70,6 +73,11 @@ ${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch o
   ...Object.fromEntries([['even', 12, 12], ['apart', 40, 8]].map(([k, top, under]) => [`/${k}`, `<!doctype html><meta charset="utf-8"><title>${k}</title>
 <style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} h2{font:600 20px/28px system-ui;margin:${top}px 0 ${under}px} ul{list-style:none;margin:0;padding:0} li{margin:0 0 4px}</style>
 <main>${['Routes', 'Drivers', 'Returns'].map((h) => `<h2>${h}</h2><ul>${BODY.slice(0, 3).map((w) => `<li>${w.split('.')[0]}</li>`).join('')}</ul>`).join('')}</main>`])),
+  // a first screen with one labelled filled button, a search field, a toggle switched on and a filled icon button
+  '/action': `<!doctype html><meta charset="utf-8"><title>action</title>
+<style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} header{display:flex;gap:16px;align-items:center;padding:16px 24px} input{font:inherit;padding:8px 12px;border:1px solid #c9cfd6;border-radius:8px;background:#fff;width:240px} .chip{font:inherit;padding:6px 12px;border-radius:999px;border:0;background:#1c1f24;color:#fff} .icon{width:36px;height:36px;border:0;border-radius:999px;background:#2453d6} .go{font:600 18px/24px system-ui;padding:14px 28px;border:0;border-radius:10px;background:#2453d6;color:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} h1{font:600 40px/48px system-ui;margin:0 0 16px}</style>
+<header><input type="search" placeholder="Search routes"><button class="chip" aria-pressed="true">All</button><button class="chip" aria-pressed="false" style="background:#eef0f3;color:#1c1f24">Late</button><button class="icon" aria-label="Copy link"></button></header>
+<main><h1>Shipping, without the spreadsheet</h1>${BODY.slice(0, 2).map((w) => para(w)).join('')}<button class="go">Start a route</button></main>`,
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -176,6 +184,27 @@ test('--system writes the roles as CSS custom properties, in rem of the page roo
   // and a colour is named by its job: the text most words are set in is the text colour
   assert.ok(r.stdout.includes('--body-color: var(--color-text);'), r.stdout);
   assert.match(r.stdout, /^:root \{$/m);
+});
+
+test('the main action is the labelled filled button, not a field, a toggle switched on or an icon button', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', `${url}action`, '--json']);
+  assert.equal(r.code, 0, r.stderr);
+  const d = JSON.parse(r.stdout), names = d.roles.list.map((x) => x.name);
+  for (const n of ['Field', 'Choice, selected', 'Button with no words']) assert.ok(names.includes(n), names.join(', '));
+  assert.equal(d.eye.action?.what, 'Start a route', JSON.stringify(d.eye.action));
+  assert.equal(d.eye.action.filled, 1);
+});
+
+test('--system over several pages writes one sheet for the site and names the page that departs from it', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', url, 'site-a', 'site-b', '--system']);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^:root \{$/m);
+  assert.equal((r.stdout.match(/^:root \{$/gm) ?? []).length, 1, 'one sheet, not one a page');
+  assert.match(r.stdout, /--heading-2-size: [0-9.]+rem;/);
+  // the heading level drawn another way on the second page is named with that page
+  assert.ok(/Heading 2[^*]*\/site-b/.test(r.stdout), r.stdout);
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

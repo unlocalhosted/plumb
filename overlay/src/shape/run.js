@@ -271,7 +271,7 @@ export function formatSiteSystem(site) {
   const list = [...names.values()].map((m) => { const looks = [...m.looks.values()].sort((a, b) => b.pieces - a.pieces); return { ...m, looks, size: looks[0].size ?? m.size, weight: looks[0].weight ?? m.weight, w: looks[0].w ?? m.w, h: looks[0].h ?? m.h, drawn: looks[0].words ?? m.drawn }; });
   // the roles in the order the first page that has each gives them
   // ranked as on one page: headings by level, body, other text, links, controls, then boxes and pictures
-  const BOX = ['Field', 'Choice, selected', 'Button, filled', 'Button, outlined', 'Button', 'Button with no words', 'Card you can press', 'Panel', 'Shape', 'Icon', 'Avatar', 'Picture'];
+  const BOX = ['Field', 'Choice, selected', 'Choice', 'Button, filled', 'Button, outlined', 'Button', 'Button with no words', 'Card you can press', 'Panel', 'Shape', 'Icon', 'Avatar', 'Picture'];
   const rank = (r) => (r.kind === 'heading' ? r.level : r.name === 'Body' ? 10 : r.kind === 'text' ? 11 + (r.size > (names.get('Body')?.size ?? 0) ? 0 : 1) : r.kind === 'link' ? 13 : r.kind === 'control' ? 14 : 20 + BOX.indexOf(r.name));
   list.sort((a, b) => rank(a) - rank(b));
   const byScale = new Map(); for (const p of read) { const k = p.recipe?.scale ? `${p.recipe.scale.kind}|${p.recipe.scale.step}|${p.recipe.root}` : 'none'; (byScale.get(k) ?? byScale.set(k, []).get(k)).push(p); }

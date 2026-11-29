@@ -13,7 +13,10 @@
   reads the page again at a larger text size and says when a heading no longer reads as one. Given several routes,
   it reads the pages of one site together and says where they draw a heading level or their header differently.
   It finds the step or ratio a page counts its type sizes in, and in `--live` pointing at text shows its role.
-  `--system` writes the page's own design system as CSS custom properties, named by role.
+  `--system` writes the page's own design system as CSS custom properties, named by role, with colours named by
+  their job, each style a role is drawn in, and the looks drawn once or twice proposed as folds. Over several routes
+  it writes one sheet for the site and names the pages that depart from it. The reading also finds the page's main
+  action and says whether the eye goes to it.
 
 ## 0.8.0 · 2026-11-28
 

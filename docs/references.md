@@ -648,3 +648,15 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - Why: "install this and run check 'find all of the implicit state machines in my app' … combine both to make sure such things never exist".
 - What it changed: the state oracle (`sm`) gained a rule that blocks state with no table, and `sm prove`, which writes each declared table with a flight as a TLA+ model and checks it with everystate for late answers. The skill is in `.claude/skills/formal-verification` for promises written by hand.
 - Used in: journey, chapter "State that can't go wrong by design", entry 8; `../sm` 0.4.0 (spec sections 3.10 and 15).
+
+## 2026-11-29 · Fluent 2 button usage (found by us)
+- What: [Fluent 2, React Button usage](https://fluent2.microsoft.design/components/web/react/core/button/usage). Read: its guidance on primary buttons.
+- Why: a source for what a page's main action is, before `plumber shape` names one. It says to use one primary button in a layout, for the most important action.
+- What it changed: the main action is a filled, labelled button the first screen draws once or twice; more than one is said.
+- Used in: `docs/briefs/shape-engine.md` section 30, [journey entry 214](journey.md#214-the-pages-main-action-against-where-the-eye-goes-2026-11-29).
+
+## 2026-11-29 · Android TV buttons guide (found by us)
+- What: [Android Developers, TV design, Buttons](https://developer.android.com/design/ui/tv/guides/components/buttons). Read: its sections on emphasis and on filled and outlined buttons.
+- Why: it ties a button's emphasis to how important its action is, and calls the filled button the one with the most visual impact.
+- What it changed: the main action is checked against the eye's pull: it should pull harder than anything else that can be pressed.
+- Used in: `docs/briefs/shape-engine.md` section 30, [journey entry 214](journey.md#214-the-pages-main-action-against-where-the-eye-goes-2026-11-29).

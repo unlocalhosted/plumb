@@ -146,6 +146,8 @@ export function inkBox(parts) {
 
 // what a person types or picks in
 const FIELD = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="image"]):not([type="range"]):not([type="color"]):not([type="file"]), textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]';
+// one of several things a person picks between, on or off: a toggle, a tab, an option
+const CHOICE = '[aria-pressed], [aria-selected], [aria-checked], [role="tab"], [role="radio"], [role="option"], [role="switch"]';
 const CHOSEN = '[aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"])';
 export const CARRIER = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], input, select, textarea, summary';
 const bare = (h) => h.replace(/^www\./, '');
@@ -282,8 +284,8 @@ export function pieces(win, site, seen) {
     if (field) role = 'control';
     // a box the markup says is switched on, picked or where the person is (a pressed toggle, a selected tab, the
     // current page) is drawn to show a state, not to call for an action
-    const chosen = !field && [el, link].some((e) => e?.matches?.(CHOSEN));
-    rows.push({ look, words, role, field, chosen, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
+    const chosen = !field && [el, link].some((e) => e?.matches?.(CHOSEN)), choice = !field && [el, link].some((e) => e?.matches?.(CHOICE));
+    rows.push({ look, words, role, field, chosen, choice, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
     els.push({ el, parts: null });
   });
   return { rows, els };

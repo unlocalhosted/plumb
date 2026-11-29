@@ -32,6 +32,7 @@ const louder = (a, b) => b.size - a.size || b.weight - a.weight; // seen: larger
 const boxName = (b) => {
   if (b.field) return 'Field';
   if (b.chosen) return 'Choice, selected';
+  if (b.choice) return 'Choice';
   const [, fill, edge] = b.look.split('|'), press = LINKS.has(b.role) || b.role === 'control';
   // one that holds no words at all (an icon, a picture) is a button with no words: an icon button, not a labelled one
   if (press) return b.inner === 0 ? 'Button with no words' : b.inner <= 1 ? (fill ? 'Button, filled' : edge ? 'Button, outlined' : 'Button') : 'Card you can press';
@@ -82,7 +83,7 @@ export function roles(texts, boxes = [], pictures = []) {
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
   const boxRoles = new Map();
-  for (const [look, list] of boxLooks) { const name = boxName({ look, field: most(list, (b) => !!b.field), chosen: most(list, (b) => !!b.chosen), role: most(list, (b) => b.role), inner: most(list, (b) => Math.min(b.inner, 2)) }); (boxRoles.get(name) ?? boxRoles.set(name, []).get(name)).push({ look, pieces: list.length, words: list[0].words }); }
+  for (const [look, list] of boxLooks) { const name = boxName({ look, field: most(list, (b) => !!b.field), chosen: most(list, (b) => !!b.chosen), choice: most(list, (b) => !!b.choice), role: most(list, (b) => b.role), inner: most(list, (b) => Math.min(b.inner, 2)) }); (boxRoles.get(name) ?? boxRoles.set(name, []).get(name)).push({ look, pieces: list.length, words: list[0].words }); }
   for (const [name, list] of boxRoles) { list.sort((a, b) => b.pieces - a.pieces); out.push({ name, kind: 'box', level: 0, size: 0, weight: 0, pieces: list.reduce((n, x) => n + x.pieces, 0), words: 0, drawn: list[0].words, looks: list.map((x) => ({ look: x.look, pieces: x.pieces, words: x.words })) }); }
   // the pictures, by size: one look is one size (to the pixel) and shape
   const bodySize = named.find((r) => r.name === 'Body')?.size ?? 16, picLooks = new Map();
@@ -90,7 +91,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const picRoles = new Map();
   for (const [look, list] of picLooks) { const p = list[0], name = pictureName(p, bodySize); (picRoles.get(name) ?? picRoles.set(name, []).get(name)).push({ look, pieces: list.length, w: Math.round(p.w), h: Math.round(p.h), words: `${Math.round(p.w)} by ${Math.round(p.h)}px${p.round ? ', round' : ''}` }); }
   for (const [name, list] of picRoles) { list.sort((a, b) => b.pieces - a.pieces); out.push({ name, kind: 'picture', level: 0, size: Math.max(list[0].w, list[0].h), weight: 0, pieces: list.reduce((n, x) => n + x.pieces, 0), words: 0, drawn: list[0].words, w: list[0].w, h: list[0].h, looks: list.map((x) => ({ look: x.look, pieces: x.pieces, words: x.words, w: x.w, h: x.h })) }); }
-  const BOXES = ['Field', 'Choice, selected', 'Button, filled', 'Button, outlined', 'Button', 'Button with no words', 'Card you can press', 'Panel', 'Shape', 'Icon', 'Avatar', 'Picture'];
+  const BOXES = ['Field', 'Choice, selected', 'Choice', 'Button, filled', 'Button, outlined', 'Button', 'Button with no words', 'Card you can press', 'Panel', 'Shape', 'Icon', 'Avatar', 'Picture'];
   const apart = (r) => (r.kind === 'box' ? 1 : r.kind === 'picture' ? 2 : 0);
   out.sort((a, b) => apart(a) - apart(b) || (apart(a) ? BOXES.indexOf(a.name) - BOXES.indexOf(b.name) : 0));
   const byLook = new Map([...named.map((r) => [r.look, r.name]), ...[...boxRoles, ...picRoles].flatMap(([name, list]) => list.map((x) => [x.look, name]))]);
@@ -108,7 +109,7 @@ export function roles(texts, boxes = [], pictures = []) {
   worst.sort((x, y) => (y.low.size - y.high.size) - (x.low.size - x.high.size));
   // the views set against each other, pair by pair: drawing and deed for text and for boxes, drawing and level for
   // headings. A deed here is what a person can do with it, or that the markup calls it a heading.
-  const deed = (x) => (x.field ? 'field' : x.chosen ? 'chosen' : LINKS.has(x.role) ? 'link' : x.role === 'control' ? 'control' : x.role === 'heading' ? 'heading' : 'plain');
+  const deed = (x) => (x.field ? 'field' : x.chosen ? 'chosen' : x.choice ? 'choice' : LINKS.has(x.role) ? 'link' : x.role === 'control' ? 'control' : x.role === 'heading' ? 'heading' : 'plain');
   const views = {
     text: agree(texts.filter((t) => t.look), (t) => t.look, deed),
     headings: agree(texts.filter((t) => t.look && t.level), (t) => t.look, (t) => t.level),

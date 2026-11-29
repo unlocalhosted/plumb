@@ -8506,6 +8506,76 @@ into its own browser. Your app isn't changed.", then the findings.
   Later the same day: each role carries its line height and letter spacing, colours are a palette the roles
   share by `var()` (four on the owner's problems page), and the body is the text that runs to several lines.
 
+### 213. Colours named by their job, and roles for fields and pictures (2026-11-29)
+
+- **The itch:** the token sheet named each colour after the first role that used it (`--color-heading-1` for the
+  ink that headings and buttons share). An outlined search field was named "Button, outlined". Pictures had no role.
+- **How we found it:** reading the sheet for the owner's problems page as a designer would, line by line.
+- **The system behind it:** names came from the order roles were listed in, not from what a colour or a box is for.
+  A box was named only by its drawing and whether it can be pressed, and something you type in can be pressed too.
+- **What we tried, what we chose and why:** colours take the job a design system gives them. The text most words
+  are set in is `text`. Another text colour is `text-strong` or `text-muted`, by its contrast with the surface. Then
+  `link`, `surface` (the opaque fill most boxes have), `tint` (a fill you can see through), `accent` and `border`.
+  A box that is a text field, or holds one that fills most of it, is a Field. A picture no larger than twice the body
+  size is an Icon (twice is ours); a square, round one larger than that is an Avatar; any other is a Picture.
+- **The fix and the proof:** the problems page's four colours read `text-strong`, `text`, `surface` and `border`.
+  Its search bar is a Field, and it shows 343 icons at 16px.
+- **Media hooks:** the colour block of the sheet, before and after.
+
+### 214. The page's main action, against where the eye goes (2026-11-29)
+
+- **The itch:** the eye reading said what pulls; nothing said what the page means you to do.
+- **How we found it:** the roles were in place, so the drawing could name a primary button. Then it could be set
+  against the pixels.
+- **The system behind it:** loudness and importance were two readings that never met.
+- **What we tried, what we chose and why:** Fluent 2's button guidance (read): "Only use one primary button in a
+  layout for the most important action." Android's TV buttons page (read): the more important the action, the more
+  emphasis; a filled button has the most visual impact. So the main action is a filled button with words that the
+  first screen draws once or twice. One repeated down a list belongs to the list. Of several, the largest wins.
+  Then the reading says which stop of the eye it is, and what pressable thing pulls harder. The first try picked
+  the selected "All" filter on the problems page: a toggle switched on is filled to show a state, not to call for an
+  action. Toggles, tabs and options (on or off), screen-reader-only links and buttons with no words are now roles of
+  their own and never count.
+- **The fix and the proof:** on the owner's home page the main action is "Try a problem", stop 3, and nothing
+  pressable pulls harder. On the problems and system design pages it is the admin feedback button, the eye's first
+  stop. On the saved portfolio sites most first screens draw no main action, which is right for them. A test page
+  with a field, a toggle on, a toggle off, an icon button and one labelled button finds the labelled one.
+- **Media hooks:** the problems page with the admin button lit as stop 1.
+
+### 215. Two views, one number each, and one sheet for a whole site (2026-11-29)
+
+- **The itch:** the roles said where views disagree one finding at a time. There was no single measure of how well
+  the drawing says what things are, and the token sheet stopped at one page.
+- **How we found it:** the owner asked for the primitives to combine.
+- **The system behind it:** each pair of views had its own reading and its own words.
+- **What we tried, what we chose and why:** the variation of information, from its Wikipedia page (read):
+  VI = H(X|Y) + H(Y|X) = H(X,Y) − I(X;Y). The page gives no normalised form, so none is quoted. Each side is said as
+  a count: how many ways one deed is drawn, and how many deeds one look leaves open. The share of what the two say
+  together that each says of the other (I/H(X,Y)) follows from the identity. For a site, the roles of every page are
+  pooled and each token takes the look used most over all of them. Where pages draw a level apart, or the sheet's
+  own levels run the wrong way, it says so at the end, naming the page.
+- **The fix and the proof:** on the problems page, a look always tells what a piece of text does, but each deed is
+  drawn about 4.8 ways (27% shared); headings and their levels agree fully. The sheet for the home, problems and
+  system design pages shows six colours and the type on 2.2px steps. It names two departures: Heading 1 is larger on
+  the home page, and Heading 2 is smaller than Heading 3 across the site. A test reads two pages into one sheet.
+- **Media hooks:** the site sheet with its departures comment.
+
+### 216. The sheet proposes a tidier system (2026-11-29)
+
+- **The itch:** the sheet described the page and drew only 36% of its text. It proposed nothing.
+- **How we found it:** the owner's "propose a better one" was the open gap of entry 210.
+- **The system behind it:** a role had one token, so every other look counted as off the system, even 150
+  problem titles drawn alike on purpose.
+- **What we tried, what we chose and why:** first, folding looks that differ from the token in one thing only. It
+  gained 2%, because the links' other looks are whole styles, not slips. So a look carried by three pieces or more
+  (ours: the fewest that make a run) becomes a style of its own with its own tokens. Looks drawn once or twice are
+  proposed as folds into the nearest style, with what would change.
+- **The fix and the proof:** the problems page's tokens now draw 573 of its 583 pieces (98%). Its three link
+  colours turn out to be the difficulty tags, each kept as a style. Eight looks drawn once or twice fold in, and
+  each says what would change ("Sign in", 15.4px, into the orange style). That one is a poor proposal, flagged as
+  one to look at.
+- **Media hooks:** the folds comment beside the pieces it names.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10956,6 +11026,13 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   (entry 172).
 - React 17 and 18 apps get the line where each component is used; Twenty went from 1 placed element of 400 to 255
   (entry 173).
+- `plumber shape --system` names colours by their job (text, strong text, surface, border), gives fields and
+  pictures roles, and writes each style a role is drawn in as tokens of its own; looks drawn once or twice are
+  proposed as folds. On the owner's problems page the tokens now draw 98% of the text (entries 213, 216).
+- `plumber shape` finds the page's main action, the labelled filled button, and says whether the eye goes to it
+  (entry 214).
+- `plumber shape --system` over several routes writes one sheet for the whole site and names the pages that depart
+  from it (entry 215).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).

@@ -76,7 +76,8 @@ time (14 s instead of 44 s on a small page). Run it once without `--no-probe` wh
 `plumber shape <route>` reads one page's layout with no setup: the lines, spaces and sizes the page keeps, what
 misses them (each with how likely it is a slip), how busy the page is and where the eye is pulled. It judges nothing
 and exits 0; use it to look at a page before and after you change its layout. `--narrow 390` reads it again at a
-phone's width, and `--json` gives the reading as data.
+phone's width, and `--json` gives the reading as data. `--system` writes the page's own design system as CSS custom
+properties named by role; given several routes, one sheet for the site.
 
 Where it can write the fix itself, a problem ends with `Apply: plumber apply p…`. Run that line: it prints a picture
 of the element before and after (`Before:` and `After:` files). Open them to see what changed. `plumber undo` takes
