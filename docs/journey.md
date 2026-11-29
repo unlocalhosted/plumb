@@ -8257,6 +8257,24 @@ into its own browser. Your app isn't changed.", then the findings.
   blue card 4.7 of 43. One sparse page reads higher than it looks to us (14.6 of 34). *Five pages and our eye.*
 - **Media hooks:** the eye pictures of the owner's home and problems pages, side by side.
 
+### 198. A colour test that was built and taken out (2026-11-29)
+
+- **The itch:** the size reading holds a size against text drawn the same in everything else (entry 194).
+  Colour is the next property of a style that drifts.
+- **How we found it:** it was on the list of what the busy number left uncounted: what a colour of its own
+  costs.
+- **The system behind it:** none broken. This was the size reading's idea tried on a second property.
+- **What we tried, what we chose and why:** colours were set apart in CIELAB by the CIE 1976 difference, with
+  2.3 as one difference a person can just tell (Wikipedia's page on colour difference; its own source not
+  opened). A page's text colours fill a small box, mostly a line of greys, so a colour of its own is cheap to
+  write and a near miss is hardly cheaper. The test could speak only between 2.3 and about 3.5 apart. On a made
+  page a paragraph 4.1 from its neighbours was not said. On 40 saved pages it made one mark, on text its
+  picture does not show, on a page that fades its slides: a colour caught mid-fade looks exactly like a colour
+  that drifted. It was taken out, by the bar that took out the test for close spaces (entry 191).
+- **The fix and the proof:** nothing shipped. The spec keeps what was tried and what would bring it back: a
+  reading of a page that has come to rest, and pages marked for colours that drifted.
+- **Media hooks:** none.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it

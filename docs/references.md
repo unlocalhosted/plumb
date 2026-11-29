@@ -537,6 +537,15 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   the command lists the first things the eye is pulled to. The edge-direction maps are left out.
 - Used in: `docs/briefs/shape-engine.md` section 21.20, [journey entry 189](journey.md#189-where-the-eye-is-pulled-from-the-pages-pixels-2026-11-29).
 
+## 2026-11-29 · Telling two colours apart (found by us)
+
+- What: Wikipedia, "Color difference", https://en.wikipedia.org/wiki/Color_difference: the CIE76 section (the
+  straight-line distance in CIELAB, and about 2.3 as one just-noticeable difference) and the section on
+  tolerance. Read on the page. Its source for the 2.3 was not opened.
+- Why we looked: to hold a text colour against text drawn the same in everything else, as sizes are.
+- What it changed: nothing shipped. The test was built on it and taken out.
+- Used in: `docs/briefs/shape-engine.md` section 21.29, [journey entry 198](journey.md#198-a-colour-test-that-was-built-and-taken-out-2026-11-29).
+
 ## 2026-11-29 · What a page says is not there to be used (found by us)
 
 - What: WAI-ARIA 1.2, the `aria-hidden` state, https://www.w3.org/TR/wai-aria-1.2/#aria-hidden; and the HTML
