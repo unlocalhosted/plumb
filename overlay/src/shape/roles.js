@@ -12,7 +12,7 @@
 //   roles(texts)   texts: [{ look, role, level, size, weight, words, text, at }] for every piece of text
 //                    look    everything drawn about it, as one string      role  what it does, or 'heading'
 //                    level   the heading level the markup gives it, or 0   words how many words it has
-//   → { roles, order }
+//   → { roles, order }   roles also holds the boxes' roles (kind 'box'), after the text's
 //     roles   [{ name, kind, size, weight, pieces, words, level, looks }]  the roles, most important first. A role is
 //             one look and what it is for: a heading (by the level most of its pieces have), the body (the look that
 //             carries the most words), other text named by its size against the body's, a link, a control
@@ -25,7 +25,17 @@
 const LINKS = new Set(['page', 'jump', 'leaves']);
 const louder = (a, b) => b.size - a.size || b.weight - a.weight; // seen: larger, then heavier
 
-export function roles(texts) {
+// Boxes play roles too (section 27). A box someone can press that holds at most one line of words is a button, and
+// it is named by how it is drawn (filled, outlined); one that holds more is a card someone can press. A box that
+// cannot be pressed and holds something is a panel. Read from what it does, what it holds and how it is drawn.
+//   boxes: [{ look, role, inner, words }]  inner: how many blocks of text sit inside it; words: its look in words
+const boxName = (b) => {
+  const [, fill, edge] = b.look.split('|'), press = LINKS.has(b.role) || b.role === 'control';
+  if (press) return b.inner <= 1 ? (fill ? 'Button, filled' : edge ? 'Button, outlined' : 'Button') : 'Card you can press';
+  return b.inner ? 'Panel' : 'Shape';
+};
+
+export function roles(texts, boxes = []) {
   const looks = new Map();
   for (const t of texts) { if (!t.look) continue; (looks.get(t.look) ?? looks.set(t.look, []).get(t.look)).push(t); }
   const most = (list, key) => { const c = new Map(); for (const x of list) c.set(key(x), (c.get(key(x)) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
@@ -41,7 +51,14 @@ export function roles(texts) {
   const rank = (r) => (r.kind === 'heading' ? r.level : r.name === 'Body' ? 10 : r.kind === 'text' ? 11 : r.kind === 'link' ? 12 : 13);
   const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), looks: list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, pieces: r.pieces })) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
-  const byLook = new Map(named.map((r) => [r.look, r.name]));
+  // the boxes, by look, each look named
+  const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
+  const boxRoles = new Map();
+  for (const [look, list] of boxLooks) { const name = boxName({ look, role: most(list, (b) => b.role), inner: most(list, (b) => Math.min(b.inner, 2)) }); (boxRoles.get(name) ?? boxRoles.set(name, []).get(name)).push({ look, pieces: list.length, words: list[0].words }); }
+  for (const [name, list] of boxRoles) { list.sort((a, b) => b.pieces - a.pieces); out.push({ name, kind: 'box', level: 0, size: 0, weight: 0, pieces: list.reduce((n, x) => n + x.pieces, 0), words: 0, drawn: list[0].words, looks: list.map((x) => ({ look: x.look, pieces: x.pieces, words: x.words })) }); }
+  const BOXES = ['Button, filled', 'Button, outlined', 'Button', 'Card you can press', 'Panel', 'Shape'];
+  out.sort((a, b) => (a.kind === 'box') - (b.kind === 'box') || (a.kind === 'box' ? BOXES.indexOf(a.name) - BOXES.indexOf(b.name) : 0));
+  const byLook = new Map([...named.map((r) => [r.look, r.name]), ...[...boxRoles].flatMap(([name, list]) => list.map((x) => [x.look, name]))]);
 
   // headings against their levels: every two headings whose levels differ, the higher-ranked should not be drawn
   // smaller. Counted once for each two looks, since a look's pieces are drawn alike.

@@ -192,7 +192,13 @@ const unlike = (a, b) => {
 export async function shapeSite(browser, ask) {
   const pages = [];
   for (const address of ask.addresses) pages.push(await shapeRun(browser, { ...ask, address, pieces: true }));
-  const read = pages.filter((p) => p.things), across = { roles: [], shared: [] };
+  const read = pages.filter((p) => p.things), across = { roles: [], shared: [], scales: [] };
+  // the type scale each page counts in: a site whose pages count in different steps, or from different roots, is two
+  // systems of type (section 26)
+  const scaleKey = (p) => (p.recipe?.scale ? `${p.recipe.scale.kind}|${p.recipe.scale.step}|${p.recipe.root}` : `none|${p.recipe?.root}`);
+  const byScale = new Map(); for (const p of read) (byScale.get(scaleKey(p)) ?? byScale.set(scaleKey(p), []).get(scaleKey(p))).push(p);
+  if (byScale.size > 1) across.scales = [...byScale.values()].sort((a, b) => b.length - a.length).map((ps) => ({ scale: ps[0].recipe?.scale ?? null, root: ps[0].recipe?.root, off: ps.map((p) => p.recipe?.scale?.off ?? []), pages: ps.map((p) => p.address) }));
+  else if (read.length && read[0].recipe?.scale) across.scale = { scale: read[0].recipe.scale, root: read[0].recipe.root, off: read.map((p) => ({ page: p.address, off: p.recipe?.scale?.off ?? [] })).filter((x) => x.off.length) };
   // each role's main look on each page that has it, with how many pieces carry it there
   const roleLooks = new Map();
   // Only roles the markup names the same on every page are compared: a heading level is the page's own word, the same
@@ -226,10 +232,13 @@ export function formatSite(site) {
     out.push(`  ${path(p.address).padEnd(16)} ${String(p.things).padStart(5)} things, ${many(p.roles?.list?.length ?? 0, 'role', 'roles')}, ${many(total, 'miss', 'misses')}${B ? `, ${Math.round(B.bits / screens)} bits a screen` : ''}`);
   }
   out.push('', 'ACROSS ITS PAGES  (what the pages say differently)');
+  const sw = (sc, root) => (!sc ? 'no scale that chance could not have made' : sc.kind === 'ratio' ? `sizes that step by ${tenthOf(sc.step)}` : `whole steps of ${tenthOf(sc.step)}px from a ${root}px root`);
+  if (across.scales?.length) out.push(`  Its type is counted ${many(across.scales.length, 'way', 'ways')}: ${across.scales.map((x) => `${sw(x.scale, x.root)} on ${x.pages.map(path).join(', ')}`).join('; ')}.`);
+  else if (across.scale) out.push(`  Every page counts its type in ${sw(across.scale.scale, across.scale.root)}.${across.scale.off.length ? ` Off it: ${across.scale.off.map((x) => `${x.off.map((v) => `${v}px`).join(', ')} on ${path(x.page)}`).join('; ')}.` : ''}`);
   for (const r of across.roles) out.push(`  ${r.name} is drawn ${many(r.ways.length, 'way', 'ways')}: ${r.ways.map((w, k) => `${k ? unlike(r.ways[0].look, w.look) : drawn(w)} on ${w.pages.map(path).join(', ')}`).join('; ')}.`);
   for (const s of across.shared.slice(0, 8)) out.push(`  "${s.text.slice(0, 40)}", in the same place on every page, is drawn ${new Set(s.looks.map((l) => l.look)).size} ways: ${s.looks.map((l, k) => `${k && l.look !== s.looks[0].look ? unlike(s.looks[0].look, l.look) : drawn({ size: parseFloat(l.look.split('|')[1]), weight: Number(l.look.split('|')[2]) })} on ${path(l.page)}`).join('; ')}.`);
   if (across.shared.length > 8) out.push(`  and ${across.shared.length - 8} more pieces of shared text.`);
-  if (!across.roles.length && !across.shared.length) out.push('  nothing: every heading level, and every piece of text the pages share, is drawn the same way on each.');
+  if (!across.roles.length && !across.shared.length && !across.scales?.length) out.push('  nothing: every heading level, and every piece of text the pages share, is drawn the same way on each.');
   out.push('  (Heading levels, and text in the same place on every page, are compared. Body and other text are named within each page, and are not. A menu item that marks the section you are in is drawn apart on purpose.)');
   return out.join('\n') + '\n';
 }
@@ -297,8 +306,8 @@ export function formatShape(data) {
   if (R?.list?.length) {
     out.push('ITS ROLES  (what each kind of text is for, from how it is drawn, what it does and what the markup calls it)');
     for (const r of R.list) {
-      const more = r.looks.slice(1), shown = more.slice(0, 3).map((x) => `${unlike(r.looks[0].look, x.look)} ×${x.pieces}`).join('; ');
-      out.push(`  ${r.name.padEnd(24)} ${drawn(r)}, ${many(r.pieces, 'piece', 'pieces')}${more.length ? `. Also drawn ${many(more.length, 'other way', 'other ways')}: ${shown}${more.length > 3 ? `; and ${more.length - 3} more` : ''}` : ''}.`);
+      const more = r.looks.slice(1), box = r.kind === 'box', shown = more.slice(0, 3).map((x) => `${box ? x.words : unlike(r.looks[0].look, x.look)} ×${x.pieces}`).join('; ');
+      out.push(`  ${r.name.padEnd(24)} ${box ? r.drawn : drawn(r)}, ${many(r.pieces, box ? 'box' : 'piece', box ? 'boxes' : 'pieces')}${more.length ? `. Also drawn ${many(more.length, 'other way', 'other ways')}: ${shown}${more.length > 3 ? `; and ${more.length - 3} more` : ''}` : ''}.`);
     }
     if (R.order.pairs) {
       out.push(R.order.wrong ? `  Headings against their levels: ${R.order.wrong} of ${R.order.pairs} pairs at two levels are drawn the wrong way round, the one the markup ranks higher drawn smaller.` : `  Headings against their levels: all ${R.order.pairs} pairs at two levels are drawn the right way round.`);
@@ -389,7 +398,7 @@ export function formatShape(data) {
   const all = [...rows.map((x) => ({ adds: x.weighs, text: x.short })), ...data.looks.sets.map((x) => ({ adds: x.bits * slip(x.saved), text: `${x.things} ${x.kind === 'box' ? 'boxes' : 'pieces of text'} are drawn alike and do different things (${x.does.map(([role, n]) => `${n} ${DID[role][n === 1 ? 0 : 1]}`).join(', ')})` }))].sort((a, b) => b.adds - a.adds);
   const sum = all.reduce((n, x) => n + x.adds, 0);
   const short = all.length ? [`  What this page probably did not mean adds about ${sum.toFixed(1)} bits to describing it, among ${many(data.things, 'thing', 'things')}. Most first:`, ...all.slice(0, 3).map((x) => `    ${bitsOf(x.adds)}  ${x.text}.`), ...(all.length > 3 ? [`    and ${all.length - 3} more below.`] : [])] : [`  Nothing breaks this page's own recipe, among ${many(data.things, 'thing', 'things')}, and how a thing is drawn tells what it does everywhere.`];
-  if (R?.list?.length) { const hs = R.list.filter((r) => r.kind === 'heading').length, body = R.list.find((r) => r.name === 'Body'); const others = R.list.filter((r) => r.kind === 'text' && r.name !== 'Body').length, acts = ['link', 'control'].filter((k) => R.list.some((r) => r.kind === k)); short.push(`  Its text plays ${many(R.list.length, 'role', 'roles')}: ${[hs && `headings at ${many(hs, 'level', 'levels')}`, body && `body at ${body.size}px`, others && many(others, 'other kind of text', 'other kinds of text'), acts.length && acts.map((k) => `${k}s`).join(' and ')].filter(Boolean).join(', ')}.${r.scale ? ` Its type sizes are ${r.scale.kind === 'ratio' ? `steps of a ${tenthOf(r.scale.step)} ratio` : `whole steps of ${tenthOf(r.scale.step)}px`}${r.scale.off.length ? `, all but ${r.scale.off.map((x) => `${x}px`).join(', ')}` : ''}.` : ''}${R.order.wrong ? ` ${R.order.wrong} of ${R.order.pairs} pairs of headings are drawn against their levels.` : ''}`); }
+  if (R?.list?.length) { const hs = R.list.filter((r) => r.kind === 'heading').length, body = R.list.find((r) => r.name === 'Body'); const others = R.list.filter((r) => r.kind === 'text' && r.name !== 'Body').length, acts = ['link', 'control'].filter((k) => R.list.some((r) => r.kind === k)), boxes = R.list.filter((r) => r.kind === 'box'); short.push(`  Its text plays ${many(R.list.length - boxes.length, 'role', 'roles')}${boxes.length ? `, and its boxes ${boxes.length} (${boxes.map((b) => `${b.name.toLowerCase()} ×${b.pieces}`).join(', ')})` : ''}: ${[hs && `headings at ${many(hs, 'level', 'levels')}`, body && `body at ${body.size}px`, others && many(others, 'other kind of text', 'other kinds of text'), acts.length && acts.map((k) => `${k}s`).join(' and ')].filter(Boolean).join(', ')}.${r.scale ? ` Its type sizes are ${r.scale.kind === 'ratio' ? `steps of a ${tenthOf(r.scale.step)} ratio` : `whole steps of ${tenthOf(r.scale.step)}px`}${r.scale.off.length ? `, all but ${r.scale.off.map((x) => `${x}px`).join(', ')}` : ''}.` : ''}${R.order.wrong ? ` ${R.order.wrong} of ${R.order.pairs} pairs of headings are drawn against their levels.` : ''}`); }
   if (B) short.push(`  It takes ${aScreen(B, data)} bits a screen to write this page down (${num(B.bits)} in all, ${each(B.bits, every(data))} a thing); its lines, steps and copies save ${Math.round(B.saves * 100)}% of what its places and spaces would take with none.`);
   if (data.eye) { const e = data.eye, first = e.stops[0], as = first.role ? `, ${/^[AEIOU]/.test(first.role) ? 'an' : 'a'} ${first.role.toLowerCase().replace(/^heading/, 'heading')}` : ''; short.push(`  The eye goes first to ${name(first)}${as}${e.main ? (e.main.stop === 1 ? `, which is the page's ${e.main.role}` : `; the page's ${e.main.role} ("${cut(e.main.what, 30)}") is ${e.main.stop ? `stop ${e.main.stop}` : 'not among the first five stops'}`) : e.head ? (e.head.stop === 1 ? ', which is also its largest text' : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.${e.spread ? ` The pull on the first screen is spread as if ${e.spread.places} things pulled equally, of ${e.spread.of}.` : ''}`); }
   if (data.larger) { const L = data.larger; short.push(L.under.length || L.swapped.length ? `  With the text size set to ${L.size}px, ${[...L.under.map((u) => `${u.name} becomes ${u.same ? 'the same size as' : 'smaller than'} the body`), ...L.swapped.map(([a, b]) => `${a} becomes smaller than ${b}`)].join('; ')}.` : `  With the text size set to ${L.size}px, the order of its roles holds.`); }

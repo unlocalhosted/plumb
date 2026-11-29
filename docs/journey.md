@@ -8457,6 +8457,21 @@ into its own browser. Your app isn't changed.", then the findings.
   title says "Link, 17.6px, 150 drawn alike" and lights all 150.
 - **Media hooks:** the problems page with the 150 titles lit, and the pill.
 
+### 208. Roles for boxes, and the type scale across pages (2026-11-29)
+
+- **The itch:** the eye's first stop on the owner's problems page was "a thing with no words, which can be
+  pressed". Roles named text only.
+- **How we found it:** reading the eye's stops after roles went in.
+- **The system behind it:** roles were built from text looks; a box had a look and no name.
+- **What we tried, what we chose and why:** a box is named from what it does, what it holds and how it is drawn:
+  a button (filled, outlined), a card you can press, a panel, a shape. Writing a test for the type scale found a
+  fault in it: a page with two half-pixel sizes was judged as if it wrote every size finely, and three multiples
+  of 8 looked like a scale. The grain now follows how most sizes are written.
+- **The fix and the proof:** the eye's stops say "Try a problem (Button, filled)"; the problems page's first stop
+  is a filled button in the corner. Read together, the owner's pages count their type in one scale, and the
+  sizes off it are all on one page. Eight tests pass; the new one covers the scale.
+- **Media hooks:** none.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10653,6 +10668,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: the reading finds the step or ratio a page counts its type sizes in, and in the live
   view pointing at any text shows its role and lights the text drawn alike.
   [Entry 207](#207-a-pages-type-scale-and-roles-under-the-pointer-2026-11-29)
+- Also in the local build: buttons, cards and panels have roles too, and pages read together say whether they
+  count their type in one scale.
+  [Entry 208](#208-roles-for-boxes-and-the-type-scale-across-pages-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)

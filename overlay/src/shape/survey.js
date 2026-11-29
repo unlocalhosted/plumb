@@ -116,7 +116,12 @@ export function survey(win, site, { live = false } = {}) {
   const looks = unsaid(found.rows.map((r) => (r.shown ? { ...r, look: '' } : r))), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   // The roles text plays, from how it is drawn, what it does and what the markup says it is (section 24)
   const textRows = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.role !== 'part' && r.role !== 'here' && !r.shown && !got.units[r.unit]?.turned);
-  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })));
+  const textUnits = got.units.filter((u) => u.kind === 'text'), holds = (b) => textUnits.filter((u) => u.x + u.w / 2 >= b.x && u.x + u.w / 2 <= b.x + b.w && u.y + u.h / 2 >= b.y && u.y + u.h / 2 <= b.y + b.h).length;
+  const boxRows = found.rows.filter((r) => r.kind === 'box' && r.role !== 'part' && !r.shown && r.unit >= 0 && !got.units[r.unit]?.turned);
+  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
+    boxRows.map((r) => ({ look: r.look, role: r.role, inner: holds(got.units[r.unit]), words: r.words })));
+  // what each unit plays: a block of text by its look, a box by its own
+  const boxLook = new Map(boxRows.map((r) => [r.unit, r.look]));
 
   // Every edge miss is asked of the page's code (section 23): which declaration, changed to a value the page already
   // has, puts the thing on its line and moves nothing else. Where none is found, the miss says so, and says whether
@@ -170,7 +175,7 @@ export function survey(win, site, { live = false } = {}) {
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
-    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look) ?? null),
+    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look ?? boxLook.get(i)) ?? null),
       // each piece of text with its role and size, so a second reading of the page can be set against this one
       sized: textRows.map(({ r, i }) => { const b = onPage(found.els[i].el); return [r.text, played.byLook.get(r.look) ?? null, r.size, r.look, Math.round(b.x), Math.round(b.y)]; }), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),

@@ -292,7 +292,7 @@ export function drifted(pieces) {
 // A candidate is every difference between two sizes, and every size, divided by 1 to 4 (for a step), and every
 // ratio between two sizes, to the 1st to 4th root (for a ratio). How many candidates there were is how many tries
 // chance had. A size is on the scale within `tol` (a twentieth of a pixel: sizes are stated, not measured). A blind
-// size is written as finely as the page writes its own: in whole pixels where every size is one.
+// size is written as finely as the page writes most of its own: in whole pixels where most sizes are.
 //   scale(sizes, tol) → null | { kind: 'steps' | 'ratio', step, on: [{ size, n }], off: [size], nfa, saved }
 // A scale is said when chance would not make it and it saves Jeffreys' 1.66 bits; of several, the one that saves most.
 export function scale(sizes, tol = 0.05) {
@@ -304,7 +304,7 @@ export function scale(sizes, tol = 0.05) {
   }
   // How finely the page writes its sizes: in whole pixels, if every one is, and then a blind size is a whole pixel too.
   // So a step of a pixel tells nothing on such a page, and a step of 2px is half as telling as it looks.
-  const grain = v.every((x) => Math.abs(x - Math.round(x)) <= tol) ? 1 : 2 * tol;
+  const grain = v.filter((x) => Math.abs(x - Math.round(x)) <= tol).length * 2 > v.length ? 1 : 2 * tol; // how most are written
   const tries = steps.size + ratios.size; let best = null;
   const judge = (kind, step, place) => {
     const on = [], off = [];

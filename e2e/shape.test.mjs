@@ -12,6 +12,7 @@
 //   - text plays roles read from its drawing and its markup, and a heading set in pixels over body set in rem ends
 //     up smaller than the body when a person sets a larger text size (section 24)
 //   - pages of one site read together say where they draw a heading level or their shared header differently (25)
+//   - type sizes that are whole steps of a fraction of the root are found as that step; a step of a pixel is not (26)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -59,6 +60,10 @@ ${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch o
 <style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} header{display:flex;gap:24px;padding:16px 24px} header a{color:#1c1f24;text-decoration:none;font-size:15px} main{max-width:680px;margin:32px auto;padding:0 24px} h1{font:600 32px/40px system-ui;margin:0 0 16px} h2{font:600 ${k === 'a' ? 20 : 24}px/28px system-ui;margin:24px 0 8px} p{margin:0 0 12px}${k === 'b' ? ' header a.pricing{font-size:14px}' : ''}</style>
 <header><a href="/site-a">Home</a><a href="/docs">Docs</a><a class="pricing" href="/pricing">Pricing</a><a href="/blog">Blog</a></header>
 <main><h1>${k === 'a' ? 'Shipping, without the spreadsheet' : 'Routes, explained'}</h1>${['Routes', 'Drivers', 'Returns'].map((h, n) => `<h2>${h}</h2>${BODY.slice(n * 2, n * 2 + 2).map((w) => `<p>${w}</p>`).join('')}`).join('')}</main>`])),
+  // every size an eighth of a 17.6px root, and one size off it
+  '/scale': `<!doctype html><meta charset="utf-8"><title>scale</title>
+<style>html{font-size:17.6px} body{margin:0;font-family:system-ui;color:#1c1f24;background:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} h1{font:600 3rem/1.2 system-ui;margin:0 0 1rem} h2{font:600 1.125rem/1.4 system-ui;margin:2rem 0 .5rem} p{font-size:.875rem;line-height:1.5;margin:0 0 1rem} small{display:block;font-size:.75rem;margin:0 0 1rem} .odd{font-size:15px}</style>
+<main><h1>Shipping, without the spreadsheet</h1>${['Routes', 'Drivers', 'Returns'].map((h, k) => `<h2>${h}</h2>${BODY.slice(k * 2, k * 2 + 2).map((w) => `<p>${w}</p>`).join('')}<small>Updated this week.</small>`).join('')}<p class="odd">A note set in pixels, apart from the rest.</p></main>`,
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -132,6 +137,18 @@ test('pages of one site read together say where they draw a heading level or the
   const h2 = d.across.roles.find((r) => r.name === 'Heading 2');
   assert.ok(h2 && h2.ways.length === 2, JSON.stringify(d.across.roles));
   assert.deepEqual(d.across.shared.map((x) => x.text), ['Pricing'], JSON.stringify(d.across.shared));
+});
+
+test('type sizes that are whole steps of a fraction of the root are found as that step, and a size off it is named', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const d = await read(['--url', `${url}scale`]);
+  const sc = d.recipe.scale;
+  assert.ok(sc, 'a scale is found');
+  assert.equal(sc.kind, 'steps'); assert.equal(sc.step, 2.2); assert.equal(d.recipe.root, 17.6);
+  assert.deepEqual(sc.off, [15]);
+  // a page of whole-pixel sizes in no pattern has none: a step of a pixel tells nothing there
+  const plain = await read(['--url', `${url}drift`]);
+  assert.equal(plain.recipe.scale, null, JSON.stringify(plain.recipe.scale));
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {
