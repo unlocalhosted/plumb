@@ -78,6 +78,8 @@ export function survey(win, site) {
   }
 
   const onPage = (el) => { const r = el.getBoundingClientRect(); return { x: r.x + win.scrollX, y: r.y + win.scrollY, w: r.width, h: r.height }; };
+  // what each unit does: a thing that can be pressed anywhere in it counts as that
+  const doing = new Map(); for (const r of found.rows) if (r.unit >= 0 && r.role && r.role !== 'part' && (!doing.has(r.unit) || doing.get(r.unit) === 'plain')) doing.set(r.unit, r.role);
   const looks = unsaid(found.rows), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   return {
     width: win.innerWidth, things: drawn.length, groups: { breaks, sure, twoWays },
@@ -104,7 +106,8 @@ export function survey(win, site) {
       moves: mended.moves.map((m) => ({ kind: m.kind, what: m.nodes.map(words), by: m.by, along: m.axis, clears: m.clears, at: round(m.nodes.map(boxOf)) })),
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
-    shape: { tree: tree2, units: got.units.map((u) => ({ kind: u.kind })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)) },
+    // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
+    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
     answers: answers(win).map((a) => ({ things: a.els.length, changes: a.changes, what: (a.els[0].textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a picture' })),
   };
