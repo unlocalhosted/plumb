@@ -142,7 +142,9 @@ export function inkBox(parts) {
   return x1 < x0 ? { left: 0, top: 0, width: 0, height: 0 } : { left: x0, top: y0, width: x1 - x0, height: y1 - y0 };
 }
 
-export const CARRIER = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], input, select, textarea, summary';
+// what a person types or picks in
+const FIELD = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="image"]):not([type="range"]):not([type="color"]):not([type="file"]), textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]';
+export const CARRIER ='a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], input, select, textarea, summary';
 const bare = (h) => h.replace(/^www\./, '');
 // a link kept by the web archive points at the archive: the address it stood for is inside its path
 const real = (url) => { const m = url.host === 'web.archive.org' && /^\/web\/\d+[a-z_]*\/(https?:\/\/.+)$/.exec(url.pathname + url.search + url.hash); try { return m ? new URL(m[1]) : url; } catch { return url; } };
@@ -270,7 +272,11 @@ export function pieces(win, site, seen) {
     if (!fill && !edge && !shade) return;
     const look = ['box', fill, edge, corner, shade ? 's' : '', picture ? `i${st.backgroundImage.length}:${st.backgroundImage.slice(0, 60)}` : ''].join('|');
     const words = [fill ? `filled ${fill}` : 'no fill', edge ? `outline ${edge}` : 'no outline', corner ? (corner >= Math.min(own.width, own.height) / 2 ? 'round ends' : `${corner}px corners`) : 'square corners', shade ? 'a shadow' : '', picture ? 'a picture or gradient behind' : ''].filter(Boolean).join(', ');
-    rows.push({ look, words, role, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
+    // A box a person types or picks in is a field, whatever it is drawn like: the field itself, or a box round one
+    // field that fills most of it (a search bar with an icon beside its input)
+    const fields = el.matches(FIELD) ? [el] : [...el.querySelectorAll(FIELD)], fr = fields.length === 1 && fields[0].getBoundingClientRect(), field = fields.length === 1 && (fields[0] === el || fr.width * fr.height >= area * 0.5);
+    if (field) role = 'control';
+    rows.push({ look, words, role, field, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
     els.push({ el, parts: null });
   });
   return { rows, els };
