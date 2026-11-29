@@ -8842,6 +8842,60 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the noise tile beside a real tiled photo; the hidden measuring row drawn where it sits, far
   above the page.
 
+### 211. Three more answer keys, and what a lost finding really was (2026-11-29)
+
+- **The itch:** after Twenty reached zero false alarms (entry 196), the owner: "rerun the other three apps' keys on
+  vm-agent", then "fix whatever false alarms they turn up too", then "fix the lost ones too". The question was
+  whether the day's fixes for Twenty broke anything on calcom, algorecall and crafting-ui, and what was still wrong
+  there.
+- **How we found it:** all three apps on vm-agent with plumber at the day's commit, every check, every page, compared
+  with each key. Then a second and a third pass with only the changed checks, merged into the full run.
+- **The false alarms, by cause:**
+  - *Labels at the ends of a scale.* "0" and "18 px lift" sit under a drawn bar on crafting-ui's home page, and
+    belong at its ends. Labels laid by hand across a wordless drawing at least as wide are left alone now. A lone
+    mark ("›" at the end of a drawn list row) is no longer counted as words that can grow.
+  - *A set written in the code.* Three icons, the B, I, U, ¶ keys, three figures: rows drawn by a map, so plumber
+    took them for lists that grow. The page can't tell a map over typed-out items from one over data, so the command
+    line now reads the source at the row's line: a map over an array written in full there, or a const array of the
+    same file, draws a fixed set.
+  - *A guide in a drawing.* A 1px line alone in its box, with handles placed by hand around it, is the drawing, not a
+    line between two parts. A divider needs parts beside it.
+  - *Stickers.* Two causes: lettering ("Aa") was not counted as filled art, and a sticker half lines and half fills
+    (9 of 18 shapes) fell short of "more than half filled". Text counts now, and a third of the shapes filled is art.
+  - *Cut on purpose.* A slide strip five times wider than the track that shows it cuts only what is already out of
+    sight. Text cut at a line clamp or an ellipsis was harder: cal.com's clamped description was judged wrong and
+    algorecall's clamped achievement name right. A first fix skipped every clamp and lost the achievement names. The
+    rule that holds both is WCAG 1.4.4: text made larger may lose content only when the whole of it is reachable
+    another way, in a title, a link in its card to the item's page, or a disclosure that opens its details. Cal.com's
+    card has a Details link; algorecall's curriculum question is the title of the panel its row opens; the
+    achievement card has neither, so it is still said.
+  - *An icon at the far end of a row.* On cal.com's past bookings, a button's icon at 1213px was measured against the
+    date at 274px because they shared a line. An icon is beside its words only when it is within two letter-heights
+    of them.
+- **Wrong in the key itself:** two crafting-ui verdicts were copied from another page and did not hold where they were
+  copied to. "The pop" and "The pop" is one name said twice, not a renamed link; and a timeline label cut off in its
+  own 36px mark ends at 419px, before the next label's words at 425px. Both re-judged with the measurements.
+- **The lost ones:** none was plumber losing sight of something real. Three kinds:
+  - pages that did not load: algorecall's dev server died of memory with three apps running at once, and two
+    cal.com pages were read 0 and 15 elements deep. Rerun alone, they came back.
+  - a page whose elements could not be placed in the code (crafting-ui's icons page, cal.com's calendars settings):
+    same findings, no lines. Rerun, the lines came back.
+  - one finding with two places. A page-wide note on cal.com's bookings page lands on `Shell.tsx:44` or
+    `Shell.tsx:209`, and a library part on its own line or on the line that uses it, depending on the state the page
+    is read in. The key judged both and counted the one not said as lost. Such pairs now carry `same` in the key,
+    and the comparison counts the finding as said at either (bench/verdicts/README.md).
+- **A wrong guess, said:** the curriculum question was first put down to a height animation still running when
+  the larger-text view was read, and a wait was added for it. Measured on the page, it was a one-line ellipsis cut
+  25 to 112px short on 12 of 24 rows; the wait was taken out again.
+- **What we chose not to do:** running the three apps side by side saved an hour but cost two runs: memory fell to
+  1.4 GB and algorecall's 3.8 GB dev server was killed. Cal.com was moved after the others, and algorecall rerun
+  alone.
+- **The proof:** every page of the three apps on vm-agent: a full run, then each changed check run again on every
+  page with its fix, merged into the full run. Compared with each key: crafting-ui 419 of 419 right places kept and none of its 51 wrong ones said; cal.com 380 of 380 and none of
+  36; algorecall 411 of 411 and none of 26. Nothing is left unjudged.
+- **Media hooks:** the scale's end labels under their bar; the 36px timeline mark with its label cut off before the
+  next one; the booking row with the date on the left and the button's icon 940px away.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -10776,6 +10830,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   texture, a sideways sticky cell, a keyboard hint, one short name said twice, a checkbox that shows only on hover,
   a disabled field. On Twenty's answer key plumber is now right on every judged place it reports, 582 of 582.
   [Entry 196](#196-the-rest-of-twentys-false-alarms-one-cause-at-a-time-2026-11-29)
+- On the answer keys of crafting-ui, cal.com and algorecall, plumber now says every judged real finding and none of
+  the judged false ones (1,210 right places kept, 113 wrong ones gone). Lost findings were the runs, or one finding
+  with two places, which the keys now record as one.
+  [Entry 211](#211-three-more-answer-keys-and-what-a-lost-finding-really-was-2026-11-29)
 
 - The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
   change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title

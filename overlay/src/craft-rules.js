@@ -1615,8 +1615,16 @@ export const declaredGap = {
     if (!spread && !pushed) return [];
     // a margin of their own between neighbours is a declared distance
     if (kids.some((k, n) => { const ks = facts.style(k); return (n > 0 && ks.marginLeft !== 'auto' && px(ks.marginLeft) > 0) || (n < kids.length - 1 && ks.marginRight !== 'auto' && px(ks.marginRight) > 0); })) return [];
-    const words = (k) => facts.text(k) || [...k.querySelectorAll('*')].slice(0, 30).some((t) => facts.text(t));
+    // words are letters or figures: a lone mark (a "›" at the end of a drawn list row) is not something that grows
+    const said = (t) => /[\p{L}\p{N}]/u.test(t.textContent ?? '') && facts.text(t);
+    const words = (k) => said(k) || [...k.querySelectorAll('*')].slice(0, 30).some(said);
     if (!kids.some(words)) return [];
+    // labels laid over the ends of a drawing (a scale's "0" and "18 px lift" under its track): placed by hand across a
+    // wordless drawing at least as wide, they belong at its two ends (crafting-ui's home page, 2026-11-29)
+    if (/^(?:absolute|fixed)$/.test(s.position) && el.parentElement) {
+      const r = facts.rect(el);
+      if ([...el.parentElement.children].some((k) => { if (k === el || words(k)) return false; const q = facts.rect(k); return q.width >= r.width - 1 && q.left <= r.left + 1 && q.right >= r.right - 1 && q.height > 0; })) return [];
+    }
     // a drawing of a screen (a phone's status bar in a mock-up, hidden from readers) is a picture, not content that varies
     if (el.closest('[aria-hidden="true"]')) return [];
     // how close the neighbours' drawn content is now: what is inside each, not its box (a part that grows to fill the
@@ -3050,8 +3058,10 @@ export const strokeWeight = {
     if (inPicture(svg, facts)) return [];
     const size = svg.clientWidth || facts.rect(svg).width;
     // filled art with an outline (a sticker, an illustration) is drawn thick on purpose; the check is for line icons
-    const filled = () => { const shapes = [...svg.querySelectorAll('path, circle, rect, ellipse, polygon')].slice(0, 40);
-      return shapes.filter((p) => { const f = getComputedStyle(p).fill; return f && f !== 'none' && (/url\(/.test(f) || alpha(rgb(f) ?? [0, 0, 0, 0]) > 0); }).length > shapes.length / 2; };
+    // lettering counts as filled art: a sticker of words is outlined like any other (crafting-ui's "Aa", 2026-11-29).
+    // A third of its shapes filled is art: a line icon fills almost nothing, and a sticker can be half lines (9 of 18)
+    const filled = () => { const shapes = [...svg.querySelectorAll('path, circle, rect, ellipse, polygon, text')].slice(0, 40);
+      return shapes.length > 0 && shapes.filter((p) => { const f = getComputedStyle(p).fill; return f && f !== 'none' && (/url\(/.test(f) || alpha(rgb(f) ?? [0, 0, 0, 0]) > 0); }).length >= shapes.length / 3; };
     if (size >= T.big && w > T.heavy && !filled()) {
       // the stroke stays the width it's drawn at (2 in a 24 box) however big the icon is drawn
       return [{ ...say(this.id, { w, big: true }), key: this.id, text: 'svg', props: ['stroke-width'], value: fmt(w), n: w,

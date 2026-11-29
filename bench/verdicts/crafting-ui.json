@@ -2418,9 +2418,9 @@
    "file": "src/motion/Timeline.tsx",
    "line": 212,
    "said": "This is drawn on top of “Line in”.",
-   "verdict": "right",
-   "why": "words drawn into or over other words",
-   "judged": "2026-11-27",
+   "verdict": "wrong",
+   "why": "the label \"Line in\" is cut off inside its own 36px mark; what is in sight ends at 419px and the next mark’s words start at 425px. Only the hidden part of the label reached them (measured on the page, judged again)",
+   "judged": "2026-11-29",
    "by": "Claude (one reader, not independent)"
   },
   {
@@ -2495,9 +2495,9 @@
    "file": "src/lib/router.tsx",
    "line": 5,
    "said": "\"The pop\" and \"The pop\" lead to the same page.",
-   "verdict": "right",
-   "why": "two links with different words going to one page (same check and line, judged on /)",
-   "judged": "2026-11-27",
+   "verdict": "wrong",
+   "why": "the same words twice (\"The pop\" and \"The pop\") going to one page: a repeated link, not a renamed one; the verdict copied from / was about two different wordings (judged again)",
+   "judged": "2026-11-29",
    "by": "Claude (one reader, not independent)"
   },
   {

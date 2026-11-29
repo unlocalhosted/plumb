@@ -562,8 +562,8 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
   as a repeated photo, two links with the same short words called renamed, a left-sticky cell judged by its height,
   a keyboard hint read as a label, a disabled profile field asked for autofill, a card title called able to grow
   into a checkbox that only shows on hover). Fixed 2026-11-29 (journey entry 196). On all 16 pages plumber now keeps 582 of 582 right places and says none of the 93 wrong ones.
-- **Not proven on the other apps:** the gap change (a part that clips and can shrink gives way; a part folded to
-  nothing isn't a neighbour) is judged in the calcom, algorecall and crafting-ui keys too, and wasn't rerun there.
+- ~~**Not proven on the other apps**~~: rerun 2026-11-29 on crafting-ui, cal.com and algorecall, every page; their own
+  false alarms fixed too (journey entry 211). All three keep every judged right place and say none of the wrong ones.
 - **Undecided, kept out of the score:** an icon inside a button (27 places). A button's children are not announced
   on their own, so the harm the check names isn't there, though hiding decorative icons is still common advice.
 

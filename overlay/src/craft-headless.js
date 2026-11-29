@@ -789,6 +789,24 @@ export const textClips = {
     if (!/hidden|clip/.test(`${s.overflowX} ${s.overflowY}`)) return [];
     // a row that fades out at its edge is drawn to run off: more words there is what the fade is for (found on a real app, 2026-11-26)
     if ([s.maskImage, s.webkitMaskImage].some((m) => m && m !== 'none')) return [];
+    // words cut on purpose (clamped to a set number of lines, or cut at an ellipsis) lose more at a larger text size.
+    // WCAG 1.4.4 asks that resized text loses no content unless the whole of it is reachable another way: the words in
+    // a title, a link in their card to the item's own page (cal.com's app cards, line-clamp-3 beside "Details"), or a
+    // disclosure they sit in that opens their details (algorecall's curriculum rows: the question is the title of the
+    // row's plate). A clamped name with none of these is lost (algorecall's achievement cards, 2026-11-29)
+    if ((s.webkitLineClamp && s.webkitLineClamp !== 'none') || s.textOverflow === 'ellipsis') {
+      let card = el; for (let d = 0; d < 3 && card.parentElement; d++) card = card.parentElement;
+      if (el.title || el.closest('a[href], [aria-expanded][aria-controls]') || card.querySelector('a[href]')) return [];
+    }
+    // a strip slid behind a narrower window that clips it (a carousel's slides, most parked past the track's edges):
+    // what it cuts at its own edge is already out of sight (cal.com's app slider, 2026-11-29)
+    for (let p = el.parentElement, d = 0; p && d < 3; p = p.parentElement, d++) {
+      const ps = facts.style(p);
+      if (!/hidden|clip/.test(`${ps.overflowX} ${ps.overflowY}`)) continue;
+      const r = facts.rect(el), q = facts.rect(p);
+      if (r.width > q.width * 1.5 || r.height > q.height * 1.5) return [];
+      break;
+    }
     if (Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth) > 1) return []; // cut off already: not this reality's doing
     return [{
       ...say(this.id, { over: Math.round(b.cl) }),

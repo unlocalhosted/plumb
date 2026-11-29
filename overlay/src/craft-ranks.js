@@ -165,7 +165,9 @@ function matchSet(facts, g, out, rowOf) {
   const add = (el, f) => out.set(el, [...(out.get(el) ?? []), { ...f, row: rowOf?.(el) ?? null }]);
   // an icon beside its label: where its middle sits against the words' middle
   // only an icon on the words' line is beside them: one above or below them is laid out apart, not misaligned
-  const dy = g.map((el) => { const i = iconOf(el), t = firstWords(facts, el); if (!i || !t) return null; const b = facts.rect(i); if (b.bottom <= t.box.top || b.top >= t.box.bottom) return null; return (b.top + b.bottom) / 2 - (t.box.top + t.box.bottom) / 2; });
+  // and only one next to them: an action button's icon at the far end of a row shares the line, not the words
+  // (cal.com's past bookings: the date at 274px, the button's icon at 1213px, 2026-11-29)
+  const dy = g.map((el) => { const i = iconOf(el), t = firstWords(facts, el); if (!i || !t) return null; const b = facts.rect(i); if (b.bottom <= t.box.top || b.top >= t.box.bottom) return null; const em = parseFloat(facts.style(t.holder).fontSize) || 16; if (Math.max(b.left - t.box.right, t.box.left - b.right) > 2 * em) return null; return (b.top + b.bottom) / 2 - (t.box.top + t.box.bottom) / 2; });
   const withIcon = dy.filter((x) => x !== null);
   if (withIcon.length >= MIN_GROUP) {
     const m = mode(withIcon, 0.5);

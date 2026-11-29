@@ -254,6 +254,28 @@
   },
   {
    "route": "/advanced-frontend",
+   "rule": "craft/text-clips",
+   "file": "src/platform/ui/buttons/MintButton.tsx",
+   "line": 154,
+   "said": "With a larger text size set in the browser, 6px of what this holds is cut off.",
+   "verdict": "right",
+   "why": "with a larger browser text size the box cuts its words (same check and line, judged on /)",
+   "judged": "2026-11-29",
+   "by": "Claude (one reader, not independent)"
+  },
+  {
+   "route": "/advanced-frontend",
+   "rule": "craft/text-fixed",
+   "file": "src/pages/AdvancedFrontendHomePage.tsx",
+   "line": 121,
+   "said": "Sizes written in pixels here stay as they are when someone sets a larger text size in their browser. Everything around them grows and they do not.",
+   "verdict": "right",
+   "why": "text sized in pixels that ignores the reader's text size: the chapter's 32px number stays as it is while the words around it grow",
+   "judged": "2026-11-29",
+   "by": "Claude (one reader, not independent)"
+  },
+  {
+   "route": "/advanced-frontend",
    "rule": "experience/link-target-renamed",
    "file": "src/platform/layout/SiteHeader.tsx",
    "line": 222,
@@ -943,6 +965,17 @@
    "verdict": "right",
    "why": "one large blur where a stack would look like light (same check and line, judged on /terms)",
    "judged": "2026-11-27",
+   "by": "Claude (one reader, not independent)"
+  },
+  {
+   "route": "/curriculum",
+   "rule": "craft/text-clips",
+   "file": "src/platform/ui/buttons/MintButton.tsx",
+   "line": 154,
+   "said": "With a larger text size set in the browser, 6px of what this holds is cut off.",
+   "verdict": "right",
+   "why": "with a larger browser text size the box cuts its words (same check and line, judged on /)",
+   "judged": "2026-11-29",
    "by": "Claude (one reader, not independent)"
   },
   {
@@ -4573,6 +4606,17 @@
    "verdict": "wrong",
    "why": "a sideways scroller; its scrollbar runs along the bottom and never takes width",
    "judged": "2026-11-27",
+   "by": "Claude (one reader, not independent)"
+  },
+  {
+   "route": "/today",
+   "rule": "craft/text-clips",
+   "file": "src/platform/ui/buttons/MintButton.tsx",
+   "line": 154,
+   "said": "With a larger text size set in the browser, 6px of what this holds is cut off.",
+   "verdict": "right",
+   "why": "with a larger browser text size the box cuts its words (same check and line, judged on /)",
+   "judged": "2026-11-29",
    "by": "Claude (one reader, not independent)"
   },
   {

@@ -421,6 +421,9 @@ export const divider = rule('divider', 'divider', 'hr,div,span,li,section,articl
     if (el.localName !== 'hr' && /absolute|fixed/.test(s.position)) return;
     if (p && /flex/.test(ps.display) && !/column/.test(ps.flexDirection) && r.width > r.height && [...p.children].some((k) => k !== el && trimmed(k.textContent))) return;
     if (p?.querySelector('[role="slider"], input[type="range"]')) return;
+    // a line splits two parts only when there are parts beside it: alone in its box, with everything else placed by hand
+    // around it (a guide in a type drawing with its handles, crafting-ui's hero), it is the drawing (2026-11-29)
+    if (el.localName !== 'hr' && p && ![...p.children].some((k) => k !== el && k.getClientRects().length && !/absolute|fixed/.test(facts.style(k).position))) return;
     return found(this, el, { count: 1 }, { value: el.localName === 'hr' ? '<hr>' : 'a 1px line', confidence: 0.8, advice: 'Delete the line. Space between the parts separates them.' });
   }
   // rows split by borders: said once, on what holds them

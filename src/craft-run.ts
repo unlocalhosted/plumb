@@ -346,6 +346,8 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           for (const record of first.values()) result.findings.push({ ...record, title: record.title + when(record) });
         }
         const thrown = options.proof ? await page.evaluate(() => (globalThis as unknown as { __plumbProof?: { thrown: { rule: string; error: string }[] } }).__plumbProof?.thrown ?? []).catch(() => []) : undefined;
+        // a row drawn by a map over a set whose length is written in the code is not a list that grows (read in source)
+        result.findings = result.findings.filter((r) => !(FIXED_SET_RULES.has(r.rule) && r.file && mapsFixedSet(sourceOf(resolve(options.root, r.file)), r.line ?? 1, r.column ?? 1)));
         pages.push({ ...result, route, url, settled, ...(thrown ? { thrown } : {}) });
       } finally { await page.close(); }
     }
@@ -393,6 +395,53 @@ async function photograph(page: Page, records: CraftRecord[], root: string): Pro
 }
 
 const sources = new Map<string, string>();
+
+// Checks about a list that may grow: a row of parts drawn by a map over data. A map over an array whose length is written
+// in the code (an array literal right at the map, or a const array of the same file: three figures, a toolbar's keys,
+// the stickers of a preview) draws a fixed set, which can't grow (crafting-ui, 2026-11-29). Read in the source, since
+// the page can't tell a map over a typed array from one over data
+const FIXED_SET_RULES = new Set(['craft/list-wrap']);
+const closing = (text: string, open: number): number => {
+  let depth = 0, quote = '';
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue; }
+    if (c === "'" || c === '"' || c === '`') quote = c;
+    else if (c === '[') depth++;
+    else if (c === ']' && --depth === 0) return i;
+  }
+  return -1;
+};
+/** An array written out in full: no spread, so its length is what the code says. */
+const written = (text: string, open: number): boolean => { const end = closing(text, open); return end > open && !text.slice(open, end).includes('...'); };
+export function mapsFixedSet(source: string, line: number, column: number): boolean {
+  if (!source) return false;
+  const lines = source.split('\n');
+  if (line < 1 || line > lines.length) return false;
+  const start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + Math.max(0, column - 1);
+  const map = source.indexOf('.map(', start);
+  if (map < 0 || map - start > 600) return false;
+  let i = map - 1;
+  while (i > start && /\s/.test(source[i] ?? '')) i--;
+  let from: number, literal = -1;
+  if (source[i] === ']') {
+    let depth = 0, j = i;
+    for (; j > start; j--) { if (source[j] === ']') depth++; else if (source[j] === '[' && --depth === 0) break; }
+    if (source[j] !== '[') return false;
+    from = j; literal = j;
+  } else {
+    let j = i; while (j > start && /[\w$]/.test(source[j - 1] ?? '')) j--;
+    const name = source.slice(j, i + 1);
+    if (!/^[A-Za-z_$][\w$]*$/.test(name) || source[j - 1] === '.') return false;
+    from = j;
+    const declared = new RegExp(`(?:^|\\n)\\s*(?:export\\s+)?(?:const|let)\\s+${name.replace(/\$/g, '\\$')}\\s*(?::[^=\\n]+)?=\\s*\\[`).exec(source);
+    if (!declared) return false;
+    literal = declared.index + declared[0].length - 1;
+  }
+  // the map is the row's own child, written straight inside braces
+  let k = from - 1; while (k > start && /\s/.test(source[k] ?? '')) k--;
+  return source[k] === '{' && written(source, literal);
+}
 const sourceOf = (file: string): string => { let t = sources.get(file); if (t === undefined) { try { t = readFileSync(file, 'utf8'); } catch { t = ''; } sources.set(file, t); } return t; };
 
 /** The page's records in the CLI's Finding shape: one per rule and source site, ready for SARIF. */

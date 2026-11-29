@@ -61,10 +61,12 @@ const ran = new Set(Object.keys(read));
 
 // only the pages this run read are compared: a ledger of 18 pages and a run of 3 compare on those 3
 const judged = ledger.verdicts.filter((v) => ran.has(v.route));
-const known = new Set(judged.map((v) => key(v.route, v)));
+const known = new Set(judged.flatMap((v) => [key(v.route, v), ...(v.same ? [key(v.route, { rule: v.rule, ...v.same })] : [])]));
 const out = { kept: [], lost: [], stillWrong: [], fixed: [], unsure: [], new: [] };
 for (const v of judged) {
-  const now = said.has(key(v.route, v));
+  // one finding with two places (`same`): a page-wide note or a library's part is pinned to one of two lines depending
+  // on the state the page was read in; said at either, it is still said
+  const now = said.has(key(v.route, v)) || (v.same && said.has(key(v.route, { rule: v.rule, ...v.same })));
   if (v.verdict === 'right') (now ? out.kept : out.lost).push(v);
   else if (v.verdict === 'wrong') (now ? out.stillWrong : out.fixed).push(v);
   else out.unsure.push(v);

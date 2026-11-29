@@ -15,6 +15,10 @@ was read when it was judged, and one entry per judged place.
 A place is a page, a check, a file and a line. Each entry keeps what plumber said, the verdict, why, when, and who
 judged it. Private apps keep only those fields, never their source.
 
+Some findings have two places. A note about the whole page, or a part of a shared library, can be pinned to one of two
+lines depending on the state the page was read in (cal.com's bookings page: `Shell.tsx:44` or `Shell.tsx:209`). Both
+entries then carry `same`, the other place's file and line, and a run that says either one still says the finding.
+
 ## Comparing a run
 
 ```bash
