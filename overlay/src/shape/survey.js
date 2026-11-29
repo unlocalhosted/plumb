@@ -25,6 +25,7 @@ import { aligned, shared, stepped, unit, columns, fine, shaped, weigh, HALF } fr
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
 import { mend } from './mend.js';
+import { busy } from './busy.js';
 
 const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
 const tenth = (v) => Math.round(v * 10) / 10;
@@ -88,9 +89,14 @@ export function survey(win, site) {
   const onPage = (el) => { const r = el.getBoundingClientRect(); return { x: r.x + win.scrollX, y: r.y + win.scrollY, w: r.width, h: r.height }; };
   // what each unit does: a thing that can be pressed anywhere in it counts as that
   const doing = new Map(); for (const r of found.rows) if (r.unit >= 0 && r.role && r.role !== 'part' && (!doing.has(r.unit) || doing.get(r.unit) === 'plain')) doing.set(r.unit, r.role);
+  // every copy after the first of its set is written by the first: the units inside it, each with its copy's name
+  const copyOf = new Map(); same.sets.forEach((set, k) => set.nodes.slice(1).forEach((node, c) => { for (const u of unitsIn(node)) if (!copyOf.has(u)) copyOf.set(u, `${k}:${c}`); }));
+  const rawSteps = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return v.length ? shared(v, Math.max(...v), HALF).map((st) => st.at) : []; };
   const looks = unsaid(found.rows), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   return {
-    width: win.innerWidth, things: drawn.length, groups: { breaks, sure, twoWays },
+    // how far down the page its things reach: an app that scrolls inside a frame of its own is as tall as its
+    // things, whatever the document says
+    width: win.innerWidth, screen: win.innerHeight, reach: Math.round(Math.max(win.innerHeight, ...drawn.map(({ u }) => u.y + u.h))), things: drawn.length, groups: { breaks, sure, twoWays },
     recipe: {
       lines: { start: down.filter((l) => l.type === 'start').length, middle: down.filter((l) => l.type === 'middle').length, end: down.filter((l) => l.type === 'end').length, on: new Set(down.flatMap((l) => l.members)).size,
         // each line: where it is, how many things keep it, and how far down the page those things reach
@@ -109,6 +115,8 @@ export function survey(win, site) {
       copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, adds: c.adds ?? tenth(Math.log2(same.sets[c.set].nodes.length / Math.max(1, same.sets[c.set].nodes.length - c.of))), saved: c.saved, weight: c.saved != null ? weigh(c.saved) : undefined, chance: c.nfa, at: round(c.at.map(boxOf)), among: round(same.sets[c.set].nodes.map(boxOf)) })),
     },
     copies: same.sets.map((s) => s.nodes.length),
+    // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
+    busy: busy(sides, edges.lines, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
     crossings,
     // the misses put right together: the fewest changes that clear the most, and the misses no change clears

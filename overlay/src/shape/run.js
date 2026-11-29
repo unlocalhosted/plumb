@@ -102,7 +102,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     await page.close();
   }
   const kept = narrow && survives(data.shape, narrow.shape);
-  if (kept) data.narrow = { width: narrow.width, kept, recipe: narrow.recipe, misses: narrow.misses };
+  if (kept) data.narrow = { width: narrow.width, things: narrow.things, reach: narrow.reach, screen: narrow.screen, kept, recipe: narrow.recipe, misses: narrow.misses, busy: narrow.busy };
   delete data.shape;
   if (data.eye) data.eye.map = { width: data.eye.map.width, height: data.eye.map.height, cell: data.eye.map.cell, values: Array.from(data.eye.map.map, (v) => Math.round(v * 1000) / 1000) };
   data.address = address;
@@ -136,6 +136,20 @@ export function formatShape(data) {
   out.push(`  Things built the same way: ${data.copies.length ? `${many(data.copies.length, 'set', 'sets')} (${data.copies.join(', ')} copies)` : 'no three neighbours'}.`);
   out.push(`  Groups: ${data.groups.breaks} breaks between groups, ${data.groups.sure} sure (19 in 20 or more), ${data.groups.twoWays} that read two ways.`, '');
   const m = data.misses, total = m.edges.length + m.spaces.length + m.sizes.length + m.shapes.length + m.copies.length;
+  // how busy the page is (section 21.24)
+  const B = data.busy, num = (v) => Math.round(v).toLocaleString('en-US'), each = (b, things) => (b / Math.max(1, things)).toFixed(1);
+  // a long page is longer, not busier: the bits that fall on one screen of it
+  const screens = (d) => Math.max(1, (d.reach ?? 0) / Math.max(1, d.screen ?? 900)), aScreen = (b, d) => num(b.bits / screens(d));
+  if (B) {
+    const part = (p, what, kept) => `${num(p.bits).padStart(7)} bits  ${what}: ${num(p.kept)} on ${kept}, ${num(p.near)} a little off one, ${num(p.own)} of their own. The ${num(p.lines ?? p.steps)} ${p.lines != null ? 'lines' : 'steps'} themselves take ${num(p.recipe)} of those bits.`;
+    out.push(`HOW BUSY IT IS  (the bits it takes to write the page down with its own recipe)`);
+    out.push(`  ${num(B.bits)} bits for ${many(data.things, 'thing', 'things')}: ${aScreen(B, data)} a screen (the page is ${screens(data).toFixed(1)} screens long) and ${each(B.bits, data.things)} a thing.`);
+    out.push(`  ${part(B.where, 'where things sit across their row or column', 'a line it keeps')}`);
+    out.push(`  ${part(B.spaces, 'the spaces between neighbours', 'a step it keeps')}`);
+    out.push(`  ${num(B.drawn.bits).padStart(7)} bits  how things are drawn: ${num(B.drawn.things)} things drawn ${many(B.drawn.ways, 'way', 'ways')}.`);
+    if (B.once) out.push(`  ${num(B.once)} of its things are inside a copy of a neighbour built the same way, and are written once, by the first.`);
+    out.push(`  With every place and space of every thing written as a length of its own, the first two would take ${num(B.free)} bits: its lines, steps and copies save ${Math.round(B.saves * 100)}%.`, '');
+  }
   // One list across the kinds, the miss that adds most to describing the page first (section 21.23). `adds` is
   // the order; the bits saved, where a kind has them, are the evidence that the miss is a slip.
   const rows = [
@@ -188,6 +202,7 @@ export function formatShape(data) {
     out.push(`  Things: ${kept.wide} blocks of text wide and ${kept.narrow} narrow. ${kept.both} can be followed from one to the other; ${kept.gone} are only on the wide page and ${kept.come} only on the narrow one.`);
     out.push(`  Order: ${n ? `${(100 * kept.order.same / n).toFixed(1)}% of ${n} pairs are read in the same order` : 'too few things to say'}.${kept.order.movers.length ? ` Moves most: ${kept.order.movers.slice(0, 4).map((m) => `"${m.text.slice(0, 24)}" (against ${m.against})`).join(', ')}.` : ''}`);
     out.push(`  Standing together: ${kept.together.kept} of the ${kept.together.wide} pairs that stand in one row or column when wide still do; ${kept.together.made} new pairs are made.`);
+    if (B && narrow.busy) out.push(`  Busy: ${aScreen(B, data)} → ${aScreen(narrow.busy, narrow)} bits a screen, ${each(B.bits, data.things)} → ${each(narrow.busy.bits, narrow.things ?? data.things)} a thing; its lines, steps and copies save ${Math.round(B.saves * 100)}% → ${Math.round(narrow.busy.saves * 100)}%.`);
     out.push(`  Recipe: unit ${r.unit?.unit ?? 'none'} → ${r2.unit?.unit ?? 'none'}; columns ${r.columns?.count ?? 'none'} → ${r2.columns?.count ?? 'none'}; misses ${total} → ${nm.edges.length + nm.spaces.length + nm.sizes.length + nm.shapes.length + nm.copies.length}.`);
   }
   // The reading in a few lines, first: one line for each question a person asks of a page (does it hold together,
@@ -196,6 +211,7 @@ export function formatShape(data) {
   const all = [...rows.map((x) => ({ adds: x.weighs, text: x.short })), ...data.looks.sets.map((x) => ({ adds: x.bits * slip(x.saved), text: `${x.things} ${x.kind === 'box' ? 'boxes' : 'pieces of text'} are drawn alike and do different things (${x.does.map(([role, n]) => `${n} ${DID[role][n === 1 ? 0 : 1]}`).join(', ')})` }))].sort((a, b) => b.adds - a.adds);
   const sum = all.reduce((n, x) => n + x.adds, 0);
   const short = all.length ? [`  What this page probably did not mean adds about ${sum.toFixed(1)} bits to describing it, among ${many(data.things, 'thing', 'things')}. Most first:`, ...all.slice(0, 3).map((x) => `    ${bitsOf(x.adds)}  ${x.text}.`), ...(all.length > 3 ? [`    and ${all.length - 3} more below.`] : [])] : [`  Nothing breaks this page's own recipe, among ${many(data.things, 'thing', 'things')}, and how a thing is drawn tells what it does everywhere.`];
+  if (B) short.push(`  It takes ${aScreen(B, data)} bits a screen to write this page down (${num(B.bits)} in all, ${each(B.bits, data.things)} a thing); its lines, steps and copies save ${Math.round(B.saves * 100)}% of what its places and spaces would take with none.`);
   if (data.eye) { const e = data.eye, flat = e.stands && e.stands < 2, first = e.stops[0]; short.push(`  ${flat ? `Nothing on the first screen stands out: its strongest thing (${name(first)}) pulls only ${e.stands.toFixed(1)} times as hard as its fifth` : `The eye goes first to ${name(first)}`}${e.head ? (e.head.stop === 1 ? (flat ? '' : ', which is also its largest text') : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.`); }
   if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
   out.splice(2, 0, 'IN SHORT', ...short, '');

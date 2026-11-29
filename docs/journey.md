@@ -8151,6 +8151,34 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the two score tables (first form and second), and the owner's printout with the new first
   lines.
 
+### 193. How busy a page is (2026-11-29)
+
+- **The itch:** the reading said what misses a page's recipe and never how much of the page the recipe
+  reaches. A page that keeps no lines has nothing to miss, and read as clean. The owner: "keep building, do the
+  busy number next".
+- **How we found it:** writing the one scale (entry 192) left one kind out: a thing at a place of its own adds
+  the most bits of all and is not a miss.
+- **The system behind it:** every reading so far looked for breaks in a pattern. None measured how much
+  pattern there is.
+- **What we tried, what we chose and why:** Rosenholtz calls clutter excess or disorganised items (her own
+  abstract, read in full; the 2007 paper sits behind a check our browser does not pass). The simplicity
+  principle gives both causes one measure: the length of the page's shortest description. So the page is written
+  down with its own recipe and the bits are counted: where each thing sits across its row or column, each
+  space, and which look each thing wears. The first form read the owner's list of 150 problems as 10% system,
+  because it charged every row for its own lines and spaces. Four things a short description does were
+  missing: a thing built like its neighbours is written once, a row's own start, middle and end are free, a
+  space is held against the whole page's steps, and a block of text wears a look once. A long page is longer
+  and no busier, so the busy number is the bits that fall on one screen.
+- **The fix and the proof:** the reading has a new section and a line at its top. The owner's home page takes
+  303 bits a screen, the problems page 373, the system design page 427; on the problems page lines, steps and
+  copies save 75% of what its places and spaces would take with none. Over 39 pages the number runs from 22 to
+  928, and the four calmest and four busiest, looked at as pictures, sit where a person would put them. *One
+  eye, eight pictures. The number does not agree at all with the compressed size of the first screen (rank
+  agreement -0.01), which neither supports it nor counts against it: that size is mostly photographs, and this
+  number does not open a photograph.*
+- **Media hooks:** the sheet of the four calmest and four busiest first screens (kept outside the repository:
+  they are other people's pages), and the owner's printout at two widths.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10124,6 +10152,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: every miss says the bits it adds to describing the page and how likely it is a slip,
   and the reading lists misses of every kind in one order, by the two together.
   [Entry 192](#192-one-scale-for-every-kind-of-miss-2026-11-29)
+- Also in the local build: the reading says how busy a page is, as the bits it takes to write the page down with
+  its own lines, spaces and looks, for one screen of it, and how much of that its recipe saves.
+  [Entry 193](#193-how-busy-a-page-is-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

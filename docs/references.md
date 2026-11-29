@@ -537,6 +537,20 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   the command lists the first things the eye is pulled to. The edge-direction maps are left out.
 - Used in: `docs/briefs/shape-engine.md` section 21.20, [journey entry 189](journey.md#189-where-the-eye-is-pulled-from-the-pages-pixels-2026-11-29).
 
+## 2026-11-29 · Rosenholtz on visual clutter (found by us)
+
+- What: Ruth Rosenholtz's abstract for a talk, "Measuring Visual Clutter", read in full at
+  https://www.cs.umb.edu/~marc/tics/rosenholtz.txt; the record of her group's code at
+  http://hdl.handle.net/1721.1/37593; and MIT News, "MIT's 'clutter detector' could cut confusion" (2007),
+  https://news.mit.edu/2007/mits-clutter-detector-could-cut-confusion. The paper itself (Rosenholtz, Li and
+  Nakano 2007, "Measuring visual clutter", Journal of Vision 7(2):17) was not read: the journal's site stops our
+  browser at a check, and the lab's site has an expired certificate.
+- Why we looked: the owner asked for "the busy number", and a number for clutter needs somebody's account of
+  what clutter is.
+- What it changed: busy is the length of the page's shortest description, which grows with her two causes,
+  excess items and disorganised ones.
+- Used in: `docs/briefs/shape-engine.md` section 21.24, [journey entry 193](journey.md#193-how-busy-a-page-is-2026-11-29).
+
 ## 2026-11-29 · The simplicity principle (found by us)
 
 - What: Chater and Vitányi (2003), "Simplicity: a unifying principle in cognitive science?", Trends in Cognitive
