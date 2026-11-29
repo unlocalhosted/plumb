@@ -9085,10 +9085,35 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   dark-roles steps, the help sheet and its hint, History's strip. Two real bugs went with them. History, reopened during
   its fold, closed anyway; it stays open now. And the help hint's 0 ms timer could add its listeners after the hint was
   already gone (the audit's #20); its timers and listeners now end when it does. The spacing layer is advice, as decided;
-  the retired reading card's `#pinned.peeking` waits for the owner's word on removing that code. sm's tests: 137 of 137.
+  the retired reading card's `#pinned.peeking` waited for the owner's word on removing that code (entry 13 removed it).
+  sm's tests: 137 of 137.
   Tried on the Ledger example: History reopened mid-fold, the hint shown and dismissed, the renaming step opened,
   written, undone.
 - **Media hooks:** History opened, closed and opened again inside its fold, before and after.
+
+### 13. Removing the retired reading card (2026-11-29)
+
+- **The itch:** the owner: "remove the retired reading card". It stopped opening when Blueprint took over Alt+click,
+  but its code stayed in the overlay with a note saying it was kept for a later removal. Entry 12 left it waiting on
+  that word.
+- **How we found it:** the stricter detector of entry 12 found a machine inside the card (`#pinned.peeking`, the
+  preview shown while a choice was pointed at). It could only be recorded in the baseline as debt, because nothing ran
+  it.
+- **The system behind it:** retiring a feature meant changing the one call that opened it and leaving the rest for
+  later. The card was gone for people, but its `#pinned` field was still checked by every key handler, the reticle
+  loop, the dock's words, Blueprint's page watcher and the homepage hero. Every change near it had to read about 600
+  lines that never ran.
+- **What we tried, what we chose and why:** four pieces inside the card's code were live and stayed: `pin()`, which
+  now opens Blueprint on the element; the theme scale that the craft engine and the X-ray read; double-click word
+  editing; and the reticle loop, which now runs only while Alt is held. For the styles, a check by class name alone
+  was too noisy: `.top`, `.foot`, `.btn` and `.close` also appear in the setup card's markup. So I watched the
+  overlay in the running Ledger app while Blueprint, the fix panel, History, the shortcuts sheet and Try now opened.
+  No card-only rule matched anything. The shared rules stayed.
+- **The fix and the proof:** the card's code, styles and markup are removed: 810 lines out, 33 in, across the overlay,
+  Blueprint's page watcher and the hero. The hero's listener for the card's pin and unpin events goes too, with the
+  dimming it drove, since nothing sends those events. sm check: 0 errors, and the baseline is empty. On the Ledger
+  example, opening on an element, Alt+↑ and Alt + double-click word editing work as before.
+- **Media hooks:** none; nothing a person sees changed.
 
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
@@ -10614,6 +10639,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- For anyone changing plumber: the overlay no longer carries the retired reading card, about 600 lines that never
+  ran and a field every key handler checked. [State chapter, entry 13](#13-removing-the-retired-reading-card-2026-11-29)
 - History no longer closes when you reopen it while it folds away. [State chapter, entry 12](#12-the-detectors-blind-spots-2026-11-29)
 - Applying in Changes and a clean-up step no longer write the same files at once: each waits for the other and says
   so. Every part that waits on the server promises it always takes the answer and never waits forever, and the

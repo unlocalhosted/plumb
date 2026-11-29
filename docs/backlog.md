@@ -164,8 +164,10 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
 - Left as it is (the owner, 2026-11-29: "Leave it for now"): the spacing layer (`Spacing` in `layoutcard.js`) is
   created nowhere since the element card was retired, and it holds the owner's own uncommitted edits (spacing set in
   an element's own style). Later: remove it, or bring spacing drags to the X-ray card.
-- Open, the owner's call: the retired reading card in `widget.js` (`#pinCard`, `#pinned`; "kept for a later removal;
-  nothing opens it") holds a machine (`#pinned.peeking`), recorded in the baseline. Remove the card, or keep it as debt.
+- Done (2026-11-29, the owner: "remove the retired reading card"): its code, styles and markup are out of
+  `widget.js`, and the sm baseline is empty (journey, state chapter, entry 13).
+- `e2e/text-edit.test.mjs` still asserts that no reading card is left open after a word edit. It always passes now;
+  drop the line the next time that file is touched.
 
 ### Blueprint
 
