@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node bench/judged/shape.mjs <address> [--width 1440] [--press "words on a control"] [--wait 3000] [--json]
+// node bench/judged/shape.mjs <address> [--width 1440] [--press "words on a control"] [--wait 1500] [--json]
 //
 // Reads the shape of any page from the command line: its recipe (the lines, steps, type sizes, unit and columns it
 // is made of) and what misses it, how sure its groups are, what its looks leave unsaid, and where the eye groups
@@ -15,7 +15,7 @@ import { chromium } from 'playwright';
 const here = dirname(fileURLToPath(import.meta.url)), args = process.argv.slice(2);
 const flag = (name, fallback) => { const k = args.indexOf(`--${name}`); return k >= 0 ? args[k + 1] : fallback; };
 const address = args.find((a) => /^https?:\/\//.test(a));
-if (!address) { console.error('usage: node bench/judged/shape.mjs <address> [--width 1440] [--press "words"] [--wait 3000] [--json]'); process.exit(2); }
+if (!address) { console.error('usage: node bench/judged/shape.mjs <address> [--width 1440] [--press "words"] [--wait 1500] [--json]'); process.exit(2); }
 
 const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: Number(flag('width', 1440)), height: 900 }, deviceScaleFactor: 1 });
 await page.route('**/__shape__/*.js', (route) => {
@@ -25,7 +25,12 @@ await page.route('**/__shape__/*.js', (route) => {
 let data;
 try {
   await page.goto(address, { waitUntil: 'load', timeout: 60000 });
-  await page.waitForTimeout(Number(flag('wait', 3000)));
+  // A page that draws itself after it loads is read once it has gone quiet: no more requests for half a second
+  // (a loading state can sit still for longer than that), then the same number of elements on six looks half a
+  // second apart. Twenty seconds at most for each.
+  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(Number(flag('wait', 1500)));
+  for (let k = 0, last = -1, same = 0; k < 40 && same < 6; k++) { const n = await page.evaluate(() => document.querySelectorAll('body *').length); same = n === last ? same + 1 : 0; last = n; await page.waitForTimeout(500); }
   const press = flag('press', null);
   if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
   data = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);

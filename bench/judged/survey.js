@@ -49,7 +49,8 @@ export function survey(win, site) {
   const cols = columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w })));
   const edges = aligned(sides), steps = stepped(sides);
   const drawnAs = new Map(); found.rows.forEach((r) => { if (r.kind === 'text' && r.unit >= 0 && !drawnAs.has(r.unit)) drawnAs.set(r.unit, r); });
-  const same = copies(tree2, got.units, boxOf, (i) => drawnAs.get(i)?.look);
+  const lookCount = new Map(); for (const r of found.rows) if (r.kind === 'text') lookCount.set(r.look, (lookCount.get(r.look) ?? 0) + 1);
+  const same = copies(tree2, got.units, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0);
 
   // how sure the page's groups are
   let breaks = 0, sure = 0, twoWays = 0;

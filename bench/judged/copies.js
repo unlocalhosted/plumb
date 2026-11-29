@@ -9,7 +9,7 @@
 //
 //   copies(tree, boxOf, lookOf)
 //     tree     the seen picture (seen.js), boxOf its box for a node, lookOf(unit) → how a block of text is drawn, as
-//              one string, or undefined
+//              one string, or undefined; used(look) → how many pieces of text on the page are drawn that way
 //     → { sets, strays }
 //       sets    [{ nodes: [node], parts }]  three or more neighbours of one row or column built the same way
 //               (the same kinds of thing nested the same way), each of more than one part
@@ -30,7 +30,7 @@ const LEAST = 3;
 const kids = (n) => n.children ?? [];
 const axisOf = (n) => (n.type === 'box' ? n.how?.axis : n.axis) ?? '';
 
-export function copies(tree, units, boxOf, lookOf = () => undefined) {
+export function copies(tree, units, boxOf, lookOf = () => undefined, used = () => 0) {
   const kind = (n) => (n.type === 'unit' ? units[n.unit].kind : n.type === 'box' ? 'box' : 'set');
   // built the same way: the same kinds of thing, nested the same way, in the same direction. Whether a row counts
   // as one run or as groups is left out: that is about its gaps, which are what gets compared.
@@ -83,7 +83,9 @@ export function copies(tree, units, boxOf, lookOf = () => undefined) {
     // of a table over its rows, the item that is picked. Only a copy that is like the others in some of its text
     // and unlike them in the rest is one that has drifted.
     const perCopy = new Map(); for (const o of odd) perCopy.set(o.copy, (perCopy.get(o.copy) ?? 0) + 1);
-    for (const o of odd) if (texts >= 2 && perCopy.get(o.copy) < texts) strays.push(o);
+    // And a look the page uses elsewhere is one of its own: the amber of a "medium" in a table of difficulties is
+    // said by the data, three rows in four. Only a look found nowhere else on the page has drifted.
+    for (const o of odd) if (texts >= 2 && perCopy.get(o.copy) < texts && used(o.by) < LEAST) strays.push(o);
     const gapsOf = (n, path = '', out = []) => { const ax = axisOf(n), cs = kids(n); if (ax && cs.length >= 2) for (let k = 0; k + 1 < cs.length; k++) { const a = boxOf(cs[k]), b = boxOf(cs[k + 1]); out.push({ path: `${path}${k}|${k + 1}`, gap: ax === 'y' ? b.y - (a.y + a.h) : b.x - (a.x + a.w), nodes: [cs[k], cs[k + 1]], axis: ax }); } cs.forEach((c, k) => { if (c.type !== 'unit') gapsOf(c, `${path}${k}.`, out); }); return out; };
     const gaps = all.map((a) => gapsOf(a.node));
     gaps[0].forEach((g, k) => { const values = gaps.map((list) => list[k]?.gap ?? null); ask('gap', g.path, values, Math.max(HALF * 2, ...values.filter((v) => v !== null)) * 2, (copy) => gaps[copy][k].nodes); });

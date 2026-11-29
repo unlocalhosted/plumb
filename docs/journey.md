@@ -7994,6 +7994,32 @@ into its own browser. Your app isn't changed.", then the findings.
 - **References:** Zheplinska's thesis and Leyton's theory (`docs/references.md`, 2026-11-29, the wider map).
 - **Media hooks:** the runs' output in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/groups/`.
 
+### 187. Two trees that cross, one kind drawn several ways, and the engine on the command line (2026-11-29)
+
+- **The itch:** the owner had asked for the engine to be finished, not reported on. Three pieces from the reading
+  were still open: nearness against belonging in the new form, the choice between the two groupings, and a way to
+  run any of it outside the bench.
+- **Two trees that cross:** the eye's groups and the page's elements are both trees over the same things. Where
+  a close group and an element cut across each other, the eye is pairing a thing with a neighbour it was not
+  built with. It is nothing on most pages and fifteen places on one.
+- **One kind drawn several ways:** the reverse of looks against deeds. For each thing that can be pressed, how
+  many ways it is drawn and how many share each way. On one page things that leave the site are drawn 13 ways.
+- **The choice between groupings, on evidence:** how many of each grouping's groups are exactly the things inside
+  one element of the page. Across 47 screens, 72% for the ratio and 69% for chance, which finds 187 more that
+  match and more that do not. Neither wins, so the older readings stay where they are and the new ones use the
+  new groups. I had been holding that choice for the owner to make by eye.
+- **On the command line:** `node bench/judged/shape.mjs <address>` prints a page's recipe and misses. Two cuts
+  read the owner's app while it was still loading; it now waits for requests to stop and elements to stop growing.
+- **A false mark removed:** in a table of problems, the amber of a "medium" was read as a copy that had drifted.
+  A look the page uses elsewhere is one of its own, so only a look found nowhere else counts.
+- **On the owner's app:** five pages, ten small marks. Five type sizes a few per cent from the page's own, one
+  of them a wordmark at 17.6px beside 18px type. Five spaces one to four pixels off their step. And under looks,
+  five boxes drawn alike of which four can be pressed.
+- **Set aside:** crowding. For evenly spaced things the law gives the same count whatever the spacing, so it
+  says nothing about a row on a page.
+- **What is not shown:** a person's judgement of any of it.
+- **Media hooks:** the app's report at `bench/judged/sets/own-algorecall/shape-2026-11-29.txt` (local).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -8009,9 +8035,11 @@ into its own browser. Your app isn't changed.", then the findings.
   page's source. A page's own grain judges type sizes, and two readings of
   a page at two widths are compared for what the page keeps
   ([entry 183](#183-a-pages-own-grain-and-what-it-keeps-when-made-narrow-2026-11-29)). Grouping is now also read as a probability
-  ([entry 185](#185-grouping-as-a-probability-2026-11-29)), and the bench draws a page grouped that way, but every
-  other reading still stands on the old groups until the owner has looked. Still open: cues added into one
-  decision, the comparison of widths in the view, and a person looking at what all of this marks.
+  ([entry 185](#185-grouping-as-a-probability-2026-11-29)). The whole of it runs on any page from one command
+  ([entry 187](#187-two-trees-that-cross-one-kind-drawn-several-ways-and-the-engine-on-the-command-line-2026-11-29)).
+  Still open: a person looking at what all of this marks, which nothing built today can stand in for; the
+  comparison of widths in the view; clutter and where people look; fixes solved together; and moving it from the
+  bench into plumber.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been

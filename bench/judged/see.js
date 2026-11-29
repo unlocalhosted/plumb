@@ -1015,7 +1015,8 @@ export function see(el, root, base, loaded, soften) {
     lined.fine = fine(sizes, lined.type.map((t) => t.at)).map((f) => ({ ...f, members: f.members.map((m) => sized[m].i) }));
     // things built the same way, read on the page as chance groups it, and the copies that are not quite copies
     const drawnAs = new Map(); found.rows.forEach((r) => { if (r.kind === 'text' && r.unit >= 0 && !drawnAs.has(r.unit)) drawnAs.set(r.unit, r); });
-    lined.copies = copies(tree2, got.units, boxOf, (i) => drawnAs.get(i)?.look); lined.drawnAs = drawnAs;
+    const lookCount = new Map(); for (const r of found.rows) if (r.kind === 'text') lookCount.set(r.look, (lookCount.get(r.look) ?? 0) + 1);
+    lined.copies = copies(tree2, got.units, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0); lined.drawnAs = drawnAs;
     gpick = null; spick = null; fpick = null; cpick = null; listLines();
     spaced = runs(tree, got.units).flatMap((run) => belongs(run, got).map((b) => {
       const part = { axis: run.axis, items: run.items.slice(b.from, b.from + b.groups.length), gaps: run.gaps.slice(b.from, b.from + b.groups.length - 1) };
