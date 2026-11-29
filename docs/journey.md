@@ -9113,6 +9113,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   Blueprint's page watcher and the hero. The hero's listener for the card's pin and unpin events goes too, with the
   dimming it drove, since nothing sends those events. sm check: 0 errors, and the baseline is empty. On the Ledger
   example, opening on an element, Alt+↑ and Alt + double-click word editing work as before.
+  The first test run caught a slip: three imports that live code still used went out with the card's, and Alt +
+  double-click on a button threw. My count of each name's uses missed names written after `...`. They are back, an
+  undefined-name lint over the overlay file is clean, and the word-editing, Blueprint, clean-up, census and kept
+  tests pass on vm-agent (28 of 28).
 - **Media hooks:** none; nothing a person sees changed.
 
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
