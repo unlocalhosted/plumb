@@ -8298,6 +8298,37 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   work shows in the next weekly reading: restarts should fall from about 90 a week.
 - **Media hooks:** a chart of restarts per week, before and after; the 41-minute batch next to the 8.7-hour reply.
 
+### 181. Plumber works on a React 18 app, Twenty, which gets an answer key (2026-11-29)
+
+- **The itch:** the owner: "lets use twenty to test it as candidate for react 18 src on plumber and ensure it works on
+  react 18", and do the accuracy pass on it. Twenty, an open-source CRM, is the React 18 app plumber is measured on.
+  We kept the June copy (2.9.0) rather than updating it, at the owner's word.
+- **How we found it:** a small check that asks plumber, element by element, where each one lives in the code, then
+  reads that line and checks it draws the element. Before the fix, plumber placed 1,230 of 2,185 elements on four
+  pages, every one correctly, and left the rest without a line. Then holding Alt over Twenty's page title in a
+  real browser, and photographing the card.
+- **The system behind it:** React 17 and 18 write down where each piece of JSX sits, but in the file as their compiler
+  saw it. Twenty runs Linaria first, which takes its style blocks out of each file, so React's notes sit far above
+  the real lines (236 for a component that opens at 364). Plumber only placed a component when it opened once in the
+  file, so anything used twice was left without a line. Worse, a moved note can land exactly on another opening:
+  Twenty's company logo was noted at 143:9, where the loading skeleton opens, so its findings were pinned to the
+  skeleton. And the Alt card read its line only from plumber's stamp, which styled components never carry, so it said
+  "not tied to a line yet" on every element.
+- **What we chose:** the file the dev server serves still carries each of React's notes beside the call it was made
+  for, with a source map back to the original. Plumber now finds that one call and follows the map to the real
+  opening, before trusting the note as it stands. Exact or nothing: no guessing by name or nearness. The Alt card asks
+  for the same place a click gets when there is no stamp.
+- **The fix and the proof:** on four Twenty pages, 2,185 of 2,185 elements now have their line, and every line draws
+  its element. The logo points at its `<Avatar>` (line 153). Holding Alt over "Appearance" names
+  `SettingsExperience.tsx:30` within 5 seconds. React 19 apps never take this path.
+- **The answer key:** all 16 pages checked and every finding read against Twenty's code: 822 places, 580 right, 93
+  wrong, 149 unsure, so plumber is right on 86% of the places that could be scored (cal.com, crafting-ui and
+  algorecall: 90 to 95%). 22 of the 37 distinct wrong places are one cause: text said to be drawn over other text
+  where the part counted is hidden (cut by its cell or an ellipsis, clipped, or under a sticky footer). The causes
+  are listed in the backlog. One reader judged all of it; nobody independent checked.
+- **Media hooks:** the Alt card on Twenty naming its line; the logo's findings before (on the skeleton) and after (on
+  the Avatar); a count of placed elements before and after, by page.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -9961,6 +9992,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **React Plumber 0.5.0 is released on GitHub** (tag `v0.5.0`, 2026-11-14): Alt+B X-ray with a readable card that waits for you to stop, a change lands in the class that is showing, resize by edges, repeated parts change every copy, big pages stay smooth. Proof: the full suite on vm-agent, 1061 passed; the 3 files that failed under load passed alone (14 of 14). The warm start that reached main the same day is held for 0.6.0, so GitHub's main stops at the tested commit. npm publish is the owner's step.
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
+
+- Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
+  (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
+  key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)
 
 - The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
   change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title

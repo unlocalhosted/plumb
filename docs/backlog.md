@@ -534,9 +534,32 @@ and none in `web/design/parts`.
   **Slice 1 built (journey 34):** a token's kind from value, use and name (`src/decisions/infer.ts`), and `:host`
   as root. Since: token files a script reads by path, and `:host()` selectors read without a crash. Since: whole text styles count by their parts; each token's reading is printed by `plumber decisions` and written into the config by `plumber init`. The project page walks it in four steps (found, fit, decide, your system). Since: the page writes the chosen system (aliases, no renames or deletes, one Undo); the lesson's Set it up writes the config and records today's state (Undo covers the tokens, not the config). Left: removing the aliases once nothing uses the old names; a written system isn't recorded in the config yet; colour: roles that hold a raw colour the palette doesn't have (nearest instead of equal), and roles missing for a job; declarations in stylesheets outside the project's folder aren't counted (the site's ~30 uses of `--t-*` styles live in ../homepage), so the page says its 18 text sizes are unused; motion tokens resolve to their reduced-motion value; a line can only be moved in the config, not on the page; the reason for each reading written to the config and shown.
 
+### False alarms Twenty's answer key found (2026-11-29)
+
+Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinct places plumber gets wrong. By cause:
+
+- **Text drawn over text, measured where it is hidden (22).** The check measures a text's whole box, but the part
+  it counts is clipped by its table cell, cut by an ellipsis, hidden by a clip-path (Twenty's button keeps a second,
+  clipped label for its width animation), or under the table's sticky footer. Fixing this one cause would take the
+  score on judged places from 86% to about 93%.
+- **Cut-off text with a tooltip (3).** Twenty shows the rest of a cut-off text in a hover tooltip
+  (`OverflowingTextWithTooltip`, `AppTooltip` anchored by id), which the check doesn't see.
+- **Corner radius on an icon (2).** "Concentric corners" judged an icon's `<svg>`, which has no drawn box.
+- **Hidden measuring rows (2).** "List can only grow sideways" flagged the invisible rows Twenty uses to measure
+  its items.
+- **One each:** a repeating noise texture read as a repeated photo; two links with the same words called renamed; a
+  left-sticky table cell judged by its height; a keyboard hint read as a button's label; profile fields called a
+  sign-in; a card title that is cut off called able to grow into its neighbour.
+- **Undecided, kept out of the score:** an icon inside a button (27 places). A button's children are not announced
+  on their own, so the harm the check names isn't there, though hiding decorative icons is still common advice.
+
 ### The command line
 
 - At 80 columns the report breaks a rule's name across two lines (`[habits/` / `focus-outline]`).
+- `plumber doctor` on Twenty says "Shows on your page: can't tell from vite.config.ts", though `plumb()` is in its
+  plugins and the overlay loads. Twenty writes its config as a function that returns the plugins, and doctor can't
+  confirm from the file that `plumb()` comes before `react()`. The running dev server already knows (it refuses to
+  start when the order is wrong), so doctor could ask it. Found 2026-11-29.
 
 ### Tests
 
