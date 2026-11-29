@@ -9027,7 +9027,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   `fix-flow` system (Blueprint, the fix panel, the clean-up, Changes) found a real race: Apply in Changes and a clean-up
   step could write the same files at once. Now each waits for the other and says so ("Waiting for the clean-up…",
   "Changes is still applying"), tried in the page with the real classes. Checks run in 0.4 s when the model has not
-  changed (8 s for the system the first time). sm's tests: 134 of 134.
+  changed (8 s for the system the first time). sm's tests: 134 of 134. The full suite on vm-agent (the commit before
+  this work, 3 cores beside another job): 954 passed, 2 failed, both timing: the dock still reading the whole app when a
+  test looked, and a latency ratio measured beside other files. The first test now waits for the dock's idle line; the
+  second runs alone. The files for everything changed since, at the newest commit: 71 of 71.
 - **Media hooks:** the Changes button reading "Waiting for the clean-up…" while a clean-up step is written; the
   four-step story that found the race.
 
