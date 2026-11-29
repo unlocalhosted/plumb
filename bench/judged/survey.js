@@ -101,7 +101,7 @@ export function survey(win, site) {
       copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, saved: c.saved, weight: c.saved != null ? weigh(c.saved) : undefined, chance: c.nfa, at: round(c.at.map(boxOf)), among: round(same.sets[c.set].nodes.map(boxOf)) })),
     },
     copies: same.sets.map((s) => s.nodes.length),
-    looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
+    looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
     crossings,
     // the misses put right together: the fewest changes that clear the most, and the misses no change clears
     mend: { before: mended.before, after: mended.after,
@@ -109,7 +109,7 @@ export function survey(win, site) {
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
-    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)) },
+    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
     answers: answers(win).map((a) => ({ things: a.els.length, changes: a.changes, what: (a.els[0].textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a picture' })),
   };

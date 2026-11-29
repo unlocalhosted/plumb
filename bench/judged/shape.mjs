@@ -50,7 +50,7 @@ try { data = await readAt(Number(flag('width', 1440)), !!picture); if (flag('nar
 // where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
 const seenAt = (d) => {
-  let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.texts[i] })).filter((u) => u.y < d.tall && u.y + u.h > 0 && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
+  let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.texts[i], named: d.shape.names?.[i] ?? null })).filter((u) => u.y < d.tall && u.y + u.h > 0 && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
   // a thing that can be pressed stands for the words and pictures inside it
   const press = things.filter((t) => t.kind === 'box'), inside = (t, b) => t.x >= b.x - 1 && t.y >= b.y - 1 && t.x + t.w <= b.x + b.w + 1 && t.y + t.h <= b.y + b.h + 1;
   for (const b of press) { const held = things.filter((t) => t !== b && t.kind !== 'box' && inside(t, b)); if (!b.text) b.text = held.find((t) => t.text)?.text ?? null; for (const t of held) t.gone = true; }
@@ -58,7 +58,7 @@ const seenAt = (d) => {
   if (things.length < 3) return null;
   const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
   const texts = things.filter((t) => t.kind === 'text' && t.size), head = texts.length ? texts.reduce((a, t) => (t.size > a.size ? t : a)) : null;
-  return { stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o) => ({ kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, share: o.share, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
+  return { stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o) => ({ kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, share: o.share, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
     on: { pressed: sum((t) => PRESS.has(t.does)), pictures: sum((t) => t.kind === 'picture' && !PRESS.has(t.does)), text: sum((t) => t.kind === 'text' && !PRESS.has(t.does)) },
     head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 }, map: p };
 };
@@ -106,6 +106,7 @@ if (args.includes('--json')) { if (data.eye) data.eye.map = { width: data.eye.ma
 
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, list = (xs, unit = 'px') => xs.map(([v, n]) => `${v}${unit} (${n})`).join(', ') || 'none that chance could not have made';
 const DOING = { plain: 'do nothing', page: 'open another page of the site', jump: 'jump within this page', leaves: 'leave the site', control: 'do something here' };
+const DOES = { plain: 'does nothing', page: 'opens another page of the site', jump: 'jumps within this page', leaves: 'leaves the site', control: 'does something here' };
 const r = data.recipe, out = [];
 out.push(`${address}  at ${data.width} wide`, '');
 out.push('WHAT IT IS MADE OF');
@@ -137,7 +138,7 @@ if (data.mend.before) {
 }
 out.push('', 'WHAT ITS LOOKS LEAVE UNSAID');
 out.push(`  How things are drawn settles ${Math.round(data.looks.told * 100)}% of what the ${data.looks.things} things do. ${data.looks.bits} bits are left, in ${many(data.looks.sets.length, 'look', 'looks')}.`);
-for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${DOING[role]} ("${eg.slice(0, 22)}")`).join(', ')}`);
+for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike ${s.boxed ? 'inside boxes' : 'on the open page'} (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${(n === 1 ? DOES : DOING)[role]} ("${eg.slice(0, 22)}")`).join(', ')}`);
 for (const w of data.looks.ways.slice(0, 4)) out.push(`  ${w.kind === 'box' ? 'Boxes' : 'Pieces of text'} that ${DOING[w.role]}: drawn ${w.looks.length} ways (${w.looks.slice(0, 10).join(', ')}).`);
 out.push('', 'DRAWN TOGETHER, BUILT APART');
 for (const c of data.crossings.slice(0, 10)) out.push(`  "${c.drawn.join('" + "')}" are one group to the eye; the page built part of that with "${c.builtWith.join('", "')}".`);
@@ -146,11 +147,13 @@ if (data.marks.length || data.answers.length) out.push('', 'ALSO');
 for (const k of data.marks) out.push(`  A list's ${k.numbers ? 'numbers' : 'bullets'} start about ${Math.round(Math.abs(k.by))}px off the line its paragraphs keep ("${k.first}").`);
 for (const a of data.answers) out.push(`  ${many(a.things, 'thing answers', 'things answer')} the pointer (${a.changes.join(', ')}) and ${a.things === 1 ? 'is' : 'are'} no control ("${a.what}").`);
 if (data.eye) {
-  const e = data.eye, pc = (v) => `${Math.round(v * 100)}%`, name = (s) => (s.what ? `"${s.what.slice(0, 40)}"` : s.kind === 'picture' ? 'a picture' : 'a thing with no words');
+  const e = data.eye, pc = (v) => (v < 0.005 ? 'under 1%' : `${Math.round(v * 100)}%`), flat = e.stands && e.stands < 2;
+  const name = (s) => (s.what ? `"${s.what.slice(0, 40)}"` : s.named ? `${s.kind === 'picture' ? 'a picture' : 'a thing with no words,'} named "${s.named.slice(0, 40)}"` : s.kind === 'picture' ? 'a picture' : 'a thing with no words or name');
   out.push('', 'WHERE THE EYE IS PULLED  (the first screen, from its pixels; what stands out, not what is read)');
+  if (flat) out.push(`  Nothing on this screen stands out much: the first stop pulls only ${e.stands.toFixed(1)} times as hard as the last of these, so their order means little.`);
   e.stops.forEach((s, k) => out.push(`  ${k + 1}. ${name(s)}${PRESS.has(s.does) ? ', which can be pressed' : ''}: ${pc(s.share)} of the screen's pull.`));
   out.push(`  Of the whole screen's pull: ${pc(e.on.pressed)} on what can be pressed, ${pc(e.on.pictures)} on pictures, ${pc(e.on.text)} on text that does nothing, ${pc(Math.max(0, 1 - e.on.pressed - e.on.pictures - e.on.text))} on bare ground and the edges of boxes.`);
-  if (e.stands) out.push(`  The first stop pulls ${e.stands.toFixed(1)} times as hard as the last of these. ${e.stands < 2 ? 'Nothing on this screen stands out much, so the order means little.' : ''}`.trimEnd());
+  if (e.stands && !flat) out.push(`  The first stop pulls ${e.stands.toFixed(1)} times as hard as the last of these.`);
   if (e.head) out.push(`  The largest text ("${e.head.what.slice(0, 40)}", ${e.head.size}px) is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}.`);
 }
 if (kept) {
