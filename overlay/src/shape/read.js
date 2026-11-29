@@ -210,6 +210,7 @@ export function pieces(win, site, seen) {
   const unseen = (el) => {
     for (let e = el; e && e !== doc.body; e = e.parentElement) {
       const st = win.getComputedStyle(e);
+      if (/^inset\(50%/.test(st.clipPath)) return true;
       if (st.overflow === 'visible' && st.clipPath === 'none') continue;
       const r = e.getBoundingClientRect(); if (r.width < 3 || r.height < 3) return true;
     }

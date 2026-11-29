@@ -329,6 +329,21 @@ function jobs(palette) {
   }
 }
 
+// the looks drawn once or twice, each folded into the nearest style of its role (section 33)
+function tidy(text, STYLE) {
+  const folds = [];
+  for (const r of text) {
+    const styles = r.looks.map((l, k) => ({ l, k })).filter(({ l, k }) => !k || l.pieces >= STYLE);
+    for (const l of r.looks.slice(1)) {
+      if (l.pieces >= STYLE) continue;
+      const q = (l.look ?? '').split('|');
+      const near = styles.map(({ l: m, k }) => ({ k, m, apart: (m.look ?? '').split('|').map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => a.apart.length - b.apart.length)[0];
+      folds.push({ role: r.name, pieces: l.pieces, what: (l.text ?? '').slice(0, 24) || unlike(r.looks[0].look, l.look), into: near.k ? `style ${styles.indexOf(styles.find((x) => x.k === near.k)) + 1}` : 'its token', change: unlike(l.look, near.m.look) });
+    }
+  }
+  return folds.sort((a, b) => b.pieces - a.pieces);
+}
+
 // The page's own design system, written as tokens (section 29). Every primitive gives one part: the roles give the
 // names, the type scale and the root give the rem values, the steps give the spaces, the boxes give fills, borders
 // and corners. Each role's value is the one it uses most; how much of the page those values cover is said, and so is
@@ -349,14 +364,22 @@ export function formatSystem(data) {
   // that happens to use it: see `jobs` below. Until all are known, a role points at a stand-in.
   const palette = new Map(), colourOf = (hex, who, as = 'text', words = 0) => { if (!hex) return null; if (!palette.has(hex)) palette.set(hex, { key: `@@${palette.size}@@`, users: [], uses: [] }); const c = palette.get(hex); c.users.push(who); c.uses.push({ as, who, words }); return `var(${c.key})`; };
   const textLines = [];
+  // A role's first look is its token. A second look carried by three pieces or more is a style of its own (a list of
+  // titles that are links, a menu): it earns a token of its own, named as the role's second, third style. Fewer
+  // than three is a look that drifted, and is proposed as a fold below. (Three is ours: the fewest that make a run.)
+  const STYLE = 3;
   for (const x of text) {
-    const [family, , weight, ink] = (x.looks[0].look ?? '').split('|'), s = slug(x.name), size = x.looks[0].size ?? x.size;
-    const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '', lead = x.looks[0].leading ?? x.leading, track = x.looks[0].tracking ?? x.tracking ?? 0;
-    textLines.push(`  --${s}-font: "${family}";`, `  --${s}-size: ${rem(size)};  /* ${px(size)}${steps}${x.looks.length > 1 ? `; ${x.looks.length - 1} other ${x.looks.length === 2 ? 'look' : 'looks'} too` : ''} */`, `  --${s}-weight: ${weight};`);
-    // line height as a ratio of the size, letter spacing in em: both follow the size wherever the role is used
-    if (lead) textLines.push(`  --${s}-line-height: ${+(lead / size).toFixed(3)};  /* ${px(lead)} */`);
-    if (Math.abs(track) >= 0.05) textLines.push(`  --${s}-letter-spacing: ${+(track / size).toFixed(3)}em;  /* ${px(track)} */`);
-    textLines.push(`  --${s}-color: ${colourOf(ink, s, x.kind === 'link' ? 'link' : x.kind === 'heading' ? 'heading' : 'text', x.words)};`);
+    const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= STYLE)];
+    styles.forEach((l, k) => {
+      const [family, , weight, ink] = (l.look ?? '').split('|'), s = `${slug(x.name)}${k ? `-${k + 1}` : ''}`, size = l.size ?? x.size;
+      const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '', lead = l.leading ?? x.leading, track = l.tracking ?? x.tracking ?? 0;
+      const note = k ? `; ${x.name}'s style ${k + 1}: ${unlike(x.looks[0].look, l.look)}, ${l.pieces} pieces` : x.looks.length > styles.length ? `; ${x.looks.length - styles.length} other ${x.looks.length - styles.length === 1 ? 'look' : 'looks'} too` : '';
+      textLines.push(`  --${s}-font: "${family}";`, `  --${s}-size: ${rem(size)};  /* ${px(size)}${steps}${note} */`, `  --${s}-weight: ${weight};`);
+      // line height as a ratio of the size, letter spacing in em: both follow the size wherever the role is used
+      if (lead) textLines.push(`  --${s}-line-height: ${+(lead / size).toFixed(3)};  /* ${px(lead)} */`);
+      if (Math.abs(track) >= 0.05) textLines.push(`  --${s}-letter-spacing: ${+(track / size).toFixed(3)}em;  /* ${px(track)} */`);
+      textLines.push(`  --${s}-color: ${colourOf(ink, s, x.kind === 'link' ? 'link' : x.kind === 'heading' ? 'heading' : 'text', k ? l.pieces : x.words)};`);
+    });
   }
   // spaces
   const steps = new Map(); for (const [way, list] of [['across', r.steps?.across ?? []], ['down', r.steps?.down ?? []]]) for (const [v, n] of list) { const k = tenthOf(v), e = steps.get(k) ?? steps.set(k, { v: k, across: 0, down: 0 }).get(k); e[way] += n; }
@@ -388,8 +411,18 @@ export function formatSystem(data) {
   out.push('}', '');
   for (const [, c] of palette) for (let k = 0; k < out.length; k++) out[k] = out[k].split(c.key).join(c.name);
   // how much of the page these cover, and what is off them
-  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + (x.looks[0].pieces ?? 0), 0);
+  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || l.pieces >= STYLE ? l.pieces ?? 0 : 0), 0), 0);
   out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);
+  // A tidier sheet (section 33): every look drawn once or twice, folded into the style of its role it is nearest to
+  // (the fewest of typeface, size, weight and colour to change). Then every piece is drawn with a token.
+  const folds = tidy(text, STYLE);
+  if (folds.length) {
+    const gain = folds.reduce((n, f) => n + f.pieces, 0);
+    out.push(`/* A tidier sheet: ${folds.length} ${folds.length === 1 ? 'look is' : 'looks are'} drawn once or twice. Folded into the nearest style of ${folds.length === 1 ? 'its' : 'their'} role, the tokens would draw ${held + gain} of ${all} pieces (${Math.round((100 * (held + gain)) / all)}%).`);
+    for (const f of folds.slice(0, 10)) out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") into ${f.into}, by changing ${f.change}`);
+    if (folds.length > 10) out.push(` *   and ${folds.length - 10} more`);
+    out.push(' * Each is a proposal: a look drawn once may be meant (an accent, a label in a corner). */');
+  }
   const off = [...(sc?.off ?? []).map((v) => `${v}px text, off its type scale`), ...(data.misses?.sizes ?? []).map((f) => `${f.size}px text where text drawn the same is ${f.near}px ("${f.what.slice(0, 30)}")`), ...(data.misses?.edges ?? []).map((e) => `"${e.what.slice(0, 30)}", ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares`)];
   if (off.length) out.push(`/* Off the system: ${off.slice(0, 6).join('; ')}${off.length > 6 ? `; and ${off.length - 6} more` : ''}. */`);
   return out.join('\n') + '\n';
