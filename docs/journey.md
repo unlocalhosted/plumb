@@ -7926,6 +7926,26 @@ into its own browser. Your app isn't changed.", then the findings.
   bench's view yet.
 - **Media hooks:** the runs' output in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/`.
 
+### 184. The wider map of mathematics for this (2026-11-29)
+
+- **The itch:** the owner: "i meant the theory like category theory and all, did you find no research done from
+  designer and like researches on neuroscience and like hierarchy, layout spacing and all rooted in math which we
+  can utilise here".
+- **My answer, plainly:** I had not looked. The engine stood on four results, and category theory was used only
+  as a habit of asking what stays the same under a change.
+- **What the reading found:** four families. Seeing as probability and as the shortest description, where one
+  paper treats grouping itself as a probability with a hierarchy. Measured limits of the eye, where one law gives
+  a number for things set too close to be told apart. Computed measures of interfaces, which explain about half
+  of how people rate a page. And the algebra of shape: a group-theory account of a shape as repetition inside
+  repetition, and a thesis that states "what it looks like" against "what it does" as two graphs and a pullback.
+- **What surprised me:** that thesis is the engine's central idea in category theory, written a year ago. And
+  nothing was found that models a web layout that way, so that ground is open.
+- **What it changes:** the order of work. Grouping as a probability comes first, because one false mark and the
+  failed attempt at groups across every distance both trace to the hand-built grouping.
+- **What is not shown:** none of the sources was read in full. Every figure on the eye comes from letters, dots
+  and patches. The algebra has not been tested against people at all.
+- **References:** `docs/references.md`, 2026-11-29; the note is `docs/research/shape-maths-sources.md` (local).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it

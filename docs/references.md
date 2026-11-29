@@ -522,3 +522,24 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: a line on a page is now whatever chance could not have made, and a near miss is whatever is
   shorter to describe as a miss. `bench/judged/chance.js`.
 - Used in: `docs/briefs/shape-engine.md` section 21.3, [journey entry 180](journey.md#180-the-pages-own-lines-found-by-chance-alone-2026-11-29).
+
+## 2026-11-29 · Mathematics for judging a page's shape: the wider map (found by us)
+
+- What: a survey of what exists beyond the four results the engine stood on, written up in
+  `docs/research/shape-maths-sources.md` (on this disk only) with how far each was read. The ones read past a
+  search result: Froyen, Feldman and Singh (2015), "Bayesian Hierarchical Grouping",
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC4593740/ (abstract and introduction); Pelli and Tillman (2008), "The
+  uncrowded window of object recognition", https://pmc.ncbi.nlm.nih.gov/articles/PMC2772078/ (the Bouma law);
+  Dayama and others (2020), "GRIDS", https://arxiv.org/abs/2001.02921 (introduction); Diot and others (2015),
+  "The Wreath Process", https://arxiv.org/abs/1506.03041, after Leyton's "A Generative Theory of Shape"
+  (introduction); Zheplinska (2024), "Synthesis of User Interfaces with Categorical Methods",
+  https://hdl.handle.net/10012/21251 (abstract). By search results only: Ngo, Teo and Byrne (2003); Rosenholtz, Li
+  and Nakano (2007); Reinecke and others (2013); Miniukovich and De Angeli (2015); UEyes (2023); Reber, Schwarz
+  and Winkielman (2004); Birkhoff and Berlyne; van der Helm (2014); operads for design (2021).
+- Why we looked: the owner asked "did you find no research done from designer and like researches on
+  neuroscience and like hierarchy, layout spacing and all rooted in math which we can utilise here", and whether
+  category theory had been used. It had not, and I had not looked.
+- What it changed: the order of what the engine builds next (spec section 21.2). Grouping as a probability comes
+  first, then the seen and meant pictures as two graphs with a map between them, then the recipe as repetition
+  inside repetition.
+- Used in: `docs/briefs/shape-engine.md` section 21.2, [journey entry 184](journey.md#184-the-wider-map-of-mathematics-for-this-2026-11-29).
