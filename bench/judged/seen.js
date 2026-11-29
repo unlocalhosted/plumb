@@ -16,6 +16,8 @@
 // reported in Wagemans and others 2012), measured on dots, where a ratio past about 1.5 read one way. Lines (a rule
 // between two things) are left out of the grouping: a divider is a cue of its own, for a later layer.
 
+import { chances, grouped } from './group.js';
+
 export const RATIO = 1.5; // where a gap starts to read as "between groups". Published, on dots.
 const TOUCH = 0.5;        // gaps under half a pixel are no gap
 
@@ -44,22 +46,46 @@ function bands(nodes, axis) {
   return { axis, bands: out, gaps, widest: gaps.length ? Math.max(...gaps) : 0 };
 }
 
-function cut(nodes, depth = 0) {
+// The same cut, with the groups found by chance and not by the ratio (section 21.11, group.js): a run is things whose
+// gaps the eye takes for alike, and groups are set apart with a chance that says how sure the break is.
+function byChance(t, depth) {
+  const odds = chances(t.gaps), nest = grouped(t.gaps), next = (band) => cut(band, depth + 1, 'chance');
+  const run = (a, b) => {
+    if (a === b) return next(t.bands[a]);
+    const inner = t.gaps.slice(a, b).sort((x, y) => x - y);
+    return { type: 'run', axis: t.axis, gap: Math.round(inner[Math.floor(inner.length / 2)]), breaks: odds ? odds.breaks.slice(a, b) : null, children: t.bands.slice(a, b + 1).map(next) };
+  };
+  if (!nest) return run(0, t.bands.length - 1); // two things and one gap: nothing to set the gap against
+  const within = (n) => (n.things ? t.gaps.slice(n.things[0], n.things[1]) : n.parts.flatMap(within));
+  const make = (n) => {
+    if (n.things) return run(n.things[0], n.things[1]);
+    const inside = n.parts.flatMap(within), most = inside.length ? Math.max(...inside) : 0;
+    return { type: 'groups', axis: t.axis, ratio: most ? Math.round((n.gap / most) * 10) / 10 : null, sure: n.sure, children: n.parts.map(make) };
+  };
+  return make(nest);
+}
+
+function cut(nodes, depth = 0, by = 'ratio') {
   if (nodes.length === 1) return nodes[0];
   const tries = depth > 24 ? [] : [bands(nodes, 'y'), bands(nodes, 'x')].filter((t) => t.gaps.length);
   if (!tries.length) return { type: 'pile', children: nodes };
   // the direction with the widest empty strip is the one the eye cuts along first
   const t = tries.sort((a, b) => b.widest - a.widest)[0];
-  const sizes = [...new Set(t.gaps.map((g) => Math.max(1, Math.round(g))))].sort((a, b) => a - b);
+  if (by === 'chance') return byChance(t, depth);
+  const sizes = [...new Set(t.gaps.map((g) => Math.max(1, Math.round(g))))].sort((a, b) => a - b), odds = chances(t.gaps);
   let at = -1, ratio = 0;
   for (let j = 0; j < sizes.length - 1; j++) { const r = sizes[j + 1] / sizes[j]; if (r >= RATIO && r > ratio) { ratio = r; at = j; } }
   if (at < 0) {
     const mid = [...t.gaps].sort((a, b) => a - b)[Math.floor(t.gaps.length / 2)];
-    return { type: 'run', axis: t.axis, gap: Math.round(mid), children: t.bands.map((b) => cut(b, depth + 1)) };
+    // `breaks`: for each gap of the run, the chance that it is a break between two groups (group.js). The split
+    // itself is still made by the ratio; the chance says how sure it is and where the two disagree.
+    return { type: 'run', axis: t.axis, gap: Math.round(mid), breaks: odds?.breaks ?? null, children: t.bands.map((b) => cut(b, depth + 1, by)) };
   }
   const big = sizes[at + 1] - 0.5, clusters = [[...t.bands[0]]];
   t.gaps.forEach((g, k) => { if (g >= big) clusters.push([...t.bands[k + 1]]); else clusters.at(-1).push(...t.bands[k + 1]); });
-  return { type: 'groups', axis: t.axis, ratio: Math.round(ratio * 10) / 10, children: clusters.map((c) => cut(c, depth + 1)) };
+  // `breaks`: the chance of each gap the ratio split at; `joined`: the highest chance among the gaps it did not
+  const split = t.gaps.map((g, k) => (g >= big ? k : -1)).filter((k) => k >= 0), kept = t.gaps.map((g, k) => (g >= big ? -1 : k)).filter((k) => k >= 0);
+  return { type: 'groups', axis: t.axis, ratio: Math.round(ratio * 10) / 10, breaks: odds ? split.map((k) => odds.breaks[k]) : null, joined: odds && kept.length ? Math.max(...kept.map((k) => odds.breaks[k])) : null, children: clusters.map((c) => cut(c, depth + 1, by)) };
 }
 
 // What lies on a drawn box is in it, however the page is built. A shape set behind a row of links is their box
@@ -80,19 +106,19 @@ export function settle(units) {
   return out;
 }
 
-export function grow(units) {
+export function grow(units, by = 'ratio') {
   const kids = new Map();
   units.forEach((u, i) => { if (u.kind !== 'line') (kids.get(u.parent) ?? kids.set(u.parent, []).get(u.parent)).push(i); });
   const node = (i) => {
     const u = units[i], rect = { x: u.x, y: u.y, w: u.w, h: u.h }, inside = (kids.get(i) ?? []).map(node);
     if (u.kind !== 'box' || !inside.length) return { type: 'unit', unit: i, rect };
     // a box holds the parts its content splits into, and says how it splits
-    const inner = cut(inside);
+    const inner = cut(inside, 0, by);
     if (inner.type === 'unit' || inner.type === 'box') return { type: 'box', unit: i, rect, children: [inner] };
-    return { type: 'box', unit: i, rect, how: { type: inner.type, axis: inner.axis, ratio: inner.ratio, gap: inner.gap }, children: inner.children };
+    return { type: 'box', unit: i, rect, how: { type: inner.type, axis: inner.axis, ratio: inner.ratio, gap: inner.gap, sure: inner.sure, breaks: inner.breaks }, children: inner.children };
   };
   const top = (kids.get(-1) ?? []).map(node);
-  return top.length ? cut(top) : { type: 'pile', children: [] };
+  return top.length ? cut(top, 0, by) : { type: 'pile', children: [] };
 }
 
 // where each single thing and each drawn box sits, for a layer that must only compare things that sit alike:

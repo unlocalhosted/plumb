@@ -154,6 +154,11 @@ sizes it sets text in, the unit it counts its spaces in and its columns, each fo
 than any step the page makes on purpose. `change.js` (pure) compares two readings of one page, wide and narrow:
 whether the same things are there, read in the same order and standing together as before.
 
+`group.js` (pure) reads grouping as a probability, after Froyen, Feldman and Singh's Bayesian hierarchical
+grouping: a row is built up by joining neighbours, each join is a test of "one group or two", and every gap gets
+the chance that it is a break. In the Groups reading, "Grouped by chance" draws the page grouped that way
+(`grow(units, 'chance')` in `seen.js`). Every other reading still uses the groups made by the ratio of gaps.
+
 Every reading is taken twice, six seconds apart, and a finding that rests on something that moved or changed size
 is left out: a tile that cycles through its own contents is not a page at rest.
 

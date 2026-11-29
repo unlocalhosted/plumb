@@ -7946,6 +7946,32 @@ into its own browser. Your app isn't changed.", then the findings.
   and patches. The algebra has not been tested against people at all.
 - **References:** `docs/references.md`, 2026-11-29; the note is `docs/research/shape-maths-sources.md` (local).
 
+### 185. Grouping as a probability (2026-11-29)
+
+- **The itch:** the owner, after the wider reading: "keep building, start with grouping as probability". One
+  false mark (entry 180) and a dead end (entry 183) both traced to the grouping the engine had built by hand.
+- **How we found it:** the paper's method section, read before any code. Then made-up rows of gaps where the
+  right answer is not in doubt: an even row, one wide gap, pairs, two levels, a heading over a list.
+- **What we built:** each join of two neighbours is a test of two stories, one group or two, and every gap gets
+  the chance that it is a break. The bench can draw a page grouped this way.
+- **Dead ends, four of them:** the paper's bell-curve groups split an even row in the middle. A spread left
+  unknown explained three sizes of gap as one sloppy group. A spread fitted to each row made a gap one pixel
+  wider a certain break. And the paper's prior on the number of groups made the same wide gap a break in a row of
+  six and not in a row of thirteen. Each was seen on a made-up row before it reached a page.
+- **What we chose:** a group is a run whose gaps are alike in proportion. How alike is set by one published
+  figure and nothing else: a gap 1.5 times its neighbours is a break 19 times in 20.
+- **The proof:** on the made-up rows, 1.1 times is about 1 in 10, 1.25 times reads two ways, 1.5 times is 19 in
+  20 and twice is certain, at any scale and nearly any length. On a real page the old grouping gave a flat list of
+  37 parts; the new one gives its sections: each heading with the things under it, each quote with its name, each
+  title with its date. Across 45 saved screens 32% of the old grouping's parts are a single thing, and 17% of the
+  new one's.
+- **What is not shown:** which grouping a person agrees with more. The owner approved the old groups on four
+  pages and has not seen these. One fault was seen: a section's last link paired with the next heading. Nothing
+  else in the engine uses the new grouping yet.
+- **References:** Froyen, Feldman and Singh (`docs/references.md`, 2026-11-29, the wider map).
+- **Media hooks:** `docs/research/harvests/raunofreiberg-portfolio-reviews/local/groups/` (local): one page
+  drawn both ways.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -7960,8 +7986,10 @@ into its own browser. Your app isn't changed.", then the findings.
   ([entry 182](#182-the-unit-a-page-counts-in-and-its-columns-2026-11-29)), and nobody has checked one against a
   page's source. A page's own grain judges type sizes, and two readings of
   a page at two widths are compared for what the page keeps
-  ([entry 183](#183-a-pages-own-grain-and-what-it-keeps-when-made-narrow-2026-11-29)). Still open: cues added
-  into one decision, the comparison of widths in the view, and a person looking at what all of this marks.
+  ([entry 183](#183-a-pages-own-grain-and-what-it-keeps-when-made-narrow-2026-11-29)). Grouping is now also read as a probability
+  ([entry 185](#185-grouping-as-a-probability-2026-11-29)), and the bench draws a page grouped that way, but every
+  other reading still stands on the old groups until the owner has looked. Still open: cues added into one
+  decision, the comparison of widths in the view, and a person looking at what all of this marks.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been

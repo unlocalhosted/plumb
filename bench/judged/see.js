@@ -518,10 +518,12 @@ const SAID = {
   },
 };
 
+// a chance, said the way a person would
+const odds = (p) => (p >= 0.995 ? 'Certain' : p >= 0.95 ? '19 in 20 or more' : p >= 0.7 ? `About ${Math.round(p * 10)} in 10` : p > 0.3 ? `It reads two ways (${Math.round(p * 100)} in 100)` : p > 0.05 ? `About ${Math.round(p * 10) || 1} in 10` : 'Next to none');
 const HOW = {
   box: (n) => `A drawn box. ${n.how ? `Inside, ${INNER[n.how.type](n.how, n.children.length)}` : n.children.length === 1 ? 'It holds one thing.' : ''}`,
-  groups: (n) => `${n.children.length} parts, set apart by a gap ${n.ratio} times the gaps inside them. They sit ${n.axis === 'y' ? 'one under another' : 'side by side'}.`,
-  run: (n) => `${n.children.length} things ${n.axis === 'y' ? 'in a column' : 'in a row'}, about ${n.gap}px apart, with no gap large enough to split them.`,
+  groups: (n) => (n.sure != null ? `${n.children.length} parts ${n.axis === 'y' ? 'one under another' : 'side by side'}. ${odds(n.sure)} that they are apart.` : `${n.children.length} parts, set apart by a gap ${n.ratio} times the gaps inside them. They sit ${n.axis === 'y' ? 'one under another' : 'side by side'}.${n.breaks ? ` By chance, the least sure of these breaks: ${odds(Math.min(...n.breaks))}.` : ''}`),
+  run: (n) => `${n.children.length} things ${n.axis === 'y' ? 'in a column' : 'in a row'}, about ${n.gap}px apart, ${n.breaks ? `read as one group. The likeliest break in it: ${odds(Math.max(...n.breaks))}.` : 'with no gap large enough to split them.'}`,
   pile: (n) => `${n.children.length} things that overlap, so no gap separates them.`,
   unit: () => 'One drawn area with nothing inside it.',
 };
@@ -558,6 +560,7 @@ export function see(el, root, base, loaded, soften) {
         <div class="pane groups">
         <div><h2>Level</h2><p>Level 1 is the parts the page first falls into. Each level after splits those parts again.</p></div>
         <div class="steps"></div>
+        <p class="sure"></p>
         <div class="now"><b>Point at a part</b><span>to see why the engine took it as one thing.</span></div>
         <ul class="key">
           <li class="t-box"><i></i><div><b>A drawn box</b><span>A fill, an outline or a shadow that holds things.</span></div></li>
@@ -594,7 +597,7 @@ export function see(el, root, base, loaded, soften) {
     for (const c of n.children) { const r = nowOf(c); if (!r.w) continue; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
     return x1 < x0 ? { x: 0, y: 0, w: 0, h: 0 } : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
-  let shown = [], pressedIn = null, pressed = '', marks = [], lined = null, gpick = null, spick = null, fpick = null;
+  let shown = [], pressedIn = null, pressed = '', marks = [], lined = null, gpick = null, spick = null, fpick = null, tree2 = null, chance = false;
   // look against role: the odd pieces of every finding, or one finding's odd pieces among the ones they look like
   const drawAlike = () => {
     const html = [];
@@ -904,7 +907,16 @@ export function see(el, root, base, loaded, soften) {
     const max = Math.max(1, ...flat.map((f) => f.level));
     if (level > max) level = max;
     $('.steps').innerHTML = Array.from({ length: max }, (_, k) => `<button type="button" class="chip" data-level="${k + 1}" aria-pressed="${k + 1 === level}">${k + 1}</button>`).join('')
-      + `<button type="button" class="chip u" data-units aria-pressed="${units}">Every single thing</button>`;
+      + `<button type="button" class="chip u" data-units aria-pressed="${units}">Every single thing</button>`
+      + `<button type="button" class="chip u" data-chance aria-pressed="${chance}">Grouped by chance</button>`;
+    $('.sure').textContent = sureness(chance ? tree2 : tree);
+  };
+  // how sure the page's breaks are, counted over the tree that is showing
+  const sureness = (t) => {
+    let sure = 0, two = 0, all = 0;
+    const walk = (n) => { const h = n.type === 'box' ? n.how : n; if (h?.type === 'groups') { const ps = h.sure != null ? [h.sure] : h.breaks ?? []; for (const p of ps) { all++; if (p >= 0.95) sure++; else if (p > 0.3 && p < 0.7) two++; } } (n.children ?? []).forEach(walk); };
+    walk(t);
+    return chance ? `Grouped by chance: a run is things whose gaps the eye takes for alike, and each break carries the chance that it is one. ${all} breaks on this page: ${sure} are sure (19 in 20 or more) and ${two} read two ways. Nothing else on this page uses this grouping yet.` : `Grouped by the ratio of gaps. Asked the other way, by chance: of ${all} breaks ${sure} are sure and ${two} read two ways. Press “Grouped by chance” to see the page as that reading groups it.`;
   };
   // a page is read once it has stopped changing: the same things in the same places on two looks, 600 ms apart
   const still = async () => {
@@ -926,7 +938,7 @@ export function see(el, root, base, loaded, soften) {
       pressed = c ? `after pressing “${screen.press}”` : `as it stood: nothing to press says “${screen.press}”`;
       if (c) { c.click(); settled = await still(); }
     }
-    got = read(win); got.units = settle(got.units); tree = grow(got.units); flat = levels(tree); over = null;
+    got = read(win); got.units = settle(got.units); tree = grow(got.units); tree2 = grow(got.units, 'chance'); flat = levels(chance ? tree2 : tree); over = null;
     found = pieces(win, new URL(set.app).host, got);
     // where each piece sits, from the seen picture: the block of text it is part of, then that block's place
     const blocks = new Map(), where = places(tree, got.units);
@@ -1177,6 +1189,7 @@ export function see(el, root, base, loaded, soften) {
       if (gpick !== null) { const s = lined.strays[gpick]; got.els[unitsIn(lined.runs[s.run].items[s.item])[0]].el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       return draw();
     }
+    if (e.target.closest('[data-chance]')) { chance = !chance; flat = levels(chance ? tree2 : tree); over = null; steps(); return draw(); }
     if (e.target.closest('[data-agree]')) { agreeing = !agreeing; listNear(); return draw(); }
     if (nr) {
       npick = npick === Number(nr.dataset.near) ? null : Number(nr.dataset.near); listNear();
