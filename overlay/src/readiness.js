@@ -23,6 +23,7 @@
 import { DOCK, SETUP } from './words.js';
 import { request, post } from './api.js';
 import { pageStamped, expectStamps } from './locate.js';
+import { Scope } from './scope.js';
 
 // Which loss the dock names first: the one a visual-editor user feels most.
 const ORDER = ['write', 'locate', 'blueprint', 'preview', 'fast', 'remember', 'read', 'system'];
@@ -116,17 +117,59 @@ export const READY_CSS = `
 const DOT = '<span class="dot" aria-hidden="true"></span>';
 const CLOSE = '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3"/></svg>';
 
+// The engine's account of what is set up, read when the server is ready and after a fix: one read at a time.
+/** @machine */
+export const READINESS_READ = {
+  id: 'readiness-read',
+  owner: 'Readiness',
+  field: '#reading',
+  token: '#run',
+  initial: 'idle',
+  states: {
+    idle:    { on: { read: 'reading' } },
+    reading: { flight: 'account', on: { answered: 'idle' }, ignores: ['read'] }, // asked again while reading: the read out answers both
+  },
+  flights: { account: { ifLeft: 'drop' } },
+};
+// The footer's Copy for agent: says it copied for a moment, then goes back.
+/** @machine */
+export const READINESS_COPIED = {
+  id: 'readiness-copied',
+  owner: 'Readiness',
+  field: '#copy',
+  send: '#sendCopy',
+  token: '#run',
+  initial: 'idle',
+  states: {
+    idle:   { on: { copied: 'copied' } },
+    copied: { on: { copied: 'copied', faded: 'idle' } },
+  },
+};
+
 export class Readiness {
   #root; #dock; #onOpen;
+  #reading = READINESS_READ.initial;
+  #run = 0; // the panel's time on the page: destroy() moves it on, and an answer after that is no one's
+  #send(event) {
+    const next = READINESS_READ.states[this.#reading]?.on?.[event];
+    if (next) this.#reading = next;
+    return !!next;
+  }
+  #copy = READINESS_COPIED.initial;
+  #sendCopy(event) {
+    const next = READINESS_COPIED.states[this.#copy]?.on?.[event];
+    if (next) this.#copy = next;
+    return !!next;
+  }
+  get #copied() { return this.#copy === 'copied'; }
+  #life = new Scope(); // the panel's timers; destroy() ends them
   #report = null;            // the engine's ReadinessReport, or null before it's read / when there's no route
   #open = false;
   #ticked = new Set();       // requirement ids the person wants fixed
   #known = new Set();        // requirement ids seen before: a new cause starts ticked, an unticked one stays unticked
   #row = new Map();          // requirement id → { shown, busy, done, error, copied }
-  #copied = false;           // the footer's Copy for agent just copied
   #panel = null;
   #note = null;
-  #loading = false;
 
   #reread = false;
   constructor(root, { dock, onOpen }) {
@@ -141,19 +184,21 @@ export class Readiness {
 
   // Read (or re-read) the engine's account. Called when the server becomes ready and after a fix lands.
   async read() {
-    if (this.#loading) return;
-    this.#loading = true;
+    if (!this.#send('read')) return;
+    const run = this.#run;
     // The page is the evidence for one row: whether any element carries a source stamp. The host says whether it
     // stamps; the server puts the two together.
     const stamps = pageStamped();
-    try { this.#report = await request('readiness', { stamps: stamps ? '1' : '0' }); }
-    catch { this.#report = null; }
-    finally { this.#loading = false; }
+    let report = null;
+    try { report = await request('readiness', { stamps: stamps ? '1' : '0' }); } catch { report = null; }
+    if (run !== this.#run) return;
+    this.#report = report;
+    this.#send('answered');
     if (this.#report && !Array.isArray(this.#report.capabilities)) this.#report = null;
     // only a report that came says whether the host stamps; a read that failed leaves it unknown
     if (this.#report) expectStamps(this.#report.stamping === true);
     // Read before the page rendered its elements: look once more when it has.
-    if (!stamps && this.#report?.stamping === true && !this.#reread) { this.#reread = true; setTimeout(() => { if (pageStamped()) void this.read(); }, 1500); }
+    if (!stamps && this.#report?.stamping === true && !this.#reread) { this.#reread = true; this.#life.timeout(() => { if (pageStamped()) void this.read(); }, 1500); }
     const missing = this.#missing(), ids = new Set(missing.map((q) => q.id));
     for (const id of ids) if (!this.#known.has(id)) { this.#known.add(id); this.#ticked.add(id); }
     for (const id of this.#ticked) if (!ids.has(id)) this.#ticked.delete(id);
@@ -168,7 +213,7 @@ export class Readiness {
     this.#open = next;
     if (next) this.#onOpen?.();
     this.#render();
-    if (next) requestAnimationFrame(() => requestAnimationFrame(() => this.#panel?.removeAttribute('data-enter')));
+    if (next) this.#life.frame(() => this.#life.frame(() => this.#panel?.removeAttribute('data-enter')));
     if (next) this.#panel?.querySelector('.close')?.focus({ preventScroll: true });
     else if (focus) this.#note?.focus({ preventScroll: true });
   }
@@ -176,7 +221,7 @@ export class Readiness {
   close() { if (this.#open) this.toggle(false); }
   // Step aside for other work: close without moving focus anywhere, and put the callout away.
   dismiss() { this.#hideCallout(); if (this.#open) this.toggle(false, { focus: false }); }
-  destroy() { this.dismiss(); this.#panel?.remove(); this.#note?.remove(); this.#panel = this.#note = null; }
+  destroy() { this.#run++; this.#life.end(); this.dismiss(); this.#panel?.remove(); this.#note?.remove(); this.#panel = this.#note = null; }
 
   // ── the first-time callout ───────────────────────────────
 
@@ -196,7 +241,7 @@ export class Readiness {
       else if (e.target.closest('.x')) this.#hideCallout();
     });
     this.#root.append(this.#callout);
-    requestAnimationFrame(() => requestAnimationFrame(() => this.#callout?.setAttribute('data-in', '')));
+    this.#life.frame(() => this.#life.frame(() => this.#callout?.setAttribute('data-in', '')));
     addEventListener('pointerdown', this.#aside, true);
     addEventListener('keydown', this.#aside, true);
   }
@@ -376,18 +421,20 @@ export class Readiness {
       case 'hide': return set({ ...s, shown: false });
       case 'reread': this.#row.delete(id); return this.read();
       case 'copy':
-        if (await this.#copy(q.fix.command, b)) { set({ ...s, copied: true }); setTimeout(() => set({ ...(this.#row.get(id) ?? {}), copied: false }), COPIED_MS); }
+        if (await this.#copyText(q.fix.command, b)) { set({ ...s, copied: true }); this.#life.timeout(() => set({ ...(this.#row.get(id) ?? {}), copied: false }), COPIED_MS); }
         return;
       case 'copy-all': {
-        const ticked = this.#missing().filter((m) => this.#ticked.has(m.id) && !this.#row.get(m.id)?.done);
-        if (await this.#copy(this.#instructions(ticked), b)) { this.#copied = true; this.#render(); setTimeout(() => { this.#copied = false; this.#render(); }, COPIED_MS); }
+        const ticked = this.#missing().filter((m) => this.#ticked.has(m.id) && !this.#row.get(m.id)?.done), run = this.#run;
+        const copied = await this.#copyText(this.#instructions(ticked), b);
+        if (run !== this.#run) return;
+        if (copied) { this.#sendCopy('copied'); this.#render(); this.#life.timeout(() => { this.#sendCopy('faded'); this.#render(); }, COPIED_MS); }
         return;
       }
       case 'apply': return this.#applyTicked();
     }
   }
 
-  async #copy(text, button) {
+  async #copyText(text, button) {
     try { await navigator.clipboard.writeText(text); return true; }
     catch {
       // No clipboard: select the text where it's shown, so the person can copy it themselves.
@@ -401,6 +448,7 @@ export class Readiness {
   // config sees the earlier one (the engine refuses a stale hash; that row says so and offers Read again).
   async #applyTicked() {
     const todo = this.#missing().filter((q) => this.#ticked.has(q.id) && q.fix?.kind === 'diff' && !this.#row.get(q.id)?.done);
+    const run = this.#run;
     let wrote = false;
     for (const q of todo) {
       const fresh = this.#req(q.id) ?? q;
@@ -408,16 +456,21 @@ export class Readiness {
       this.#render();
       try {
         await post('readiness/fix', { id: q.id, hash: fresh.fix.hash, confirm: true, ...(fresh.fix.dirty ? { allowDirty: true } : {}) });
+        if (run !== this.#run) return;
         this.#row.set(q.id, { done: fresh.fix.file });
         wrote = true;
         await this.#refresh(); // the next fix may edit the same file: its hash must be current
-      } catch (error) { this.#row.set(q.id, { error: error.message || 'Couldn’t apply.' }); }
+        if (run !== this.#run) return;
+      } catch (error) { if (run !== this.#run) return; this.#row.set(q.id, { error: error.message || 'Couldn’t apply.' }); }
       this.#render();
     }
     // A config change restarts the dev server; read once more when it answers so the list reflects it.
-    if (wrote) setTimeout(() => this.read(), 1500);
+    if (wrote) this.#life.timeout(() => this.read(), 1500);
   }
-  async #refresh() { try { const r = await request('readiness', {}); if (r && Array.isArray(r.capabilities)) this.#report = r; } catch {} }
+  async #refresh() {
+    const run = this.#run;
+    try { const r = await request('readiness', {}); if (run === this.#run && r && Array.isArray(r.capabilities)) this.#report = r; } catch {}
+  }
 
   // Everything ticked, for an agent or a person: what's wrong, where, the exact change or command, then how to check.
   #instructions(items) {

@@ -26,6 +26,7 @@ import { FIX } from './words.js';
 import { clearOf } from './geometry.js';
 import { STAMP_ATTRIBUTE, placeOf, atPlace } from './stamp.js';
 import { Claims, LEVEL } from './claims.js';
+import { Scope } from './scope.js';
 
 const W = FIX.card;
 const STILL = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -156,12 +157,55 @@ const matesOf = (el) => { const s = placeOf(el); return s ? [...document.querySe
 //   said) → Promise, refused(text), locked(el) → words | null (its classes can't be written), mates(el) → n | null (the
 //   others drawn from its class site), held() → bool (a card handle is held), ours(event) → bool, avoid() → [rect] (the
 //   card, its strip, the fix bar: never pointed through, never covered by the bubble) }
+// The spacing layer while Blueprint shows it: off, or on (the bands follow the pointer, the wheel and a drag step them).
+/** @machine */
+export const SPACING = {
+  id: 'spacing',
+  owner: 'Spacing',
+  field: '#state',
+  token: '#run',
+  initial: 'off',
+  cancel: ['hide'],
+  states: {
+    off: { on: { show: 'on' }, ignores: ['hide'] },
+    on:  { on: { hide: 'off' }, ignores: ['show'] },
+  },
+};
+// The click a band drag ends with is the drag's: for the moment after the drag lets go, the next click is swallowed.
+/** @machine */
+export const SPACING_CLICK = {
+  id: 'spacing-click',
+  owner: 'Spacing',
+  field: '#afterDrag',
+  send: '#sendClick',
+  token: '#run',
+  initial: 'free',
+  states: {
+    free:       { on: { dragged: 'swallowing' }, ignores: ['clicked', 'tick'] },
+    swallowing: { on: { clicked: 'free', tick: 'free' }, ignores: ['dragged'] }, // tick: the moment passed with no click
+  },
+};
+
 export class Spacing {
+  #state = SPACING.initial;
+  #send(event) {
+    const next = SPACING.states[this.#state]?.on?.[event];
+    if (next) this.#state = next;
+    return !!next;
+  }
+  get #on() { return this.#state === 'on'; }
+  #afterDrag = SPACING_CLICK.initial;
+  #sendClick(event) {
+    const next = SPACING_CLICK.states[this.#afterDrag]?.on?.[event];
+    if (next) this.#afterDrag = next;
+    return !!next;
+  }
+  #life = new Scope(); // the moment after a drag; off() ends it
+  #run = 0; // each time the layer is on: off() moves it on, and a write that answers after that redraws nothing
   #host; #layer; #bub; #root;
-  #on = false; #hover = null; #act = null; #at = [0, 0];
+  #hover = null; #act = null; #at = [0, 0];
   #mods = { shift: false, meta: false };
   #inline = new Inline(LEVEL.drag);
-  #swallow = false;
 
   constructor(root, host) {
     this.#host = host; this.#root = root;
@@ -173,8 +217,8 @@ export class Spacing {
   get active() { return !!this.#act; }
   #unhand = null; // the band drag's listeners, let go however the drag ends (up, cancel, Esc, off)
   on() {
-    if (this.#on) return;
-    this.#on = true;
+    if (!this.#send('show')) return;
+    if (!this.#life.open) this.#life = new Scope();
     addEventListener('pointermove', this.#move, { capture: true, passive: true });
     addEventListener('wheel', this.#wheel, { capture: true, passive: false });
     addEventListener('pointerdown', this.#down, { capture: true });
@@ -186,7 +230,8 @@ export class Spacing {
     if (!this.#on) return;
     this.#unhand?.();
     this.#end(false);
-    this.#on = false; this.#hover = null; this.#draw();
+    this.#send('hide'); this.#hover = null; this.#draw();
+    this.#life.end(); this.#sendClick('tick'); this.#run++;
     removeEventListener('pointermove', this.#move, { capture: true });
     removeEventListener('wheel', this.#wheel, { capture: true });
     removeEventListener('pointerdown', this.#down, { capture: true });
@@ -259,7 +304,7 @@ export class Spacing {
       this.#at = [ev.clientX, ev.clientY];
       this.#draw();
     };
-    const up = () => { stop(); this.#swallow = true; setTimeout(() => { this.#swallow = false; }, 0); this.#end(true); };
+    const up = () => { stop(); this.#sendClick('dragged'); this.#life.timeout(() => { this.#sendClick('tick'); }, 0); this.#end(true); };
     // the browser took the pointer: the band goes back, as Esc does
     const cancel = () => { stop(); this.#end(false); };
     this.#unhand = stop;
@@ -270,7 +315,7 @@ export class Spacing {
   // an element whose classes can't be written: said once, nothing is tried on it
   #lockedSay(b) { const why = this.#host.locked?.(b.el); if (why) this.#host.refused?.(why); return !!why; }
   // the click a drag ends with is the drag's, never the page's (or Blueprint's "click outside")
-  #click = (e) => { if (this.#swallow || this.#act?.drag) { e.preventDefault(); e.stopImmediatePropagation(); this.#swallow = false; } };
+  #click = (e) => { if (this.#afterDrag === 'swallowing' || this.#act?.drag) { e.preventDefault(); e.stopImmediatePropagation(); this.#sendClick('clicked'); } };
 
   // ── which band is under the pointer: inside a child, that child's padding (edited through); inside the element, its
   // padding or the gap between children; just outside, its margin ──
@@ -343,10 +388,14 @@ export class Spacing {
     if (!swap) { this.#inline.clear(); return; }
     const mates = this.#host.mates?.(b.el) ?? matesOf(b.el), what = W.what(b.kind, a.sides.map((s) => W.sides[s]));
     const said = W.spaced(this.#host.name?.(b.el) ?? b.el.localName, what, a.value, mates);
+    const run = this.#run;
     try {
       await this.#host.write([{ el: b.el, ...swap }], said);
     } catch (error) { this.#host.refused?.(error?.message ?? String(error)); }
-    finally { this.#inline.clear(); this.#draw(); }
+    // the preview on the element goes either way (nothing of it is left on the page); the layer redraws only if it is still on
+    this.#inline.clear();
+    if (run !== this.#run) return;
+    this.#draw();
   }
 
   // ── drawing: the bands that change, the element whose they are, the value by the pointer ──
