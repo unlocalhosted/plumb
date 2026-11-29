@@ -1,0 +1,92 @@
+// The readings of section 21, taken in one go and given back as plain data (docs/briefs/shape-engine.md). Runs in
+// the page: it reads what is drawn, groups it, and works out the page's recipe and what misses it. The view (see.js)
+// does the same step by step to draw it; this is the same work for a caller that only wants the answer, such as
+// `shape.mjs` on the command line. Nothing here is a judgement the other files do not make.
+//
+//   survey(win, site) → {
+//     width, things           the window's width, and how many drawn things were read
+//     groups                  { breaks, sure, twoWays } of the page grouped by chance (group.js)
+//     recipe                  { lines: { start, middle, end, on }, columns, unit, steps, type } (chance.js)
+//     misses                  { edges, spaces, sizes, copies } each a list, most telling first
+//     copies                  how many copies each set of things built the same way has (copies.js)
+//     looks                   { things, told, bits, sets, ways } how things are drawn against what they do (maps.js)
+//     crossings               groups that cut across what the page built together
+//     marks, answers          list numbers off the text's line; things that answer the pointer and do nothing
+//   }
+
+import { read, pieces, bullets, answers } from './see.js';
+import { settle, grow, places, runs, boxOf } from './seen.js';
+import { aligned, shared, stepped, unit, columns, fine, HALF } from './chance.js';
+import { unsaid } from './maps.js';
+import { copies } from './copies.js';
+
+const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
+const tenth = (v) => Math.round(v * 10) / 10;
+
+export function survey(win, site) {
+  const got = read(win); got.units = settle(got.units);
+  const tree = grow(got.units), tree2 = grow(got.units, 'chance'), found = pieces(win, site, got);
+  const said = (i) => (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || `a ${got.units[i].kind}`;
+  const words = (n) => { const u = unitsIn(n).find((i) => got.units[i].kind === 'text'); return u === undefined ? 'a picture or a box' : said(u); };
+  // where each piece sits, as the view sets it: the block of text it is part of, and that block's place
+  const blocks = new Map(), where = places(tree, got.units);
+  got.units.forEach((u, i) => { if (u.kind === 'text') blocks.set(got.els[i].el, i); });
+  found.rows.forEach((row, i) => {
+    if (row.kind === 'box') { const at = where.get(row.unit); if (at) Object.assign(row, at); return; }
+    let e = found.els[i].el; while (e && !blocks.has(e)) e = e.parentElement;
+    const at = e && where.get(blocks.get(e)); if (at) Object.assign(row, { unit: blocks.get(e), scope: at.scope, row: at.row, group: at.group, cousin: at.cousin });
+  });
+
+  // the recipe
+  const sides = runs(tree, got.units).map((r) => ({ axis: r.axis, items: r.items, gaps: r.gaps, boxes: r.items.map(boxOf) }));
+  const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3);
+  const down = ['start', 'middle', 'end'].flatMap((type) => shared(drawn.map(({ u }) => (type === 'start' ? u.x : type === 'middle' ? u.x + u.w / 2 : u.x + u.w)), win.innerWidth).map((l) => ({ type, at: l.at, members: l.members })));
+  const solid = (n) => n.type === 'box' || (n.type === 'unit' && ['box', 'picture'].includes(got.units[n.unit].kind));
+  const hard = sides.flatMap((r) => r.gaps.filter((g, k) => g > HALF && solid(r.items[k]) && solid(r.items[k + 1])));
+  const spaces = sides.flatMap((r) => r.gaps).filter((g) => g > HALF);
+  const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part'), sizes = sized.map(({ r }) => r.size);
+  const byAt = (a, b) => a.at - b.at, type = sizes.length ? shared(sizes, Math.max(...sizes), 0.05).sort(byAt) : [], beat = unit(hard, 0.25);
+  const cols = columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w })));
+  const edges = aligned(sides), steps = stepped(sides);
+  const drawnAs = new Map(); found.rows.forEach((r) => { if (r.kind === 'text' && r.unit >= 0 && !drawnAs.has(r.unit)) drawnAs.set(r.unit, r); });
+  const same = copies(tree2, got.units, boxOf, (i) => drawnAs.get(i)?.look);
+
+  // how sure the page's groups are
+  let breaks = 0, sure = 0, twoWays = 0;
+  const count = (n) => { const h = n.type === 'box' ? n.how : n; if (h?.type === 'groups' && h.sure != null) { breaks++; if (h.sure >= 0.95) sure++; else if (h.sure > 0.3 && h.sure < 0.7) twoWays++; } (n.children ?? []).forEach(count); };
+  count(tree2);
+
+  // groups that cut across what the page built together (the closest groups, against the smallest element each crosses)
+  const els = got.els.map((e) => e.el), isDrawn = got.units.map((u) => u.kind !== 'line'), close = [], held = new Map(), crossings = [];
+  const closest = (n, s) => { const h = n.type === 'box' ? n.how : n; if (n.type !== 'unit' && n.type !== 'box' && n.type !== 'pile' && (n.children ?? []).every((c) => c.type === 'unit')) { const us = unitsIn(n); if (us.length >= 2) close.push({ n, us: new Set(us), sure: s }); } (n.children ?? []).forEach((c) => closest(c, h?.sure ?? null)); };
+  closest(tree2, null);
+  els.forEach((e, i) => { if (!isDrawn[i]) return; for (let a = e.parentElement; a && a !== win.document.body; a = a.parentElement) (held.get(a) ?? held.set(a, new Set()).get(a)).add(i); });
+  for (const g of close) {
+    let best = null;
+    for (const [el, us] of held) { if (us.size < 2) continue; let both = 0; for (const i of g.us) if (us.has(i)) both++; if (!both || both === g.us.size || both === us.size) continue; if (!best || us.size < best.us.size) best = { el, us }; }
+    if (best) crossings.push({ drawn: [...g.us].map(said), builtWith: [...best.us].filter((i) => !g.us.has(i)).slice(0, 3).map(said), sure: g.sure });
+  }
+
+  const looks = unsaid(found.rows), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
+  return {
+    width: win.innerWidth, things: drawn.length, groups: { breaks, sure, twoWays },
+    recipe: {
+      lines: { start: down.filter((l) => l.type === 'start').length, middle: down.filter((l) => l.type === 'middle').length, end: down.filter((l) => l.type === 'end').length, on: new Set(down.flatMap((l) => l.members)).size },
+      columns: cols && { count: cols.count, width: cols.width, gap: cols.gap, from: Math.round(cols.from) },
+      unit: beat && { unit: beat.unit, on: beat.on, of: beat.of, off: [...new Set(beat.off.map((i) => tenth(hard[i])))] },
+      steps: (spaces.length ? shared(spaces, Math.max(...spaces), HALF).sort(byAt) : []).map((s) => [tenth(s.at), s.members.length]),
+      type: type.map((s) => [tenth(s.at), s.members.length]),
+    },
+    misses: {
+      edges: edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', saved: s.saved, chance: s.nfa }; }),
+      spaces: steps.strays.map((s) => { const run = sides[s.run]; return { between: [words(run.items[s.gap]), words(run.items[s.gap + 1])], is: tenth(run.gaps[s.gap]), step: tenth(s.step.at), keep: s.step.members.length, of: run.gaps.length, saved: s.saved, chance: s.nfa }; }),
+      sizes: fine(sizes, type.map((t) => t.at)).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, grain: Math.round(f.grain * 1000) / 10, pieces: f.members.length, what: sized[f.members[0]].r.text })),
+      copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, saved: c.saved, chance: c.nfa })),
+    },
+    copies: same.sets.map((s) => s.nodes.length),
+    looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
+    crossings,
+    marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
+    answers: answers(win).map((a) => ({ things: a.els.length, changes: a.changes, what: (a.els[0].textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a picture' })),
+  };
+}

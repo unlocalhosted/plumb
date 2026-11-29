@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+// node bench/judged/shape.mjs <address> [--width 1440] [--press "words on a control"] [--wait 3000] [--json]
+//
+// Reads the shape of any page from the command line: its recipe (the lines, steps, type sizes, unit and columns it
+// is made of) and what misses it, how sure its groups are, what its looks leave unsaid, and where the eye groups
+// things the page built apart. It opens the page in a browser of its own, hands it the engine's files under the
+// page's own address (so the page's rules about outside scripts are not in the way), and prints what comes back.
+// It is the bench's readings without the bench: docs/briefs/shape-engine.md, section 21.
+
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const here = dirname(fileURLToPath(import.meta.url)), args = process.argv.slice(2);
+const flag = (name, fallback) => { const k = args.indexOf(`--${name}`); return k >= 0 ? args[k + 1] : fallback; };
+const address = args.find((a) => /^https?:\/\//.test(a));
+if (!address) { console.error('usage: node bench/judged/shape.mjs <address> [--width 1440] [--press "words"] [--wait 3000] [--json]'); process.exit(2); }
+
+const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: Number(flag('width', 1440)), height: 900 }, deviceScaleFactor: 1 });
+await page.route('**/__shape__/*.js', (route) => {
+  const name = new URL(route.request().url()).pathname.split('/').pop();
+  try { route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: readFileSync(join(here, name)) }); } catch { route.fulfill({ status: 404, body: '' }); }
+});
+let data;
+try {
+  await page.goto(address, { waitUntil: 'load', timeout: 60000 });
+  await page.waitForTimeout(Number(flag('wait', 3000)));
+  const press = flag('press', null);
+  if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
+  data = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);
+} finally { await browser.close(); }
+
+if (args.includes('--json')) { console.log(JSON.stringify(data, null, 1)); process.exit(0); }
+
+const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, list = (xs, unit = 'px') => xs.map(([v, n]) => `${v}${unit} (${n})`).join(', ') || 'none that chance could not have made';
+const DOING = { plain: 'do nothing', page: 'open another page of the site', jump: 'jump within this page', leaves: 'leave the site', control: 'do something here' };
+const r = data.recipe, out = [];
+out.push(`${address}  at ${data.width} wide`, '');
+out.push('WHAT IT IS MADE OF');
+out.push(`  ${many(data.things, 'drawn thing', 'drawn things')}. ${r.lines.start + r.lines.middle + r.lines.end} lines run down the page (${r.lines.start} that things start on, ${r.lines.middle} they are centred on, ${r.lines.end} they end on). ${r.lines.on} things sit on at least one.`);
+out.push(`  Columns: ${r.columns ? `${r.columns.count}, each ${r.columns.width}px wide and ${r.columns.gap}px apart, the first ${r.columns.from}px in` : 'no even columns that chance could not have made'}.`);
+out.push(`  Unit: ${r.unit ? `it counts in ${r.unit.unit}s. ${r.unit.on} of ${r.unit.of} spaces between boxes and pictures are whole units${r.unit.off.length ? ` (not: ${r.unit.off.slice(0, 6).join(', ')}px)` : ''}` : 'none that chance could not have made'}.`);
+out.push(`  Steps (the spaces it repeats): ${list(r.steps)}.`);
+out.push(`  Type (the sizes it sets text in): ${list(r.type)}.`);
+out.push(`  Things built the same way: ${data.copies.length ? `${many(data.copies.length, 'set', 'sets')} (${data.copies.join(', ')} copies)` : 'no three neighbours'}.`);
+out.push(`  Groups: ${data.groups.breaks} breaks between groups, ${data.groups.sure} sure (19 in 20 or more), ${data.groups.twoWays} that read two ways.`, '');
+const m = data.misses, total = m.edges.length + m.spaces.length + m.sizes.length + m.copies.length;
+out.push(`WHAT MISSES IT  (${total}; each is worth a look, none is a verdict)`);
+for (const e of m.edges) out.push(`  edge   "${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.  [${e.saved} bits, chance ${e.chance.toFixed(2)}]`);
+for (const s of m.spaces) out.push(`  space  between "${s.between[0]}" and "${s.between[1]}": ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px.  [${s.saved} bits, chance ${s.chance.toFixed(2)}]`);
+for (const f of m.sizes) out.push(`  type   ${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px the page uses; its own sizes are never closer than ${f.grain}%.`);
+for (const c of m.copies) out.push(`  copy   one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.${c.saved != null ? `  [${c.saved} bits, chance ${c.chance.toFixed(2)}]` : ''}`);
+if (!total) out.push('  nothing.');
+out.push('', 'WHAT ITS LOOKS LEAVE UNSAID');
+out.push(`  How things are drawn settles ${Math.round(data.looks.told * 100)}% of what the ${data.looks.things} things do. ${data.looks.bits} bits are left, in ${many(data.looks.sets.length, 'look', 'looks')}.`);
+for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${DOING[role]} ("${eg.slice(0, 22)}")`).join(', ')}`);
+for (const w of data.looks.ways.slice(0, 4)) out.push(`  ${w.kind === 'box' ? 'Boxes' : 'Pieces of text'} that ${DOING[w.role]}: drawn ${w.looks.length} ways (${w.looks.slice(0, 10).join(', ')}).`);
+out.push('', 'DRAWN TOGETHER, BUILT APART');
+for (const c of data.crossings.slice(0, 10)) out.push(`  "${c.drawn.join('" + "')}" are one group to the eye; the page built part of that with "${c.builtWith.join('", "')}".`);
+if (!data.crossings.length) out.push('  nothing.');
+if (data.marks.length || data.answers.length) out.push('', 'ALSO');
+for (const k of data.marks) out.push(`  A list's ${k.numbers ? 'numbers' : 'bullets'} start about ${Math.round(Math.abs(k.by))}px off the line its paragraphs keep ("${k.first}").`);
+for (const a of data.answers) out.push(`  ${many(a.things, 'thing answers', 'things answer')} the pointer (${a.changes.join(', ')}) and ${a.things === 1 ? 'is' : 'are'} no control ("${a.what}").`);
+console.log(out.join('\n'));
