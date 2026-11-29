@@ -507,8 +507,14 @@ export const FIX_PANEL = {
     undoing: { flight: 'undo', on: { landedResting: 'resting', landedHolding: 'holding', landedKeeping: 'keeping', close: 'closed' }, ignores: ['escape'] }, // landed: back where it was
   },
   flights: {
-    write: { ifLeft: 'handOff' }, // closed while it ran: History says it, with its Undo
-    undo: { ifLeft: 'drop' },
+    // closed or left while it ran (the token stays): the code checks the phase, and History says it, with its Undo
+    write: { ifLeft: 'handOff', checksPhase: true },
+    undo: { ifLeft: 'drop', checksPhase: true }, // closed while it ran: only said
+  },
+  promises: {
+    writeTaken: { answered: 'write', why: 'a fix that was written always reaches the panel or History, with its Undo' },
+    undoTaken: { answered: 'undo', why: 'an undo that went through is always shown' },
+    writingEnds: { settles: ['writing', 'undoing'], why: 'the panel never stays on "Writing…" once the answer is back' },
   },
 };
 
@@ -621,8 +627,9 @@ export class FixPanel {
     // the clean-up: while it runs, the panel's body, clicks and keys are its own (cleanup.js)
     this.#cleanup = new Cleanup({
       // while it runs, the problems' heat steps back (nothing lit): the page shows the clean-up's marks, not the fixes'
-      render: () => { const on = this.#cleanup.running; if (on !== this.#quiet) { this.#quiet = on; this.#host.spotlight(on ? ['cleanup'] : []); } this.#html = ''; this.render(); },
+      render: () => { const on = this.#cleanup.running; if (on !== this.#quiet) { this.#quiet = on; this.#host.spotlight(on ? ['cleanup'] : []); } if (this.#cleanup.writing !== this.#cleanWriting) { this.#cleanWriting = this.#cleanup.writing; this.#host.writing?.(); } this.#html = ''; this.render(); },
       announce: (t) => this.#host.announce?.(t),
+      otherWriting: () => !!this.#host.changesApplying?.(), // Apply in Changes is out: a clean-up step waits for it
       // a step written while the panel is open is said above it, with Undo; closed meanwhile, History says it
       wrote: (r, text) => { const last = { text, undo: r?.undo ?? [], group: r?.trace?.group ?? null, key: null }; if (this.#on) this.#last = last; else if (last.undo.length || last.group) this.#host.handOff?.({ undo: last.undo, trace: { group: last.group } }, text); },
       // the one write of text styles (blueprint.js): remembered across the reload it may cause, its files read again
@@ -701,6 +708,9 @@ export class FixPanel {
   get holding() { return this.#holding; }
   // for the one owner of the screen (widget.js #owner): Clean up running is a task; a menu or the pop card open is a pop-up
   get cleaning() { return this.#cleanup.running; }
+  // a clean-up step is being written (system fix-flow, promise noApplyWhileCleaning): Changes' Apply waits for it
+  get cleanupWriting() { return this.#cleanup.writing; }
+  #cleanWriting = false;
   get menuOpen() { return !!this.#menu; }
   closeMenu() { if (!this.#menu) return; this.#menu = null; this.#html = ''; this.render(); }
   // a card hands the screen to the fixes: the element's own cause first, else the first one inside it

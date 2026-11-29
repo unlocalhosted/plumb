@@ -161,6 +161,10 @@ export const HISTORY_UNDO = {
     busy:    { flight: 'undo', on: { undone: 'idle', refused: 'idle' } },
   },
   flights: { undo: { ifLeft: 'drop' } },
+  promises: {
+    undoTaken: { answered: 'undo', why: 'an undo from History always says how it went' },
+    undoEnds: { settles: 'busy', why: 'History never stays busy once the answer is back' },
+  },
 };
 // A press on the timeline's track: while it is down, moving the pointer moves the playhead.
 /** @machine */

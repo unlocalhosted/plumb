@@ -483,6 +483,9 @@ export const CRAFT_REST = {
     waiting: { flight: 'still', on: { settled: 'idle' } }, // every animation that ends has ended: the page is judged again
   },
   flights: { still: { ifLeft: 'drop' } },
+  promises: {
+    waitEnds: { settles: 'waiting', why: 'a page whose animations end is always judged again' },
+  },
 };
 
 export class Craft {

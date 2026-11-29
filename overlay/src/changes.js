@@ -74,6 +74,10 @@ export const CHANGES = {
     applying: { flight: 'apply', on: { applied: 'idle' } }, // Apply's answer: what was written leaves the list, what failed says why
   },
   flights: { apply: { ifLeft: 'drop' } },
+  promises: {
+    applyTaken: { answered: 'apply', why: 'what Apply wrote always leaves the list, and what it could not says why' },
+    applyEnds: { settles: 'applying', why: 'Apply never stays on "Applying…" once the answer is back' },
+  },
 };
 
 export class Changes {
@@ -85,12 +89,19 @@ export class Changes {
     return !!next;
   }
   get #busy() { return this.#phase === 'applying'; }
+  get applying() { return this.#busy; }
   #at = null; #sending = new Map(); // el → { props: Map<prop, to>, swaps: Map<key, change> }: what Apply sent and is writing now
   #unused = null; #onAccept; #onSelect; #onShow; #onDiscard; #onPut; #rows = [];
+  #wait; // () → what Apply waits for ('cleanup': a clean-up step is being written), or null
+  #onSettled;
 
   // onAccept([{ el, name, props: [{ prop, from, to }] }]) → Promise<[{ el, ok, why? }]>; onSelect(el) lights it
   // onShow(shown): the sidebar appears or goes (what sits where it opens makes room, then takes it back)
-  constructor(root, { onAccept, onSelect, onShow, onDiscard, onPut } = {}) {
+  // wait() → a reason Apply must wait (another write is out), or null
+  // onSettled(): Apply's answer is in (what waited for it, the clean-up's Apply, can go again)
+  constructor(root, { onAccept, onSelect, onShow, onDiscard, onPut, wait, onSettled } = {}) {
+    this.#wait = wait;
+    this.#onSettled = onSettled;
     this.#onShow = onShow;
     this.#onPut = onPut;
     this.#onDiscard = onDiscard;
@@ -188,7 +199,7 @@ export class Changes {
   discardAll() { for (const el of [...this.#items.keys()]) this.discard(el); }
 
   async accept() {
-    if (!this.#items.size || !this.#send('apply')) return;
+    if (!this.#items.size || this.#wait?.() || !this.#send('apply')) return;
     const run = ++this.#run;
     this.render();
     // what is sent, exactly: a change made while it is written (a new step, another fix) is not part of it, and stays
@@ -220,12 +231,14 @@ export class Changes {
     }
     this.#sending.clear();
     this.#send('applied');
+    this.#onSettled?.();
     if (!this.#items.has(this.#at)) this.#at = [...this.#items.keys()][0] ?? null;
     this.render();
   }
 
   render() {
     const n = this.count;
+    const waiting = !this.#busy && !!this.#wait?.(); // another write is out: Apply waits for it (it lights up again when it lands)
     const was = !this.#el.hidden;
     this.#el.hidden = !n;
     if (was !== !!n) this.#onShow?.(!!n);
@@ -247,7 +260,7 @@ export class Changes {
         <div class="name"><span class="pl-tag">${esc(r.name)}${r.els.length > 1 ? ` ×${r.els.length}` : ''}</span><button type="button" class="x" aria-label="Discard the changes to ${esc(r.name)}" title="Discard"${r.els.some((el) => this.#sending.has(el)) ? ' disabled' : ''}>${X}</button></div>
         ${r.lines}
         ${r.why ? `<div class="why">${esc(r.why)}</div>` : ''}</div>`).join('')}</div>
-      <div class="foot"><button type="button" class="all">Discard all</button><button type="button" class="ok"${this.#busy ? ' disabled' : ''}>${this.#busy ? 'Applying…' : `Apply ${n} change${n === 1 ? '' : 's'}`}</button></div>`;
+      <div class="foot"><button type="button" class="all">Discard all</button><button type="button" class="ok"${this.#busy || waiting ? ' disabled' : ''}>${this.#busy ? 'Applying…' : waiting ? 'Waiting for the clean-up…' : `Apply ${n} change${n === 1 ? '' : 's'}`}</button></div>`;
   }
 
 }

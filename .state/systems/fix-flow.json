@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "fix-flow",
+  "about": "Blueprint, the fix panel in it, the clean-up the panel hosts, and the Changes list: every way a fix is written",
+  "machines": ["blueprint", "fix-panel", "cleanup", "changes"],
+  "links": [
+    { "when": "blueprint.leave", "then": ["fix-panel.close"] },
+    { "when": "fix-panel.close", "then": ["cleanup.stop"] },
+    { "when": "fix-panel.take", "only": ["cleanup.idle"] },
+    { "when": "fix-panel.keepIt", "only": ["cleanup.idle"] },
+    { "when": "fix-panel.undo", "only": ["cleanup.idle"] },
+    { "when": "cleanup.read", "only": ["fix-panel.resting", "fix-panel.holding", "fix-panel.keeping"] },
+    { "when": "cleanup.resumeWriting", "only": ["fix-panel.resting"] },
+    { "when": "cleanup.resumeDone", "only": ["fix-panel.resting"] },
+    { "when": "changes.apply", "unless": ["cleanup.writing"] },
+    { "when": "cleanup.write", "unless": ["changes.applying"] },
+    { "when": "cleanup.resumeWriting", "unless": ["changes.applying"] }
+  ],
+  "promises": {
+    "oneWriterAtATime": { "never": ["fix-panel.writing", "cleanup.writing"], "why": "two fixes written at once through Blueprint would share its write" },
+    "noUndoWhileCleaning": { "never": ["fix-panel.undoing", "cleanup.writing"], "why": "an undo under a clean-up write takes back what it is writing over" },
+    "noApplyWhileCleaning": { "never": ["changes.applying", "cleanup.writing"], "why": "Apply and a clean-up step write the same files" }
+  }
+}

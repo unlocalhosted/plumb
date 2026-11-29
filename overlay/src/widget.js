@@ -420,6 +420,9 @@ export const RETRY = {
     trying: { flight: 'heal', on: { answered: 'idle' } },
   },
   flights: { heal: { ifLeft: 'drop' } },
+  promises: {
+    retryEnds: { settles: 'trying', why: 'the dock never stays on "Trying…" once the server answers' },
+  },
 };
 
 class PlumbOverlay extends HTMLElement {

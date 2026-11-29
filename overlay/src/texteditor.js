@@ -304,6 +304,10 @@ export const WORDS_CARD = {
     error:     { on: { edit: 'loading', reload: 'reloading', close: 'off' } },
   },
   flights: { read: { ifLeft: 'drop' } },
+  promises: {
+    readTaken: { answered: 'read', why: 'the element read is always shown in the card' },
+    readsEnd: { settles: ['loading', 'reloading'], why: 'the card never stays on its skeleton once the answer is back' },
+  },
 };
 // A press on a field: a click opens it; a press that became a drag does not open it when it lets go.
 /** @machine */

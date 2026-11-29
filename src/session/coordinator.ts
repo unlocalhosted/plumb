@@ -17,6 +17,9 @@ export const DRAIN: Machine = {
     running: { flight: 'calls', on: { drained: 'idle' } }, // the queue is empty: the next call starts a new drain
   },
   flights: { calls: { ifLeft: 'drop' } },
+  promises: {
+    drainEnds: { settles: 'running', why: 'the engine always gets back to taking the next call' },
+  },
 };
 
 interface Call { id: number; method: string; args: unknown[]; deadline: number; json?: boolean }

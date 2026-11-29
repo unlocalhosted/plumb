@@ -180,6 +180,11 @@ export const CLEANUP = {
     read: { ifLeft: 'drop' },
     write: { ifLeft: 'handOff' }, // closed while it was written: the step goes to History, with its Undo
   },
+  promises: {
+    writeTaken: { answered: 'write', why: 'a clean-up step that was written always reaches the bar or History, with its Undo' },
+    readTaken: { answered: 'read', why: 'a pass that was read is always shown' },
+    waitsEnd: { settles: ['reading', 'writing'], why: 'the clean-up never stays on "Reading…" or "Writing…" once the answer is back' },
+  },
 };
 
 // The whole site read from here (POST census, then its progress every second): null, or { running, read, route, error }.
@@ -234,6 +239,14 @@ export class Cleanup {
   // host: { render(), announce(text), write(write, said, meta) → { ok, undo, group, why }, undo(group), wrote(result, text), close(), url() }
   constructor(host) { this.#host = host; }
   get running() { return this.#state !== 'idle'; }
+  get writing() { return this.#state === 'writing'; } // a step is being written: nothing else writes until it lands
+  // system fix-flow, promise noApplyWhileCleaning: a step is not written while Apply in Changes is out (both write the
+  // same files); the bar says so, and Apply here works again once Changes lands
+  #mayWrite() {
+    if (!this.#host.otherWriting?.()) { if (this.#err === W.waitForChanges) this.#err = null; return true; }
+    this.#err = W.waitForChanges; this.#host.announce?.(W.waitForChanges); this.#host.render();
+    return false;
+  }
   get previewing() { return this.#state === 'preview'; }
 
   async start() {
@@ -369,7 +382,7 @@ export class Cleanup {
 
   html() {
     if (this.#state === 'preview') {
-      return `<div class="cu"><div class="roles">${chipsHtml(this.#steps().map((x) => x.chip))}</div><div class="bar"><span class="live" aria-hidden="true"></span><span class="hint">${W.holdSpace}</span><span class="grow"></span>`
+      return `<div class="cu"><div class="roles">${chipsHtml(this.#steps().map((x) => x.chip))}</div><div class="bar"><span class="live" aria-hidden="true"></span><span class="hint"${this.#err === W.waitForChanges ? ' role="status"' : ''}>${this.#err === W.waitForChanges ? esc(this.#err) : W.holdSpace}</span><span class="grow"></span>`
         + `<button type="button" class="cu-btn quiet" data-cu="cancel">${esc(W.cancel)}<kbd>esc</kbd></button><button type="button" class="cu-btn primary" data-cu="apply">${esc(W.apply)}<kbd>↵</kbd></button></div></div>`;
     }
     const steps = PASSES.map((k, i) => {
@@ -708,6 +721,7 @@ export class Cleanup {
     if (run !== this.#run || this.#state !== 'preview') return;
     this.#settle(); this.#listen(false);
     if (this.#held) { this.#held = false; this.#preview.show(this.#p, null); }
+    if (!this.#mayWrite()) return;
     this.#send('write'); this.#host.render();
     const group = `cleanup-text-${Date.now().toString(36)}`;
     const files = new Set(swaps.map((f) => f.file)).size, places = swaps.reduce((n, f) => n + f.edits.length, 0), said = W.saved(places, files);
@@ -752,6 +766,7 @@ export class Cleanup {
     if (this.#state === 'ready') await this.#togglePreview(true);
     if (run !== this.#run || this.#state !== 'preview') return;
     this.#settle(); this.#listen(false); this.#held = false;
+    if (!this.#mayWrite()) return;
     this.#send('write'); this.#host.render();
     const group = `cleanup-all-${Date.now().toString(36)}`, i = this.#pass;
     try {
@@ -805,6 +820,7 @@ export class Cleanup {
     if (run !== this.#run || this.#state !== 'preview') return; // taken back by Esc, or taken over by a second Enter
     this.#settle(); this.#listen(false);
     if (this.#held) { this.#held = false; sw.show(); }
+    if (!this.#mayWrite()) return;
     this.#send('write'); this.#host.render();
     const group = `cleanup-${k}-${Date.now().toString(36)}`;
     try {

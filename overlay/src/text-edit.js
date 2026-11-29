@@ -115,6 +115,10 @@ export const TEXT_EDIT = {
     resolve: { ifLeft: 'drop' },
     write: { ifLeft: 'handOff' }, // destroyed while it was written: History still says it
   },
+  promises: {
+    writeTaken: { answered: 'write', why: 'words that were saved always say so, with their Undo' },
+    waitsEnd: { settles: ['resolving', 'saving'], why: 'the words never stay on "Saving…" once the answer is back' },
+  },
 };
 
 export class TextEditor {
