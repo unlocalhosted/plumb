@@ -188,6 +188,43 @@ function hostOf(element) {
   return null;
 }
 
+// React 17/18 record a JSX position in the file as their compiler received it. A plugin that rewrote the file first
+// (Linaria taking its style blocks out) moved those lines: Twenty's StyledIcon, recorded at 236, opens at 364, and it
+// opens three times in that file. The module the page loaded still carries the record beside the call it was made for,
+// with a source map back to the file: that call, mapped, is the opening. One call with the record, or no answer.
+const servedModules = new Map();
+const vitePage = () => !!document.querySelector('script[src*="/@vite/client"]');
+function enclosingCall(code, at) {
+  for (let i = at, depth = 0, quote = null; i > 0; i--) {
+    const ch = code[i];
+    if (quote) { if (ch === quote && code[i - 1] !== '\\') quote = null; continue; }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+    if (ch === ')' || ch === '}' || ch === ']') depth++;
+    else if (ch === '(' || ch === '{' || ch === '[') {
+      if (depth > 0) { depth--; continue; }
+      if (ch !== '(') continue;
+      const callee = /(?:jsxDEV|jsxs?|createElement)\s*$/.exec(code.slice(Math.max(0, i - 20), i));
+      return callee ? i - callee[0].length : -1;
+    }
+  }
+  return -1;
+}
+async function recordedOpening(source) {
+  if (!source?.fileName?.startsWith('/') || !vitePage()) return null;
+  const url = `${location.origin}/@fs${source.fileName}`;
+  if (!servedModules.has(url)) servedModules.set(url, fetch(url).then(r => r.ok ? r.text() : null, () => null));
+  const code = await servedModules.get(url);
+  if (!code) return null;
+  const record = new RegExp(`lineNumber:\\s*${source.lineNumber},\\s*columnNumber:\\s*${source.columnNumber ?? '\\d+'}\\b`, 'g');
+  const hits = [...code.matchAll(record)];
+  if (hits.length !== 1) return null;
+  const call = enclosingCall(code, hits[0].index);
+  if (call < 0) return null;
+  const before = code.slice(0, call), line = before.split('\n').length, column = call - before.lastIndexOf('\n');
+  const at = await mappedFrame(url, line, column).catch(() => null);
+  return at?.line && at.column ? { lineNumber: at.line, columnNumber: at.column - 1 } : null;
+}
+
 // Shared UI is still yours, but a reading starts where the feature uses it.
 const shared = file => /(?:^|\/)(?:components\/ui|packages\/[^/]+|design-?systems?|primitives|ui-kit)\//i.test(file);
 
@@ -208,7 +245,11 @@ async function readFrames(fiber) {
     const frames = [];
     for (let at = fiber; at && frames.length < 32; at = at._debugOwner) {
       const source = at._debugSource;
-      if (source?.fileName) frames.push({ fileName: 'file://' + source.fileName, lineNumber: source.lineNumber, columnNumber: (source.columnNumber ?? 1) - 1, functionName: nameOf(at._debugOwner) });
+      if (!source?.fileName) continue;
+      // the record is of the file as its compiler saw it; where a plugin rewrote the file first, the served module maps
+      // it back to the opening (recordedOpening)
+      const opening = await recordedOpening(source);
+      frames.push({ fileName: 'file://' + source.fileName, lineNumber: opening?.lineNumber ?? source.lineNumber, columnNumber: opening?.columnNumber ?? (source.columnNumber ?? 1) - 1, functionName: nameOf(at._debugOwner) });
     }
     return frames;
   }
@@ -335,12 +376,15 @@ async function usageOf(element, fiber, options) {
     const at = { file: index.file, line: frame.lineNumber, column: frame.columnNumber + 1 };
     let row = index.rows.find(row => row.kind === 'component' && atRow(frame, row));
     // React 18's record is of the file as its compiler saw it: a plugin that rewrote the file first (Linaria taking its
-    // style blocks out) moved every line up (Twenty's layout, recorded at 49, opens at 69). Lines are only ever taken
-    // out, so the opening sits at or below the record: when the component opens exactly once there in the file, that
-    // is its place; twice or more, it stays unplaced
+    // style blocks out) moved every line up (Twenty's layout, recorded at 49, opens at 69). The served module maps the
+    // record to its opening (recordedOpening). Without a served module: lines are only ever taken out, so the opening
+    // sits at or below the record, and when the component opens exactly once there in the file, that is its place;
+    // twice or more, it stays unplaced
     if (!row && old) {
+      const opening = await recordedOpening(old);
+      if (opening) row = index.rows.find(row => row.kind === 'component' && atRow(opening, row));
       const name = nameOf(up), same = index.rows.filter(row => row.kind === 'component' && row.tag === name);
-      if (same.length === 1 && same[0].line >= frame.lineNumber) row = same[0];
+      if (!row && same.length === 1 && same[0].line >= frame.lineNumber) row = same[0];
     }
     if (!row) return refuse('not-indexed', { ...at, component: nameOf(up), step: 'usage-off-an-opening' });
     const link = { file: index.file, line: row.line, column: row.column, component: row.tag, props: row.props.filter(carrier), usage: true };
