@@ -94,7 +94,9 @@ test('Leaving puts the page back exactly, and nothing keeps listening', { timeou
 
   assert.equal(await footprint(page), before, 'no attribute, inline style or stylesheet is left behind');
   assert.equal(await hits(overlay).count(), 0);
-  assert.match(await say(overlay).innerText(), /Hold Alt to inspect/);
+  // the dock comes back to its idle line; while the engine is still reading the whole app (a slow or busy machine) it
+  // says that first, so the line is waited for, not read at one moment
+  await say(overlay).filter({ hasText: /Hold Alt to inspect/ }).waitFor({ timeout: 30000 });
   assert.equal(await overlay.getByRole('button', { name: 'Blueprint', exact: true }).getAttribute('aria-pressed'), 'false');
   await page.mouse.wheel(0, 300);
   await page.waitForTimeout(300);
