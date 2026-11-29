@@ -8965,6 +8965,31 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   rebuilt engine.
 - **Media hooks:** the words card on the heading, before (12px small) and after (48px, hard-coded).
 
+### 11. Tables that promise, and machines checked together (2026-11-29)
+
+- **The itch:** the owner asked for the two things most worth adding to the state checker, "do 2 and 1 and please
+  ensure dx, and ax is top notch. ensure no half measure": tables that say what must hold, and several machines checked
+  together.
+- **How we found it:** the bugs of entries 8 to 10 were mostly promises nobody had written down (an Undo never lost, one
+  write at a time, nothing waiting forever), and the one late-answer property the model checked could not see two
+  machines at once.
+- **The system behind it:** a table described moves, not intentions, and each machine was modelled alone, while the
+  fix panel, the clean-up and Changes all write through Blueprint.
+- **What we tried, what we chose and why:** promises are plain words in the table (`answered`, `settles`, `oneAtATime`,
+  `tla` for anything else) and systems are a file of their own with the links the code makes (`then`, `only`, `unless`).
+  Each promise is its own run of the checker, so one broken promise never hides another. The first all-green result
+  was wrong: the fix panel's `writeTaken` held only because the checker counted closing the panel as changing its
+  token; closing it leaves the token as it was. Counting token changes path by path showed the write that lands after a close, and the code
+  turned out to handle it on purpose: it checks its phase and hands the write to History. That became `checksPhase` on
+  the flight, and the checker verifies the code really compares the phase, so the claim cannot hide a lost answer.
+- **The fix and the proof:** twelve machines promise their answers are taken and their waits end, all kept. The
+  `fix-flow` system (Blueprint, the fix panel, the clean-up, Changes) found a real race: Apply in Changes and a clean-up
+  step could write the same files at once. Now each waits for the other and says so ("Waiting for the clean-up…",
+  "Changes is still applying"), tried in the page with the real classes. Checks run in 0.4 s when the model has not
+  changed (8 s for the system the first time). sm's tests: 134 of 134.
+- **Media hooks:** the Changes button reading "Waiting for the clean-up…" while a clean-up step is written; the
+  four-step story that found the race.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -10489,6 +10514,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- Applying in Changes and a clean-up step no longer write the same files at once: each waits for the other and says
+  so. Every part that waits on the server promises it always takes the answer and never waits forever, and the
+  machine checker proves it. [State chapter, entry 11](#11-tables-that-promise-and-machines-checked-together-2026-11-29)
 - Break it no longer throws while counting ahead; the words card shows a size off your scale as it is drawn; the
   clean-up and the engine drop answers that land after you moved on. [State chapter, entry 10](#10-what-converting-them-left-open-closed-2026-11-29)
 - For anyone changing plumber: every piece of state in the overlay and the engine now has a declared table, and the
