@@ -87,7 +87,7 @@ const CSS = `
   /* bottom left: pages keep their own floating bars in the middle of the foot */
   .say { position: fixed; left: 20px; bottom: 20px; }
   /* in a mode the page's lines step back: the mode is the one thing on the page */
-  .layer[data-mode] .ln { display: none; }
+  .layer[data-mode] :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say)) { display: none; }
   .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }

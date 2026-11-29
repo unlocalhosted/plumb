@@ -285,7 +285,9 @@ export function pieces(win, site, seen) {
     // a box the markup says is switched on, picked or where the person is (a pressed toggle, a selected tab, the
     // current page) is drawn to show a state, not to call for an action
     const chosen = !field && [el, link].some((e) => e?.matches?.(CHOSEN)), choice = !field && [el, link].some((e) => e?.matches?.(CHOICE));
-    rows.push({ look, words, role, field, chosen, choice, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
+    // what is behind the box: the first thing round it that paints a fill of its own
+    let ground = [255, 255, 255, 255]; for (let e = el.parentElement; e; e = e.parentElement) { const c = colour(win.getComputedStyle(e).backgroundColor); if (c[3] >= 128) { ground = c; break; } }
+    rows.push({ look, words, role, field, chosen, choice, ground: hex(ground), ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
     els.push({ el, parts: null });
   });
   return { rows, els };

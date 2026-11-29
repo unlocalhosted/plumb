@@ -60,13 +60,19 @@ export function seenAt(d) {
   // clear focus gives a number near one; a screen where nothing leads gives a number near how many things it has.
   // The page's main action (section 30). Fluent 2: "Only use one primary button in a layout for the most important
   // action"; Android's TV buttons: "The more important the action is, the more emphasis its button should have", and
-  // a filled button has "the most visual impact". So the main action is a filled button, and one the first screen
-  // draws once or twice: a filled button repeated down a list (three or more alike) is that list's, not the page's.
-  // Of several, the largest. Then two views are set side by side: what the drawing says is the main action, and what
-  // the pixels pull to. It should pull harder than anything else that can be pressed.
-  const lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does));
-  const filledAll = pressed.filter(({ t }) => roleOf(t) === 'Button, filled'), alike = (x) => filledAll.filter((y) => lookOf(y.t) === lookOf(x.t)).length;
-  const filled = filledAll.filter((x) => alike(x) <= 2), act = filled.reduce((a, x) => (!a || x.t.w * x.t.h > a.t.w * a.t.h ? x : a), null);
+  // a filled button has "the most visual impact". So the main action is a filled button with words, and one the
+  // first screen draws once or twice: a filled button repeated down a list (three or more alike) is that list's.
+  // Its emphasis is how far its fill stands from what is behind it: at 3:1 or more (what WCAG 2, 1.4.11, asks of a
+  // part of an interface told apart) it is high; a fill barely off the ground is a tonal button, not a main action.
+  // Of several, the one standing out most. Then two views are set side by side: what the drawing says is the main
+  // action, and what the pixels pull to. It should pull harder than anything else that can be pressed.
+  const lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, ground = d.ground ?? '#ffffff';
+  // what can be pressed, as an action: a pressable box or picture, or text that is itself a link or a control (a
+  // sentence with a link in it is a sentence)
+  const pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does) && (t.kind === 'box' || t.kind === 'picture' || /^(Link|Control)/.test(roleOf(t) ?? '')));
+  const fillOf = (t) => (lookOf(t) ?? '').split('|')[1]?.replace(/\/\d+%$/, '') || null, stands = (t) => contrast(fillOf(t), d.shape.groundOf?.[t.i] ?? ground) ?? 0;
+  const filledAll = pressed.filter(({ t }) => roleOf(t) === 'Button, filled' && stands(t) >= 3), alike = (x) => filledAll.filter((y) => lookOf(y.t) === lookOf(x.t)).length;
+  const filled = filledAll.filter((x) => alike(x) <= 2), act = filled.reduce((a, x) => (!a || stands(x.t) > stands(a.t) || (stands(x.t) === stands(a.t) && x.t.w * x.t.h > a.t.w * a.t.h) ? x : a), null);
   const action = act && { what: act.t.text ?? null, named: act.t.named, box: { x: act.t.x, y: act.t.y, w: act.t.w, h: act.t.h }, stop: order.findIndex((o) => o.thing === act.k) + 1, share: share[act.k], filled: filled.length, others: filled.filter((x) => x !== act).map((x) => x.t.text ?? x.t.named ?? null),
     louder: pressed.filter((x) => x !== act && share[x.k] > share[act.k]).sort((a, b) => share[b.k] - share[a.k]).map((x) => ({ what: x.t.text ?? x.t.named ?? null, role: roleOf(x.t), times: share[x.k] / Math.max(share[act.k], 1e-9) })) };
   const on = share.reduce((n, v) => n + v, 0), spread = on > 0 ? 2 ** share.reduce((h, v) => (v > 0 ? h - (v / on) * Math.log2(v / on) : h), 0) : null;
@@ -442,7 +448,7 @@ export function formatSystem(data) {
 // the main action against the pull, in words (section 30): the first line is the one the short reading carries
 function actionLines(e, name, cut) {
   const A = e.action, many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
-  if (!A) return e.pressable ? [`  No button on the first screen is drawn as its main action: none of its ${many(e.pressable, 'thing', 'things')} that can be pressed is a filled button drawn once.`] : [];
+  if (!A) return e.pressable ? [`  No button on the first screen is drawn as its main action: none of its ${many(e.pressable, 'thing', 'things')} that can be pressed is a button with words, filled to stand out from the page, drawn once.`] : [];
   const said = A.what ? `"${cut(A.what, 30)}"` : A.named ? `the button named "${cut(A.named, 30)}"` : 'a filled button with no words';
   const out = [`  The main action the page draws is ${said}, ${A.stop ? `stop ${A.stop} of the eye` : 'not among the first five stops of the eye'}${A.louder.length ? `, and ${many(A.louder.length, 'other thing that can be pressed pulls', 'other things that can be pressed pull')} harder than it: ${A.louder.slice(0, 3).map((x) => `${x.what ? `"${cut(x.what, 24)}"` : 'a thing with no words'}${x.role ? ` (${x.role.toLowerCase()})` : ''}, ${x.times.toFixed(1)} times`).join('; ')}` : ', and it pulls harder than anything else that can be pressed'}.${A.filled > 1 ? ` ${A.filled} filled buttons on the first screen are drawn as main actions, and only one should be: the others are ${A.others.map((w) => (w ? `"${cut(w, 24)}"` : 'one with no words')).join(', ')}.` : ''}`];
   return out;
