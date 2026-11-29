@@ -199,9 +199,9 @@ export function formatShape(data) {
   // the order; the bits saved, where a kind has them, are the evidence that the miss is a slip.
   const rowsFor = (m) => {
     const rows = [
-    ...m.edges.map((e) => ({ kind: 'edge', adds: e.adds, saved: e.saved, weight: e.weight, text: `"${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.`, short: `"${cut(e.what)}" sits ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares` })),
+    ...m.edges.map((e) => ({ kind: 'edge', code: e.code, adds: e.adds, saved: e.saved, weight: e.weight, text: `"${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.`, short: `"${cut(e.what)}" sits ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares` })),
     ...m.spaces.map((x) => ({ kind: 'space', adds: x.adds, saved: x.saved, weight: x.weight, text: `between "${x.between[0]}" and "${x.between[1]}": ${x.is}px where ${x.keep} of ${x.of} spaces are ${x.step}px.`, short: `the space between "${cut(x.between[0], 24)}" and "${cut(x.between[1], 24)}" is ${x.is}px where its neighbours keep ${x.step}px` })),
-    ...m.sizes.map((f) => ({ kind: 'type', adds: f.adds, saved: f.saved, weight: f.weight, text: `${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px of ${many(f.kept, 'piece', 'pieces')} drawn the same in everything else.`, short: `${many(f.pieces, 'piece', 'pieces')} of text at ${f.size}px where ${f.kept} drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px ("${cut(f.what, 24)}")` })),
+    ...m.sizes.map((f) => ({ kind: 'type', code: f.code, adds: f.adds, saved: f.saved, weight: f.weight, text: `${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px of ${many(f.kept, 'piece', 'pieces')} drawn the same in everything else.`, short: `${many(f.pieces, 'piece', 'pieces')} of text at ${f.size}px where ${f.kept} drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px ("${cut(f.what, 24)}")` })),
     ...m.shapes.map((x) => ({ kind: 'shape', adds: x.adds, saved: x.saved, weight: x.weight, text: `a picture ${x.wide} by ${x.tall} is ${Math.abs(x.by)}% ${x.by > 0 ? 'wider' : 'taller'} than the ${form(x.shape)} the page keeps.`, short: `a picture ${x.wide} by ${x.tall} is off the ${form(x.shape)} the page keeps` })),
     ...m.copies.map((c) => ({ kind: 'copy', adds: c.adds, saved: c.saved ?? null, weight: c.weight, text: `one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.`, short: `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest` })),
     ];
@@ -213,7 +213,12 @@ export function formatShape(data) {
   const pct = (v) => `${Math.round(v * 100)}%`;
   const bitsOf = (v) => `${(v ?? 0).toFixed(1).padStart(5)} bits`;
   out.push(`WHAT MISSES IT  (${total}; by the bits each adds to describing the page times how likely it is a slip, most first; each is worth a look, none is a verdict)`);
-  for (const x of rows) out.push(`  ${bitsOf(x.weighs)}  ${x.kind.padEnd(5)}  ${x.text}  [adds ${x.adds} bits; ${x.saved != null ? `a slip ${pct(x.likely)} likely, ${x.saved} bits saved` : 'nothing says whether it was meant'}]`);
+  // where a miss is written: the declaration that, changed to a value the page already has, puts it right
+  const HOW = { level: 'levels it with the other side', remove: 'is what the things on the line have', like: 'is what the things on the line have' };
+  const written = (w) => (!w ? 'set by the browser or handed down' : w.inline ? "written on the element's own style" : `written by ${w.selector} in ${w.sheet}`);
+  const inCode = (c) => (!c ? '' : c.found ? `\n               In the code: ${c.property} ${c.from} → ${c.to} on ${c.on}, which ${HOW[c.how]} (${written(c.written)}).`
+    : `\n               In the code: no single declaration found that puts it right (${c.tried ? `${c.tried} tried` : 'it has no side set unlike its opposite, and no neighbour built like it to differ from'}).${c.boxes === 'agree' ? ' Its box sits where the boxes of the things on the line sit: what differs is what is drawn inside them.' : ''}`);
+  for (const x of rows) out.push(`  ${bitsOf(x.weighs)}  ${x.kind.padEnd(5)}  ${x.text}  [adds ${x.adds} bits; ${x.saved != null ? `a slip ${pct(x.likely)} likely, ${x.saved} bits saved` : 'nothing says whether it was meant'}]${inCode(x.code)}`);
   if (!total) out.push('  nothing.');
   if (data.mend.before) {
     const DIR = { x: ['left', 'right'], y: ['up', 'down'] }, way = (v) => `${Math.abs(v.by)}px ${DIR[v.along][v.by < 0 ? 0 : 1]}`;

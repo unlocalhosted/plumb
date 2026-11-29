@@ -6,15 +6,17 @@
  * nobody told plumber about, so the lines the page keeps draw in over it as hairlines. The answer is one thing at
  * a time: the miss that weighs most (section 21.23) is the one loud thing, in coral, and the arrows walk the rest in
  * that order. Pointing at it brings one pill, beside it. Pressing it plays the fix as a change moves (the
- * overlay's spring and beats): the thing goes onto its line, the mark turns sky. That is a preview and nothing is
- * written: the reading knows the move, and not yet which line of code makes it.
+ * overlay's spring and beats): the thing goes onto its line, the mark turns sky. The move is made the way it would
+ * be written: by the one declaration that puts the thing right (code.js), set to a value the page already has. It
+ * is a preview and nothing is written to a file.
  *
  *  const view = await shapeView(window)   reads nothing yet; fetches the overlay's tokens once
  *  await view.open()  wait for the page to rest, read it, draw its lines, light the first miss → { lines, misses }
  *  view.step(+1|-1)   the next or the last miss, by what it weighs
  *  view.press()       play the fix of the lit miss as a preview; again, to put it back
  *  view.close()       everything this drew and moved is taken back
- *  view.current       the lit miss in plain words, for a bar to say: { words, value, sure, at, seen, moved }
+ *  view.current       the lit miss in plain words, for a bar to say: { words, value, sure, code, at, seen, moved }
+ *                     `code`: the declaration that puts it right, and the rule that wrote it
  *  Keys while open: → and ← step, Enter presses, Esc closes. A miss that is off the screen is gone to first.
  *
  * What is drawn: the page's lines in the instrument hue with the halo every plumber line has; a line more things
@@ -206,7 +208,8 @@ class ShapeView {
 
   get current() {
     const m = this.#misses[this.#at]; if (!m) return null;
-    return { words: m.words, value: m.value, sure: Math.round(m.likely * 100), at: m.at, seen: this.#seen(m), moved: this.#phase === 'moved', of: this.#misses.length, index: this.#at };
+    const c = m.code?.found ? { property: m.code.property, from: m.code.from, to: m.code.to, on: m.code.on, written: m.code.written } : null;
+    return { words: m.words, value: m.value, sure: Math.round(m.likely * 100), code: c, at: m.at, seen: this.#seen(m), moved: this.#phase === 'moved', of: this.#misses.length, index: this.#at };
   }
 
   #seen(m) { const w = this.#win, a = m.at; return a.y >= w.scrollY && a.y + Math.min(a.h, w.innerHeight) <= w.scrollY + w.innerHeight; }
@@ -322,10 +325,13 @@ class ShapeView {
   #move(m) {
     const layer = this.#layer, calm = this.#win.matchMedia('(prefers-reduced-motion: reduce)').matches, undo = [];
     // what is set on the page's own element is remembered, so it can be put back to the letter
-    const set = (el, prop, value, moving) => { const s = el.style, was = [s.getPropertyValue(prop), s.getPropertyValue('transition')]; undo.push({ back: () => s.setProperty(prop, was[0]), tidy: () => s.setProperty('transition', was[1]) }); if (!calm) s.setProperty('transition', `${moving} ${BEAT.move}ms ${SPRING}`); s.setProperty(prop, value); };
+    const set = (el, prop, value, moving) => { const s = el.style, was = [s.getPropertyValue(prop), s.getPropertyValue('transition')]; undo.push({ back: () => s.setProperty(prop, was[0]), tidy: () => { s.setProperty('transition', was[1]); if (el.getAttribute('style') === '') el.removeAttribute('style'); } }); if (!calm) s.setProperty('transition', `${moving} ${BEAT.move}ms ${SPRING}`); s.setProperty(prop, value); };
     if (m.kind === 'edge') {
       const shift = m.in === 'column' ? `${px(-m.by)} 0px` : `0px ${px(-m.by)}`;
-      for (const el of m.els ?? []) set(el, 'translate', shift, 'translate');
+      // The fix as it would be written (section 23): the one declaration that puts the thing on its line, set to
+      // a value the page already has. Where the reading found none, the thing is only carried there.
+      if (m.code?.found && m.code.el) set(m.code.el, m.code.property, m.code.to, m.code.property);
+      else for (const el of m.els ?? []) set(el, 'translate', shift, 'translate');
       for (const own of layer.querySelectorAll('.own')) own.style.translate = shift;
     } else if (m.kind === 'size') for (const el of m.els ?? []) set(el, 'font-size', `${m.near}px`, 'font-size');
     this.#undo = undo;

@@ -8374,6 +8374,31 @@ into its own browser. Your app isn't changed.", then the findings.
   as they scroll gives a different list of misses from one reading to the next, and a person will meet that.*
 - **Media hooks:** the owner's problems page with its columns drawn, and the card before and after the move.
 
+### 204. From a move to a declaration (2026-11-29)
+
+- **The itch:** the reading knew a move ("5px left") and not what in the page's code makes it. The owner:
+  "keep building, do the move to a line of code next".
+- **How we found it:** it was named as the hard part when the reading was put on the page (entry 203).
+- **The system behind it:** the reading measures what is drawn. Nothing in it had ever looked at a
+  declaration.
+- **What we tried, what we chose and why:** the page is asked. Each declaration that could be the cause is
+  changed on the live element, the page is measured again, and the change is taken back inside one task. Only
+  values the page already has are tried: a side set unlike its opposite is levelled, an offset the things on
+  the line do not have is removed, a way of placing that differs from a neighbour built alike is copied. The
+  first form then called a miss with no declaration "seen, not written". The sweep showed that was too much
+  to claim: it said so of an off-centre menu a designer had pointed at. So where none is found the reading
+  says only that, and adds one measured fact: whether the thing's box sits where its neighbours' boxes do.
+- **The fix and the proof:** on three pages made with one cause each (a lopsided padding, a stray margin, a
+  nudge with `left`) the reading names the declaration, its two values and the rule that wrote it. In the
+  live window Enter now sets that declaration; a second Enter takes it off. On the owner's problems page the
+  one miss has no declaration to change and its box sits exactly where the rows' boxes sit: the rows' ink is
+  lopsided, and the card is centred in the code. The search also exposed a fault in the engine: a thing that
+  happened to share a middle with one other thing was excused from the left edge six others keep. *On 40
+  saved pages the search names a declaration for 2 of 12 edge marks, and one of those is a page in motion. For
+  8 it can say only that the boxes agree. Nothing is written to a file yet.*
+- **Media hooks:** the made page with the lopsided row, before and after Enter, with the line that names the
+  rule.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10502,6 +10527,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: `plumber shape --live` opens a page in a window with its own lines drawn over it and
   the first miss lit, and plays the fix as a preview.
   [Entry 203](#203-the-reading-drawn-on-the-page-2026-11-29)
+- Also in the local build: where one declaration puts a miss right, the reading names it and the rule that wrote
+  it, and the live preview sets that declaration.
+  [Entry 204](#204-from-a-move-to-a-declaration-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)

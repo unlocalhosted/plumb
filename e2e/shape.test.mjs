@@ -8,6 +8,7 @@
 //   - what is inside a picture the page builds out of HTML is not marked, and the picture is counted (21.26)
 //   - a page that draws nothing is an error, never an empty report (21.21)
 //   - a second width gives what the page keeps (21.10)
+//   - a thing off its line by a declaration is given that declaration and the rule that wrote it (section 23)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -40,6 +41,12 @@ const PAGES = {
   '/clean': page(BODY.map((w) => para(w)).join('\n')),
   // the same drifted paragraph, inside a part the page marks as not there to be used
   '/mock': page(`${BODY.slice(3).map((w) => para(w)).join('\n')}\n<div aria-hidden="true" inert style="margin:0 0 16px;padding:16px;border-radius:12px;background:#f2f4f7">${BODY.slice(0, 3).map((w, k) => para(w, k === 2 ? 'font-size:16.5px' : '')).join('\n')}</div>`),
+  // seven full-width paragraphs, each in a row padded 24px a side; one row's left padding is 29px
+  '/pad': `<!doctype html><meta charset="utf-8"><title>pad</title>
+<style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} main{width:760px;margin:48px auto} h1{font:600 32px/40px system-ui;margin:0 0 24px} p{margin:0} .row{padding:0 24px;margin:0 0 14px} .row.odd{padding-left:29px}</style>
+<main><h1>Shipping, without the spreadsheet</h1>
+${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch on the very same day, we promise.'].map((w, k) => `<div class="row${k === 3 ? ' odd' : ''}"><p>${w} It is written out long enough to fill the line it sits on.</p></div>`).join('\n')}
+</main>`,
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -81,6 +88,17 @@ test('what is inside a picture the page builds out of HTML is not marked, and th
   const d = await read(['--url', `${url}mock`]);
   assert.deepEqual(d.misses.sizes, [], 'the drifted paragraph is inside the part the page marks as not there to be used');
   assert.equal(d.shown.length, 1); assert.equal(d.shown[0].why, 'said'); assert.ok(d.shown[0].things >= 3);
+});
+
+test('a thing off its line is given the declaration that puts it right, and the rule that wrote it', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const d = await read(['--url', `${url}pad`]);
+  assert.equal(d.misses.edges.length, 1, JSON.stringify(d.misses.edges).slice(0, 300));
+  const { code } = d.misses.edges[0];
+  assert.equal(code.found, true, JSON.stringify(code));
+  // a value the page already has: the row's other side, and every other row
+  assert.equal(code.property, 'padding-left'); assert.equal(code.from, '29px'); assert.equal(code.to, '24px');
+  assert.equal(code.written.selector, '.row.odd');
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

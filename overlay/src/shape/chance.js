@@ -110,26 +110,35 @@ export function aligned(runs) {
     const boxes = live.map((i) => run.boxes[i]), range = Math.max(...boxes.map(at.end)) - Math.min(...boxes.map(at.start));
     const mine = Object.keys(at).flatMap((type) => shared(boxes.map(at[type]), range).map((l) => ({ run: r, type, ...l, members: l.members.map((m) => live[m]) })));
     lines.push(...mine);
-    const on = new Set(mine.flatMap((l) => l.members));
+    // how many things keep the strongest line each thing is on: it can still be off a line more things keep
+    const held = new Map(); for (const l of mine) for (const m of l.members) held.set(m, Math.max(held.get(m) ?? 0, l.members.length));
     live.forEach((i) => {
       const b = run.boxes[i];
-      if (on.has(i)) return;
       for (const type of Object.keys(at)) {
         const of = mine.filter((l) => l.type === type); if (!of.length) continue;
         const line = of.reduce((a, c) => (Math.abs(at[type](b) - c.at) < Math.abs(at[type](b) - a.at) ? c : a)), by = at[type](b) - line.at;
+        // a thing already on a line is held to another only when that other is the line most of the row or column
+        // keeps: more than half of it. Three things of thirteen that agree do not overrule the line a thing is on.
+        const own = held.get(i) ?? 0;
+        if (line.members.includes(i) || (own && (line.members.length <= own || line.members.length * 2 <= live.length))) continue;
         // how far the thing is from the nearest thing on that line, along the row or column
         const [s, e] = along(b), apart = Math.min(...line.members.map((m) => { const [ms, me] = along(run.boxes[m]); return Math.max(0, ms - e, s - me); }));
-        tries.push({ run: r, item: i, type, by, line, range, lines: of.length, visible: seen(Math.abs(by), apart), unit: Math.max(SAME, apart * WEBER) });
+        tries.push({ run: r, item: i, type, by, line, range, lines: of.length, held: held.get(i) ?? 0, visible: seen(Math.abs(by), apart), unit: Math.max(SAME, apart * WEBER) });
       }
     });
   });
+  // A thing is placed by the line most things keep. Too close to a line to tell apart, it is on that line, and that
+  // excuses it from a line fewer things keep, never from one more things keep: a paragraph whose middle happens to
+  // fall where one other paragraph's does is still off the left edge that six others share.
+  const on = new Map();
+  for (const t of tries) { const key = `${t.run}:${t.item}`; on.set(key, Math.max(on.get(key) ?? 0, t.held, t.visible ? 0 : t.line.members.length)); }
   const best = new Map();
   for (const t of tries) {
-    if (!t.visible) { best.set(`${t.run}:${t.item}`, null); continue; } // too close to tell apart: it is on the line
-    const nfa = near(Math.abs(t.by), t.range, t.lines, tries.length), saved = shorter(Math.abs(t.by), t.range, t.lines), key = `${t.run}:${t.item}`;
-    if (nfa < 1 && saved >= WORTH && best.get(key) !== null && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10, adds: adds(Math.abs(t.by) / t.unit) });
+    const key = `${t.run}:${t.item}`; if (!t.visible || t.line.members.length <= (on.get(key) ?? 0)) continue;
+    const nfa = near(Math.abs(t.by), t.range, t.lines, tries.length), saved = shorter(Math.abs(t.by), t.range, t.lines);
+    if (nfa < 1 && saved >= WORTH && (!best.has(key) || saved > best.get(key).saved)) best.set(key, { run: t.run, item: t.item, type: t.type, by: Math.round(t.by * 10) / 10, line: t.line, nfa, saved: Math.round(saved * 10) / 10, adds: adds(Math.abs(t.by) / t.unit) });
   }
-  return { lines, strays: [...best.values()].filter(Boolean).sort((a, b) => b.saved - a.saved) };
+  return { lines, strays: [...best.values()].sort((a, b) => b.saved - a.saved) };
 }
 
 // The spaces of one row or column against the steps that row or column keeps (section 21.4): the same three tests
