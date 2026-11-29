@@ -167,7 +167,7 @@ export function sided(tree, units, face = () => '') {
     const us = r.items.map((it) => inside(it)), y = r.axis === 'y';
     // the unit of each neighbour that reaches furthest towards the space
     const last = (l) => l.reduce((a, i) => (units[i].y + units[i].h > units[a].y + units[a].h ? i : a)), first = (l) => l.reduce((a, i) => (units[i].y < units[a].y ? i : a));
-    return { axis: r.axis, items: r.items, gaps: r.gaps, boxes: r.items.map(boxOf), units: us, skip: us.map((l) => l.some((i) => units[i].turned)),
+    return { axis: r.axis, items: r.items, gaps: r.gaps, ruled: r.ruled, boxes: r.items.map(boxOf), units: us, skip: us.map((l) => l.some((i) => units[i].turned)),
       faces: r.gaps.map((_, k) => (y && us[k].length && us[k + 1].length ? `${face(last(us[k]))} > ${face(first(us[k + 1]))}` : '')) };
   });
 }

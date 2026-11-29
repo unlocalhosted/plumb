@@ -24,8 +24,8 @@
 //   }
 
 import { read, pieces, bullets, answers, faces, likeOf } from './read.js';
-import { settle, grow, places, sided, boxOf } from './seen.js';
-import { aligned, shared, stepped, unit, columns, drifted, shaped, weigh, scale, HALF } from './chance.js';
+import { settle, grow, places, sided, boxOf, RATIO } from './seen.js';
+import { aligned, shared, stepped, unit, columns, drifted, shaped, weigh, scale, HALF, SAME, WEBER } from './chance.js';
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
 import { mend } from './mend.js';
@@ -120,6 +120,34 @@ export function survey(win, site, { live = false } = {}) {
   const boxRows = found.rows.filter((r) => r.kind === 'box' && r.role !== 'part' && !r.shown && r.unit >= 0 && !got.units[r.unit]?.turned);
   const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
     boxRows.map((r) => ({ look: r.look, role: r.role, inner: holds(got.units[r.unit]), words: r.words })));
+  // A heading and what it heads (section 28). By the pure distance law a thing groups with the neighbour it is
+  // nearer to, and past a ratio of about 1.5 the farther grouping is almost never seen (section 13). So a heading
+  // should sit nearer to what it heads than to what comes before it. Three views: the markup says what is a heading,
+  // the column gives the spaces above and below it, and a drawn line in a space joins or parts what is either side.
+  const headUnits = new Map(textRows.filter(({ r }) => r.role === 'heading' && r.unit >= 0).map(({ r }) => [r.unit, r]));
+  const torn = [];
+  for (const run of sides) {
+    if (run.axis !== 'y') continue;
+    run.items.forEach((it, k) => {
+      if (k === 0 || k === run.items.length - 1 || run.skip?.[k]) return;
+      const us = run.units?.[k] ?? []; if (!us.length) return;
+      const top = us.reduce((a, i) => (got.units[i].y < got.units[a].y ? i : a)), h = headUnits.get(top);
+      // a heading on its own, over something that is not itself a heading
+      // other text may sit on the heading's own line (a count, a date beside a section's title), never below it
+      const hu = got.units[top], beside = (i) => { const c = got.units[i].y + got.units[i].h / 2; return c >= hu.y && c <= hu.y + hu.h; };
+      if (!h || us.some((i) => got.units[i].kind === 'text' && !headUnits.has(i) && !beside(i))) return;
+      const next = run.units[k + 1] ?? []; if (!next.length || next.every((i) => headUnits.has(i))) return;
+      const above = run.gaps[k - 1], below = run.gaps[k], tell = Math.max(SAME, below * WEBER);
+      // What is above must be the end of something else: not set apart from what is above it, by the ratio past which
+      // the farther grouping is almost never seen (RATIO, section 13), more than the heading is from its own content. A label over the heading (an eyebrow) sits apart from what is above it, and the two are
+      // one header. A space taller than the screen is not one a person sets beside another.
+      if (k < 2 || run.gaps[k - 2] >= below * RATIO || below > win.innerHeight) return;
+      const kind = above + tell < below ? 'nearer-before' : Math.abs(above - below) <= tell ? 'even' : null;
+      if (kind) torn.push({ kind, what: h.text, level: h.level, above: tenth(above), below: tenth(below), ratio: Math.round((below / Math.max(above, 0.1)) * 100) / 100, at: spot(got.units[top]) });
+    });
+  }
+  torn.sort((a, b) => b.ratio - a.ratio);
+
   // what each unit plays: a block of text by its look, a box by its own
   const boxLook = new Map(boxRows.map((r) => [r.unit, r.look]));
 
@@ -162,7 +190,7 @@ export function survey(win, site, { live = false } = {}) {
     // and is not carried across something that stands in its way
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
     // the roles text plays, and headings against their levels (section 24)
-    roles: { list: played.roles, order: played.order },
+    roles: { list: played.roles, order: played.order, torn },
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved,

@@ -13,6 +13,7 @@
 //     up smaller than the body when a person sets a larger text size (section 24)
 //   - pages of one site read together say where they draw a heading level or their shared header differently (25)
 //   - type sizes that are whole steps of a fraction of the root are found as that step; a step of a pixel is not (26)
+//   - a heading as near to what is before it as to what it heads is said; one set apart over its section is not (28)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -64,6 +65,10 @@ ${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch o
   '/scale': `<!doctype html><meta charset="utf-8"><title>scale</title>
 <style>html{font-size:17.6px} body{margin:0;font-family:system-ui;color:#1c1f24;background:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} h1{font:600 3rem/1.2 system-ui;margin:0 0 1rem} h2{font:600 1.125rem/1.4 system-ui;margin:2rem 0 .5rem} p{font-size:.875rem;line-height:1.5;margin:0 0 1rem} small{display:block;font-size:.75rem;margin:0 0 1rem} .odd{font-size:15px}</style>
 <main><h1>Shipping, without the spreadsheet</h1>${['Routes', 'Drivers', 'Returns'].map((h, k) => `<h2>${h}</h2>${BODY.slice(k * 2, k * 2 + 2).map((w) => `<p>${w}</p>`).join('')}<small>Updated this week.</small>`).join('')}<p class="odd">A note set in pixels, apart from the rest.</p></main>`,
+  // two sections; on /even everything is spaced alike, on /apart each heading has more room above than below
+  ...Object.fromEntries([['even', 12, 12], ['apart', 40, 8]].map(([k, top, under]) => [`/${k}`, `<!doctype html><meta charset="utf-8"><title>${k}</title>
+<style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} h2{font:600 20px/28px system-ui;margin:${top}px 0 ${under}px} ul{list-style:none;margin:0;padding:0} li{margin:0 0 4px}</style>
+<main>${['Routes', 'Drivers', 'Returns'].map((h) => `<h2>${h}</h2><ul>${BODY.slice(0, 3).map((w) => `<li>${w.split('.')[0]}</li>`).join('')}</ul>`).join('')}</main>`])),
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -149,6 +154,14 @@ test('type sizes that are whole steps of a fraction of the root are found as tha
   // a page of whole-pixel sizes in no pattern has none: a step of a pixel tells nothing there
   const plain = await read(['--url', `${url}drift`]);
   assert.equal(plain.recipe.scale, null, JSON.stringify(plain.recipe.scale));
+});
+
+test('a heading as near to what is before it as to what it heads is said, and one set apart over its section is not', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const even = await read(['--url', `${url}even`]);
+  assert.deepEqual(even.roles.torn.map((x) => [x.what, x.kind]), [['Drivers', 'even'], ['Returns', 'even']], JSON.stringify(even.roles.torn));
+  const apart = await read(['--url', `${url}apart`]);
+  assert.deepEqual(apart.roles.torn, []);
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

@@ -8472,6 +8472,23 @@ into its own browser. Your app isn't changed.", then the findings.
   sizes off it are all on one page. Eight tests pass; the new one covers the scale.
 - **Media hooks:** none.
 
+### 209. A heading and the spaces round it (2026-11-29)
+
+- **The itch:** the rule designers point at most often, a heading nearer to its own section than to the one
+  before, had never been read. It is near against belongs, one of the five comparisons the spec named first.
+- **How we found it:** the scope review's list of what was thin.
+- **The system behind it:** nearness, headings and spaces were separate readings. None asked about the other two.
+- **What we tried, what we chose and why:** a heading is said when it sits no nearer to what it heads than to
+  what comes before it, by the grouping law's ratio. Three rounds of looking at the cases shaped it. A rule
+  under a heading read as a cut was the top line of the list in all eight cases, and was dropped. A label over
+  the heading made it look "nearer to what is before", so what is above must be the end of something else. The
+  first form of that test let the one real case go, on a page spaced alike throughout, so "set apart" now uses
+  the ratio of 1.5 that grouping uses.
+- **The fix and the proof:** on 40 saved pages two headings are said, one of them plainly the fault ("side
+  quests", 18.7px from the list above and 18.7px from its own). None on the owner's pages. A test covers both
+  a page that has the fault and one that does not. *The eye was ours.*
+- **Media hooks:** the "side quests" picture with the space above and below it shaded.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10702,6 +10719,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: buttons, cards and panels have roles too, and pages read together say whether they
   count their type in one scale.
   [Entry 208](#208-roles-for-boxes-and-the-type-scale-across-pages-2026-11-29)
+- Also in the local build: a heading that sits no nearer to what it heads than to what comes before it is said.
+  [Entry 209](#209-a-heading-and-the-spaces-round-it-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)
