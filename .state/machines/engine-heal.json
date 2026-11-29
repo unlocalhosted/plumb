@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "engine-heal",
+  "binding": {
+    "file": "src/session/engine.ts",
+    "owner": "Session",
+    "flags": [
+      "healing"
+    ]
+  },
+  "initial": "idle",
+  "states": {
+    "idle": {
+      "is": {
+        "healing": false
+      },
+      "on": {
+        "heal": "healing"
+      }
+    },
+    "healing": {
+      "is": {
+        "healing": true
+      },
+      "on": {
+        "healed": "idle"
+      }
+    }
+  }
+}

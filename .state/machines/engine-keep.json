@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "engine-keep",
+  "binding": {
+    "file": "src/session/engine.ts",
+    "owner": "Session",
+    "flags": [
+      "keeping"
+    ]
+  },
+  "initial": "idle",
+  "states": {
+    "idle": {
+      "is": {
+        "keeping": false
+      },
+      "on": {
+        "keep": "keeping"
+      }
+    },
+    "keeping": {
+      "is": {
+        "keeping": true
+      },
+      "on": {
+        "kept": "idle"
+      }
+    }
+  }
+}

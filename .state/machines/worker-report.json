@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "worker-report",
+  "binding": {
+    "file": "src/session/worker.ts",
+    "owner": "module",
+    "flags": [
+      "dirty"
+    ]
+  },
+  "initial": "current",
+  "states": {
+    "current": {
+      "is": {
+        "dirty": false
+      },
+      "on": {
+        "changed": "stale"
+      }
+    },
+    "stale": {
+      "is": {
+        "dirty": true
+      },
+      "on": {
+        "changed": "stale",
+        "settled": "current"
+      }
+    }
+  }
+}

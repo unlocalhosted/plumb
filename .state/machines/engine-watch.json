@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "engine-watch",
+  "binding": {
+    "file": "src/session/engine.ts",
+    "owner": "Session",
+    "flags": [
+      "inventoryDirty",
+      "native"
+    ]
+  },
+  "initial": "polling",
+  "states": {
+    "polling": {
+      "is": {
+        "native": false,
+        "inventoryDirty": false
+      },
+      "on": {
+        "watch": "watching",
+        "rescanned": "polling"
+      }
+    },
+    "watching": {
+      "is": {
+        "native": true,
+        "inventoryDirty": false
+      },
+      "on": {
+        "error": "lost",
+        "rescanned": "watching"
+      }
+    },
+    "lost": {
+      "is": {
+        "native": false,
+        "inventoryDirty": true
+      },
+      "on": {
+        "rescanned": "polling",
+        "watch": "watching"
+      }
+    }
+  }
+}

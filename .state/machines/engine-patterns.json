@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "engine-patterns",
+  "binding": {
+    "file": "src/session/engine.ts",
+    "owner": "Session",
+    "flags": [
+      "patternsDirty"
+    ]
+  },
+  "initial": "stale",
+  "states": {
+    "stale": {
+      "is": {
+        "patternsDirty": true
+      },
+      "on": {
+        "matched": "current",
+        "changed": "stale"
+      }
+    },
+    "current": {
+      "is": {
+        "patternsDirty": false
+      },
+      "on": {
+        "changed": "stale"
+      }
+    }
+  }
+}

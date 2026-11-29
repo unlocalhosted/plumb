@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "worker-metadata",
+  "binding": {
+    "file": "src/session/worker.ts",
+    "owner": "module",
+    "flags": [
+      "metadataDirty",
+      "metadataFull"
+    ]
+  },
+  "initial": "sent",
+  "states": {
+    "sent": {
+      "is": {
+        "metadataDirty": false,
+        "metadataFull": false
+      },
+      "on": {
+        "changed": "changed",
+        "rebuilt": "full"
+      }
+    },
+    "changed": {
+      "is": {
+        "metadataDirty": true,
+        "metadataFull": false
+      },
+      "on": {
+        "changed": "changed",
+        "rebuilt": "full",
+        "sent": "sent"
+      }
+    },
+    "full": {
+      "is": {
+        "metadataDirty": true,
+        "metadataFull": true
+      },
+      "on": {
+        "changed": "full",
+        "rebuilt": "full",
+        "sent": "sent"
+      }
+    }
+  }
+}
