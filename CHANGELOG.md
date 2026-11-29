@@ -8,7 +8,9 @@
   pulled on the first screen. `--narrow` reads the page again at a second width. It judges nothing: every miss is
   worth a look. `--live` opens the page in a window with its own lines drawn over it and the first miss lit; the
   arrow keys walk the rest and Enter plays the fix as a preview. Where one declaration puts a miss right, the
-  reading names it and the rule that wrote it, and the preview sets that declaration.
+  reading names it and the rule that wrote it, and the preview sets that declaration. It names the roles a page's
+  text plays (headings by level, body, links, controls) and puts the eye's first stops in them, and `--text-size`
+  reads the page again at a larger text size and says when a heading no longer reads as one.
 
 ## 0.8.0 · 2026-11-28
 

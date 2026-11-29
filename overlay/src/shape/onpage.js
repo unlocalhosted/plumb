@@ -247,8 +247,8 @@ class ShapeView {
     ];
     // A look that stands for one thing and that a few things break (section 21.23): each odd thing is one stop of the
     // walk, shown with the things it is drawn like. A look that was never tied to one deed is not a miss.
-    const DOES = { plain: 'does nothing', page: 'opens a page', jump: 'jumps within the page', leaves: 'leaves the site', control: 'does something here' };
-    const DO = { plain: 'do nothing', page: 'open a page', jump: 'jump within the page', leaves: 'leave the site', control: 'do something here' };
+    const DOES = { heading: 'is a heading', plain: 'does nothing', page: 'opens a page', jump: 'jumps within the page', leaves: 'leaves the site', control: 'does something here' };
+    const DO = { heading: 'are headings', plain: 'do nothing', page: 'open a page', jump: 'jump within the page', leaves: 'leave the site', control: 'do something here' };
     for (const set of reading.looks?.sets ?? []) {
       if (!(set.saved > 0) || !set.odd?.length) continue;
       const [role, n] = set.does[0], kind = set.kind === 'box' ? 'boxes' : 'pieces of text';

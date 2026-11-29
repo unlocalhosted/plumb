@@ -31,6 +31,7 @@ import { copies } from './copies.js';
 import { mend } from './mend.js';
 import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
+import { roles } from './roles.js';
 
 const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
 const tenth = (v) => Math.round(v * 10) / 10;
@@ -113,6 +114,10 @@ export function survey(win, site, { live = false } = {}) {
   const copyOf = new Map(); same.sets.forEach((set, k) => set.nodes.slice(1).forEach((node, c) => { for (const u of unitsIn(node)) if (!copyOf.has(u)) copyOf.set(u, `${k}:${c}`); }));
   const rawSteps = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return v.length ? shared(v, Math.max(...v), HALF).map((st) => st.at) : []; };
   const looks = unsaid(found.rows.map((r) => (r.shown ? { ...r, look: '' } : r))), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
+  // The roles text plays, from how it is drawn, what it does and what the markup says it is (section 24)
+  const textRows = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.role !== 'part' && r.role !== 'here' && !r.shown && !got.units[r.unit]?.turned);
+  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })));
+
   // Every edge miss is asked of the page's code (section 23): which declaration, changed to a value the page already
   // has, puts the thing on its line and moves nothing else. Where none is found, the miss says so, and says whether
   // the thing's box sits where its neighbours' boxes do.
@@ -146,6 +151,8 @@ export function survey(win, site, { live = false } = {}) {
     // for the overlay: every block of text and every picture, as boxes, so a line it draws can stop short of words
     // and is not carried across something that stands in its way
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
+    // the roles text plays, and headings against their levels (section 24)
+    roles: { list: played.roles, order: played.order },
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved,
@@ -158,7 +165,9 @@ export function survey(win, site, { live = false } = {}) {
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
-    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
+    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look) ?? null),
+      // each piece of text with its role and size, so a second reading of the page can be set against this one
+      sized: textRows.map(({ r }) => [r.text, played.byLook.get(r.look) ?? null, r.size]), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
     answers: answers(win).map((a) => ({ things: a.els.length, changes: a.changes, what: (a.els[0].textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a picture' })),
   };

@@ -8399,6 +8399,31 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the made page with the lopsided row, before and after Enter, with the line that names the
   rule.
 
+### 205. Primitives that combine: roles (2026-11-29)
+
+- **The itch:** each reading was one view of a page, and alone each gave numbers. The owner: "i want these
+  primitives to combine and like then do like magic".
+- **How we found it:** answering the owner's question about scope. The half of the engine that compares what a
+  page looks like with what it means was thin, and loud against important, the part a designer's eye does
+  most, had failed once (21.5).
+- **The system behind it:** every reading had its own subject. None named what a kind of thing is *for*, so no
+  two readings could be held against each other.
+- **What we tried, what we chose and why:** every primitive is a view of the same things, and two views of one
+  set are compared by what each leaves unsaid about the other (the variation of information, read on
+  Wikipedia) or, for orders, by pairs put the wrong way round. What makes them combine is a role: one look and
+  what it is for, read from the drawing, from what it does, and from the page's markup. Reading "what heads
+  what" from layout alone was tried first in thought and set aside: the first paragraph of every group would
+  "head" the rest. The markup is the page's own word for it.
+- **The fix and the proof:** the reading names the roles its text plays, puts the eye's stops in roles, counts
+  headings drawn against their levels, and reads the page again at a larger text size. On the owner's app the
+  combination finds what no single reading could. On the system design page a heading set in pixels ends up
+  smaller than the body when a person sets their text to 24px. On the problems page the section headings end
+  up the same size as the body. On 40 saved pages, 2 have a heading that falls under the body, and one of them
+  is plain. A sixth test case covers it, and fails with the rule switched off. *The eye that judged the saved
+  pages was ours.*
+- **Media hooks:** the owner's problems page at 16px and at 24px, side by side, with its section headings and
+  the body they head.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10558,6 +10583,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: where one declaration puts a miss right, the reading names it and the rule that wrote
   it, and the live preview sets that declaration.
   [Entry 204](#204-from-a-move-to-a-declaration-2026-11-29)
+- Also in the local build: the reading names the roles a page's text plays and holds them against the eye and
+  against a larger text size; a heading that stops reading as one when a person turns up their text is said.
+  [Entry 205](#205-primitives-that-combine-roles-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)

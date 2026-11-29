@@ -68,7 +68,7 @@ Usage: plumber [check] [--json] [--verbose] [--root <dir>] [--config <path>]
        plumber check [--base <git-ref>] [--changed] [--strict-ledger]
        plumber check [--sarif | --agent [--top <n>|all] | --format github]
        plumber census --url <dev server> [--routes / /settings] [--max <n>] [--json]
-       plumber shape [--url <dev server>] [<route>] [--narrow <width>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--json]
+       plumber shape [--url <dev server>] [<route>] [--narrow <width>] [--text-size <px>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--json]
        plumber craft [--url <dev server>] [--routes / /settings] [--json] [--sarif <file>] [--timeout <ms>] [--only <check,check>] [--no-pairs] [--no-probe] [--probe drag] [--probe-budget <n>] [--scope <selector>] [--record-probe <dir>] [--judge]
        plumber agent-docs
        plumber install [--ci] [--list] [--agent <name> ...] | install --hooks [--list]
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
           all: { type: 'boolean' }, broken: { type: 'boolean' }, file: { type: 'string' }, new: { type: 'boolean' }, debt: { type: 'boolean' },
           lang: { type: 'string' }, as: { type: 'string' }, port: { type: 'string' }, stdio: { type: 'boolean' }, watch: { type: 'boolean' },
           markdown: { type: 'boolean' }, since: { type: 'string' }, strict: { type: 'boolean' }, list: { type: 'boolean' },
-          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' }, live: { type: 'boolean' },
+          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' }, live: { type: 'boolean' }, 'text-size': { type: 'string' },
           'no-open': { type: 'boolean' }, token: { type: 'string' }, done: { type: 'string' }, overlay: { type: 'boolean' }, write: { type: 'boolean' }, roles: { type: 'boolean' }, origin: { type: 'string' }, 'served-root': { type: 'string' },
       } as const;
       // Probe command with all value-taking flags known; --agent is an install
@@ -338,14 +338,14 @@ async function main(): Promise<void> {
     }
     let address: string;
     try { address = new URL(args.positionals[1] ?? '', args.values.url).href; } catch { throw new UsageError(`--url ${args.values.url}: not an address.\n  → plumber shape --url http://localhost:5173/`); }
-    const whole = (name: 'timeout' | 'width' | 'narrow' | 'wait', fallback: number | null, least: number, what: string): number | null => {
+    const whole = (name: 'timeout' | 'width' | 'narrow' | 'wait' | 'text-size', fallback: number | null, least: number, what: string): number | null => {
       const given = args.values[name];
       if (given === undefined) return fallback;
       const n = Number(given);
       if (!Number.isInteger(n) || n < least) throw new UsageError(`--${name} is ${what}, at least ${least}.\n  → plumber shape --${name} ${Math.max(least, fallback ?? 390)}`);
       return n;
     };
-    const ask = { address, timeout: whole('timeout', 60000, 1000, 'milliseconds')!, width: whole('width', 1440, 200, 'how wide the page is read, in pixels')!, narrow: whole('narrow', null, 200, 'a second width to read the page at, in pixels'),
+    const ask = { address, timeout: whole('timeout', 60000, 1000, 'milliseconds')!, width: whole('width', 1440, 200, 'how wide the page is read, in pixels')!, narrow: whole('narrow', null, 200, 'a second width to read the page at, in pixels'), text: whole('text-size', null, 17, 'the text size a person sets in their browser, in pixels, larger than its 16'),
       wait: whole('wait', 1500, 0, 'milliseconds to let the page settle')!, press: args.values.press ?? null, picture: args.values.picture ?? null };
     if (args.values.live) {
       // The reading on the page itself, in a window: the page's own lines drawn over it, the first miss lit, the

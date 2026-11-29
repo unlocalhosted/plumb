@@ -9,6 +9,8 @@
 //   - a page that draws nothing is an error, never an empty report (21.21)
 //   - a second width gives what the page keeps (21.10)
 //   - a thing off its line by a declaration is given that declaration and the rule that wrote it (section 23)
+//   - text plays roles read from its drawing and its markup, and a heading set in pixels over body set in rem ends
+//     up smaller than the body when a person sets a larger text size (section 24)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -47,6 +49,10 @@ const PAGES = {
 <main><h1>Shipping, without the spreadsheet</h1>
 ${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch on the very same day, we promise.'].map((w, k) => `<div class="row${k === 3 ? ' odd' : ''}"><p>${w} It is written out long enough to fill the line it sits on.</p></div>`).join('\n')}
 </main>`,
+  // the body in rem, which follows a person's text size; the section headings in px, which do not
+  '/rem': `<!doctype html><meta charset="utf-8"><title>rem</title>
+<style>body{margin:0;font-family:system-ui;color:#1c1f24;background:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} h1{font:600 2.25rem/1.2 system-ui;margin:0 0 1rem} h2{font:600 18px/24px system-ui;margin:2rem 0 .5rem} p{font-size:1rem;line-height:1.5;margin:0 0 1rem}</style>
+<main><h1>Shipping, without the spreadsheet</h1>${['Routes', 'Drivers', 'Returns'].map((h, k) => `<h2>${h}</h2>${BODY.slice(k * 2, k * 2 + 2).map((w) => `<p>${w}</p>`).join('')}`).join('')}</main>`,
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -99,6 +105,18 @@ test('a thing off its line is given the declaration that puts it right, and the 
   // a value the page already has: the row's other side, and every other row
   assert.equal(code.property, 'padding-left'); assert.equal(code.from, '29px'); assert.equal(code.to, '24px');
   assert.equal(code.written.selector, '.row.odd');
+});
+
+test('roles come from the drawing and the markup, and a heading in pixels falls under body in rem at a larger text size', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const d = await read(['--url', `${url}rem`, '--text-size', '24']);
+  const names = d.roles.list.map((r) => r.name);
+  assert.ok(names.includes('Heading 1') && names.includes('Heading 2') && names.includes('Body'), names.join(', '));
+  assert.equal(d.roles.order.wrong, 0);
+  assert.equal(d.larger.size, 24);
+  assert.deepEqual(d.larger.under.map((u) => u.name), ['Heading 2'], JSON.stringify(d.larger));
+  // the heading in rem grows with the rest and keeps its place
+  assert.ok(!d.larger.swapped.length);
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

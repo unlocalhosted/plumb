@@ -559,6 +559,17 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: nothing shipped. The test was built on it and taken out.
 - Used in: `docs/briefs/shape-engine.md` section 21.29, [journey entry 198](journey.md#198-a-colour-test-that-was-built-and-taken-out-2026-11-29).
 
+## 2026-11-29 · Comparing two ways of sorting the same things (found by us)
+
+- What: Wikipedia, "Variation of information", https://en.wikipedia.org/wiki/Variation_of_information: the
+  definition, and the identities VI = H(X|Y) + H(Y|X). Read on the page. Meilă (2007), the paper it rests on, was
+  not opened.
+- Why we looked: the owner asked for the engine's primitives to combine; two primitives that sort the same things
+  needed one measure of how much they disagree.
+- What it changed: the frame for every comparison of two views of a page (spec section 24): roles named from three
+  views at once, and the looks reading counted as one such pair.
+- Used in: `docs/briefs/shape-engine.md` section 24, [journey entry 205](journey.md#205-primitives-that-combine-roles-2026-11-29).
+
 ## 2026-11-29 · What a page says is not there to be used (found by us)
 
 - What: WAI-ARIA 1.2, the `aria-hidden` state, https://www.w3.org/TR/wai-aria-1.2/#aria-hidden; and the HTML

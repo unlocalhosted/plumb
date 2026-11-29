@@ -10,7 +10,8 @@
 //
 //   unsaid(things)  things: [{ look, role, kind, scope, carrier, named }]
 //                     look     everything drawn about it, as one string
-//                     role     what it does: 'plain' | 'page' | 'jump' | 'leaves' | 'control'. 'part' and 'here' are
+//                     role     what it does: 'plain' | 'heading' | 'page' | 'jump' | 'leaves' | 'control' ('heading':
+//                              plain text the page's markup calls a heading). 'part' and 'here' are
 //                              left out: a piece of a larger link, and the link to the page you are on
 //                     kind     'text' | 'box'; scope: 'ground' or inside boxes. A look is only compared among
 //                              things of one kind that sit the same way, as in alike.js
@@ -38,7 +39,7 @@ const entropy = (counts) => { const n = counts.reduce((s, c) => s + c, 0); retur
 export function unsaid(things) {
   const seen = new Set(), kept = [];
   things.forEach((t, i) => {
-    if (!t.look || !['plain', 'page', 'jump', 'leaves', 'control'].includes(t.role) || (t.role === 'leaves' && t.named)) return;
+    if (!t.look || !['plain', 'heading', 'page', 'jump', 'leaves', 'control'].includes(t.role) || (t.role === 'leaves' && t.named)) return;
     if (t.carrier >= 0) { const k = `${t.carrier}|${t.look}`; if (seen.has(k)) return; seen.add(k); }
     kept.push(i);
   });
