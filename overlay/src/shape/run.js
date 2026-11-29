@@ -109,6 +109,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 }
 
 export function formatShape(data) {
+  if (!data.things) return `Nothing is drawn at ${data.address}: the page is empty, still loading, or behind a sign-in.\n`;
   const narrow = data.narrow ?? null, kept = narrow?.kept ?? null;
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, list = (xs, unit = 'px') => xs.map(([v, n]) => `${v}${unit} (${n})`).join(', ') || 'none that chance could not have made';
   const DOING = { plain: 'do nothing', page: 'open another page of the site', jump: 'jump within this page', leaves: 'leave the site', control: 'do something here' };

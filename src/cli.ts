@@ -327,12 +327,14 @@ async function main(): Promise<void> {
   if (command === 'shape') {
     // The shape of one page of a running dev server: what it is made of, what misses that, and where the eye is
     // pulled, read in headless Chromium (overlay/src/shape/run.js). It judges nothing: every miss is worth a look.
+    // A project can run more than one server (an app and its worker): the first whose page draws anything is read.
+    let found: string[] = [];
     if (!args.values.url?.trim()) {
       const { findDevServer } = await import('./dev-server.js');
       const servers = await findDevServer(options.root);
       if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (npm run dev), then run this again, or pass its address: plumber shape --url http://localhost:5173/`);
       args.values.url = servers[0]!.url;
-      process.stderr.write(`Reading ${servers[0]!.url}, the dev server running in this project${servers.length > 1 ? ` (also running: ${servers.slice(1).map(s => s.url).join(', ')}; --url picks one)` : ''}.\n`);
+      found = servers.map(s => s.url);
     }
     let address: string;
     try { address = new URL(args.positionals[1] ?? '', args.values.url).href; } catch { throw new UsageError(`--url ${args.values.url}: not an address.\n  → plumber shape --url http://localhost:5173/`); }
@@ -349,7 +351,16 @@ async function main(): Promise<void> {
     const { shapeRun, formatShape } = await import('../overlay/src/shape/run.js');
     const browser = await launchChromium();
     let reading;
-    try { reading = await shapeRun(browser, ask); } finally { await browser.close(); }
+    try {
+      reading = await shapeRun(browser, ask);
+      for (const other of found.slice(1)) {
+        if (reading.things) break;
+        const next = await shapeRun(browser, { ...ask, address: new URL(args.positionals[1] ?? '', other).href });
+        if (next.things) reading = next;
+      }
+    } finally { await browser.close(); }
+    if (!reading.things) throw new UsageError(`Nothing is drawn at ${address}: the page is empty, still loading, or behind a sign-in.\n  → give it longer (plumber shape --wait 5000), or pass the page's address: plumber shape --url http://localhost:5173/`);
+    if (found.length) process.stderr.write(`Reading ${reading.address}, ${found.length > 1 ? 'the dev server in this project that draws a page' : 'the dev server running in this project'}${found.length > 1 ? ` (also running: ${found.filter(url => !String(reading.address).startsWith(url)).join(', ')}; --url picks one)` : ''}.\n`);
     process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...reading }, null, 2)}\n` : formatShape(reading));
     if (ask.picture && !args.values.json) process.stderr.write(`Drawn over the page: ${ask.picture}-recipe.png and ${ask.picture}-eye.png\n`);
     return;
