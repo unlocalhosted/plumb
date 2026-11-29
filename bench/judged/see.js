@@ -605,7 +605,7 @@ export function see(el, root, base, loaded, soften) {
     for (const c of n.children) { const r = nowOf(c); if (!r.w) continue; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
     return x1 < x0 ? { x: 0, y: 0, w: 0, h: 0 } : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   };
-  let shown = [], pressedIn = null, pressed = '', marks = [], lined = null, gpick = null, spick = null, fpick = null, cpick = null, tree2 = null, chance = false;
+  let shown = [], pressedIn = null, pressed = '', marks = [], lined = null, gpick = null, spick = null, fpick = null, cpick = null, tree2 = null, chance = false, crossed = [], xpick = null;
   // look against role: the odd pieces of every finding, or one finding's odd pieces among the ones they look like
   const drawAlike = () => {
     const html = [];
@@ -631,6 +631,13 @@ export function see(el, root, base, loaded, soften) {
   };
   const drawNear = () => {
     const html = [];
+    // a group that cuts across what the page built together: the group, and the things it was built with
+    crossed.forEach((c, k) => {
+      if (xpick !== null ? xpick !== k : npick !== null) return;
+      const r = nowOf(c.node); if (r.w) html.push(`<div class="g t-odd odd" style="left:${r.x - 3}px;top:${r.y - 3}px;width:${r.w + 6}px;height:${r.h + 6}px"></div>`);
+      if (xpick === k) for (const i of c.rest) { const q = nowOf(leaf(i)); if (q.w) html.push(`<div class="g t-run leaf" style="left:${q.x - 2}px;top:${q.y - 2}px;width:${q.w + 4}px;height:${q.h + 4}px"></div>`); }
+    });
+    if (xpick !== null) { seen.innerHTML = html.join(''); return; }
     const bar = (s, k, cls) => { const r = gapBox(s, k); if (r) html.push(`<div class="gap ${cls}" style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px"></div>`); };
     spaced.forEach((s, n) => {
       if (npick !== null && npick !== n) return;
@@ -652,6 +659,9 @@ export function see(el, root, base, loaded, soften) {
     const count = (o) => spaced.filter((s) => s.v.outcome === o).length, shown = spaced.map((s, n) => ({ s, n })).filter(({ s }) => s.v.outcome !== 'agree' || agreeing);
     $('.near').innerHTML = `<div><h2>Space against belonging</h2><p>In each row or column, the space between two groups should be at least ${APART} times the largest space inside a group. Closer than that either way, space does not say where a group ends. Which things belong together is read from the page's structure, which is a weak reading. No judge has checked this.</p></div>
       <p>${spaced.length} rows and columns hold groups. Space agrees in ${count('agree')}. ${spaced.filter((s) => s.tier === 'claim').length} firm, between groups of one kind in a column. ${spaced.filter((s) => s.tier === 'note').length} only worth a look.${moved ? ` ${moved} left out because that part of the page was still changing.` : ''}</p>
+      <div><h2>Drawn together, built apart</h2><p>The eye nests a page's things into groups and the page's code nests them into elements. Where one of the closest groups cuts across an element, so that each holds some of the other's things, the eye is pairing a thing with a neighbour it was not built with. Groups are the ones found by chance. No judge has checked this.</p></div>
+      ${crossed.length ? `<ul class="finds">${crossed.map((c, k) => { const name = (i) => (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28) || `a ${got.units[i].kind}`; return `<li><button type="button" data-cross="${k}" aria-pressed="${k === xpick}"><b>Worth a look: grouped with a neighbour it was not built with</b><span>${many(c.inside.length + c.outside.length, 'thing', 'things')} are drawn as one group. The page builds ${c.inside.length === 1 ? 'one of them' : `${c.inside.length} of them`} together with ${many(c.rest.length, 'other thing', 'other things')}, which the eye puts elsewhere.</span><span><em>${c.inside.map(name).map(esc).join(' · ')}</em> is drawn with <em>${c.outside.slice(0, 2).map(name).map(esc).join(' · ')}</em> and was built with <em>${c.rest.slice(0, 2).map(name).map(esc).join(' · ')}</em></span>${c.sure != null ? `<span>${odds(c.sure)} that this group is set apart from what is round it.</span>` : ''}</button></li>`; }).join('')}</ul>` : '<p>No close group cuts across what the page built together.</p>'}
+      <div><h2>The older reading</h2></div>
       <button type="button" class="chip" data-agree aria-pressed="${agreeing}">Show the ones that agree</button>
       ${shown.length ? `<ul class="finds">${shown.map(({ s, n }) => { const g = s.v.gaps; return `<li><button type="button" data-near="${n}" aria-pressed="${n === npick}"><b>${s.tier === 'note' ? 'Worth a look: ' : ''}${SPACE[s.v.outcome][0]}</b><span>${g[s.v.between]}px between two groups, ${g[s.v.inside]}px inside one. ${s.v.r === Infinity ? '' : `That is ${Math.round(s.v.r * 100) / 100} times.`}</span><span><em>${esc(words(s.run.items[s.v.between]))}</em> · <em>${esc(words(s.run.items[s.v.between + 1]))}</em></span><span>${s.run.axis === 'y' ? 'A column' : 'A row'} of ${s.run.items.length}, in ${new Set(s.groups).size} groups read from ${s.how === 'headings' ? 'its headings' : 'the page’s structure'}</span></button></li>`; }).join('')}</ul>` : '<p>Nothing to show.</p>'}`;
   };
@@ -1137,7 +1147,35 @@ export function see(el, root, base, loaded, soften) {
       };
       walk(t); return { groups, exact };
     };
-    window.__seen = { got, tree, fits: { ratio: fits(tree), chance: fits(tree2) }, found, spaced, words, moved, lined: { page: lined.page, strays: lined.strays.map((s) => ({ ...s, line: { at: s.line.at, members: s.line.members.length }, of: lined.runs[s.run].boxes.length, axis: lined.runs[s.run].axis, text: words(lined.runs[s.run].items[s.item]) })), things: lined.things, on: lined.on, copies: { sets: lined.copies.sets.map((x) => x.nodes.length), strays: lined.copies.strays.map(({ at, ...c }) => ({ ...c, text: words(lined.copies.sets[c.set].nodes[c.copy]) })) }, fine: lined.fine.map((f) => ({ value: f.value, near: f.near, by: f.by, grain: f.grain, pieces: f.members.length, text: found.rows[f.members[0]].text })), beat: lined.beat && { ...lined.beat, off: lined.beat.off.map((i) => lined.hard[i].g) }, cols: lined.cols, scale: lined.scale.map((s) => [Math.round(s.at * 10) / 10, s.members.length]), type: lined.type.map((s) => [s.at, s.members.length]), steps: lined.steps.strays.map((s) => ({ by: s.by, at: s.step.at, keep: s.step.members.length, of: lined.runs[s.run].gaps.length, saved: s.saved, nfa: s.nfa })) }, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
+    // Drawn together against built together (section 21.14). The page's code nests its things into elements; the
+    // eye nests them into groups; both are trees over the same things. Two trees agree where every group and every
+    // element are either one inside the other or apart. They disagree where a group and an element cross: each
+    // holds some of the other's things and some that are not. A crossing is the eye pairing a thing with a
+    // neighbour the page built it apart from, while the things it was built with are grouped elsewhere.
+    const crossings = (t) => {
+      const els = got.els.map((e) => e.el), drawn = got.units.map((u) => u.kind !== 'line'), groups = [];
+      // Only the closest groups are asked: single things standing side by side or one under another, with no
+      // group inside them. A whole section crossing a wrapper says how the page is built (a fixed bar, a hidden
+      // link), not what the eye mistakes.
+      const walk = (n, sure) => { const h = n.type === 'box' ? n.how : n; if (n.type !== 'unit' && n.type !== 'box' && n.type !== 'pile' && (n.children ?? []).every((c) => c.type === 'unit')) { const us = unitsIn(n); if (us.length >= 2) groups.push({ n, us: new Set(us), sure }); } (n.children ?? []).forEach((c) => walk(c, h?.sure ?? null)); };
+      walk(t, null);
+      const held = new Map(); // each element that holds two or more drawn things, with which
+      els.forEach((e, i) => { if (!drawn[i]) return; for (let a = e.parentElement; a && a !== win.document.body; a = a.parentElement) (held.get(a) ?? held.set(a, new Set()).get(a)).add(i); });
+      const out = [];
+      for (const g of groups) {
+        let best = null;
+        for (const [el, us] of held) {
+          if (us.size < 2) continue;
+          let both = 0; for (const i of g.us) if (us.has(i)) both++;
+          if (!both || both === g.us.size || both === us.size) continue; // one inside the other, or apart
+          if (!best || us.size < best.us.size) best = { el, us }; // the smallest element it crosses
+        }
+        if (best) out.push({ node: g.n, sure: g.sure, el: best.el, inside: [...g.us].filter((i) => best.us.has(i)), outside: [...g.us].filter((i) => !best.us.has(i)), rest: [...best.us].filter((i) => !g.us.has(i)) });
+      }
+      return out;
+    };
+    crossed = crossings(tree2); xpick = null; listNear();
+    window.__seen = { got, tree, fits: { ratio: fits(tree), chance: fits(tree2) }, crossed: crossed.map((c) => ({ sure: c.sure, inside: c.inside.length, outside: c.outside.length, rest: c.rest.length, tag: c.el.localName, text: words(c.node), with: c.rest.slice(0, 3).map((i) => (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 24) || got.units[i].kind) })), found, spaced, words, moved, lined: { page: lined.page, strays: lined.strays.map((s) => ({ ...s, line: { at: s.line.at, members: s.line.members.length }, of: lined.runs[s.run].boxes.length, axis: lined.runs[s.run].axis, text: words(lined.runs[s.run].items[s.item]) })), things: lined.things, on: lined.on, copies: { sets: lined.copies.sets.map((x) => x.nodes.length), strays: lined.copies.strays.map(({ at, ...c }) => ({ ...c, text: words(lined.copies.sets[c.set].nodes[c.copy]) })) }, fine: lined.fine.map((f) => ({ value: f.value, near: f.near, by: f.by, grain: f.grain, pieces: f.members.length, text: found.rows[f.members[0]].text })), beat: lined.beat && { ...lined.beat, off: lined.beat.off.map((i) => lined.hard[i].g) }, cols: lined.cols, scale: lined.scale.map((s) => [Math.round(s.at * 10) / 10, s.members.length]), type: lined.type.map((s) => [s.at, s.members.length]), steps: lined.steps.strays.map((s) => ({ by: s.by, at: s.step.at, keep: s.step.members.length, of: lined.runs[s.run].gaps.length, saved: s.saved, nfa: s.nfa })) }, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
     const rank = { claim: 0, note: 1, agree: 2 }; spaced.sort((a, b) => rank[a.tier] - rank[b.tier] || a.v.r - b.v.r); npick = null; listNear();
     const count = (k) => got.units.filter((u) => u.kind === k).length;
     $('.tally').textContent = `${count('text')} blocks of text, ${count('picture')} pictures, ${count('box')} drawn boxes and ${count('line')} lines, read at ${win.innerWidth} wide${pressed ? `, ${pressed}` : ''}.${settled ? '' : ' The page was still moving after 8 seconds, so it was read as it stood.'}`;
@@ -1228,6 +1266,12 @@ export function see(el, root, base, loaded, soften) {
       return draw();
     }
     if (e.target.closest('[data-chance]')) { chance = !chance; flat = levels(chance ? tree2 : tree); over = null; steps(); return draw(); }
+    const xc = e.target.closest('[data-cross]');
+    if (xc) {
+      xpick = xpick === Number(xc.dataset.cross) ? null : Number(xc.dataset.cross); npick = null; listNear();
+      if (xpick !== null) got.els[unitsIn(crossed[xpick].node)[0]].el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return draw();
+    }
     if (e.target.closest('[data-agree]')) { agreeing = !agreeing; listNear(); return draw(); }
     if (nr) {
       npick = npick === Number(nr.dataset.near) ? null : Number(nr.dataset.near); listNear();
