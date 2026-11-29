@@ -18,6 +18,7 @@ import { serialize, deserialize } from 'node:v8';
 import { createHash } from 'node:crypto';
 import type { Report } from '../report.js';
 import { drawn } from '../report.js';
+import type { Machine } from '../state-machine.js';
 
 type Declaration = Report['declarations'][number];
 type Finding = Report['findings'][number];
@@ -67,13 +68,33 @@ class Interner {
   }
 }
 
+/** The packer's passes, in order: every declaration, then every finding, then the sections; then the table is done. */
+/** @machine */
+export const PACKING: Machine = {
+  id: 'reading-packer',
+  owner: 'ReadingPacker',
+  field: 'phase',
+  initial: 'declarations',
+  states: {
+    declarations: { on: { declared: 'findings' } },
+    findings:     { on: { found: 'sections' } },
+    sections:     { on: { packed: 'done' } },
+    done:         { final: true },
+  },
+};
+
 /** Builds the table for a report (the server's own view of it: no ledger applied), a few milliseconds at a time. */
 export class ReadingPacker {
   private paths = new Interner(); private strings = new Interner(); private jsons = new Interner();
   private files: PackedFile[] = []; private rows = new Map<string, PackedFile>();
   /** per file: a declaration's numbers → where it is in the file's own list */
   private own = new Map<PackedFile, Map<string, number>>();
-  private at = 0; private phase: 'declarations' | 'findings' | 'sections' | 'done' = 'declarations';
+  private at = 0; private phase: string = PACKING.initial;
+  private send(event: string): boolean {
+    const next = PACKING.states[this.phase]?.on?.[event];
+    if (next) this.phase = next;
+    return !!next;
+  }
   private sections: Buffer[] = []; private chunk = 0; private said = createHash('sha256');
   private say(numbers: Numbers | number[]): void { const view = Int32Array.from(numbers); this.said.update(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)); }
   private counts = { declarations: 0, findings: 0 };
@@ -111,7 +132,7 @@ export class ReadingPacker {
         this.counts.declarations++;
         if ((this.at & 255) === 0 && performance.now() > until) return false;
       }
-      this.phase = 'findings'; this.at = 0;
+      this.send('declared'); this.at = 0;
     }
     if (this.phase === 'findings') {
       const list = report.findings;
@@ -141,7 +162,7 @@ export class ReadingPacker {
         }
         if (performance.now() > until) return false;
       }
-      this.phase = 'sections'; this.at = 0;
+      this.send('found'); this.at = 0;
     }
     if (this.phase === 'sections') {
       // the tables first, then the files a few hundred at a time: no one piece is long to write out
@@ -166,7 +187,7 @@ export class ReadingPacker {
         this.at += 128;
         if (performance.now() > until) return false;
       }
-      this.phase = 'done';
+      this.send('packed');
     }
     return true;
   }

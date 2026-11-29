@@ -6,10 +6,7 @@
     "sm/implicit-machine|overlay/src/history.js|History|flags:#busy,#press|1",
     "sm/implicit-machine|overlay/src/layoutcard.js|Spacing|flags:#on,#swallow|1",
     "sm/implicit-machine|overlay/src/readiness.js|Readiness|flags:#copied,#loading|1",
-    "sm/implicit-machine|overlay/src/widget.js|PlumbOverlay|flags:#armed,#byPointer,#retrying,#sticky,#xrayByAlt|1",
-    "sm/implicit-machine|overlay/src/widget.js|PlumbOverlay|phase:#health|1",
     "sm/implicit-machine|src/session/engine.ts|Session|flags:batchRead,healing,inventoryDirty,keeping,native,patternsDirty,refreshAfterWrite|1",
-    "sm/implicit-machine|src/session/kept.ts|ReadingPacker|phase:phase|1",
     "sm/implicit-machine|src/session/worker.ts|module|flags:dirty,metadataDirty,metadataFull|1",
     "sm/listener-pair|overlay/src/craft-record.js|module|pointermove:(anonymous)|1",
     "sm/listener-pair|overlay/src/craft-record.js|module|pointerout:(anonymous)|1"

@@ -63,6 +63,7 @@ import { TOY_DEFS } from './toys.js';
 import { classSiteOf, siteMatesOf } from './locate.js';
 import { route as routeStyles, loadProperties, evidenceFor, fileOfBundled, placeRead } from './style-systems.js';
 import { utility } from './craft-read.js';
+import { Scope } from './scope.js';
 import { readShadow, readMotion, readLayout, showLayout, layoutLines, layoutHost, stepColumns, columnsName, writeRecipe } from './xray-recipes.js';
 
 const tokensCss = await send(new URL('./tokens.css', import.meta.url)).then((response) => response.text()).catch((error) => {
@@ -356,11 +357,120 @@ const ICON = {
 const pageLayerOpen = () => [...document.querySelectorAll('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')]
   .some((e) => !e.closest('plumb-overlay') && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
 
+// What the server last said about itself: every report can follow every other; the dock shows it.
+/** @machine */
+export const DOCK_HEALTH = {
+  id: 'dock-health',
+  owner: 'PlumbOverlay',
+  field: '#health',
+  token: '#era',
+  initial: 'starting',
+  states: {
+    starting: { on: { ready: 'ready', stopped: 'stopped', broken: 'broken', failed: 'failed', lost: 'lost' }, ignores: ['starting'] },
+    ready:    { on: { starting: 'starting', stopped: 'stopped', broken: 'broken', failed: 'failed', lost: 'lost' }, ignores: ['ready'] },
+    stopped:  { on: { starting: 'starting', ready: 'ready', broken: 'broken', failed: 'failed', lost: 'lost' }, ignores: ['stopped'] },
+    broken:   { on: { starting: 'starting', ready: 'ready', stopped: 'stopped', failed: 'failed', lost: 'lost' }, ignores: ['broken'] },
+    failed:   { on: { starting: 'starting', ready: 'ready', stopped: 'stopped', broken: 'broken', lost: 'lost' }, ignores: ['failed'] },
+    lost:     { on: { starting: 'starting', ready: 'ready', stopped: 'stopped', broken: 'broken', failed: 'failed' }, ignores: ['lost'] },
+  },
+};
+// Alt: let go, held on the keyboard, seen held on a pointer event (the keyboard didn't say), or kept on by the pick
+// button until an element is picked or Esc.
+/** @machine */
+export const ALT_MODE = {
+  id: 'alt-mode',
+  owner: 'PlumbOverlay',
+  field: '#alt',
+  send: '#sendAlt',
+  token: '#era',
+  initial: 'idle',
+  cancel: ['let'],
+  states: {
+    idle:    { on: { hold: 'held', point: 'pointer', stick: 'sticky' }, ignores: ['let'] },
+    held:    { on: { stick: 'sticky', let: 'idle' }, ignores: ['hold', 'point'] },
+    pointer: { on: { stick: 'sticky', let: 'idle' }, ignores: ['hold', 'point'] },
+    sticky:  { on: { let: 'idle' }, ignores: ['hold', 'point', 'stick'] },
+  },
+};
+// Who opened the X-ray: Alt (it leaves when Alt is let go) or anything else (it stays).
+/** @machine */
+export const XRAY_BY = {
+  id: 'xray-by',
+  owner: 'PlumbOverlay',
+  field: '#xrayBy',
+  send: '#sendXray',
+  token: '#era',
+  initial: 'other',
+  states: {
+    other: { on: { byAlt: 'alt' }, ignores: ['taken'] },
+    alt:   { on: { taken: 'other' }, ignores: ['byAlt'] }, // taken: Blueprint, a pin or Alt let go took it over
+  },
+};
+// "Try now": the server is asked to start its reading again; the dock says it is trying until it answers.
+/** @machine */
+export const RETRY = {
+  id: 'dock-retry',
+  owner: 'PlumbOverlay',
+  field: '#retry',
+  send: '#sendRetry',
+  token: '#era',
+  initial: 'idle',
+  states: {
+    idle:   { on: { retry: 'trying' } },
+    trying: { flight: 'heal', on: { answered: 'idle' } },
+  },
+  flights: { heal: { ifLeft: 'drop' } },
+};
+
 class PlumbOverlay extends HTMLElement {
+  #send(event) {
+    const next = DOCK_HEALTH.states[this.#health]?.on?.[event];
+    if (next) this.#health = next;
+    return !!next;
+  }
+  // a report, said by name (the table reads literals)
+  #heard(next) {
+    switch (next) {
+      case 'starting': return this.#send('starting');
+      case 'ready': return this.#send('ready');
+      case 'stopped': return this.#send('stopped');
+      case 'broken': return this.#send('broken');
+      case 'failed': return this.#send('failed');
+      case 'lost': return this.#send('lost');
+      default: return false;
+    }
+  }
+  #alt = ALT_MODE.initial;
+  #sendAlt(event) {
+    const next = ALT_MODE.states[this.#alt]?.on?.[event];
+    if (next) this.#alt = next;
+    return !!next;
+  }
+  get #armed() { return this.#alt !== 'idle'; }
+  get #sticky() { return this.#alt === 'sticky'; }
+  get #byPointer() { return this.#alt === 'pointer'; }
+  #xrayBy = XRAY_BY.initial;
+  #sendXray(event) {
+    const next = XRAY_BY.states[this.#xrayBy]?.on?.[event];
+    if (next) this.#xrayBy = next;
+    return !!next;
+  }
+  get #xrayByAlt() { return this.#xrayBy === 'alt'; }
+  #retry = RETRY.initial;
+  // the overlay's time on the page: +1 when it is taken off. An answer that lands after that is no one's
+  #era = 0;
+  // what the overlay starts while it is on the page (its frames and timers): taken off, they end
+  #life = new Scope();
+  #sendRetry(event) {
+    const next = RETRY.states[this.#retry]?.on?.[event];
+    if (next) this.#retry = next;
+    return !!next;
+  }
   #blueprint; #bp = { state: 'off', progress: null }; #marksCache = new WeakMap(); #traces = new Map();
-  #root; #cache = new WeakMap(); #armed = false; #sticky = false; #health = 'starting'; #healthTimer = 0; #foldTimer = 0; #startedAt = performance.now(); #readyAt = 0; #hover = null; #hoverTimer = 0; #pinned = null; #frame = 0; #focusBack = null; #decisions = null; #decisionsLoading = null; #scales = new Map(); #ready = null;
+  #root; #cache = new WeakMap(); #health = DOCK_HEALTH.initial; #healthTimer = 0; #foldTimer = 0; #startedAt = performance.now(); #readyAt = 0; #hover = null; #hoverTimer = 0; #pinned = null; #frame = 0; #focusBack = null; #decisions = null; #decisionsLoading = null; #scales = new Map(); #ready = null;
 
   connectedCallback() {
+    if (!this.#life.open) this.#life = new Scope();
     addEventListener('plumb:updated', this.#updated);
     // connected again after a move (a page that re-parents <html>'s children): the root it already has is drawn afresh;
     // attachShadow a second time throws (docs/invariants/overlay.md #5)
@@ -379,14 +489,14 @@ class PlumbOverlay extends HTMLElement {
         <button class="pick" type="button" aria-pressed="false" aria-label="${DOCK.pick}" title="${DOCK.pickTitle}">${ICON.pick}</button>
       </div>
       <span class="announce" aria-live="polite" style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></span>`;
-    this.#$('.pick').addEventListener('click', () => this.#armed && this.#sticky ? this.#disarm() : this.#arm(true));
+    this.#$('.pick').addEventListener('click', () => this.#armed && this.#sticky ? this.#disarm() : this.#arm('stick'));
     this.#$('.retry').addEventListener('click', () => this.#retryNow());
     this.#blueprint = new Blueprint(this, this.#root, {
       onState: state => this.#blueprintState(state),
       // the list (or a click blueprint took) picked an element: the X-ray shows it and holds it
       onSelect: el => { if (el) this.#xray?.hold(el); else this.#xray?.release(); },
       // a page read through proves the server is ready: the dock says so now, not at the next health poll
-      onProgress: progress => { this.#bp.progress = progress; if (progress.total && progress.read === progress.total && this.#health === 'starting') this.#health = 'ready'; this.#dock(); if (progress.total && progress.read === progress.total) this.#announce(this.#blueprintSays()); },
+      onProgress: progress => { this.#bp.progress = progress; if (progress.total && progress.read === progress.total && this.#health === 'starting') this.#send('ready'); this.#dock(); if (progress.total && progress.read === progress.total) this.#announce(this.#blueprintSays()); },
       // craft: the engine measures the theme's tokens from the same decisions the choosers use (asked for on first use)
       theme: { decisions: () => { if (!this.#decisions) this.#scaleOf('spacing'); return this.#decisions; } },
     });
@@ -400,7 +510,7 @@ class PlumbOverlay extends HTMLElement {
     this.#text = new TextEditor(this.#root, { editing: (on, rect) => { if (on) { this.claim('task'); this.#help.hint('words'); } this.#blueprint?.editing(on, rect); }, wrote: (result, text) => this.#history.wrote(result, text), heard: () => this.#history.resumed, announce: text => this.#announce(text), changed: () => this.#dock(),
       inBlueprint: () => !!this.#blueprint?.active, blueprint: () => setTimeout(() => this.#blueprint?.enter({ instant: true }), 120) });
     this.#ready = new Readiness(this.#root, { dock: this.#$('.dock'), onOpen: () => this.changed?.() });
-    requestAnimationFrame(() => requestAnimationFrame(() => this.#$('.dock').removeAttribute('data-enter')));
+    this.#life.frame(() => this.#life.frame(() => this.#$('.dock').removeAttribute('data-enter')));
     this.#poll();
     // which bottom corner the dock takes: checked when the view or the route changes, and every few seconds, since a
     // page can render a control into the corner at any time
@@ -478,12 +588,13 @@ class PlumbOverlay extends HTMLElement {
       if (!read) readAt = 0;
       if (readAt && performance.now() - readAt >= QUIET && performance.now() - since >= QUIET) return this.forgetResume();
       if (Date.now() - at > 15000) return this.forgetResume();
-      setTimeout(check, 250);
+      this.#life.timeout(check, 250);
     };
-    setTimeout(check, 250);
+    this.#life.timeout(check, 250);
   }
 
   disconnectedCallback() {
+    this.#era++;
     removeEventListener('plumb:updated', this.#updated);
     this.#blueprint?.destroy();
     this.#ready?.destroy();
@@ -500,6 +611,7 @@ class PlumbOverlay extends HTMLElement {
     removeEventListener('hashchange', this.#sideSoon);
     removeEventListener('popstate', this.#sideSoon);
     clearInterval(this.#sideTimer); clearTimeout(this.#sideSoonTimer);
+    this.#life.end();
   }
 
   // Where along the bottom the dock sits: the end corner, unless the page has something to press under it; then the
@@ -536,7 +648,7 @@ class PlumbOverlay extends HTMLElement {
   // design site's X-ray page runs). This adapter tells it what your page is: names from your components, places from
   // the stamps, your theme's steps, and writes through the engine (the class showing now, variants.js; located in your
   // code, locate.js; written by the server's swaps, one Undo group per change).
-  #xray = null; #xrayByAlt = false; #xrayResults = null;
+  #xray = null; #xrayResults = null;
   // the X-ray pinned by an Alt-click outside Blueprint: up until a plain click on the page (not on plumber) or Esc
   #xrayPinOff = null;
   #xrayGone = null; // ends what the X-ray listens for while it is up
@@ -734,9 +846,11 @@ class PlumbOverlay extends HTMLElement {
     if (!fresh && this.#marksCache.has(element)) return this.#marksCache.get(element);
     const stamp = placeOf(element);
     if (stamp) this.#readCounts.set(stamp, this.#readCounts.get(stamp) + 1 || 1);
+    const era = this.#era;
     const promise = (async () => {
       const found = await locate(element, { explain: true, batch: true });
       if (!found?.file) return { status: 'unplaced', outsideSource: found?.reason === 'resolve-refusal' && !!found.detail?.file, file: found?.detail?.file };
+      if (era !== this.#era) return { status: 'error' };
       this.#learnSource(element, found);
       return this.#readAt(found, element, { want: 'marks', computed, batch: true });
     })().catch(error => ({ status: error?.starting ? 'starting' : 'error' }));
@@ -810,16 +924,17 @@ class PlumbOverlay extends HTMLElement {
       || (!element.matches?.('button, a[href], input, select, textarea, summary, label, option') && getComputedStyle(element).cursor === 'pointer');
     if (!candidate) return;
     this.#sourced.add(element);
+    const era = this.#era;
     const key = `${found.file}:${found.line}:${found.column}`;
     let structure = this.#structures.get(key);
     if (!structure) {
       this.#asking++;
-      structure = request('structure', { file: found.file, line: found.line, column: found.column }, { batch: true }).catch(() => null).finally(() => { this.#asking--; this.#tellSourced(); });
+      structure = request('structure', { file: found.file, line: found.line, column: found.column }, { batch: true }).catch(() => null).finally(() => { if (era !== this.#era) return; this.#asking--; this.#tellSourced(); });
       this.#structures.set(key, structure);
       structure.then((s) => { if (!s || s.error) this.#structures.delete(key); });
     }
     structure.then((s) => {
-      if (!s || s.error) return;
+      if (era !== this.#era || !s || s.error) return;
       setSource(element, s);
       this.#landed.add(element);
       this.#tellSourced();
@@ -893,7 +1008,7 @@ class PlumbOverlay extends HTMLElement {
     // the X-ray is blueprint's way of showing an element (Alt+B), for the whole page; it leaves with it
     if ((state === 'leaving' || state === 'off') && this.#xray) this.#toggleXray();
     if (state === 'on' && !this.#xray && !this.#blueprint?.scope) this.#toggleXray();
-    if (state === 'on') this.#xrayByAlt = false;
+    if (state === 'on') this.#sendXray('taken');
     if (state === 'entering') this.#bp.progress = null;
     // blueprint is the person's own page, dimmed: the overlay's cards keep the scheme they have everywhere else
     // one owner of the screen: the setup callout steps aside for Blueprint; the hint only when no card is open (the card
@@ -921,14 +1036,17 @@ class PlumbOverlay extends HTMLElement {
   // ── the dock: what Plumb is doing ─────────────────────────
   // Health never queues behind reads, so asking is cheap: every second while starting or unreachable, then every ten.
   async #poll() {
+    const era = this.#era;
     let next = this.#health;
-    try {
-      const h = await request('health', {});
+    let h = null, failure = null;
+    try { h = await request('health', {}); } catch (error) { failure = error ?? {}; }
+    if (era !== this.#era) return; // taken off the page while it asked
+    if (failure) { next = failure.failed ? 'failed' : failure.starting ? 'starting' : 'lost'; this.#reason = failure.message ?? ''; }
+    else {
       // 'invalid': it was running and stopped. It says whether it is trying again on its own or waits for your fix
       next = h?.status === 'ready' ? 'ready' : h?.status === 'invalid' ? (h.needs === 'edit' ? 'broken' : 'stopped') : h?.status === 'failed' ? 'failed' : 'starting';
       this.#reason = h?.diagnostic ?? h?.error ?? ''; this.#reading = h?.wholeApp === 'building'; this.#heal = h?.healing ?? null;
     }
-    catch (error) { next = error?.failed ? 'failed' : error?.starting ? 'starting' : 'lost'; this.#reason = error?.message ?? ''; }
     if (next === 'lost' && this.#health !== 'lost') this.#lostSince = performance.now();
     // back from a stop: said once, then the dock folds as usual
     if (next === 'ready' && (this.#health === 'stopped' || this.#health === 'broken')) { this.#backAt = performance.now(); this.#readyAt = 0; }
@@ -938,16 +1056,18 @@ class PlumbOverlay extends HTMLElement {
     if (next === 'ready' && !pageHydrated() && performance.now() - this.#startedAt < 30000) next = 'starting';
     if (next !== this.#health) this.#blueprint?.healthChanged(next);
     if (next === 'ready' && this.#health !== 'ready') this.#ready?.read();
-    this.#health = next; this.#dock();
+    this.#heard(next); this.#dock();
     this.#healthTimer = setTimeout(() => this.#poll(), next === 'failed' || next === 'broken' || next === 'ready' && !this.#reading ? TIMING.healthReady : TIMING.healthStarting);
   }
-  #reason = ''; #heal = null; #lostSince = 0; #backAt = 0; #retrying = false;
+  #reason = ''; #heal = null; #lostSince = 0; #backAt = 0;
   /** "Try now": the server starts its reading again at once; the dock says it is trying until health answers. */
   async #retryNow() {
-    if (this.#retrying) return;
-    this.#retrying = true; this.#dock();
+    if (!this.#sendRetry('retry')) return;
+    const era = this.#era;
+    this.#dock();
     try { await post('heal', {}); } catch { /* health says how it went */ }
-    this.#retrying = false;
+    if (era !== this.#era) return;
+    this.#sendRetry('answered');
     clearTimeout(this.#healthTimer); this.#poll();
   }
   // ready for pages while the whole-app list is still being read (the worker's `wholeApp`): the line says so until it is done
@@ -971,7 +1091,7 @@ class PlumbOverlay extends HTMLElement {
     // a start that runs long says why it may, then where to look; the count keeps going
     const startWords = seconds >= TIMING.startStuck ? DOCK.startingStuck : seconds >= TIMING.startLong ? DOCK.startingLong : DOCK.starting;
     const retryIn = this.#heal?.at ? Math.max(0, Math.ceil((this.#heal.at - Date.now()) / 1000)) : null;
-    const trying = this.#retrying || this.#heal?.now || retryIn === 0;
+    const trying = this.#retry === 'trying' || this.#heal?.now || retryIn === 0;
     const lostFor = Math.round((now - this.#lostSince) / 1000);
     const text = {
       select: DOCK.select,
@@ -1011,10 +1131,12 @@ class PlumbOverlay extends HTMLElement {
   }
   read(element, fresh = false, signal) {
     if (!signal && !fresh && this.#cache.has(element)) return this.#cache.get(element);
+    const era = this.#era;
     const promise = (async () => {
       const found = await locate(element, { explain: true, signal });
       if (!found?.file) return { status: 'unplaced', tag: element.localName, ...unplaced(found) };
       const state = await this.#readAt(found, element);
+      if (era !== this.#era) return state;
       // craft: the mentor's rules read on the element itself join its reading, so the Alt card shows them too. They
       // carry their suggestion in words here; picking and writing one is the blueprint chooser's (POST swap)
       if (state?.status === 'ready') state.marks = this.#craftFor(element, state.marks);
@@ -1194,24 +1316,24 @@ class PlumbOverlay extends HTMLElement {
   #onKeyUp = event => { if (event.key === 'Alt' && !this.#sticky) this.#disarm(); };
   // The pointer says Alt is held when the keyboard didn't: armed now, and this very event is handled as armed (the
   // listeners arming adds don't hear the event that added them). Armed this way, a pointer event without Alt lets go.
-  #byPointer = false;
   #altSeen = event => {
     if (!event.altKey) { if (this.#armed && this.#byPointer && !this.#sticky) this.#disarm(); return; }
     if (this.#armed || this.#ours(event) || event.metaKey || event.ctrlKey) return;
-    this.#arm(); this.#byPointer = true;
+    this.#arm('point');
     if (event.type === 'pointermove') this.#onMove(event);
     else if (event.type === 'pointerdown') this.#swallow(event);
     else this.#onClick(event);
   };
 
-  #arm(sticky = false) {
+  // how: 'hold' (the Alt key), 'point' (a pointer event with Alt held), 'stick' (the pick button)
+  #arm(how = 'hold') {
     this.#ready?.dismiss();
-    if (this.#armed) { if (sticky) { this.#sticky = true; this.#dock(); } return; }
-    this.#armed = true; this.#sticky = sticky; this.#byPointer = false;
+    if (this.#armed) { if (how === 'stick' && this.#sendAlt('stick')) this.#dock(); return; }
+    this.#sendAlt(how === 'stick' ? 'stick' : how === 'point' ? 'point' : 'hold');
     // Alt is the X-ray outside Blueprint too: held, the element under the pointer is drawn on and said, the same card
     // Blueprint shows; let go, it leaves (Blueprint's own X-ray stays)
-    if (!this.#xray && !this.#blueprint?.active) { this.#toggleXray(); this.#xrayByAlt = true; }
-    else if (this.#xrayPinOff) { this.#xrayPinOff(); this.#xray?.release(); this.#xrayByAlt = true; } // Alt again: hover leads
+    if (!this.#xray && !this.#blueprint?.active) { this.#toggleXray(); this.#sendXray('byAlt'); }
+    else if (this.#xrayPinOff) { this.#xrayPinOff(); this.#xray?.release(); this.#sendXray('byAlt'); } // Alt again: hover leads
     this.toggleAttribute('data-armed', true); // the drawings on the page step out of the pointer's way
     this.#help?.hint('inspect');
     this.#blueprint?.yieldInput(true);
@@ -1230,10 +1352,10 @@ class PlumbOverlay extends HTMLElement {
   }
   #disarm = () => {
     if (!this.#armed) return;
-    this.#armed = false; this.#sticky = false; this.#byPointer = false; clearTimeout(this.#hoverTimer); this.removeAttribute('data-walking'); this.#walkBox(null);
+    this.#sendAlt('let'); clearTimeout(this.#hoverTimer); this.removeAttribute('data-walking'); this.#walkBox(null);
     // an X-ray Alt opened goes with Alt, unless changes are waiting in it: then it stays, pinned, for Sync or Put back (a
     // drag made with Alt held lost its change the moment Alt was let go, seen on Relay 2026-11-22)
-    if (this.#xrayByAlt) { this.#xrayByAlt = false; if (this.#xray && !this.#blueprint?.active) { if (this.#xray.pending) this.#pinXray(); else this.#toggleXray(); } }
+    if (this.#xrayByAlt) { this.#sendXray('taken'); if (this.#xray && !this.#blueprint?.active) { if (this.#xray.pending) this.#pinXray(); else this.#toggleXray(); } }
     this.removeAttribute('data-armed');
     this.#blueprint?.yieldInput(false);
     this.#hover?.controller.abort();
@@ -1245,7 +1367,7 @@ class PlumbOverlay extends HTMLElement {
     document.documentElement.style.removeProperty('cursor');
     // leave no residue: a page whose <html> had no style attribute gets none back, now and once events settle
     this.#tidyHtml();
-    requestAnimationFrame(() => this.#tidyHtml());
+    this.#life.frame(() => this.#tidyHtml());
     this.#hover = null;
     this.#showReticle(this.#pinned?.element ?? null);
     this.#$('.tag').hidden = true;
@@ -1359,7 +1481,7 @@ class PlumbOverlay extends HTMLElement {
     // the X-ray steps aside while Blueprint reads one element: Blueprint steps aside for the card instead
     if (this.#blueprint?.active) this.#blueprint.leave({ instant: true });
     if (!this.#xray) this.#toggleXray();
-    this.#xrayByAlt = false; this.#disarm();
+    this.#sendXray('taken'); this.#disarm();
     this.#xray?.hold(element);
     if (!this.#blueprint?.active) this.#pinXray();
   }
@@ -1378,7 +1500,7 @@ class PlumbOverlay extends HTMLElement {
       // with it, and the X-ray stays while the card is pinned: a click elsewhere on the page or Esc puts it away.
       this.#ready?.dismiss();
       if (this.#xray) {
-        this.#xrayByAlt = false; this.#disarm();
+        this.#sendXray('taken'); this.#disarm();
         this.#xray.hold(element);
         if (!this.#blueprint?.active) this.#pinXray();
         return;
@@ -1479,8 +1601,9 @@ class PlumbOverlay extends HTMLElement {
     if (!this.#blueprint?.active) this.dataset.scheme = groundIsDark(element) ? 'dark' : 'light';
     this.#showReticle(element);
     // Picks and previews belong to this pin; the cached reading stays as the server said it.
+    const era = this.#era;
     p.state = structuredClone(await this.read(element));
-    if (this.#pinned !== p) return;
+    if (era !== this.#era || this.#pinned !== p) return;
     this.#renderWidget(true);
     this.#follow();
     // The page can follow along (a host might dim around the part being read): which element is pinned, and when not.
@@ -1540,11 +1663,11 @@ class PlumbOverlay extends HTMLElement {
           <button class="btn plain copy">Copy for agent</button><button class="btn primary write"></button></div>`
         : `<div class="read short"><p class="empty">${s.status === 'unplaced' ? code(s.message) : esc(s.message)}</p></div>`}
     </div>`;
-    if (opening) { w.dataset.state = 'opening'; requestAnimationFrame(() => requestAnimationFrame(() => { w.dataset.state = 'open'; })); }
+    if (opening) { w.dataset.state = 'opening'; this.#life.frame(() => this.#life.frame(() => { w.dataset.state = 'open'; })); }
     this.#bindWidget();
     if (ready) { this.#drawDiagram(); this.#render(); this.#renderText(); this.#updateSync(); }
     this.#placeWidget();
-    if (opening) { w.querySelector('.card').focus({ preventScroll: true }); setTimeout(() => this.#light(), TIMING.light); }
+    if (opening) { w.querySelector('.card').focus({ preventScroll: true }); this.#life.timeout(() => this.#light(), TIMING.light); }
   }
 
   #notes(s) {
@@ -1700,7 +1823,7 @@ class PlumbOverlay extends HTMLElement {
     p.active = (i + n) % n;
     const read = this.#$('.read');
     read.classList.add('swapping');
-    setTimeout(() => { if (this.#pinned !== p) return; this.#render(); read.classList.remove('swapping'); }, TIMING.swap / 2);
+    this.#life.timeout(() => { if (this.#pinned !== p) return; this.#render(); read.classList.remove('swapping'); }, TIMING.swap / 2);
     this.#markCurrent(); this.#light();
   }
 
@@ -1708,7 +1831,7 @@ class PlumbOverlay extends HTMLElement {
     const p = this.#pinned; p.zoom = z;
     this.#root.querySelectorAll('.z').forEach(o => o.setAttribute('aria-pressed', String(Number(o.dataset.z) === z)));
     const d = this.#$('.diagram'); d.classList.add('swapping');
-    setTimeout(() => { if (this.#pinned !== p) return; this.#drawDiagram(); d.classList.remove('swapping'); }, TIMING.swap / 2);
+    this.#life.timeout(() => { if (this.#pinned !== p) return; this.#drawDiagram(); d.classList.remove('swapping'); }, TIMING.swap / 2);
   }
 
   // ── the reading line ─────────────────────────────────────
@@ -1774,12 +1897,14 @@ class PlumbOverlay extends HTMLElement {
   #scaleOf(family) {
     if (!this.#decisions) {
       // Plumb may still be starting: a failed or empty answer is asked again on the next card, never cached as "no scale".
+      const era = this.#era;
       this.#decisionsLoading ??= request('decisions', {}).then(d => {
+        if (era !== this.#era) return;
         if (!Array.isArray(d)) throw new Error('no decisions yet');
         this.#decisions = d; this.#scales.clear();
         if (this.#pinned?.state?.status === 'ready') this.#refresh();
         this.#blueprint?.themeChanged(); // craft: suggestions can now name the theme's tokens
-      }).catch(() => { this.#decisionsLoading = null; });
+      }).catch(() => { if (era === this.#era) this.#decisionsLoading = null; });
       return [];
     }
     if (this.#scales.has(family)) return this.#scales.get(family);
@@ -1883,7 +2008,7 @@ class PlumbOverlay extends HTMLElement {
 
   #refresh() {
     const p = this.#pinned;
-    requestAnimationFrame(() => { if (this.#pinned !== p) return; this.#drawDiagram(); this.#render(); this.#renderText(); this.#updateSync(); this.#light(); });
+    this.#life.frame(() => { if (this.#pinned !== p) return; this.#drawDiagram(); this.#render(); this.#renderText(); this.#updateSync(); this.#light(); });
   }
 
   #writable() { return this.#pinned.state.marks.filter(m => m.synced && m.choices[m.pick]?.edit); }
@@ -2001,7 +2126,7 @@ class PlumbOverlay extends HTMLElement {
 
   // ── write: the same edits, in source ─────────────────────
   async #write() {
-    const p = this.#pinned, s = p.state;
+    const p = this.#pinned, s = p.state, era = this.#era;
     if (p.status?.kind === 'error' && p.status.stale) return this.#reread(p);
     const ids = this.#writable().map(m => ({ id: m.choices[m.pick].edit.id }));
     const texts = [...p.texts.values()];
@@ -2026,6 +2151,7 @@ class PlumbOverlay extends HTMLElement {
         try { this.wrote(await post('apply-text', { file: s.file, hash: now.hash, run: run.id, from: t.from, to: t.to }), `Wrote “${t.to}” to ${s.file.split('/').pop()}`); }
         catch (error) { if (t.node.isConnected) t.node.data = t.lead + t.to + t.trail; throw error; }
       }
+      if (era !== this.#era) return;
       await this.#reread(p, classes, text, texts.length > 0);
     } catch (error) {
       try { sessionStorage.removeItem(RESUME); } catch {}
@@ -2079,7 +2205,7 @@ class PlumbOverlay extends HTMLElement {
     const label = button.textContent;
     try { await navigator.clipboard.writeText(text); button.textContent = 'Copied ✓'; }
     catch { button.textContent = 'Copy failed'; }
-    setTimeout(() => { if (button.isConnected) button.textContent = label; }, 1200);
+    this.#life.timeout(() => { if (button.isConnected) button.textContent = label; }, 1200);
   }
 
   #$(selector) { return this.#root.querySelector(selector); }
