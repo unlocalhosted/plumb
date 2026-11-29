@@ -8191,6 +8191,29 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   needs; the skill's diff check lost no claim. I did the structural review myself; nobody else has read it yet.
 - **Media hooks:** the 0.8.0 release closed, as a list of names, before (verdict titles) and after.
 
+### 180. How much time tests and stalls cost, measured (2026-11-29)
+
+- **The itch:** the owner felt that running tests kept getting in the way of shipping, and that I stopped to ask
+  far too often: "dont wait for me to say yes to almost everything and keep getting stuck".
+- **How we found it:** a small Rust tool read every session record of this project (225 transcripts, 2.4 GB, in
+  about 2 seconds) and timed each command and each reply.
+- **What it showed:** a test was running for only 6% of the owner's waiting, but replies that ran a test took 39% of
+  it (median 14 minutes against 2). The time went to the loop around the tests: read the failure, fix, run again.
+  24% of commits touched tests. Separately, 22% of the owner's messages (455) did nothing but restart me: "yes",
+  "keep going", "why did you stop". The owner was watching in 314 of those and answered within 5 minutes.
+- **The system behind it:** the working rules grew by complaint. Each piece of work below the bar added a step
+  where the owner signs off (12 of them); each stall added a rule against asking (6). When they disagreed, I asked.
+  A quick tweak and a long task were also treated the same, so every layer of a task ended in a pause.
+- **What we chose:** a quick tweak stops after it's shown, and a task runs to its end. Instead of asking, I show
+  each step and keep going. Only four things wait for the owner: an outward step the request didn't name, new
+  spending, a film's script or render, and a request that can be read two opposite ways. Accuracy comes from my
+  own check before anything is shown. A small set of tests guards what was agreed and stops the work when it fails;
+  the rest are fixed in one batch before a release (23 red files took 41 minutes that way, against an 8.7-hour
+  reply that ran tests as it went). CI now runs only for a release tag, in every repository of the organisation.
+- **The proof, and what isn't proved yet:** the numbers above are from that one reading. Whether the new rules
+  work shows in the next weekly reading: restarts should fall from about 90 a week.
+- **Media hooks:** a chart of restarts per week, before and after; the 41-minute batch next to the 8.7-hour reply.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
