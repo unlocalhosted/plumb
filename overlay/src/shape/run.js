@@ -251,6 +251,34 @@ export function scaleWords(sc, root = 16) {
   return `every size is a whole number of ${tenthOf(sc.step)}px${of}: ${sc.on.map((o) => `${o.size} is ${o.n}`).join(', ')}.${sc.off.length ? ` Off it: ${sc.off.map((x) => `${x}px`).join(', ')}.` : ''}`;
 }
 
+// The job a colour does, as design systems name colours: the text most words are set in is `text`; another text
+// colour standing out more from the surface is `text-strong`, less is `text-muted`; a colour only links use is `link`;
+// the fill most boxes have is `surface`; a fill only buttons have is `accent`; a border colour is `border`. How much a
+// colour stands out is its contrast with the surface, by WCAG 2's relative luminance. A colour that does two jobs takes
+// the one that comes first in that order, since text is what a person reads.
+const lum = (hex) => {
+  const m = /^#([0-9a-f]{3,8})$/i.exec(hex ?? ''); if (!m) return null;
+  const h = m[1].length <= 4 ? m[1].split('').map((c) => c + c).join('') : m[1];
+  const ch = [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+};
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return x == null || y == null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+function jobs(palette) {
+  const all = [...palette].map(([hex, c]) => ({ hex, c, words: (as) => c.uses.filter((u) => as.includes(u.as)).reduce((n, u) => n + (u.words || 1), 0) }));
+  const surface = all.filter((x) => x.words(['surface'])).sort((a, b) => b.words(['surface']) - a.words(['surface']))[0]?.hex ?? '#ffffff';
+  const texts = all.filter((x) => x.words(['text', 'heading'])), body = texts.sort((a, b) => b.words(['text']) - a.words(['text']) || b.words(['heading']) - a.words(['heading']))[0];
+  const taken = new Map(), give = (x, job) => { const n = (taken.get(job) ?? 0) + 1; taken.set(job, n); x.c.name = `--color-${job}${n > 1 ? `-${n}` : ''}`; };
+  for (const x of all) {
+    if (x === body) give(x, 'text');
+    else if (x.words(['text', 'heading'])) { const mine = contrast(x.hex, surface), its = contrast(body.hex, surface); give(x, mine == null || its == null ? 'text' : mine > its ? 'text-strong' : 'text-muted'); }
+    else if (x.words(['link'])) give(x, 'link');
+    else if (x.hex === surface) give(x, 'surface');
+    else if (x.words(['accent'])) give(x, 'accent');
+    else if (x.words(['surface'])) give(x, 'surface');
+    else give(x, 'border');
+  }
+}
+
 // The page's own design system, written as tokens (section 29). Every primitive gives one part: the roles give the
 // names, the type scale and the root give the rem values, the steps give the spaces, the boxes give fills, borders
 // and corners. Each role's value is the one it uses most; how much of the page those values cover is said, and so is
@@ -266,9 +294,10 @@ export function formatSystem(data) {
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   const typeNote = (`  /* Type, in rem of the ${root}px root. ${sc ? cap(scaleWords(sc, root)) : 'No type scale that chance could not have made.'} */`);
   const spaceLines = [];
-  // Colours are a palette the roles share: each colour named after the first role (in the order above) that uses it,
-  // and every role, and every box, points at one. A page with few colours shows it at once.
-  const palette = new Map(), colourOf = (hex, who) => { if (!hex) return null; if (!palette.has(hex)) palette.set(hex, { name: `--color-${who}`, users: [] }); palette.get(hex).users.push(who); return `var(${palette.get(hex).name})`; };
+  // Colours are a palette the roles share, and every role and every box points at one. A page with few colours
+  // shows it at once. Each colour is named by the job it does, as a design system names it, and not by the first role
+  // that happens to use it: see `jobs` below. Until all are known, a role points at a stand-in.
+  const palette = new Map(), colourOf = (hex, who, as = 'text', words = 0) => { if (!hex) return null; if (!palette.has(hex)) palette.set(hex, { key: `@@${palette.size}@@`, users: [], uses: [] }); const c = palette.get(hex); c.users.push(who); c.uses.push({ as, who, words }); return `var(${c.key})`; };
   const textLines = [];
   for (const x of text) {
     const [family, , weight, ink] = (x.looks[0].look ?? '').split('|'), s = slug(x.name), size = x.looks[0].size ?? x.size;
@@ -277,7 +306,7 @@ export function formatSystem(data) {
     // line height as a ratio of the size, letter spacing in em: both follow the size wherever the role is used
     if (lead) textLines.push(`  --${s}-line-height: ${+(lead / size).toFixed(3)};  /* ${px(lead)} */`);
     if (Math.abs(track) >= 0.05) textLines.push(`  --${s}-letter-spacing: ${+(track / size).toFixed(3)}em;  /* ${px(track)} */`);
-    textLines.push(`  --${s}-color: ${colourOf(ink, s)};`);
+    textLines.push(`  --${s}-color: ${colourOf(ink, s, x.kind === 'link' ? 'link' : x.kind === 'heading' ? 'heading' : 'text', x.words)};`);
   }
   // spaces
   const steps = new Map(); for (const [way, list] of [['across', r.steps?.across ?? []], ['down', r.steps?.down ?? []]]) for (const [v, n] of list) { const k = tenthOf(v), e = steps.get(k) ?? steps.set(k, { v: k, across: 0, down: 0 }).get(k); e[way] += n; }
@@ -293,15 +322,17 @@ export function formatSystem(data) {
   const boxLines = [];
   for (const x of boxes) {
     const [, fill, edge, corner] = (x.looks[0].look ?? '').split('|'), s = slug(x.name);
-    if (fill) boxLines.push(`  --${s}-fill: ${colourOf(fill.replace(/\/(\d+)%$/, (m, a) => `${Math.round(Number(a) * 2.55).toString(16).padStart(2, '0')}`), s)};`);
-    if (edge) { const [w, c] = edge.split(' '); boxLines.push(`  --${s}-border: ${w} solid ${colourOf(c, `${s}-border`)};`); }
+    if (fill) boxLines.push(`  --${s}-fill: ${colourOf(fill.replace(/\/(\d+)%$/, (m, a) => `${Math.round(Number(a) * 2.55).toString(16).padStart(2, '0')}`), s, x.name.startsWith('Button') ? 'accent' : 'surface', x.pieces)};`);
+    if (edge) { const [w, c] = edge.split(' '); boxLines.push(`  --${s}-border: ${w} solid ${colourOf(c, `${s}-border`, 'border', x.pieces)};`); }
     if (corner !== undefined && corner !== '') boxLines.push(`  --${s}-radius: ${Number(corner) > 999 ? '9999px' : `${corner}px`};${Number(corner) > 999 ? '  /* round ends */' : ''}`);
   }
-  const colours = [...palette].map(([hex, c]) => `  ${c.name}: ${hex};${c.users.length > 1 ? `  /* ${c.users.length} roles: ${[...new Set(c.users)].join(', ')} */` : ''}`);
-  out.splice(out.indexOf(':root {') + 1, 0, `  /* Colours: ${many(palette.size, 'colour', 'colours')} for its text and boxes */`, ...colours, '');
+  jobs(palette);
+  const colours = [...palette].map(([hex, c]) => `  ${c.name}: ${hex};  /* ${[...new Set(c.users)].join(', ')} */`);
+  out.splice(out.indexOf(':root {') + 1, 0, `  /* Colours: ${many(palette.size, 'colour', 'colours')} for its text and boxes, each named by the job it does */`, ...colours, '');
   out.push(typeNote, ...textLines, ...spaceLines);
   if (boxLines.length) out.push('', '  /* Boxes */', ...boxLines);
   out.push('}', '');
+  for (const [, c] of palette) for (let k = 0; k < out.length; k++) out[k] = out[k].split(c.key).join(c.name);
   // how much of the page these cover, and what is off them
   const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + (x.looks[0].pieces ?? 0), 0);
   out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);

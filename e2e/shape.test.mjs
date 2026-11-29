@@ -173,6 +173,8 @@ test('--system writes the roles as CSS custom properties, in rem of the page roo
   for (const line of ['--heading-1-size: 3rem;', '--heading-2-size: 1.125rem;', '--body-size: 0.875rem;', '--heading-2-weight: 600;', '--body-line-height: 1.5;']) assert.ok(r.stdout.includes(line), `${line}\n${r.stdout}`);
   // roles that share a colour point at one colour token
   assert.match(r.stdout, /--heading-2-color: var\(--color-[a-z0-9-]+\);/);
+  // and a colour is named by its job: the text most words are set in is the text colour
+  assert.ok(r.stdout.includes('--body-color: var(--color-text);'), r.stdout);
   assert.match(r.stdout, /^:root \{$/m);
 });
 
