@@ -40,9 +40,12 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
     // the first screen as pixels, for where the eye is pulled
     await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
-    const shot = await page.screenshot({ type: 'png' });
+    // twice, a moment apart: a page that moves gives two pictures, and a stop that changes place between them is
+    // not one to lean on. The page's own movement is the measure; no margin is picked.
+    const shot = await page.screenshot({ type: 'png' }); await page.waitForTimeout(400);
+    const again = await page.screenshot({ type: 'png' });
     const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);
-    read.shot = shot; read.tall = 900;
+    read.shot = shot; read.again = again; read.tall = 900;
     if (keep) read.page = page; else await page.close();
     return read;
   };
@@ -56,13 +59,13 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     for (const b of press) { const held = things.filter((t) => t !== b && t.kind !== 'box' && inside(t, b)); if (!b.text) b.text = held.find((t) => t.text)?.text ?? null; for (const t of held) t.gone = true; }
     things = things.filter((t) => !t.gone);
     if (things.length < 3) return null;
-    const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
+    const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), second = d.again ? stops(pull(png(d.again)), things, 5) : order, sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
     const texts = things.filter((t) => t.kind === 'text' && t.size), head = texts.length ? texts.reduce((a, t) => (t.size > a.size ? t : a)) : null;
-    return { stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o) => ({ kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, share: o.share, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
+    return { stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, share: o.share, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
       on: { pressed: sum((t) => PRESS.has(t.does)), pictures: sum((t) => t.kind === 'picture' && !PRESS.has(t.does)), text: sum((t) => t.kind === 'text' && !PRESS.has(t.does)) },
       head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 }, map: p };
   };
-  data.eye = seenAt(data); delete data.shot; if (narrow) delete narrow.shot;
+  data.eye = seenAt(data); delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
   // --picture <name>: the reading drawn over the page itself. <name>-recipe.png is the whole page with the lines its
   // things keep (blue where they start, green where they are centred, violet where they end), its columns as bands,
   // and each miss outlined in red with what it is off by. <name>-eye.png is the first screen with the pull as a red
@@ -155,6 +158,8 @@ export function formatShape(data) {
     out.push('', 'WHERE THE EYE IS PULLED  (the first screen, from its pixels; what stands out, not what is read)');
     if (flat) out.push(`  Nothing on this screen stands out much: the first stop pulls only ${e.stands.toFixed(1)} times as hard as the last of these, so their order means little.`);
     e.stops.forEach((s, k) => out.push(`  ${k + 1}. ${name(s)}${PRESS.has(s.does) ? ', which can be pressed' : ''}: ${pc(s.share)} of the screen's pull.`));
+    const loose = e.stops.map((s, k) => (s.held === false ? k + 1 : 0)).filter(Boolean);
+    if (loose.length) out.push(`  ${loose.length === 1 ? `Stop ${loose[0]} did` : `Stops ${loose.slice(0, -1).join(', ')} and ${loose[loose.length - 1]} did`} not hold ${loose.length === 1 ? 'its place' : 'their places'} between two looks a moment apart: the page is moving, and what is there pulls about as hard as its neighbours.`);
     out.push(`  Of the whole screen's pull: ${pc(e.on.pressed)} on what can be pressed, ${pc(e.on.pictures)} on pictures, ${pc(e.on.text)} on text that does nothing, ${pc(Math.max(0, 1 - e.on.pressed - e.on.pictures - e.on.text))} on bare ground and the edges of boxes.`);
     if (e.stands && !flat) out.push(`  The first stop pulls ${e.stands.toFixed(1)} times as hard as the last of these.`);
     if (e.head) out.push(`  The largest text ("${e.head.what.slice(0, 40)}", ${e.head.size}px) is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}.`);

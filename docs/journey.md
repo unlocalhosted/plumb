@@ -8089,7 +8089,8 @@ into its own browser. Your app isn't changed.", then the findings.
 - **The fix and the proof:** `plumber shape` reads a page of the project's dev server. The reading of three
   pages of the owner's app is the same before and after the move in every section but the eye's
   (`diff` of the saved printouts). In the eye's section the fifth stop on one page changed between runs: two
-  pictures pull almost equally, which is written down as a fault of the reading. The bench view opens and reads a saved
+  pictures pull almost equally. The reading now looks at the first screen twice, a moment apart, and says which
+  stops did not hold their place; on that page it named the fifth in one run of three. The bench view opens and reads a saved
   page with no errors. A thing with no words is now called by its spoken name, and a look says whether it sits
   on the open page or inside boxes.
 - **Media hooks:** the command's printout for the owner's problems page, and the two pictures it draws
