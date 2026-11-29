@@ -8406,6 +8406,25 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   distinct ones (from 79%).
 - **Media hooks:** the Twenty people table, its footer over the last row, before and after.
 
+### 183. A tooltip the page's HTML doesn't show (2026-11-29)
+
+- **The itch:** on Twenty, plumber said "This text is cut off and nothing shows the rest" in three places where
+  hovering the text shows all of it.
+- **The system behind it:** the check looked for a tooltip only in the HTML (`title`, `aria-label`,
+  `data-tooltip`). Twenty's tooltips are not in the HTML until they open. `OverflowingTextWithTooltip` opens one
+  from the text's own `onMouseEnter`. The members table puts an `<AppTooltip anchorSelect="#hover-text-…">` beside
+  the name, and it renders nothing while closed. Both are in React's component tree.
+- **What we tried:** finding the tooltip by component name. It works in an app's own code, but Twenty's UI kit
+  ships built and minified, so `OverflowingTextWithTooltip` appears as `Y`. Kept as one of the signs; it isn't
+  enough alone.
+- **The fix:** the check now also reads React's tree. It counts a hover handler on the cut text itself (a handler
+  on the row or cell around it doesn't count), a component named for a tooltip just above the text, and a tooltip
+  near it whose `anchorSelect` or `anchorId` points at it. It also counts react-tooltip's `data-tooltip-id`.
+- **The proof:** on Twenty's five pages with this check's findings, the three false alarms are gone and the three
+  real cut-offs (a column header, a date, a company name, none with a tooltip) are still found. The two local tests
+  for this check pass. On the answer key, plumber is now right on 93% of judged places and 92% of distinct ones.
+- **Media hooks:** a cut-off name in Twenty's members table, hovered, with its tooltip.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -10082,6 +10101,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Plumber no longer says two texts touch when one of them is hidden (cut off by an ellipsis, clipped away, or under
   a sticky footer). On Twenty that removes 22 false alarms, and plumber is right on 92% of judged places, up from 86%.
   [Entry 182](#182-words-that-only-looked-as-if-they-touched-2026-11-29)
+- Plumber no longer says a cut-off text has nothing showing the rest when React opens a tooltip for it on hover.
+  On Twenty that removes 3 more false alarms; plumber is right on 93% of judged places.
+  [Entry 183](#183-a-tooltip-the-pages-html-doesnt-show-2026-11-29)
 
 - The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
   change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title

@@ -541,8 +541,8 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
 - ~~**Text drawn over text, measured where it is hidden (22).**~~ Fixed 2026-11-29 (journey entry 182): only the part
   of the text in sight is measured, `inset()` clips cut where they say, and a fill counts in any colour space. The
   score on judged places is now 92%.
-- **Cut-off text with a tooltip (3).** Twenty shows the rest of a cut-off text in a hover tooltip
-  (`OverflowingTextWithTooltip`, `AppTooltip` anchored by id), which the check doesn't see.
+- ~~**Cut-off text with a tooltip (3).**~~ Fixed 2026-11-29 (journey entry 183): the check reads React's tree for
+  the text's own hover handler and for a tooltip that points at it. The score on judged places is now 93%.
 - **Corner radius on an icon (2).** "Concentric corners" judged an icon's `<svg>`, which has no drawn box.
 - **Hidden measuring rows (2).** "List can only grow sideways" flagged the invisible rows Twenty uses to measure
   its items.

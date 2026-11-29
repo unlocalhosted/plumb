@@ -1853,13 +1853,53 @@ export const fixedColumn = {
 const truncated = (el, s) => s.textOverflow === 'ellipsis' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1;
 const pathLike = (t) => /^\S+$/.test(t) && ((t.match(/[/\\]/g) ?? []).length >= 2 || /^[0-9a-f]{16,}$/i.test(t) || /^[\w-]+(?:\.[\w-]+){2,}$/.test(t));
 
+// A tooltip React keeps for a cut-off text, which the page's HTML doesn't show until it opens (Twenty, 2026-11-29): the
+// text's own hover handler, the text drawn inside a component named for a tooltip (OverflowingTextWithTooltip, a TooltipTrigger), or a tooltip near it
+// that points at it by selector or id (react-tooltip's anchorSelect="#hover-text-…", anchorId). A provider far up the
+// tree that only makes tooltips possible is not one.
+function tooltipFor(el) {
+  const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+  if (!key) return false;
+  // the cut text answers the pointer itself: a library's tooltip text, built and minified (Twenty's UI kit ships
+  // OverflowingTextWithTooltip as "Y"), opens its tooltip from its own onMouseEnter. Only the text's own handler counts:
+  // a row or cell around it that reacts to hover says nothing about this text
+  const own = el[key].memoizedProps;
+  if (own && (own.onMouseEnter || own.onPointerEnter || own.onMouseOver)) return true;
+  const nameOf = (f) => (typeof f.type === 'string' || !f.type ? '' : f.type.displayName || f.type.name || f.type.render?.displayName || f.type.render?.name || '');
+  for (let f = el[key].return, hosts = 0; f && hosts < 2; f = f.return) {
+    if (typeof f.type === 'string') { hosts++; continue; }
+    const name = nameOf(f);
+    if (/tooltip/i.test(name) && !/provider/i.test(name)) return true;
+  }
+  const points = (props) => {
+    if (!props || typeof props !== 'object') return false;
+    if (typeof props.anchorId === 'string' && props.anchorId === el.id) return true;
+    if (typeof props.anchorSelect === 'string') { try { return el.matches(props.anchorSelect); } catch { return false; } }
+    return false;
+  };
+  // tooltips beside it: the components under the nearest three boxes around it, a few hundred at most
+  for (let n = el, i = 0; n && n !== document.body && i < 3; n = n.parentElement, i++) {
+    const k = Object.keys(n).find((x) => x.startsWith('__reactFiber$'));
+    if (!k) continue;
+    const stack = [n[k].child];
+    for (let seen = 0; stack.length && seen < 300; seen++) {
+      const f = stack.pop();
+      if (!f) continue;
+      if (points(f.memoizedProps)) return true;
+      stack.push(f.sibling, f.child);
+    }
+  }
+  return false;
+}
+
 // #35. Truncate with intent: what is cut off shows in full on hover.
 export const truncateIntent = {
   id: 'craft/truncate-intent', family: 'craft', number: [35], owns: ['text-flow'], once: 'ancestor', reads: ['style'],
   check({ el, facts }, theme) {
     const s = facts.style(el);
     if (!truncated(el, s)) return [];
-    for (let n = el, i = 0; n && i < 3; n = n.parentElement, i++) if (n.hasAttribute('title') || n.hasAttribute('aria-label') || n.hasAttribute('data-tooltip')) return [];
+    for (let n = el, i = 0; n && i < 3; n = n.parentElement, i++) if (n.hasAttribute('title') || n.hasAttribute('aria-label') || n.hasAttribute('data-tooltip') || n.hasAttribute('data-tooltip-id')) return [];
+    if (tooltipFor(el)) return [];
     return [{
       ...say(this.id, {}),
       key: this.id, text: utility(el, 'truncate') ?? 'text-overflow', props: ['text-overflow'], value: 'ellipsis', n: 0,
