@@ -82,6 +82,8 @@ export function read(win) {
       // an element with no box of its own (display: contents) still shows what is inside it, and the browser's own
       // "is it visible" says no for it. One such wrapper round a whole app left the page read as empty.
       if (s.display !== 'contents' && c.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
+      // cut down to nothing, as words kept only for a screen reader are (`clip-path: inset(50%)`, `clip: rect(0 0 0 0)`)
+      if (/^inset\(50%/.test(s.clipPath) || /^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip)) continue;
       if (PICTURE.has(c.localName)) { if (big) push('picture', c, parent, r, null, clip); continue; }
       let here = parent, back = behind;
       const some = (r.width >= 3 || r.height >= 3) && r.width > 0.5 && r.height > 0.5 && !inline(s);
@@ -144,7 +146,8 @@ export function inkBox(parts) {
 
 // what a person types or picks in
 const FIELD = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="image"]):not([type="range"]):not([type="color"]):not([type="file"]), textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]';
-export const CARRIER ='a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], input, select, textarea, summary';
+const CHOSEN = '[aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current]:not([aria-current="false"])';
+export const CARRIER = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], input, select, textarea, summary';
 const bare = (h) => h.replace(/^www\./, '');
 // a link kept by the web archive points at the archive: the address it stood for is inside its path
 const real = (url) => { const m = url.host === 'web.archive.org' && /^\/web\/\d+[a-z_]*\/(https?:\/\/.+)$/.exec(url.pathname + url.search + url.hash); try { return m ? new URL(m[1]) : url; } catch { return url; } };
@@ -276,7 +279,10 @@ export function pieces(win, site, seen) {
     // field that fills most of it (a search bar with an icon beside its input)
     const fields = el.matches(FIELD) ? [el] : [...el.querySelectorAll(FIELD)], fr = fields.length === 1 && fields[0].getBoundingClientRect(), field = fields.length === 1 && (fields[0] === el || fr.width * fr.height >= area * 0.5);
     if (field) role = 'control';
-    rows.push({ look, words, role, field, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
+    // a box the markup says is switched on, picked or where the person is (a pressed toggle, a selected tab, the
+    // current page) is drawn to show a state, not to call for an action
+    const chosen = !field && [el, link].some((e) => e?.matches?.(CHOSEN));
+    rows.push({ look, words, role, field, chosen, ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
     els.push({ el, parts: null });
   });
   return { rows, els };

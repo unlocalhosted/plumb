@@ -360,14 +360,14 @@ async function main(): Promise<void> {
       return;
     }
     const { launchChromium } = await import('./craft-run.js');
-    const { shapeRun, shapeSite, formatShape, formatSite, formatSystem } = await import('../overlay/src/shape/run.js');
+    const { shapeRun, shapeSite, formatShape, formatSite, formatSystem, formatSiteSystem } = await import('../overlay/src/shape/run.js');
     // Several routes: the site's pages read together, each as it is and what they say differently (section 25)
     const routes = args.positionals.slice(1);
     if (routes.length > 1) {
       const browser = await launchChromium();
       let site;
       try { site = await shapeSite(browser, { ...ask, addresses: routes.map(r => new URL(r, args.values.url).href) }); } finally { await browser.close(); }
-      process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...site }, null, 2)}\n` : formatSite(site));
+      process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...site }, null, 2)}\n` : args.values.system ? formatSiteSystem(site) : formatSite(site));
       return;
     }
     const browser = await launchChromium();

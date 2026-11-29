@@ -125,7 +125,7 @@ export function survey(win, site, { live = false } = {}) {
   const picRows = picUnits.map(({ u, i }) => { const el = got.els[i].el; return { i, w: u.w, h: u.h, round: roundOf(el, u), press: !!el.closest?.('a[href], button, [role="button"]') }; });
   const picLook = new Map(picRows.map((p) => [p.i, `pic|${Math.round(p.w)}x${Math.round(p.h)}|${p.round ? 'round' : ''}`]));
   const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
-    boxRows.map((r) => ({ look: r.look, role: r.role, field: r.field, inner: holds(got.units[r.unit]), words: r.words })), picRows);
+    boxRows.map((r) => ({ look: r.look, role: r.role, field: r.field, chosen: r.chosen, inner: holds(got.units[r.unit]), words: r.words })), picRows);
   // A heading and what it heads (section 28). By the pure distance law a thing groups with the neighbour it is
   // nearer to, and past a ratio of about 1.5 the farther grouping is almost never seen (section 13). So a heading
   // should sit nearer to what it heads than to what comes before it. Three views: the markup says what is a heading,
@@ -196,7 +196,7 @@ export function survey(win, site, { live = false } = {}) {
     // and is not carried across something that stands in its way
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
     // the roles text plays, and headings against their levels (section 24)
-    roles: { list: played.roles, order: played.order, torn },
+    roles: { list: played.roles, order: played.order, torn, views: played.views },
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved,
@@ -209,7 +209,7 @@ export function survey(win, site, { live = false } = {}) {
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
-    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i)) ?? null),
+    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i)) ?? null), lookOf: got.units.map((u, i) => drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i) ?? null),
       // each piece of text with its role and size, so a second reading of the page can be set against this one
       sized: textRows.map(({ r, i }) => { const b = onPage(found.els[i].el); return [r.text, played.byLook.get(r.look) ?? null, r.size, r.look, Math.round(b.x), Math.round(b.y)]; }), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),

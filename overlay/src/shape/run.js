@@ -82,11 +82,22 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     // How many places compete for the eye. The pull that falls on the things is a share for each; the entropy of
     // those shares, as a power of two, is how many things pulling equally would be as spread as this screen is. One
     // clear focus gives a number near one; a screen where nothing leads gives a number near how many things it has.
+    // The page's main action (section 30). Fluent 2: "Only use one primary button in a layout for the most important
+    // action"; Android's TV buttons: "The more important the action is, the more emphasis its button should have", and
+    // a filled button has "the most visual impact". So the main action is a filled button, and one the first screen
+    // draws once or twice: a filled button repeated down a list (three or more alike) is that list's, not the page's.
+    // Of several, the largest. Then two views are set side by side: what the drawing says is the main action, and what
+    // the pixels pull to. It should pull harder than anything else that can be pressed.
+    const lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does));
+    const filledAll = pressed.filter(({ t }) => roleOf(t) === 'Button, filled'), alike = (x) => filledAll.filter((y) => lookOf(y.t) === lookOf(x.t)).length;
+    const filled = filledAll.filter((x) => alike(x) <= 2), act = filled.reduce((a, x) => (!a || x.t.w * x.t.h > a.t.w * a.t.h ? x : a), null);
+    const action = act && { what: act.t.text ?? null, named: act.t.named, box: { x: act.t.x, y: act.t.y, w: act.t.w, h: act.t.h }, stop: order.findIndex((o) => o.thing === act.k) + 1, share: share[act.k], filled: filled.length, others: filled.filter((x) => x !== act).map((x) => x.t.text ?? x.t.named ?? null),
+      louder: pressed.filter((x) => x !== act && share[x.k] > share[act.k]).sort((a, b) => share[b.k] - share[a.k]).map((x) => ({ what: x.t.text ?? x.t.named ?? null, role: roleOf(x.t), times: share[x.k] / Math.max(share[act.k], 1e-9) })) };
     const on = share.reduce((n, v) => n + v, 0), spread = on > 0 ? 2 ** share.reduce((h, v) => (v > 0 ? h - (v / on) * Math.log2(v / on) : h), 0) : null;
     return { spread: spread && { places: Math.round(spread * 10) / 10, of: things.length }, stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, role: roleOf(things[o.thing]), share: o.share, strength: o.peak / order[0].peak, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
       on: { pressed: sum((t) => PRESS.has(t.does)), pictures: sum((t) => t.kind === 'picture' && !PRESS.has(t.does)), text: sum((t) => t.kind === 'text' && !PRESS.has(t.does)) },
       head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 },
-      main: main && { what: main.text, role: top, stop: order.findIndex((o) => things[o.thing] === main) + 1 }, map: p };
+      main: main && { what: main.text, role: top, stop: order.findIndex((o) => things[o.thing] === main) + 1 }, action, pressable: pressed.length, map: p };
   };
   data.eye = seenAt(data); delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
   // --picture <name>: the reading drawn over the page itself. <name>-recipe.png is the whole page with the lines its
@@ -243,6 +254,42 @@ export function formatSite(site) {
   return out.join('\n') + '\n';
 }
 
+// One design system for several pages of a site (section 32): the token sheet of section 29, read from every page at
+// once. A role's looks are pooled across the pages, and each token takes the look the role uses most over all of them.
+// The type scale is the one the pages share; where they count differently, the one most pages count in. What the
+// pages say differently (a heading level drawn two ways, shared words drawn apart) is said at the end, as departures
+// from the sheet, page by page.
+export function formatSiteSystem(site) {
+  const read = site.pages.filter((p) => p.things); if (!read.length) return '/* Nothing is drawn on any of these pages. */\n';
+  const path = (a) => { try { return new URL(a).pathname; } catch { return a; } };
+  const names = new Map();
+  for (const p of read) for (const r of p.roles?.list ?? []) {
+    const m = names.get(r.name) ?? names.set(r.name, { ...r, pieces: 0, words: 0, looks: new Map(), on: [] }).get(r.name);
+    m.pieces += r.pieces; m.words += r.words ?? 0; m.on.push(path(p.address));
+    for (const l of r.looks) { const k = m.looks.get(l.look); if (k) k.pieces += l.pieces; else m.looks.set(l.look, { ...l }); }
+  }
+  const list = [...names.values()].map((m) => { const looks = [...m.looks.values()].sort((a, b) => b.pieces - a.pieces); return { ...m, looks, size: looks[0].size ?? m.size, weight: looks[0].weight ?? m.weight, w: looks[0].w ?? m.w, h: looks[0].h ?? m.h, drawn: looks[0].words ?? m.drawn }; });
+  // the roles in the order the first page that has each gives them
+  // ranked as on one page: headings by level, body, other text, links, controls, then boxes and pictures
+  const BOX = ['Field', 'Choice, selected', 'Button, filled', 'Button, outlined', 'Button', 'Button with no words', 'Card you can press', 'Panel', 'Shape', 'Icon', 'Avatar', 'Picture'];
+  const rank = (r) => (r.kind === 'heading' ? r.level : r.name === 'Body' ? 10 : r.kind === 'text' ? 11 + (r.size > (names.get('Body')?.size ?? 0) ? 0 : 1) : r.kind === 'link' ? 13 : r.kind === 'control' ? 14 : 20 + BOX.indexOf(r.name));
+  list.sort((a, b) => rank(a) - rank(b));
+  const byScale = new Map(); for (const p of read) { const k = p.recipe?.scale ? `${p.recipe.scale.kind}|${p.recipe.scale.step}|${p.recipe.root}` : 'none'; (byScale.get(k) ?? byScale.set(k, []).get(k)).push(p); }
+  const most = [...byScale.values()].sort((a, b) => b.length - a.length)[0][0];
+  const steps = { across: new Map(), down: new Map() }; for (const p of read) for (const way of ['across', 'down']) for (const [v, n] of p.recipe?.steps?.[way] ?? []) steps[way].set(v, (steps[way].get(v) ?? 0) + n);
+  const merged = { things: read.reduce((n, p) => n + p.things, 0), address: `${read.length} pages of ${new URL(read[0].address).host} (${read.map((p) => path(p.address)).join(', ')})`, roles: { list }, recipe: { ...most.recipe, steps: { across: [...steps.across], down: [...steps.down] } }, misses: { sizes: [], edges: [] } };
+  let out = formatSystem(merged).replace(' * Each value is the one that role uses most on this page. */', ' * Each value is the one that role uses most over all these pages. */');
+  const A = site.across, dep = [];
+  if (A.scales?.length) dep.push(`their type is counted ${A.scales.length} ways (${A.scales.map((x) => `${x.scale ? (x.scale.kind === 'ratio' ? `a ${x.scale.step} ratio` : `${x.scale.step}px steps`) : 'no scale'} on ${x.pages.map(path).join(', ')}`).join('; ')})`);
+  for (const r of A.roles) for (const w of r.ways.slice(1)) dep.push(`${r.name} is ${w.size}px${w.weight >= 600 ? ' bold' : ''} on ${w.pages.map(path).join(', ')}, where the sheet has ${r.ways[0].size}px`);
+  // the sheet's own heading levels out of order: a level drawn smaller than the one below it
+  const hs = list.filter((r) => r.kind === 'heading').sort((a, b) => a.level - b.level);
+  for (let k = 1; k < hs.length; k++) if (hs[k].size > hs[k - 1].size) dep.push(`${hs[k - 1].name} (${hs[k - 1].size}px, on ${hs[k - 1].on.join(', ')}) is smaller than ${hs[k].name} (${hs[k].size}px, on ${hs[k].on.join(', ')}), so the levels read the wrong way round across the site`);
+  for (const x of A.shared.slice(0, 6)) dep.push(`"${x.text.slice(0, 30)}" is drawn ${new Set(x.looks.map((l) => l.look)).size} ways across the pages`);
+  out += dep.length ? `/* Departures from this sheet: ${dep.join('; ')}. */\n` : '/* Every page keeps this sheet: each heading level, and every piece of text the pages share, is drawn alike on each. */\n';
+  return out;
+}
+
 // a type scale in words: the step, what it is of the root size the page sets, and what each size is
 const tenthOf = (v) => Math.round(v * 100) / 100;
 export function scaleWords(sc, root = 16) {
@@ -265,7 +312,9 @@ const lum = (hex) => {
 const contrast = (a, b) => { const x = lum(a), y = lum(b); return x == null || y == null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 function jobs(palette) {
   const all = [...palette].map(([hex, c]) => ({ hex, c, words: (as) => c.uses.filter((u) => as.includes(u.as)).reduce((n, u) => n + (u.words || 1), 0) }));
-  const surface = all.filter((x) => x.words(['surface'])).sort((a, b) => b.words(['surface']) - a.words(['surface']))[0]?.hex ?? '#ffffff';
+  // a fill that lets what is behind show through is a tint laid on a surface, not a surface (#rrggbbaa)
+  const see = (hex) => /^#[0-9a-f]{8}$/i.test(hex) && !/ff$/i.test(hex);
+  const surface = all.filter((x) => x.words(['surface']) && !see(x.hex)).sort((a, b) => b.words(['surface']) - a.words(['surface']))[0]?.hex ?? '#ffffff';
   const texts = all.filter((x) => x.words(['text', 'heading'])), body = texts.sort((a, b) => b.words(['text']) - a.words(['text']) || b.words(['heading']) - a.words(['heading']))[0];
   const taken = new Map(), give = (x, job) => { const n = (taken.get(job) ?? 0) + 1; taken.set(job, n); x.c.name = `--color-${job}${n > 1 ? `-${n}` : ''}`; };
   for (const x of all) {
@@ -273,6 +322,7 @@ function jobs(palette) {
     else if (x.words(['text', 'heading'])) { const mine = contrast(x.hex, surface), its = contrast(body.hex, surface); give(x, mine == null || its == null ? 'text' : mine > its ? 'text-strong' : 'text-muted'); }
     else if (x.words(['link'])) give(x, 'link');
     else if (x.hex === surface) give(x, 'surface');
+    else if (see(x.hex) && x.words(['surface', 'accent'])) give(x, 'tint');
     else if (x.words(['accent'])) give(x, 'accent');
     else if (x.words(['surface'])) give(x, 'surface');
     else give(x, 'border');
@@ -310,7 +360,8 @@ export function formatSystem(data) {
   }
   // spaces
   const steps = new Map(); for (const [way, list] of [['across', r.steps?.across ?? []], ['down', r.steps?.down ?? []]]) for (const [v, n] of list) { const k = tenthOf(v), e = steps.get(k) ?? steps.set(k, { v: k, across: 0, down: 0 }).get(k); e[way] += n; }
-  const sp = [...steps.values()].sort((a, b) => a.v - b.v);
+  // the spaces it repeats most, at most a dozen, in order of size
+  const sp = [...steps.values()].sort((a, b) => b.across + b.down - a.across - a.down).slice(0, 12).sort((a, b) => a.v - b.v);
   // The spaces are as the eye measures them, from the letters and not from the boxes, so they are not the values in
   // the code (a line's own leading sits inside them). They are said, and not written as tokens.
   if (sp.length) {
@@ -342,6 +393,15 @@ export function formatSystem(data) {
   const off = [...(sc?.off ?? []).map((v) => `${v}px text, off its type scale`), ...(data.misses?.sizes ?? []).map((f) => `${f.size}px text where text drawn the same is ${f.near}px ("${f.what.slice(0, 30)}")`), ...(data.misses?.edges ?? []).map((e) => `"${e.what.slice(0, 30)}", ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares`)];
   if (off.length) out.push(`/* Off the system: ${off.slice(0, 6).join('; ')}${off.length > 6 ? `; and ${off.length - 6} more` : ''}. */`);
   return out.join('\n') + '\n';
+}
+
+// the main action against the pull, in words (section 30): the first line is the one the short reading carries
+function actionLines(e, name, cut) {
+  const A = e.action, many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+  if (!A) return e.pressable ? [`  No button on the first screen is drawn as its main action: none of its ${many(e.pressable, 'thing', 'things')} that can be pressed is a filled button drawn once.`] : [];
+  const said = A.what ? `"${cut(A.what, 30)}"` : A.named ? `the button named "${cut(A.named, 30)}"` : 'a filled button with no words';
+  const out = [`  The main action the page draws is ${said}, ${A.stop ? `stop ${A.stop} of the eye` : 'not among the first five stops of the eye'}${A.louder.length ? `, and ${many(A.louder.length, 'other thing that can be pressed pulls', 'other things that can be pressed pull')} harder than it: ${A.louder.slice(0, 3).map((x) => `${x.what ? `"${cut(x.what, 24)}"` : 'a thing with no words'}${x.role ? ` (${x.role.toLowerCase()})` : ''}, ${x.times.toFixed(1)} times`).join('; ')}` : ', and it pulls harder than anything else that can be pressed'}.${A.filled > 1 ? ` ${A.filled} filled buttons on the first screen are drawn as main actions, and only one should be: the others are ${A.others.map((w) => (w ? `"${cut(w, 24)}"` : 'one with no words')).join(', ')}.` : ''}`];
+  return out;
 }
 
 export function formatShape(data) {
@@ -407,6 +467,10 @@ export function formatShape(data) {
       for (const w of R.order.worst.slice(0, 3)) out.push(`    h${w.high.level} "${cut(w.high.text, 30)}" is ${w.high.size}px, smaller than h${w.low.level} "${cut(w.low.text, 30)}" at ${w.low.size}px.`);
       if (R.order.wrong) out.push('    A small label over larger titles is often drawn this way on purpose. Then the drawing is right and the markup ranks the label above what it labels.');
     }
+    // the views against each other (section 31)
+    const V = R.views ?? {}, said = (v, what, deeds) => v && `${what}: ${Math.round(v.shared * 100)}% shared. ${deeds.one} is drawn ${v.ways < 1.05 ? 'one way' : `about ${v.ways.toFixed(1)} ways`}, and ${v.open < 1.05 ? `one look always tells ${deeds.which}` : `one look leaves about ${v.open.toFixed(1)} ${deeds.many} open`}`;
+    const vs = [said(V.text, 'how text is drawn and what it does', { one: 'Each thing text does', many: 'deeds', which: 'what it does' }), said(V.headings, 'how headings are drawn and their levels', { one: 'Each level', many: 'levels', which: 'the level' }), said(V.boxes, 'how boxes are drawn and what they do', { one: 'Each thing a box does', many: 'deeds', which: 'what it does' })].filter(Boolean);
+    if (vs.length) { out.push('  Views against each other (the part of what two views say together that each says of the other; 100% when one is the other renamed):'); for (const v of vs) out.push(`    ${v}.`); }
     // headings against the spaces round them (section 28)
     const T = R.torn ?? [];
     if (T.length) {
@@ -470,6 +534,7 @@ export function formatShape(data) {
     if (e.stands) out.push(`  The first stop pulls ${e.stands.toFixed(1)} times as hard as the last of these.`);
     if (e.head) out.push(`  The largest text ("${cut(e.head.what)}", ${e.head.size}px) is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}.`);
     if (e.main && e.main.what !== e.head?.what) out.push(`  The page's ${e.main.role} ("${cut(e.main.what)}") is ${e.main.stop ? `stop ${e.main.stop}` : 'not among the first five stops'}.`);
+    out.push(...actionLines(e, name, cut));
   }
   if (data.larger) {
     const L = data.larger, grew = (r) => (r.from ? r.to / r.from : 1);
@@ -501,6 +566,7 @@ export function formatShape(data) {
   if (R?.list?.length) { const hs = R.list.filter((r) => r.kind === 'heading').length, body = R.list.find((r) => r.name === 'Body'); const others = R.list.filter((r) => r.kind === 'text' && r.name !== 'Body').length, acts = ['link', 'control'].filter((k) => R.list.some((r) => r.kind === k)), boxes = R.list.filter((r) => r.kind === 'box'), pics = R.list.filter((r) => r.kind === 'picture'); short.push(`  Its text plays ${many(R.list.length - boxes.length - pics.length, 'role', 'roles')}${boxes.length ? `, its boxes ${boxes.length} (${boxes.map((b) => `${b.name.toLowerCase()} ×${b.pieces}`).join(', ')})` : ''}${pics.length ? `, its pictures ${pics.length} (${pics.map((b) => `${b.name.toLowerCase()} ×${b.pieces}`).join(', ')})` : ''}: ${[hs && `headings at ${many(hs, 'level', 'levels')}`, body && `body at ${body.size}px`, others && many(others, 'other kind of text', 'other kinds of text'), acts.length && acts.map((k) => `${k}s`).join(' and ')].filter(Boolean).join(', ')}.${R.torn?.length ? ` ${many(R.torn.length, 'heading sits', 'headings sit')} no nearer to what ${R.torn.length === 1 ? 'it heads' : 'they head'} than to what comes before.` : ''}${r.scale ? ` Its type sizes are ${r.scale.kind === 'ratio' ? `steps of a ${tenthOf(r.scale.step)} ratio` : `whole steps of ${tenthOf(r.scale.step)}px`}${r.scale.off.length ? `, all but ${r.scale.off.map((x) => `${x}px`).join(', ')}` : ''}.` : ''}${R.order.wrong ? ` ${R.order.wrong} of ${R.order.pairs} pairs of headings are drawn against their levels.` : ''}`); }
   if (B) short.push(`  It takes ${aScreen(B, data)} bits a screen to write this page down (${num(B.bits)} in all, ${each(B.bits, every(data))} a thing); its lines, steps and copies save ${Math.round(B.saves * 100)}% of what its places and spaces would take with none.`);
   if (data.eye) { const e = data.eye, first = e.stops[0], as = first.role ? `, ${/^[AEIOU]/.test(first.role) ? 'an' : 'a'} ${first.role.toLowerCase().replace(/^heading/, 'heading')}` : ''; short.push(`  The eye goes first to ${name(first)}${as}${e.main ? (e.main.stop === 1 ? `, which is the page's ${e.main.role}` : `; the page's ${e.main.role} ("${cut(e.main.what, 30)}") is ${e.main.stop ? `stop ${e.main.stop}` : 'not among the first five stops'}`) : e.head ? (e.head.stop === 1 ? ', which is also its largest text' : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.${e.spread ? ` The pull on the first screen is spread as if ${e.spread.places} things pulled equally, of ${e.spread.of}.` : ''}`); }
+  if (data.eye) { const a = actionLines(data.eye, name, cut)[0]; if (a) short.push(a); }
   if (data.larger) { const L = data.larger; short.push(L.under.length || L.swapped.length ? `  With the text size set to ${L.size}px, ${[...L.under.map((u) => `${u.name} becomes ${u.same ? 'the same size as' : 'smaller than'} the body`), ...L.swapped.map(([a, b]) => `${a} becomes smaller than ${b}`)].join('; ')}.` : `  With the text size set to ${L.size}px, the order of its roles holds.`); }
   if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
   out.splice(out.indexOf('') + 1, 0, 'IN SHORT', ...short, '');
