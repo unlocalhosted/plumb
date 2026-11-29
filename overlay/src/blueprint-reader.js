@@ -65,20 +65,42 @@ const RETRY = 5000; // a server that answered starting is asked again at most th
 const QUIET = 300; // the page must have stopped changing for this long before it is done
 const FIRST = 1000; // and for this long after the reader starts (the app may still be mounting)
 
+// The page's reading: idle, reading, or parked (the server was not answering yet: it waits for ready, or asks again
+// on its own after a while). Stop ends any of them; a stopped reading's answers count against nothing (#run).
+/** @machine */
+export const READER = {
+  id: 'reader',
+  owner: 'Reader',
+  field: '#state',
+  token: '#run',
+  initial: 'idle',
+  cancel: ['stop'],
+  states: {
+    idle:    { on: { start: 'reading' }, ignores: ['stop', 'park', 'resume'] },
+    reading: { on: { park: 'parked', stop: 'idle' }, ignores: ['start', 'resume'] },
+    parked:  { on: { resume: 'reading', stop: 'idle' }, ignores: ['start', 'park'] },
+  },
+};
+
 export class Reader {
+  #state = READER.initial;
+  #send(event) {
+    const next = READER.states[this.#state]?.on?.[event];
+    if (next) this.#state = next;
+    return !!next;
+  }
+  get #running() { return this.#state !== 'idle'; }
+  get #pending() { return this.#state === 'parked'; }
   #host; #onChange; #onProgress; #unrendered; #busy;
   #scope = null; // one element and what's inside it (an Alt+click): only it is read, and the page's code is not asked
   #items = new Map(); // id → { id, el, stamp, tag, classes, sig, state, marks, dims, file, checked, outsideSource }
   #ids = new WeakMap(); // element → id
   #next = 1;
   #mo = null; #throttle = 0; #retry = 0; #progress = '';
-  #running = false;
   #inflight = 0; // readings in flight: page requests and per-element readings alike
   #run = 0; // which reading this is: an answer from a reading that was stopped counts against nothing
   // an answer counts only for the reading that asked: a reading stopped and started again (widen, leave and enter) is a
   // new one, so an old answer, or an old failure, never lands on it or parks it (docs/state-machines/overlay.md #4)
-  #live(run) { return this.#running && run === this.#run; }
-  #pending = false; // the server was still starting: the read goes again when it is ready
   #noPage = false; // a server without POST page (older, or the docs' replay): every element is read on its own
   #startedAt = 0; #changedAt = 0; #quiet = 0; // when the reader started, the last relevant mutation, the timer for the quiet window
   // the page's code: the files it renders (their key), and each file's marks
@@ -97,7 +119,7 @@ export class Reader {
 
   start(scope = null) {
     startLive();
-    this.#running = true;
+    this.#send('start');
     this.#scope = scope;
     this.#mo = new MutationObserver((all) => {
       // a change inside something moving (an animation, a part the page redraws every frame) is not a reason to read
@@ -123,7 +145,7 @@ export class Reader {
   #quietUntil() { return Math.max(this.#startedAt + FIRST, this.#changedAt + QUIET); }
 
   stop() {
-    this.#running = false;
+    this.#send('stop');
     this.#run++;
     this.#line = []; this.#at = 0; this.#lined.clear(); // a stopped reading's line is not the next one's
     this.#mo?.disconnect();
@@ -134,7 +156,6 @@ export class Reader {
     this.#ids = new WeakMap(); // the next start registers every element again
     this.#progress = '';
     this.#inflight = 0;
-    this.#pending = false;
     this.#codeKey = ''; this.#codeInflight = 0; this.#code.clear();
     this.#scope = null;
   }
@@ -164,8 +185,7 @@ export class Reader {
 
   // The server became ready: the read that was parked goes again.
   healthChanged(status) {
-    if (status !== 'ready' || !this.#pending) return;
-    this.#pending = false;
+    if (status !== 'ready' || !this.#send('resume')) return;
     clearTimeout(this.#retry); this.#retry = 0;
     this.#codeKey = '';
     this.#read();
@@ -249,11 +269,11 @@ export class Reader {
     const run = this.#run;
     this.#host.readCode(files)
       .then((answer) => {
-        if (!this.#live(run) || key !== this.#codeKey) return;
+        if (run !== this.#run || key !== this.#codeKey) return;
         if (answer === null) { this.#noCode = true; return; }
         this.#code = new Map(answer.map((file) => [file.file, file]));
       })
-      .catch((error) => { if (this.#live(run) && key === this.#codeKey) { this.#codeKey = ''; this.#parked([], error); } })
+      .catch((error) => { if (run === this.#run && key === this.#codeKey) { this.#codeKey = ''; this.#parked([], error); } })
       .finally(() => { if (run === this.#run) this.#codeInflight--, this.#settle(); });
   }
 
@@ -263,11 +283,11 @@ export class Reader {
     const run = this.#run;
     this.#host.readPage(items.map((item) => ({ el: item.el, stamp: item.stamp, tag: item.tag, classes: item.classes })))
       .then((states) => {
-        if (!this.#live(run)) return;
+        if (run !== this.#run) return;
         items.forEach((item, i) => this.#landed(item, states[i]));
       })
       .catch((error) => {
-        if (!this.#live(run)) return;
+        if (run !== this.#run) return;
         // no whole-page answer here: each of these elements is read on its own, now and from here on
         if (error?.status === 404) { this.#noPage = true; for (const item of items) if (item.state === 'reading') item.state = 'queued'; this.#elements(items.filter((item) => item.state === 'queued')); return; }
         this.#parked(items, error);
@@ -293,8 +313,8 @@ export class Reader {
       this.#inflight++;
       const run = this.#run;
       this.#host.readMarks(item.el, fresh || item.caller === true, { computed: true })
-        .then((state) => { if (this.#live(run)) this.#landed(item, state); })
-        .catch((error) => { if (this.#live(run)) this.#parked([item], error); })
+        .then((state) => { if (run === this.#run) this.#landed(item, state); })
+        .catch((error) => { if (run === this.#run) this.#parked([item], error); })
         .finally(() => { if (run === this.#run) this.#inflight--, this.#pump(), this.#settle(); });
     }
   }
@@ -328,8 +348,8 @@ export class Reader {
   // own at most every RETRY ms. Nothing is counted meanwhile.
   #parked(items, why) {
     for (const item of items) if (item.state === 'reading') item.state = 'queued';
-    this.#pending = true;
-    if (!this.#retry) this.#retry = setTimeout(() => { this.#retry = 0; this.#pending = false; this.#read(); }, RETRY);
+    this.#send('park');
+    if (!this.#retry) this.#retry = setTimeout(() => { this.#retry = 0; this.#send('resume'); this.#read(); }, RETRY);
     void why;
   }
 

@@ -148,9 +148,52 @@ function elementsOf(c, index = pageIndex()) {
   return used.length ? used : stamped;
 }
 
+// An undo from History (one change, a step, or back to a point): one at a time; its answer brings the list back.
+/** @machine */
+export const HISTORY_UNDO = {
+  id: 'history-undo',
+  owner: 'History',
+  field: '#undoing',
+  token: '#run',
+  initial: 'idle',
+  states: {
+    idle:    { on: { undo: 'busy' } },
+    busy:    { flight: 'undo', on: { undone: 'idle', refused: 'idle' } },
+  },
+  flights: { undo: { ifLeft: 'drop' } },
+};
+// A press on the timeline's track: while it is down, moving the pointer moves the playhead.
+/** @machine */
+export const HISTORY_PRESS = {
+  id: 'history-press',
+  owner: 'History',
+  field: '#track',
+  send: '#sendTrack',
+  token: '#run',
+  initial: 'up',
+  states: {
+    up:   { on: { press: 'down' }, ignores: ['lift'] },
+    down: { on: { lift: 'up' }, ignores: ['press'] },
+  },
+};
+
 export class History {
+  #undoing = HISTORY_UNDO.initial;
+  #run = 0; // History's time on the page: destroy() moves it on, and an answer that lands after that is no one's
+  #send(event) {
+    const next = HISTORY_UNDO.states[this.#undoing]?.on?.[event];
+    if (next) this.#undoing = next;
+    return !!next;
+  }
+  get #busy() { return this.#undoing === 'busy'; }
+  #track = HISTORY_PRESS.initial;
+  #sendTrack(event) {
+    const next = HISTORY_PRESS.states[this.#track]?.on?.[event];
+    if (next) this.#track = next;
+    return !!next;
+  }
   #toast; #strip; #button; #host; #last = null;
-  #steps = []; #flat = []; #at = -1; #busy = false; #status = 'idle'; #warn = null; #seen = new Set(); #press = false;
+  #steps = []; #flat = []; #at = -1; #status = 'idle'; #warn = null; #seen = new Set();
   #marks; #marked = []; #follow = 0;
   #life = new Scope(); // History's own, for as long as the overlay is on the page
   #loads = 0;          // the read in flight: only the newest one's answer is drawn
@@ -180,9 +223,9 @@ export class History {
       if (act === 'close') this.toggle(false); else if (act === 'back') this.#goBack(); else if (act) this.#undo(act);
     });
     this.#strip.addEventListener('keydown', (e) => this.#key(e));
-    this.#strip.addEventListener('pointerdown', (e) => { const track = e.target.closest('.tt-track'); if (!track || e.button !== 0) return; this.#press = true; track.setPointerCapture(e.pointerId); this.#pointAt(e.clientX); });
-    this.#strip.addEventListener('pointermove', (e) => { if (this.#press) this.#pointAt(e.clientX); });
-    for (const end of ['pointerup', 'pointercancel']) this.#strip.addEventListener(end, () => { this.#press = false; });
+    this.#strip.addEventListener('pointerdown', (e) => { const track = e.target.closest('.tt-track'); if (!track || e.button !== 0) return; this.#sendTrack('press'); track.setPointerCapture(e.pointerId); this.#pointAt(e.clientX); });
+    this.#strip.addEventListener('pointermove', (e) => { if (this.#track === 'down') this.#pointAt(e.clientX); });
+    for (const end of ['pointerup', 'pointercancel']) this.#strip.addEventListener(end, () => { this.#sendTrack('lift'); });
     this.#resume();
   }
 
@@ -203,19 +246,23 @@ export class History {
 
   // the toast's Undo: the write's step, as the timeline would; a write that names no step restores its file
   async undo(last) {
+    const run = this.#run;
     try { sessionStorage.removeItem(RESUME); } catch {}
     const { handle, group } = last ?? {};
     try {
       let said;
       if (group) { const done = await post('undo-group', { group }); said = T.undoneStep(done?.undone?.length ?? 1); }
       else { await post('undo', { id: handle.id }); said = `Undone in ${short(handle.file)}`; }
+      if (run !== this.#run) return;
       if (this.#last === last) this.#last = null;
       this.#say(said);
       this.#host.announce?.(said);
     } catch (error) {
+      if (run !== this.#run) return;
       const message = error?.message ?? '';
       this.#say(group ? whyNot(error) : errorIs(error, 'stale-file') ? `${short(handle?.file)} changed after this was applied, so it can’t be undone here. Undo it in your editor.` : T.failed(message || 'Check again.'), false, 'error');
     }
+    if (run !== this.#run) return;
     if (this.open) this.#load();
     this.#host.changed?.();
   }
@@ -265,19 +312,20 @@ export class History {
   }
 
   async #load(tries = 0) {
-    const run = ++this.#loads;
+    const run = ++this.#loads, era = this.#run;
     try {
       const said = await request('trace', {});
-      if (run !== this.#loads) return; // a newer read was asked meanwhile: its answer is the one to draw
+      if (era !== this.#run || run !== this.#loads) return; // a newer read was asked meanwhile: its answer is the one to draw
       this.#steps = stepsOf(said?.changes ?? []);
       this.#flat = this.#steps.flatMap((s) => s.changes.map((c) => ({ ...c, step: s })));
       this.#status = this.#flat.length ? 'ready' : 'empty';
     } catch {
       // reopened after a reload, the server may still be starting: wait for it a little
-      if (run !== this.#loads) return;
+      if (era !== this.#run || run !== this.#loads) return;
       if (tries > 0) { this.#life.timeout(() => { if (run === this.#loads) this.#load(tries - 1); }, 500); return; }
       this.#status = 'error';
     }
+    if (era !== this.#run || run !== this.#loads) return;
     if (this.#at < 0 || this.#at >= this.#flat.length) this.#at = this.#flat.length - 1;
     if (!this.open) return;
     this.#render();
@@ -285,7 +333,7 @@ export class History {
     this.#strip.querySelector('.tt-track')?.focus({ preventScroll: true });
     // what each class sets only matters to the past view: learnt after the ticks are drawn (a compile can take a
     // second on a real project), and the past shown again once it is known
-    if (this.#status === 'ready') this.#learn().then(() => { if (this.open && this.#past) this.#point(this.#at, true); });
+    if (this.#status === 'ready') this.#learn().then(() => { if (era === this.#run && this.open && this.#past) this.#point(this.#at, true); });
   }
 
   #render() {
@@ -323,7 +371,7 @@ export class History {
     if (head && tick && steps) {
       if (instant) head.style.transition = 'none';
       head.style.translate = `${tick.offsetLeft + tick.offsetWidth / 2}px 0`; // the tick's offsetParent is .tt-steps
-      if (instant) requestAnimationFrame(() => { head.style.transition = ''; });
+      if (instant) this.#life.frame(() => { head.style.transition = ''; });
     }
     const laws = lawsOf(c);
     track?.setAttribute('aria-valuemin', '1'); track?.setAttribute('aria-valuemax', String(n)); track?.setAttribute('aria-valuenow', String(this.#at + 1));
@@ -354,7 +402,7 @@ export class History {
     const centre = tr.left + tr.width / 2, left = Math.max(16, Math.min(innerWidth - 16 - w, centre - w / 2));
     if (instant) pill.style.transition = 'none';
     pill.style.translate = `${left - sr.left}px 0`;
-    if (instant) requestAnimationFrame(() => { pill.style.transition = ''; });
+    if (instant) this.#life.frame(() => { pill.style.transition = ''; });
   }
 
   // outline the change's elements; scroll the first into view when none of them can be seen. null clears
@@ -382,7 +430,7 @@ export class History {
       const b = boxes[i]; if (!b) return;
       // a new box starts on its element; only a box already drawn travels
       const fresh = !b.dataset.placed;
-      if (fresh) { b.style.transition = 'none'; b.dataset.placed = '1'; requestAnimationFrame(() => { b.style.transition = ''; }); }
+      if (fresh) { b.style.transition = 'none'; b.dataset.placed = '1'; this.#life.frame(() => { b.style.transition = ''; }); }
       b.style.translate = `${Math.round(r.left - pad)}px ${Math.round(r.top - pad)}px`;
       b.style.width = `${Math.round(r.width + 2 * pad)}px`; b.style.height = `${Math.round(r.height + 2 * pad)}px`;
       b.style.opacity = r.width || r.height ? '' : '0';
@@ -420,22 +468,25 @@ export class History {
     if (kind === 'step' && !c.step.changes.some(live)) return this.#refuse(c, reasonOf(c), 'warn');
     const targets = kind === 'change' ? [c] : c.step.changes.filter(live);
     this.#show(-1);
-    this.#busy = true;
+    this.#send('undo');
+    const run = this.#run;
     for (const t of targets) this.#strip.querySelector(`.tt-tick[data-id="${CSS.escape(t.id)}"]`)?.classList.add('busy');
     this.#point(this.#at);
     this.#host.announce?.(T.undoing);
     this.#remember();
     try {
       const done = kind === 'change' ? await post('undo-change', { id: c.id }) : await post('undo-group', { group: c.group });
+      if (run !== this.#run) return;
       const said = kind === 'change' ? T.undone(c.from.trim() || T.nothing, c.to.trim() || T.nothing) : T.undoneStep(done?.undone?.length ?? targets.length);
       this.#remember(said);
       this.#host.announce?.(said);
       this.#at = Infinity;
-      this.#busy = false;
+      this.#send('undone');
       await this.#load();
       this.#host.changed?.();
     } catch (error) {
-      this.#busy = false;
+      if (run !== this.#run) return;
+      this.#send('refused');
       const message = error?.message ?? '';
       this.#refuse(c, whyNot(error), 'warn');
     }
@@ -449,21 +500,24 @@ export class History {
     const ahead = this.#flat.slice(this.#at + 1).filter(live), c = this.#flat[this.#at];
     if (!ahead.length) return;
     this.#show(-1);
-    this.#busy = true;
+    this.#send('undo');
+    const run = this.#run;
     for (const t of ahead) this.#strip.querySelector(`.tt-tick[data-id="${CSS.escape(t.id)}"]`)?.classList.add('busy');
     this.#host.announce?.(T.undoing);
     this.#remember();
     try {
       const done = await post('undo-changes', { ids: ahead.map((t) => t.id) });
+      if (run !== this.#run) return;
       const said = T.undoneStep(done?.undone?.length ?? ahead.length);
       this.#remember(said);
       this.#host.announce?.(said);
       this.#at = Infinity;
-      this.#busy = false;
+      this.#send('undone');
       await this.#load();
       this.#host.changed?.();
     } catch (error) {
-      this.#busy = false;
+      if (run !== this.#run) return;
+      this.#send('refused');
       const message = error?.message ?? '';
       this.#refuse(c, whyNot(error), 'warn');
     }
@@ -556,7 +610,7 @@ export class History {
   #resume() {
     let open;
     try { open = JSON.parse(sessionStorage.getItem(RESUME_TT) ?? 'null'); } catch {}
-    if (open && Date.now() - open.at < 15000) setTimeout(() => {
+    if (open && Date.now() - open.at < 15000) this.#life.timeout(() => {
       if (this.open) return;
       this.#button.setAttribute('aria-pressed', 'true');
       this.#strip.hidden = false; this.#seen.clear(); this.#at = -1; this.#status = 'loading';
@@ -568,6 +622,9 @@ export class History {
     if (!saved || Date.now() - saved.at > 15000) return;
     this.#resumed = true;
     this.#last = { handle: saved.handle ?? null, group: saved.group ?? null };
-    setTimeout(() => this.#say(saved.text, true), 150);
+    this.#life.timeout(() => this.#say(saved.text, true), 150);
   }
+
+  // the overlay is taken off the page: what History started ends, and answers still out are no one's
+  destroy() { this.#run++; this.#life.end(); }
 }

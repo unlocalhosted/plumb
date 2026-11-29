@@ -1,9 +1,6 @@
 {
   "keys": [
-    "sm/implicit-machine|overlay/src/blueprint-glass.js|Glass|flags:#on,#passing|1",
-    "sm/implicit-machine|overlay/src/blueprint-reader.js|Reader|flags:#pending,#running|1",
     "sm/implicit-machine|overlay/src/breakit.js|module|flags:on,probing,sorting,typing,wrecked|1",
-    "sm/implicit-machine|overlay/src/history.js|History|flags:#busy,#press|1",
     "sm/implicit-machine|overlay/src/layoutcard.js|Spacing|flags:#on,#swallow|1",
     "sm/implicit-machine|overlay/src/readiness.js|Readiness|flags:#copied,#loading|1",
     "sm/implicit-machine|src/session/engine.ts|Session|flags:batchRead,healing,inventoryDirty,keeping,native,patternsDirty,refreshAfterWrite|1",

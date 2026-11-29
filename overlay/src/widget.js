@@ -599,6 +599,7 @@ class PlumbOverlay extends HTMLElement {
     this.#blueprint?.destroy();
     this.#ready?.destroy();
     this.#text?.destroy();
+    this.#history?.destroy();
     this.close(); this.#disarm();
     removeEventListener('keydown', this.#onKeyDown, true);
     removeEventListener('keyup', this.#onKeyUp, true);

@@ -15,6 +15,7 @@
  *            the page
  *  leaving   every listener and attribute goes with it
  * ───────────────────────────────────────────────────────── */
+import { Scope } from './scope.js';
 
 export const GLASS_CSS = `
   /* the first thing in the shadow root, so the dock, the chooser and the marks all paint above it */
@@ -31,8 +32,31 @@ const scrollable = (el) => {
   return { x, y };
 };
 
+// The glass over the page while Blueprint is on: down, up (the page is held back), or passing (Space held: the page
+// takes the pointer and keys until it is let go).
+/** @machine */
+export const GLASS = {
+  id: 'glass',
+  owner: 'Glass',
+  field: '#state',
+  initial: 'down',
+  cancel: ['lower'],
+  states: {
+    down:    { on: { raise: 'up' }, ignores: ['lower', 'hold'] },
+    up:      { on: { pass: 'passing', lower: 'down' }, ignores: ['raise', 'hold'] },
+    passing: { on: { hold: 'up', lower: 'down' }, ignores: ['raise', 'pass'] },
+  },
+};
+
 export class Glass {
-  #el; #host; #on = false; #passing = false; #cursor = ''; #editing = null;
+  #el; #host; #state = GLASS.initial; #cursor = ''; #editing = null;
+  #send(event) {
+    const next = GLASS.states[this.#state]?.on?.[event];
+    if (next) this.#state = next;
+    return !!next;
+  }
+  get #on() { return this.#state !== 'down'; }
+  get #passing() { return this.#state === 'passing'; }
 
   constructor(root, host) {
     this.#host = host;
@@ -61,24 +85,25 @@ export class Glass {
 
   // Words are being edited: rect() gives their box each frame, or null when the edit ends.
   editing(on, rect) {
+    this.#holes.end(); // the hole of an edit before this one stops following its words
     if (!on) { this.#editing = null; this.#el.style.removeProperty('clip-path'); return; }
     const hole = () => {
-      if (this.#editing !== hole) return;
       const r = rect?.();
       if (r) this.#el.style.setProperty('clip-path', `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${r.left - 2} ${r.top - 2}H${r.right + 2}V${r.bottom + 2}H${r.left - 2}Z")`);
-      requestAnimationFrame(hole);
     };
     this.#editing = hole;
+    this.#holes = new Scope();
     hole();
+    this.#holes.frames(hole);
   }
+  #holes = new Scope(); // the frames that keep the hole on the words being edited
 
   // Alt-select owns input while it's armed (it swallows the page's clicks itself and reads what's under the
   // pointer), so the glass steps aside for it
   yieldTo(on) { this.#el.toggleAttribute('data-yield', !!on); }
 
   on() {
-    if (this.#on) return;
-    this.#on = true;
+    if (!this.#send('raise')) return;
     this.#el.hidden = false;
     // the page keeps nothing it was focused on: typing can't land in a field behind the marks
     const active = document.activeElement;
@@ -90,9 +115,9 @@ export class Glass {
 
   off() {
     if (!this.#on) return;
-    this.#on = false;
+    this.#pass(false); // Space let go first: the cursor and the page's input come back
+    this.#send('lower');
     this.editing(false);
-    this.#pass(false);
     this.#el.hidden = true;
     removeEventListener('keydown', this.#key, true);
     removeEventListener('keyup', this.#keyUp, true);
@@ -100,8 +125,7 @@ export class Glass {
   }
 
   #pass(on) {
-    if (on === this.#passing) return;
-    this.#passing = on;
+    if (!this.#send(on ? 'pass' : 'hold')) return;
     this.#el.toggleAttribute('data-pass', on);
     // the cursor tells the person the page is live while Space is held; nothing is left on <html> afterwards
     const html = document.documentElement;
