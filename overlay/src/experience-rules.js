@@ -171,7 +171,7 @@ export const linkTargetRenamed = rule('link-target-renamed', 'name', 'a', functi
   const key = (n) => n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), first = list[0];
   // one name inside the other ("Pricing", "See pricing") is the same name at more length; said once, on the first that differs
   // two short names with no word in common: a card read out whole, or "Vol. I" beside "Volume I", is the same place said at another length
-  const few = (n) => key(n).split(' ').length <= 6, shares = (a, b) => { const [x, y] = [key(a), key(b)]; return x.split(' ').some((w) => w.length > 3 && y.includes(w)) || y.split(' ').some((w) => w.length > 3 && x.includes(w)); };
+  const few = (n) => key(n).split(' ').length <= 6, shares = (a, b) => { const [x, y] = [key(a), key(b)]; if (x === y || x.includes(y) || y.includes(x)) return true; return x.split(' ').some((w) => w.length > 3 && y.includes(w)) || y.split(' ').some((w) => w.length > 3 && x.includes(w)); };
   const other = few(first.name) ? list.find((x) => few(x.name) && !shares(x.name, first.name)) : null;
   if (!other || other.a !== el) return;
   return found(this, el, { name: other.name.slice(0, 30), other: first.name.slice(0, 30) }, { value: el.getAttribute('href').slice(0, 40), confidence: 0.8, advice: `Call both links "${first.name.slice(0, 30)}", or start this one with those words.` });

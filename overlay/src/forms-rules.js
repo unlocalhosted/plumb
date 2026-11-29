@@ -151,6 +151,9 @@ export const labelOverridden = rule('label-overridden', 'name', function (el, fa
 // §3: "DON'T … disable autocomplete on passwords, verification codes, or other authentication fields"
 export const autocompleteOff = rule('autocomplete-off', 'autocomplete', function (el, facts) {
   if (el.localName !== 'input' || !/^(?:off|false|nope)$/i.test(el.getAttribute('autocomplete') ?? '') || !shown(el, facts)) return;
+  // a field no one can type in now (disabled, read-only) is never filled by a password manager either: Twenty's profile
+  // shows the account's email disabled until Edit is pressed (2026-11-29)
+  if (el.disabled || el.readOnly) return;
   const what = typeOf(el) === 'password' ? 'password' : /user.?name|login|e-?mail/i.test(hint(el)) || typeOf(el) === 'email' ? 'sign-in' : /otp|one.?time|verification|passcode/i.test(hint(el)) ? 'code' : null;
   if (!what) return;
   return found(this, el, { what }, { value: 'autocomplete="off"', advice: `Use autocomplete="${what === 'password' ? 'current-password' : what === 'code' ? 'one-time-code' : 'username'}".` });

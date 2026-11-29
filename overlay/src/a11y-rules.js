@@ -181,6 +181,7 @@ export const labelOnGeneric = rule('label-on-generic', 'name', function (el, fac
   if (el.localName !== 'div' && el.localName !== 'span' || el.hasAttribute('role') || !(el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby')) || !shown(el, facts)) return;
   return found(this, el, { tag: el.localName }, { value: el.hasAttribute('aria-label') ? `aria-label="${trimmed(el.getAttribute('aria-label')).slice(0, 30)}"` : 'aria-labelledby', confidence: 0.85, advice: 'Give it the role it plays (group, region, img), or move the label to the control it is for.' });
 });
+const KEY_NAMES = /^(?:ctrl|control|cmd|command|alt|option|opt|shift|meta|win|super|enter|return|esc|escape|tab|space|backspace|delete|del|home|end|pageup|pagedown|up|down|left|right|f\d{1,2})$/;
 // §3 Choosing the name: "Do include a control's visible text in its accessible name" (2.5.3 Label in Name)
 export const labelInName = rule('label-in-name', 'name', function (el, facts) {
   if (!el.hasAttribute('aria-label') || !el.matches(CONTROL) || !shown(el, facts)) return;
@@ -191,6 +192,8 @@ export const labelInName = rule('label-in-name', 'name', function (el, facts) {
   const visible = norm(el.innerText ?? ''), label = norm(el.getAttribute('aria-label'));
   // what is shown has to hold a word someone would say: a drawing's numbers, or one mark, is not a label
   if (!visible || !label || !/\p{L}{3}/u.test(visible) || label.includes(visible)) return;
+  // a keyboard hint drawn on it ("Ctrl K", "⌘ Enter") is how to reach it, not what it is called (Twenty's side panel button)
+  if (visible.split(' ').every((w) => KEY_NAMES.test(w) || w.length === 1)) return;
   // said only when the label shares no word with what is shown ("Dismiss" named "Close dialog"). A row of several
   // pieces whose label says them in another order or at more length still answers to the words on screen.
   const words = new Set(label.split(' '));

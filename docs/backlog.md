@@ -543,12 +543,12 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
   score on judged places is now 92%.
 - ~~**Cut-off text with a tooltip (3).**~~ Fixed 2026-11-29 (journey entry 183): the check reads React's tree for
   the text's own hover handler and for a tooltip that points at it. The score on judged places is now 93%.
-- **Corner radius on an icon (2).** "Concentric corners" judged an icon's `<svg>`, which has no drawn box.
-- **Hidden measuring rows (2).** "List can only grow sideways" flagged the invisible rows Twenty uses to measure
-  its items.
-- **One each:** a repeating noise texture read as a repeated photo; two links with the same words called renamed; a
-  left-sticky table cell judged by its height; a keyboard hint read as a button's label; profile fields called a
-  sign-in; a card title that is cut off called able to grow into its neighbour.
+- ~~**Corner radius on an icon (2), hidden measuring rows (2), and the one-each causes**~~ (a noise texture read
+  as a repeated photo, two links with the same short words called renamed, a left-sticky cell judged by its height,
+  a keyboard hint read as a label, a disabled profile field asked for autofill, a card title called able to grow
+  into a checkbox that only shows on hover). Fixed 2026-11-29 (journey entry 196). On all 16 pages plumber now keeps 582 of 582 right places and says none of the 93 wrong ones.
+- **Not proven on the other apps:** the gap change (a part that clips and can shrink gives way; a part folded to
+  nothing isn't a neighbour) is judged in the calcom, algorecall and crafting-ui keys too, and wasn't rerun there.
 - **Undecided, kept out of the score:** an icon inside a button (27 places). A button's children are not announced
   on their own, so the harm the check names isn't there, though hiding decorative icons is still common advice.
 

@@ -8525,6 +8525,42 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   for this check pass. On the answer key, plumber is now right on 93% of judged places and 92% of distinct ones.
 - **Media hooks:** a cut-off name in Twenty's members table, hovered, with its tooltip.
 
+### 196. The rest of Twenty's false alarms, one cause at a time (2026-11-29)
+
+- **The itch:** the owner, after the tooltip fix: "fix those two as well", then "fix the rest of the false alarms
+  too". After entries 182 and 183, Twenty's answer key still had eight causes of wrong findings.
+- **How we found them:** each wrong place in the key carries the reason it was judged wrong. Every cause was read
+  in Twenty's own source before anything changed.
+- **The causes and fixes:**
+  - *A corner on a bare icon.* Every `<svg>` clips by default, so plumber thought an icon had a corner of its own
+    to round. Now an icon's corner shows only with a fill, a border, a shadow or a clip-path.
+  - *Rows no one sees.* Twenty measures its tabs and pinned commands in a copy kept hidden at `top: -9999px`. That
+    copy must not wrap, or it measures wrong. Rows that are hidden or parked off the page are skipped now.
+  - *Grain read as a photo.* The layout's background is a small noise picture meant to repeat. A picture that has
+    the same brightness all over at its own size (shrunk to 4×4, within 6 of 255) shows no seam when repeated,
+    so it is not called a photo drawn twice.
+  - *A sideways sticky cell.* "Sticky with no room" assumed the cell sticks up or down. Twenty's first column
+    sticks to the left as the table scrolls sideways, and its height doesn't matter for that.
+  - *A keyboard hint read as a name.* The side panel button shows "Ctrl K". A hint made only of key names says how
+    to reach a button, not what it is called.
+  - *One short name said twice.* "SLB" and "SLB" were called two names for one place, because the word match
+    skipped words under four letters. Equal names now match first.
+  - *A checkbox that isn't there yet.* On a board card the title was called "touching" the checkbox. But at rest
+    the checkbox sits in a box folded to 0px that clips it; it appears on hover. A part that draws nothing isn't a
+    neighbour. And when the title's own slot clips and can shrink, a longer title is cut sooner, so it gives way.
+    The first try counted any ellipsis inside a part as giving way. The full run showed that hid a real finding on
+    six list pages: the view name in Twenty's top bar has an ellipsis deep inside, but its slot can't shrink below
+    its words, so a long name does reach the buttons. The slot decides now, not the ellipsis.
+  - *A field no one can type in.* The profile's email field is disabled until Edit is pressed. A password manager
+    never fills a disabled or read-only field, so its autofill setting doesn't matter.
+  - The eighth, the logo's soft-picture finding pinned to the loading skeleton, was already fixed by entry 181.
+- **The proof:** all 16 of Twenty's pages, every check, on vm-agent, compared with the answer key (`node bench/verdicts/compare.mjs twenty …`): 582 right places still found, none lost, no wrong place left (93
+  at the start of the day), and no new place the key hasn't judged. Plumber is right on 100% of judged places on
+  Twenty. Two notes: the settings page that crashed its browser tab in the full run finished cleanly when run alone,
+  and the gap check's final version was rerun on all 16 pages by itself and merged into the full run.
+- **Media hooks:** the noise tile beside a real tiled photo; the hidden measuring row drawn where it sits, far
+  above the page.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -10216,6 +10252,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Plumber no longer says a cut-off text has nothing showing the rest when React opens a tooltip for it on hover.
   On Twenty that removes 3 more false alarms; plumber is right on 93% of judged places.
   [Entry 183](#183-a-tooltip-the-pages-html-doesnt-show-2026-11-29)
+- Plumber no longer raises Twenty's last eight kinds of false alarm: icon corners, hidden measuring rows, a noise
+  texture, a sideways sticky cell, a keyboard hint, one short name said twice, a checkbox that shows only on hover,
+  a disabled field. On Twenty's answer key plumber is now right on every judged place it reports, 582 of 582.
+  [Entry 196](#196-the-rest-of-twentys-false-alarms-one-cause-at-a-time-2026-11-29)
 
 - The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
   change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title

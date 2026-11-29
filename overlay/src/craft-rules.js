@@ -106,6 +106,10 @@ function cornerShows(el, s) {
   if (s.backgroundImage !== 'none') return true;
   if (px(s.borderTopWidth) > 0 || px(s.borderLeftWidth) > 0) return true;
   if (s.boxShadow !== 'none') return true;
+  // every <svg> clips by default (the browser's own overflow: hidden), so its clip says nothing: an icon's shapes don't
+  // reach its corners, and Twenty's bare icons were told to round a corner no one sees (2026-11-29). A clip-path is set
+  // on purpose
+  if (el.localName === 'svg') return s.clipPath !== 'none';
   return s.overflow !== 'visible' && s.overflow !== '';
 }
 
@@ -1463,6 +1467,9 @@ export const stickyRoom = {
     // its own alignment, or the row's when it has none: anything but the default lets it keep its own height
     const align = /^(?:auto|normal)$/.test(s.alignSelf) ? rs.alignItems : s.alignSelf;
     if (!/^(?:normal|stretch)$/.test(align)) return [];
+    // stretched along the row's height, it only fails to stick up or down: a cell held at the left as a table scrolls
+    // sideways (Twenty's first column, left: 0 and top: auto) has all the room it needs
+    if (s.top === 'auto' && s.bottom === 'auto') return [];
     if (utility(el, 'h', { not: /^(?:auto|fit|min|max)$/ }) || utility(el, 'size')) return [];
     const box = el.getBoundingClientRect();
     if (box.height <= 0 || !el.childNodes.length) return [];
@@ -1627,7 +1634,11 @@ export const declaredGap = {
       }
       return l < r ? { left: l, right: r, width: r - l } : k.getBoundingClientRect();
     };
-    const drawn = kids.map((k) => ({ ...inkOf(k), k })).sort((a, b) => a.left - b.left);
+    // a part folded to nothing that clips what is inside draws nothing at rest (Twenty's card checkbox, shown on hover):
+    // it is not a neighbour yet, whatever its hidden insides measure
+    const shown = kids.filter((k) => { const q = k.getBoundingClientRect(); return (q.width > 0 && q.height > 0) || facts.style(k).overflowX === 'visible'; });
+    if (shown.length < 2) return [];
+    const drawn = shown.map((k) => ({ ...inkOf(k), k })).sort((a, b) => a.left - b.left);
     if (drawn.some((r) => r.width <= 0) || el.clientWidth <= 0) return []; // not laid out (a closed sheet, a hidden tab)
     const apart = drawn.slice(1).map((r, n) => (r.left - drawn[n].right) / k1), at = apart.indexOf(Math.min(...apart));
     const closest = Math.max(0, Math.round(apart[at]));
@@ -1639,6 +1650,16 @@ export const declaredGap = {
     // On the theme's spacing scale, else Tailwind's 4px steps
     const gap = gapFor();
     const touching = closest <= 1;
+    // a part whose own slot in the row clips and can shrink gives way before it reaches its neighbour: a longer title
+    // is cut sooner, it doesn't close the gap (Twenty's board cards, 2026-11-29). An ellipsis deeper inside a slot that
+    // can't shrink below its words doesn't help (Twenty's top bar: a long view name still reaches the buttons)
+    const givesWay = (k) => {
+      let slot = k; while (slot.parentElement && slot.parentElement !== el) slot = slot.parentElement;
+      if (slot.parentElement !== el) return false;
+      const ss = facts.style(slot);
+      return ss.overflowX !== 'visible' && parseFloat(ss.flexShrink) > 0;
+    };
+    if (!touching && (givesWay(drawn[at].k) || givesWay(drawn[at + 1].k))) return [];
     return [{
       ...say(this.id, { closest, touching, a, b }),
       key: this.id, text: utility(el, 'justify') ?? 'gap', props: ['column-gap'], value: '0px', n: closest,
@@ -1661,6 +1682,9 @@ export const listWrap = {
     const s = facts.style(el);
     if (!/flex/.test(s.display) || /column/.test(s.flexDirection) || s.flexWrap !== 'nowrap') return [];
     if (s.overflowX !== 'visible' || el.closest('[aria-hidden="true"]')) return []; // a row set to scroll is a choice
+    // a row no one sees: kept hidden, or parked off the page, to measure its parts before the real row is laid out
+    // (Twenty's tabs and pinned commands: visibility hidden at top -9999px). It must not wrap, or it measures wrong
+    { const r = facts.rect(el); if (s.visibility !== 'visible' || r.bottom + scrollY < 0 || r.right + scrollX < 0) return []; }
     // so is a row inside a sideways scroller or a clipping viewport just above it, wider than that viewport: a carousel's
     // track (the homepage's examples were told to wrap, 0.6.0)
     for (let p = el.parentElement, d = 0; p && d < 3; p = p.parentElement, d++) {
@@ -1749,14 +1773,28 @@ const tileOf = (s, box, nw, nh) => {
   if (h == null) h = (w * nh) / nw;
   return [w, h];
 };
-const PICTURES = new Map(); // url → { w, h } once loaded; a picture not yet known is read on the next pass
+const PICTURES = new Map(); // url → { w, h, even } once loaded; a picture not yet known is read on the next pass
+// even: the picture is the same all over at its own size (a noise or grain texture), so a copy beside it shows no seam.
+// Read by shrinking it to 4×4 cells: within 6 of 255 in brightness everywhere (about the least step a person tells
+// apart on a flat ground). Twenty's grain behind its whole layout read as a photo drawn twice (2026-11-29). A picture
+// from another origin can't be read and is judged as before
+const evenAllOver = (img) => {
+  try {
+    const c = document.createElement('canvas'); c.width = 4; c.height = 4;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 4, 4);
+    const d = g.getImageData(0, 0, 4, 4).data, l = [];
+    for (let i = 0; i < d.length; i += 4) l.push(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]);
+    return Math.max(...l) - Math.min(...l) <= 6;
+  } catch { return false; }
+};
 const pictureSize = (url) => {
   if (PICTURES.has(url)) return PICTURES.get(url);
   const img = new Image();
   PICTURES.set(url, null);
-  img.onload = () => PICTURES.set(url, { w: img.naturalWidth, h: img.naturalHeight });
+  const read = () => PICTURES.set(url, { w: img.naturalWidth, h: img.naturalHeight, even: evenAllOver(img) });
+  img.onload = read;
   img.src = url;
-  if (img.complete && img.naturalWidth) PICTURES.set(url, { w: img.naturalWidth, h: img.naturalHeight });
+  if (img.complete && img.naturalWidth) read();
   return PICTURES.get(url);
 };
 
@@ -1782,7 +1820,7 @@ export const backgroundTile = {
     const box = { w: el.clientWidth, h: el.clientHeight };
     if (box.w < (T.min ?? 48) || box.h < (T.min ?? 48)) return [];
     const pic = pictureSize(url);
-    if (!pic || Math.min(pic.w, pic.h) < (T.photo ?? 64)) return [];
+    if (!pic || Math.min(pic.w, pic.h) < (T.photo ?? 64) || pic.even) return [];
     const [tw, th] = tileOf(s, box, pic.w, pic.h);
     if (!(tw > 0 && th > 0)) return [];
     // a photo drawn at a fraction of its pixels, small enough to tile many times over, is a texture on purpose
