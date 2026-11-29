@@ -182,6 +182,27 @@ export const CLEANUP = {
   },
 };
 
+// The whole site read from here (POST census, then its progress every second): null, or { running, read, route, error }.
+// It runs on while the clean-up moves between passes; the clean-up's Scope ends it.
+class SiteCensus {
+  #life; #host; site = null;
+  constructor(life, host) { this.#life = life; this.#host = host; }
+  async start() {
+    if (this.site?.running) return;
+    this.site = { running: true, read: 0, route: null, error: null }; this.#host.render();
+    try { this.site = { ...this.site, ...(await post('census', { url: this.#host.url() })) }; }
+    catch (error) { this.site = { running: false, error: error?.message ?? 'The site could not be read.' }; this.#host.render(); return; }
+    const poll = async () => {
+      let st; try { st = await request('census-status', {}); } catch { st = null; }
+      if (st) this.site = st;
+      this.#host.render();
+      if (st?.running) { this.#life.timeout(poll, 1000); return; }
+      if (st && !st.error) this.#host.done(st);
+    };
+    this.#life.timeout(poll, 1000);
+  }
+}
+
 export class Cleanup {
   #show = null; #marks = null; // the show playing: its stop, and the marks it draws on the page
   #host; #el = null; #pass = 0; #done = new Map(); #state = CLEANUP.initial; #p = null; #page = null; #err = null; #preview = new StylePreview(); #held = false; #saved = null;
@@ -225,6 +246,7 @@ export class Cleanup {
   async resume() {
     let v = kept();
     if (!v || this.running) return;
+    const run = this.#run;   // a move made while the trace is asked (start, stop) is the person's: this resume gives way
     const pass = v.pass ?? 0;
     // the colour names were being renamed when the page went: the trace says whether it landed
     if (v.state === 'renaming' && v.group) {
@@ -238,6 +260,7 @@ export class Cleanup {
       keep(v);
       if (live.length) { this.#host.wrote?.({ undo: live.map(({ id, file, label }) => ({ change: id, file, label })), trace: { group: v.names.group } }, W.colour.names.done(v.names.names, files)); this.#host.announce?.(W.colour.names.done(v.names.names, files)); }
     }
+    if (run !== this.#run) return;
     if (v.names) this.#rn = { plan: null, open: false, busy: false, err: null, done: v.names };
     if (v.state === 'writing' && v.group) return this.#resumeWriting(v, pass);
     this.#run++;
@@ -283,8 +306,8 @@ export class Cleanup {
       let said, pageOnly = false;
       try { said = await post('system', { census, scope: 'project', route: location.pathname }); }
       catch (error) { if (!errorIs(error, 'no-census')) throw error; said = await post('system', { census, scope: 'page' }); pageOnly = true; }
-      this.#pageOnly = pageOnly;
       if (run !== this.#run) return; // closed (or moved on) while the page was read
+      this.#pageOnly = pageOnly;
       this.#p = said?.proposal ?? null;
       const roles = rolesInOrder(this.#p ?? { roles: [] }).map((r) => {
         const here = (r.members ?? []).filter((m) => m.stamp && stamps.has(m.stamp));
@@ -334,21 +357,14 @@ export class Cleanup {
   #keptLine() { const kept = PASSES.filter((p) => this.#done.get(p) === 'kept').map((p) => W.pass[p]); return kept.length ? W.keptOnPage(kept) + ' ' : ''; }
   #pageOnly = false; // the text pass read this page alone: there is no census of the site yet
   // the whole site being read from here (POST census, then its progress every second): null, or { running, read, route, error }
-  #site = null;
-  async #readSite() {
-    if (this.#site?.running) return;
-    this.#site = { running: true, read: 0, route: null, error: null }; this.#host.render();
-    try { this.#site = { ...this.#site, ...(await post('census', { url: this.#host.url?.() ?? `${location.origin}/` })) }; }
-    catch (error) { this.#site = { running: false, error: error?.message ?? 'The site could not be read.' }; this.#host.render(); return; }
-    const poll = async () => {
-      let st; try { st = await request('census-status', {}); } catch { st = null; }
-      if (st) this.#site = st;
-      this.#host.render();
-      if (st?.running) { this.#life.timeout(poll, 1000); return; }
-      if (st && !st.error) { this.#pageOnly = false; this.#host.announce?.(W.siteDone(st.routes)); if (this.#sw) this.#readPass(this.#pass); else this.#read(); }
-    };
-    this.#life.timeout(poll, 1000);
-  }
+  // reading the whole site runs on across passes and moves: its own, with its own progress (SiteCensus, below)
+  #census = new SiteCensus(this.#life, {
+    render: () => this.#host.render(),
+    url: () => this.#host.url?.() ?? `${location.origin}/`,
+    done: (st) => { this.#pageOnly = false; this.#host.announce?.(W.siteDone(st.routes)); if (this.#sw) this.#readPass(this.#pass); else this.#read(); },
+  });
+  get #site() { return this.#census.site; }
+  #readSite() { this.#census.start(); }
   #moves() { return this.#sw ? this.#sw.page?.places ?? 0 : this.#page?.moves ?? 0; }
 
   html() {
@@ -571,8 +587,14 @@ export class Cleanup {
   }
   async #rolesUndo() {
     const dk = this.#dk; if (!dk?.done || dk.busy) return;
+    const run = this.#run;
     dk.busy = true; this.#host.render();
-    try { await this.#host.undo(dk.done.group); this.#host.announce?.(W.colour.roles.undone); this.#dk = null; this.#host.render(); return; }
+    try {
+      await this.#host.undo(dk.done.group);
+      this.#host.announce?.(W.colour.roles.undone);
+      if (run !== this.#run) return; // the person moved on meanwhile: the undo is said, the step in hand is theirs
+      this.#dk = null; this.#host.render(); return;
+    }
     catch (error) { dk.busy = false; dk.err = error?.message || W.colour.roles.failed; }
     this.#host.render();
   }
@@ -588,7 +610,16 @@ export class Cleanup {
   async #renameUndo() {
     const rn = this.#rn; if (!rn?.done || rn.busy) return;
     rn.busy = true; this.#host.render();
-    try { await this.#host.undo(rn.done.group); this.#host.announce?.(W.colour.names.undone); this.#rn = null; keep({ state: 'read', pass: this.#pass, done: Object.fromEntries(this.#done) }); await this.#settledTheme(rn.done.to ?? Object.values(rn.plan?.map ?? {})); this.#rn = null; await this.#readPass(this.#pass); return; }
+    const run = this.#run;
+    try {
+      await this.#host.undo(rn.done.group);
+      this.#host.announce?.(W.colour.names.undone);
+      if (run !== this.#run) return;
+      this.#rn = null; keep({ state: 'read', pass: this.#pass, done: Object.fromEntries(this.#done) });
+      await this.#settledTheme(rn.done.to ?? Object.values(rn.plan?.map ?? {}));
+      if (run !== this.#run) return;
+      this.#rn = null; await this.#readPass(this.#pass); return;
+    }
     catch (error) { rn.busy = false; rn.err = error?.message || W.colour.names.failed; }
     this.#host.render();
   }
@@ -758,7 +789,7 @@ export class Cleanup {
       if (!r?.lost && !r?.ok) throw new Error(r?.why ?? W.couldNot);
       // what the write left as it was is said, not counted as landed
       const left = (r?.refused ?? []).length;
-      if (left) { refused.push(...r.refused); this.#err = W.partlyApplied(left); }
+      if (left) { refused.push(...r.refused); if (run === this.#run) this.#err = W.partlyApplied(left); }
       landed(r.undo);
       // the page now draws every step from its own classes: the previews (the same values) are let go
       this.#life.frame(() => { this.#preview.clear((el, f) => f()); for (const k of passes) this.#swaps[k]?.clear(); });

@@ -397,7 +397,7 @@ const pinnedOf = (el) => { for (let a = el; a && a !== el.ownerDocument.body; a 
 const union = (a, b) => { const l = Math.min(a.left, b.left), t = Math.min(a.top, b.top), r = Math.max(a.right, b.right), bo = Math.max(a.bottom, b.bottom); return { left: l, top: t, right: r, bottom: bo, width: r - l, height: bo - t }; };
 
 const nameOf = (el) => { const rec = [...el.childNodes].map((n) => held.get(n) ?? swapped.get(n)).find(Boolean); const s = (rec ? rec.orig : el.textContent ?? '').trim().replace(/\s+/g, ' '); return s.length > 26 ? s.slice(0, 25) + '…' : s; };
-const sourceOf = (el) => { const s = el.closest?.('[data-plumb-source]')?.getAttribute('data-plumb-source')?.split('#')[0]; if (!s) return null; const m = /([^/]+?):(\d+)(?::\d+)?$/.exec(s); return m ? `${m[1]}:${m[2]}` : s; };
+const sourceOf = (el) => { const s = el?.closest?.('[data-plumb-source]')?.getAttribute('data-plumb-source')?.split('#')[0]; if (!s) return null; const m = /([^/]+?):(\d+)(?::\d+)?$/.exec(s); return m ? `${m[1]}:${m[2]}` : s; };
 
 function say(b) {
   const name = `“${nameOf(b.el)}”`;
@@ -612,7 +612,8 @@ async function squeeze(mine) {
   mine.sweeping = false;
   // one row or list giving way breaks several of its things at the same width: said once, by its first
   const seen = new Map();
-  for (const b of first.values()) { const k = `${b.kind}|${b.width}|${sourceOf(b.el.parentElement) ?? ''}`; if (seen.has(k)) seen.get(k).more++; else seen.set(k, Object.assign(b, { more: 0 })); }
+  // the page itself (<html>) has no parent: it is its own row
+  for (const b of first.values()) { const k = `${b.kind}|${b.width}|${sourceOf(b.el.parentElement ?? b.el) ?? ''}`; if (seen.has(k)) seen.get(k).more++; else seen.set(k, Object.assign(b, { more: 0 })); }
   notes = [...seen.values()].sort((x, y) => y.width - x.width).map((n) => { const t = say(n); return { ...n, ...t, title: cap(t.title).replace(/\.$/, ` at ${n.width}px${n.more ? `, and ${n.more} more like it` : ''}.`).replace(' scrolls sideways at', ' scrolls sideways from'), source: sourceOf(n.el), live: true }; });
   index = 0;
   if (notes.length) showAt(0); else { setWidth(NARROWEST); paint(); }

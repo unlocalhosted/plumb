@@ -661,7 +661,7 @@ export class FixPanel {
     this.#pop.addEventListener('click', onClick);
     // a press anywhere but the open list or its button closes it, and does only that (a menu's way: the press that
     // closes it doesn't also choose an element on the page under it)
-    addEventListener('pointerdown', (e) => {
+    this.#life.listen(window, 'pointerdown', (e) => {
       if (!this.#menu) return;
       const path = e.composedPath();
       if (path.includes(this.#pop) || path.some((n) => n.classList?.contains('cpick') || n.classList?.contains('more'))) return;
@@ -1049,9 +1049,9 @@ export class FixPanel {
     const meta = { step: g ? nameOf(g) : FIX.card.steps.fix, laws: g ? g.members.flatMap((m) => m.mark?.laws ?? []) : [] };
     try { left = (await this.#host.applyAll([...this.#tokens.values()], [...this.#keeps.values()], 1, [...this.#swaps.values()], said, { at, key, meta })) ?? left; }
     catch (error) { left = { count: 1, why: error?.message }; }
-    this.#writingText = null;
     // replaced while it ran (the table forbids a second flight, so never): the write would be History's alone
     if (this.#flight !== flight) { if (left.undo?.length || left.group) this.#host.handOff?.({ undo: left.undo ?? [], trace: { group: left.group ?? null } }, said); return; }
+    this.#writingText = null;
     // still the panel's: it moves on. Closed while it ran, and not opened again: the write is History's to say, with its Undo
     const mine = this.#phase === 'writing';
     this.#flight = null;

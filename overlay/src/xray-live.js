@@ -992,13 +992,14 @@ export function mountXray(o) {
       say(cur, m.clientX, m.clientY);
     };
     const up = () => {
-      removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true);
+      removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
       held = null; live.hidden = true; resync();
       // only the click that ends this drag is swallowed (it comes right after the release), never the next one
       setTimeout(() => { justDragged = false; }, 0);
       if (!moved && chip) openList(el, prop, at); else draw(el);
     };
-    addEventListener('pointermove', move, true); addEventListener('pointerup', up, true);
+    // the browser can take the pointer (a scroll, a system gesture): that ends the drag as a release does
+    addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
   };
   // a keyboard's press on the Shadow row
   life.listen(card, 'click', (e) => { const ch = e.target.closest?.('.xr-pick'); if (ch && !e.detail && shown) { const prop = ch.dataset.prop; holdShade(shown, prop); openShades(shown, body.querySelector(`.xr-pick[data-prop="${prop}"]`)); } });
@@ -1017,11 +1018,11 @@ export function mountXray(o) {
     e.preventDefault(); e.stopPropagation();
     const first = (m) => {
       if (Math.abs(m.clientX - x0) + Math.abs(m.clientY - y0) < 2) return;
-      removeEventListener('pointermove', first, true); removeEventListener('pointerup', cancel, true);
+      removeEventListener('pointermove', first, true); removeEventListener('pointerup', cancel, true); removeEventListener('pointercancel', cancel, true);
       drag(e, el, z.prop, signOf(z), 1, false);
     };
-    const cancel = () => { removeEventListener('pointermove', first, true); removeEventListener('pointerup', cancel, true); };
-    addEventListener('pointermove', first, true); addEventListener('pointerup', cancel, true);
+    const cancel = () => { removeEventListener('pointermove', first, true); removeEventListener('pointerup', cancel, true); removeEventListener('pointercancel', cancel, true); };
+    addEventListener('pointermove', first, true); addEventListener('pointerup', cancel, true); addEventListener('pointercancel', cancel, true);
   }, true);
   on(card, 'pointerdown', (e) => {
     if (e.target.closest('.xr-hand')) return;

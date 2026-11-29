@@ -105,8 +105,11 @@ function watch() {
   // (every verdict compares siblings with each other, so it holds wherever the page is scrolled)
   new MutationObserver((records) => { if (quiet(records).some((r) => !(r.target instanceof Element && r.target.closest('[data-plumb-layer], plumb-overlay')))) dirty = true; })
     .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
-  addEventListener('resize', () => { dirty = true; }, { passive: true });
+  addEventListener('resize', resized, { passive: true });
 }
+const resized = () => { dirty = true; };
+// a hot update loads this module again: the old copy's listener goes with it
+import.meta.hot?.dispose(() => removeEventListener('resize', resized));
 function verdicts(facts) {
   let v = PASS.get(facts);
   if (v) return v;

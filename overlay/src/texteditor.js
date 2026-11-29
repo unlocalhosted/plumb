@@ -529,6 +529,9 @@ export class TextEditor {
       if (key === 'color' && p.value && !isColor(p.value)) p = { ...p, source: 'none', value: null, token: null, class: null, default: this.#read0?.values.color ?? p.default };
       const label = W.labels[key];
       const numeric = key === 'font-size' || key === 'line-height' || key === 'letter-spacing' || key === 'font-weight';
+      // a class the theme has no value for (Tailwind's own text-5xl in a project whose scale is body and small): the
+      // value is what the page draws, so the field shows 48px off the scale, never the first step as if it were current
+      if (numeric && p.source === 'class' && !p.token && p.value == null && this.#read0?.values[key]) p = { ...p, value: this.#read0.values[key] };
       let steps = (p.steps ?? []).map((s) => ({ ...s, n: this.#num(key, s.value), label: key === 'text-transform' ? W.cases[s.token] ?? s.label : key === 'style' ? names.get(s.token) ?? s.label : numeric ? said(key, s.value, el) : s.label }));
       if (numeric) {
         steps.sort((a, b) => a.n - b.n);

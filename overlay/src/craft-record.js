@@ -29,7 +29,9 @@
     }
     return out.reverse().join('>');
   };
-  const rec = (window.__plumbRec = { key, spinners: [], shifts: [], live: new Map() });
+  // the recording's listeners end together: rec.stop() (a headless run that is done with the page)
+  const recording = new AbortController();
+  const rec = (window.__plumbRec = { key, spinners: [], shifts: [], live: new Map(), stop: () => recording.abort() });
   const shown = (el) => el.isConnected && !el.closest('plumb-overlay') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const scan = () => {
     const t = performance.now();
@@ -64,15 +66,15 @@
   // events: what a gesture did, and when
   rec.events = []; rec.firstMove = null;
   for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) {
-    addEventListener(type, (e) => rec.events.push({ type, t: performance.now(), at: e.target?.nodeType === 1 ? key(e.target) : '' }), true);
+    addEventListener(type, (e) => rec.events.push({ type, t: performance.now(), at: e.target?.nodeType === 1 ? key(e.target) : '' }), { capture: true, signal: recording.signal });
   }
-  addEventListener('pointermove', () => { rec.firstMove ??= performance.now(); }, true);
+  addEventListener('pointermove', () => { rec.firstMove ??= performance.now(); }, { capture: true, signal: recording.signal });
   // when the pointer last left each element (it and every ancestor it left with it): a tooltip provider's clock starts there
   rec.outs = new WeakMap();
   addEventListener('pointerout', (e) => {
     const t = performance.now();
     for (let n = e.target; n?.nodeType === 1 && !n.contains(e.relatedTarget); n = n.parentElement) rec.outs.set(n, t);
-  }, true);
+  }, { capture: true, signal: recording.signal });
   // animations: every one that runs, seen on the next frame
   rec.anims = [];
   const seen = new WeakSet();

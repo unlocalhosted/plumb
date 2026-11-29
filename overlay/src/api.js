@@ -26,7 +26,10 @@ async function reach(path, init) {
 // invalidated) starts a new one: an answer that comes back for an older generation describes code that is gone, so it
 // is dropped and the question is asked again, once, against the code on screen.
 let generation = 0;
-globalThis.addEventListener?.('plumb:updated', () => { generation++; });
+const nextGeneration = () => { generation++; };
+globalThis.addEventListener?.('plumb:updated', nextGeneration);
+// a hot update loads this module again: the old copy's listener goes with it, or every update would count twice
+import.meta.hot?.dispose(() => globalThis.removeEventListener?.('plumb:updated', nextGeneration));
 export const moduleGeneration = () => generation;
 const unreachable = error => Object.assign(new Error('React Plumber’s server is not reachable; if the dev server is restarting, it will be back.'), { unreachable: true, cause: error });
 
