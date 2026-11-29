@@ -25,6 +25,23 @@ import { folds, contrast } from './roles.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
 
+// A page that draws itself after it loads is read once it has gone still: its number of elements has held for `hold`
+// ms, looked at every tenth of a second in the page itself, twenty seconds at most. A page that keeps something
+// coming and going (a hero that adds and drops a shape) never holds; it has finished loading when it shows no count
+// it has not shown before for twice that. (It was six looks half a second apart after a fixed wait: three and a
+// half seconds on a page that never changed, and nine on one that blinks.)
+export const still = (page, hold) => page.evaluate((hold) => new Promise((done) => {
+  const count = () => document.querySelectorAll('body *').length, end = Date.now() + 20000;
+  let last = count(), since = Date.now(), fresh = since; const seen = new Set([last]);
+  const look = () => {
+    const n = count(), now = Date.now();
+    if (n !== last) { last = n; since = now; }
+    if (!seen.has(n)) { seen.add(n); fresh = now; }
+    if (now - since >= hold || now - fresh >= 2 * hold || now >= end) done(); else setTimeout(look, 100);
+  };
+  look();
+}), hold).catch(() => {});
+
 // Where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed. `d` is a
 // reading with `shot` (and `again`, a moment later) of the first screen, and `tall` its height.
 export function seenAt(d) {
@@ -61,6 +78,8 @@ export function seenAt(d) {
 
 export async function shapeRun(browser, { address, width = 1440, narrow: narrowWidth = null, text: textSize = null, press = null, wait = 1500, picture = null, timeout = 60000, pieces = false }) {
   const readAt = async (width, keep = false, fontSize = null) => {
+    // how long each part of a reading takes, kept with it (`times`, in ms), so a slow page says why it is slow
+    const times = {}, t0 = Date.now(); let tl = t0; const lap = (name) => { const now = Date.now(); times[name] = now - tl; tl = now; };
     const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
     // A person's own text size: the browser's default, which text set in rem and em follows and text set in px does
     // not. Set through the debugging protocol, as the page check does (src/craft-run.ts, larger text).
@@ -75,34 +94,33 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     const failed = new Set(), host = (u) => { try { return new URL(u).host; } catch { return u; } };
     page.on('requestfailed', (r) => { if (!/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) failed.add(host(r.url())); });
     page.on('websocket', (ws) => ws.on('socketerror', () => failed.add(host(ws.url()))));
-    await page.goto(address, { waitUntil: 'load', timeout });
+    await page.goto(address, { waitUntil: 'load', timeout }); lap('load');
     // A page that draws itself after it loads is read once it has gone quiet: no more requests for half a second
-    // (a loading state can sit still for longer than that), then the same number of elements on six looks half a
-    // second apart. Twenty seconds at most for each.
-    await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
-    await page.waitForTimeout(wait);
-    for (let k = 0, last = -1, same = 0; k < 40 && same < 6; k++) { const n = await page.evaluate(() => document.querySelectorAll('body *').length); same = n === last ? same + 1 : 0; last = n; await page.waitForTimeout(500); }
+    // (a loading state can sit still for longer than that), then the same number of elements for `wait` ms
+    // (`still`). Twenty seconds at most for each.
+    await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {}); lap('quiet');
+    await still(page, wait); lap('still');
     if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
     // A page is read at rest: anything moving that will stop (a fade, a slide coming in) is waited for, by the same
     // twenty seconds. What never stops (a spinner, a ticker) is counted, since it is why a look may not hold.
     const moving = (endless) => page.evaluate((endless) => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity) !== endless).length, endless).catch(() => 0);
     for (let k = 0; k < 40 && (await moving(false)); k++) await page.waitForTimeout(500);
-    const endless = await moving(true);
+    const endless = await moving(true); lap('rest');
     // the first screen as pixels, for where the eye is pulled
     await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
     // twice, a moment apart: a page that moves gives two pictures, and a stop that changes place between them is
     // not one to lean on. The page's own movement is the measure; no margin is picked.
     const shot = await page.screenshot({ type: 'png' }); await page.waitForTimeout(400);
-    const again = await page.screenshot({ type: 'png' });
-    const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);
-    read.shot = shot; read.again = again; read.tall = 900; read.failed = [...failed]; read.endless = endless;
+    const again = await page.screenshot({ type: 'png' }); lap('pictures');
+    const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host); lap('reading');
+    read.times = times; read.shot = shot; read.again = again; read.tall = 900; read.failed = [...failed]; read.endless = endless;
     if (keep) read.page = page; else await page.close();
     return read;
   };
   let data, narrow = null;
   data = await readAt(width, !!picture); if (narrowWidth) narrow = await readAt(narrowWidth);
   const larger = textSize ? await readAt(width, false, textSize) : null;
-  data.eye = seenAt(data); delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
+  { const t = Date.now(); data.eye = seenAt(data); data.times.eye = Date.now() - t; } delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
   // --picture <name>: the reading drawn over the page itself. <name>-recipe.png is the whole page with the lines its
   // things keep (blue where they start, green where they are centred, violet where they end), its columns as bands,
   // and each miss outlined in red with what it is off by. <name>-eye.png is the first screen with the pull as a red
@@ -175,8 +193,7 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   });
   await page.goto(address, { waitUntil: 'load', timeout });
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
-  await page.waitForTimeout(wait);
-  for (let k = 0, last = -1, same = 0; k < 40 && same < 6; k++) { const n = await page.evaluate(() => document.querySelectorAll('body *').length); same = n === last ? same + 1 : 0; last = n; await page.waitForTimeout(500); }
+  await still(page, wait);
   // Where the eye goes on the first screen needs the screen's pixels, which a page cannot take of itself: the first
   // screen is taken here, twice a moment apart as the command does, and the stops are handed to the view.
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
