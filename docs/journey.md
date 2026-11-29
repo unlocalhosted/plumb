@@ -8348,6 +8348,28 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the owner's home page with its lines drawn on it and with the eye's stops, the two
   pictures the command makes today.
 
+### 203. The reading drawn on the page (2026-11-29)
+
+- **The itch:** the reading was felt only as text in a terminal. The owner: "keep building, do the reading on
+  the page next".
+- **How we found it:** entry 202 picked the surface: the page's own lines drawn over it, the one miss lit,
+  the fix as a move.
+- **The system behind it:** the reading's lines were made to judge with. Nobody had asked whether they are the
+  lines a person sees.
+- **What we tried, what we chose and why:** the lines were drawn raw on the owner's problems page first, and
+  they were not a grid: fifteen crowded each row, and dashed centre lines joined a word in the header to an
+  icon far below. Four rules came from looking. One line for each set of things. A line runs only between
+  neighbours with nothing standing between them. No line crosses words, and an edge line sits just outside
+  the edge. A page is read at rest, from its top, and again when it draws more: the owner's list shows its
+  rows as they come into view, and at a phone's width a line had been drawn over rows that were not there yet.
+- **The fix and the proof:** `plumber shape --live` opens the page in a window with the reading drawn on it.
+  On the owner's problems page the lines are the page's edges and the list's columns. The card 5px off the
+  page's middle has a tick beside the line and one pill, and pressing it slides the card onto the line and
+  turns the pill sky; pressing again puts it back. Looked at in the Browser pane at two widths. *The window
+  itself was not opened here; the same call was run without one. It is a preview: nothing is written, and how
+  a move becomes a line of code is still not known.*
+- **Media hooks:** the owner's problems page with its columns drawn, and the card before and after the move.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10473,6 +10495,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: where the eye is pulled now counts the direction of edges, the third part of the
   model it is built on.
   [Entry 199](#199-the-direction-of-edges-in-the-eyes-pull-2026-11-29)
+- Also in the local build: `plumber shape --live` opens a page in a window with its own lines drawn over it and
+  the first miss lit, and plays the fix as a preview.
+  [Entry 203](#203-the-reading-drawn-on-the-page-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)

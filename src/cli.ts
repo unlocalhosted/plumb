@@ -68,7 +68,7 @@ Usage: plumber [check] [--json] [--verbose] [--root <dir>] [--config <path>]
        plumber check [--base <git-ref>] [--changed] [--strict-ledger]
        plumber check [--sarif | --agent [--top <n>|all] | --format github]
        plumber census --url <dev server> [--routes / /settings] [--max <n>] [--json]
-       plumber shape [--url <dev server>] [<route>] [--narrow <width>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--json]
+       plumber shape [--url <dev server>] [<route>] [--narrow <width>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--json]
        plumber craft [--url <dev server>] [--routes / /settings] [--json] [--sarif <file>] [--timeout <ms>] [--only <check,check>] [--no-pairs] [--no-probe] [--probe drag] [--probe-budget <n>] [--scope <selector>] [--record-probe <dir>] [--judge]
        plumber agent-docs
        plumber install [--ci] [--list] [--agent <name> ...] | install --hooks [--list]
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
           all: { type: 'boolean' }, broken: { type: 'boolean' }, file: { type: 'string' }, new: { type: 'boolean' }, debt: { type: 'boolean' },
           lang: { type: 'string' }, as: { type: 'string' }, port: { type: 'string' }, stdio: { type: 'boolean' }, watch: { type: 'boolean' },
           markdown: { type: 'boolean' }, since: { type: 'string' }, strict: { type: 'boolean' }, list: { type: 'boolean' },
-          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' },
+          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' }, live: { type: 'boolean' },
           'no-open': { type: 'boolean' }, token: { type: 'string' }, done: { type: 'string' }, overlay: { type: 'boolean' }, write: { type: 'boolean' }, roles: { type: 'boolean' }, origin: { type: 'string' }, 'served-root': { type: 'string' },
       } as const;
       // Probe command with all value-taking flags known; --agent is an install
@@ -347,6 +347,18 @@ async function main(): Promise<void> {
     };
     const ask = { address, timeout: whole('timeout', 60000, 1000, 'milliseconds')!, width: whole('width', 1440, 200, 'how wide the page is read, in pixels')!, narrow: whole('narrow', null, 200, 'a second width to read the page at, in pixels'),
       wait: whole('wait', 1500, 0, 'milliseconds to let the page settle')!, press: args.values.press ?? null, picture: args.values.picture ?? null };
+    if (args.values.live) {
+      // The reading on the page itself, in a window: the page's own lines drawn over it, the first miss lit, the
+      // fix played as a move. It needs a screen, so it is its own launch and not the headless one.
+      const { chromium } = await import('playwright').catch(() => { throw new UsageError('plumber shape --live needs Playwright.\n  → npm i -D playwright && npx playwright install chromium'); }) as unknown as { chromium: import('playwright').BrowserType };
+      const executablePath = process.env.PLUMBER_CHROMIUM || process.env.PLUMB_CHROMIUM || undefined;
+      const window = await chromium.launch({ headless: false, ...(executablePath ? { executablePath } : {}) }).catch((error: Error) => { throw new UsageError(`A browser window could not be opened: ${error.message.split('\n')[0]}\n  → npx playwright install chromium`); });
+      const { shapeLive } = await import('../overlay/src/shape/run.js');
+      try {
+        await shapeLive(window, { address, wait: ask.wait, timeout: ask.timeout, said: found => process.stdout.write(`${address} is open in a window, with ${found.lines} ${found.lines === 1 ? 'line' : 'lines'} it keeps drawn over it and ${found.misses} ${found.misses === 1 ? 'thing' : 'things'} worth a look.\n  → and ← walk them. Enter plays the fix as a preview, and again puts it back. Esc clears the page. Close the window to end.\n`) });
+      } finally { await window.close().catch(() => {}); }
+      return;
+    }
     const { launchChromium } = await import('./craft-run.js');
     const { shapeRun, formatShape } = await import('../overlay/src/shape/run.js');
     const browser = await launchChromium();

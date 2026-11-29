@@ -3,4 +3,6 @@ export interface ShapeAsk { address: string; width?: number; narrow?: number | n
 /** The reading of one page: plain data, safe to print as JSON. */
 export type ShapeReading = Record<string, unknown>;
 export function shapeRun(browser: import('playwright').Browser, ask: ShapeAsk): Promise<ShapeReading>;
+/** The reading drawn on the page in a window; resolves when the window is closed. `said` is called once it is drawn. */
+export function shapeLive(browser: import('playwright').Browser, ask: { address: string; wait?: number; timeout?: number; said?: (found: { lines: number; misses: number }) => void }): Promise<{ lines: number; misses: number }>;
 export function formatShape(reading: ShapeReading): string;

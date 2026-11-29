@@ -33,7 +33,7 @@ export const commandFlags: Record<string, readonly string[]> = {
   parity: [...report, 'format', 'strict'],
   craft: [...report, 'url', 'routes', 'sarif', 'timeout', 'no-pairs', 'no-probe', 'only', 'probe', 'probe-budget', 'scope', 'record-probe', 'judge'],
   census: [...report, 'url', 'routes', 'timeout', 'max'],
-  shape: [...report, 'url', 'timeout', 'width', 'narrow', 'press', 'wait', 'picture'],
+  shape: [...report, 'url', 'timeout', 'width', 'narrow', 'press', 'wait', 'picture', 'live'],
   serve: [...common, 'port', 'stdio', 'overlay', 'origin', 'served-root'],
 };
 

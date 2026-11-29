@@ -7,6 +7,8 @@
 //     width, things           the window's width, and how many drawn things were read
 //     groups                  { breaks, sure, twoWays } of the page grouped by chance (group.js)
 //     recipe                  { lines: { start, middle, end, on }, columns, unit, steps, type, shapes } (chance.js)
+//   survey(win, site, { live })  `live`: also put the page's own elements on each edge and size miss (`els`), for
+//                             the overlay to move; a reading with them cannot be sent out of the page
 //     misses                  { edges, spaces, sizes, shapes, copies } each a list, most telling first. Each carries
 //                             `adds`: the bits it adds to describing the page (section 21.23), the one scale every
 //                             kind is on; `saved`, where it has one, is the evidence that it is a slip. Each says where it
@@ -33,7 +35,7 @@ const tenth = (v) => Math.round(v * 10) / 10;
 const spot = (b) => ({ x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) });
 const round = (bs) => { const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y)); return spot({ x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y }); };
 
-export function survey(win, site) {
+export function survey(win, site, { live = false } = {}) {
   const got = read(win); got.units = settle(got.units);
   const tree = grow(got.units), tree2 = grow(got.units, 'chance'), found = pieces(win, site, got);
   // the words as they are drawn, for saying a thing: a line break inside a heading is a space to a reader, and
@@ -54,6 +56,10 @@ export function survey(win, site) {
   // what sits inside a picture of an interface is not the page's own (section 21.26): its pieces are left out of
   // the sizes and the looks, as its units are left out of the lines and steps
   found.rows.forEach((row, i) => { if (got.shownIn(found.els[i].el)) row.shown = true; });
+
+  // For a caller that lives in the page (`live`): the elements of a thing, outermost only, so it can be moved as one.
+  // They are not data and never leave the page.
+  const elsOf = (node) => { const all = unitsIn(node).map((i) => { const n = got.els[i].el; return n.nodeType === 1 ? n : n.parentElement; }).filter(Boolean); return all.filter((e) => !all.some((o) => o !== e && o.contains(e))); };
 
   // the recipe
   const sides = sided(tree, got.units, faces(win, got));
@@ -111,7 +117,7 @@ export function survey(win, site) {
     recipe: {
       lines: { start: down.filter((l) => l.type === 'start').length, middle: down.filter((l) => l.type === 'middle').length, end: down.filter((l) => l.type === 'end').length, on: new Set(down.flatMap((l) => l.members)).size,
         // each line: where it is, how many things keep it, and how far down the page those things reach
-        at: down.map((l) => ({ type: l.type, x: tenth(l.at), things: l.members.length, from: Math.round(Math.min(...l.members.map((m) => drawn[m].u.y))), to: Math.round(Math.max(...l.members.map((m) => drawn[m].u.y + drawn[m].u.h))) })) },
+        at: down.map((l) => ({ type: l.type, x: tenth(l.at), things: l.members.length, ...(live ? { members: l.members, spans: l.members.map((m) => [drawn[m].u.y, drawn[m].u.y + drawn[m].u.h]) } : {}), from: Math.round(Math.min(...l.members.map((m) => drawn[m].u.y))), to: Math.round(Math.max(...l.members.map((m) => drawn[m].u.y + drawn[m].u.h))) })) },
       columns: cols && { count: cols.count, width: cols.width, gap: cols.gap, from: Math.round(cols.from) },
       unit: beat && { unit: beat.unit, on: beat.on, of: beat.of, off: [...new Set(beat.off.map((i) => tenth(hard[i])))] },
       steps: { across: stepsOf('x'), down: stepsOf('y') },
@@ -119,15 +125,18 @@ export function survey(win, site) {
       shapes: forms.shapes.map((s) => [Math.round(s.at * 1000) / 1000, s.members.length]), pictures: pics.length,
     },
     misses: {
-      edges: edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(run.boxes[s.item]), among: round(run.boxes), line: Math.round(s.line.at * 10) / 10 }; }),
+      edges: edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', ...(live ? { els: elsOf(run.items[s.item]) } : {}), adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(run.boxes[s.item]), among: round(run.boxes), line: Math.round(s.line.at * 10) / 10 }; }),
       spaces: steps.strays.map((s) => { const run = sides[s.run]; return { between: [words(run.items[s.gap]), words(run.items[s.gap + 1])], is: tenth(run.gaps[s.gap]), step: tenth(s.step.at), keep: s.step.members.length, of: run.gaps.length, adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: round([boxOf(run.items[s.gap]), boxOf(run.items[s.gap + 1])]), among: round(run.items.map(boxOf)) }; }),
-      sizes: drifted(sized.map(({ r }) => ({ size: r.size, like: likeOf(r.look) }))).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, kept: f.kept, of: f.of, pieces: f.members.length, adds: f.adds, saved: f.saved, weight: weigh(f.saved), chance: f.nfa, what: sized[f.members[0]].r.text, at: spot(onPage(found.els[sized[f.members[0]].i].el)) })),
+      sizes: drifted(sized.map(({ r }) => ({ size: r.size, like: likeOf(r.look) }))).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, kept: f.kept, of: f.of, pieces: f.members.length, ...(live ? { els: f.members.map((m) => found.els[sized[m].i].el) } : {}), adds: f.adds, saved: f.saved, weight: weigh(f.saved), chance: f.nfa, what: sized[f.members[0]].r.text, at: spot(onPage(found.els[sized[f.members[0]].i].el)) })),
       shapes: forms.strays.map((s) => ({ is: Math.round(s.is * 1000) / 1000, shape: Math.round(s.shape * 1000) / 1000, by: Math.round(s.by * 1000) / 10, wide: Math.round(pics[s.item].u.w), tall: Math.round(pics[s.item].u.h), adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(pics[s.item].u) })),
       copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, adds: c.adds ?? tenth(Math.log2(same.sets[c.set].nodes.length / Math.max(1, same.sets[c.set].nodes.length - c.of))), saved: c.saved, weight: c.saved != null ? weigh(c.saved) : undefined, chance: c.nfa, at: round(c.at.map(boxOf)), among: round(same.sets[c.set].nodes.map(boxOf)) })),
     },
     copies: same.sets.map((s) => s.nodes.length),
     // the pictures of interfaces the page builds out of HTML, and how many things each holds (section 21.26)
     shown: got.shown.map(({ why, things, at }) => ({ why, things, at })),
+    // for the overlay: every block of text and every picture, as boxes, so a line it draws can stop short of words
+    // and is not carried across something that stands in its way
+    ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },

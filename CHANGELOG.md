@@ -6,7 +6,8 @@
   finds the lines, spaces and sizes the page keeps and lists what misses them, each with how likely it is a slip. It
   says how busy the page is, what its looks are made from (typefaces, sizes, weights, colours), and where the eye is
   pulled on the first screen. `--narrow` reads the page again at a second width. It judges nothing: every miss is
-  worth a look.
+  worth a look. `--live` opens the page in a window with its own lines drawn over it and the first miss lit; the
+  arrow keys walk the rest and Enter plays the fix as a preview.
 
 ## 0.8.0 · 2026-11-28
 

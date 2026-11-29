@@ -1,0 +1,325 @@
+/* ─────────────────────────────────────────────────────────
+ * THE READING ON THE PAGE · React Plumber overlay
+ * (docs/briefs/shape-engine.md, section 22)
+ *
+ * One question: what on this page did you not mean? The ground of the answer is the page's own system, which
+ * nobody told plumber about, so the lines the page keeps draw in over it as hairlines. The answer is one thing at
+ * a time: the miss that weighs most (section 21.23) is the one loud thing, in coral, and the arrows walk the rest in
+ * that order. Pointing at it brings one pill, beside it. Pressing it plays the fix as a change moves (the
+ * overlay's spring and beats): the thing goes onto its line, the mark turns sky. That is a preview and nothing is
+ * written: the reading knows the move, and not yet which line of code makes it.
+ *
+ *  const view = await shapeView(window)   reads nothing yet; fetches the overlay's tokens once
+ *  await view.open()  wait for the page to rest, read it, draw its lines, light the first miss → { lines, misses }
+ *  view.step(+1|-1)   the next or the last miss, by what it weighs
+ *  view.press()       play the fix of the lit miss as a preview; again, to put it back
+ *  view.close()       everything this drew and moved is taken back
+ *  view.current       the lit miss in plain words, for a bar to say: { words, value, sure, at, seen, moved }
+ *  Keys while open: → and ← step, Enter presses, Esc closes. A miss that is off the screen is gone to first.
+ *
+ * What is drawn: the page's lines in the instrument hue with the halo every plumber line has; a line more things
+ * keep is stronger; a middle line is dashed. The lit miss: its own edge in coral beside the line it misses, or a
+ * dashed ring for a size or a space. One line is drawn for each set of things, and no line runs across words. No label sits on any line (visual, not labels), and no bits are shown.
+ * Reduced motion: lines and moves appear at once.
+ * ───────────────────────────────────────────────────────── */
+import { survey } from './survey.js';
+import { slip } from './chance.js';
+import { Scope } from '../scope.js';
+import { LANGUAGE_CSS } from '../language.js';
+import { BEAT, SPRING } from '../motion-beats.js';
+
+/** @machine */
+export const SHAPE_VIEW = {
+  id: 'shape-view',
+  owner: 'ShapeView',
+  field: '#phase',
+  token: '#run',
+  initial: 'off',
+  states: {
+    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread'] },
+    // waiting for the page to come to rest: a page read while it fades in is read wrong
+    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread'] },
+    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', close: 'off' }, ignores: ['open', 'rested'] },
+    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread'] },
+  },
+  flights: { rest: { ifLeft: 'drop' } },
+};
+
+const LEAST = 3; // a line fewer than three things keep is two things that happen to agree (the engine's own number)
+const CSS = `
+  :host { all: initial; }
+  .layer { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .ln, .own, .to { position: absolute; background: var(--c); box-shadow: 0 0 0 1px var(--pl-halo); }
+  .ln { --c: var(--pl-instrument); width: 1px; transform-origin: top; animation: draw ${BEAT.in}ms ease-out both; animation-delay: calc(var(--k) * 24ms); }
+  .ln[data-type="middle"] { background: none; box-shadow: none; border-left: 1px dashed var(--pl-instrument); }
+  .to { --c: var(--pl-instrument); }
+  .own { --c: var(--pl-off); outline: 1px solid var(--c); transition: outline-color ${BEAT.out}ms, translate ${BEAT.move}ms ${SPRING}, background-color ${BEAT.out}ms; }
+  .ring { position: absolute; box-sizing: border-box; border: 1px dashed var(--pl-off); border-radius: 4px; box-shadow: 0 0 0 1px var(--pl-halo); transition: border-color ${BEAT.out}ms; }
+  .layer[data-landed] .own { --c: var(--pl-instrument); }
+  .layer[data-landed] .ring { border-color: var(--pl-instrument); }
+  .hit { position: absolute; pointer-events: auto; cursor: pointer; background: none; border: 0; padding: 0; border-radius: 4px; }
+  .hit:focus-visible { outline: 2px solid var(--pl-border-focus, var(--pl-instrument)); outline-offset: 3px; }
+  .pl-pill { position: absolute; opacity: 0; transition: opacity ${BEAT.out}ms; }
+  .layer[data-point] .pl-pill { opacity: 1; }
+  @keyframes draw { from { scale: 1 0; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .ln { animation: none; } .own, .ring, .pl-pill { transition: none; } }
+`;
+const px = (v) => `${Math.round(v * 10) / 10}px`;
+// A line along a left or right edge is drawn just outside it, so the hairline and its halo never sit on the first
+// or last letter: two pixels to the left of a left edge, two to the right of a right one. A middle is where it is.
+const OUT = { start: -2, middle: 0, end: 1, 'left edge': -2, 'right edge': 1, top: -2, bottom: 1 };
+
+class ShapeView {
+  #phase = SHAPE_VIEW.initial;
+  #run = 0; // one opening of the view: closing moves it on, and a wait that ends after that is no one's
+  #scope = new Scope();
+  #send(event) {
+    const next = SHAPE_VIEW.states[this.#phase]?.on?.[event];
+    if (next) this.#phase = next;
+    return !!next;
+  }
+  // called right after every send that moved the state: the state that was left takes what it started with it
+  #fresh() { this.#scope.end(); this.#scope = new Scope(); }
+  #win; #tokens; #host = null; #layer = null; #misses = []; #at = 0; #lines = 0; #undo = null; #solid = [];
+  #seenTo = 0;  // how far down the page has been on screen: ground seen for the first time may have just been drawn
+  #moves = 0;   // scrolls and resizes so far: only the last of a burst reads the page again
+  constructor(win, tokensCss) { this.#win = win; this.#tokens = tokensCss; }
+
+  /** Read the page and draw it, once it has come to rest. Resolves with what was found, as plain data. */
+  async open() {
+    if (!this.#send('open')) return { lines: this.#lines, misses: this.#misses.length };
+    this.#fresh();
+    this.#at = 0;
+    // Anything moving that will stop (a fade, a slide coming in) is waited for, twenty seconds at most, as the
+    // command waits. Closed meanwhile, the wait never ends and nothing below runs.
+    const scope = this.#scope, until = Date.now() + 20000, run = this.#run;
+    const moving = () => this.#win.document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity));
+    await scope.wait(new Promise((done) => { const look = () => (moving() && Date.now() < until ? scope.timeout(look, 100) : done()); look(); }));
+    if (run !== this.#run) return { lines: 0, misses: 0 };
+    this.#draw();
+    this.#send('rested'); this.#fresh();
+    this.#light();
+    return { lines: this.#lines, misses: this.#misses.length };
+  }
+
+  // read the page and draw its lines: on opening, and again when the page has drawn more
+  #draw() {
+    // The page is read from its top, as the command reads it: what the reading measures is where things are on the
+    // screen, so a page read half-way down gives places that are off by how far it was scrolled. The jump there and
+    // back happens inside one task and is never drawn.
+    const win = this.#win, doc = win.document, was = [win.scrollX, win.scrollY];
+    win.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+    let reading; try { reading = survey(win, win.location.host, { live: true }); } finally { win.scrollTo({ left: was[0], top: was[1], behavior: 'instant' }); }
+    this.#misses = this.#weigh(reading);
+    const host = doc.createElement('div'), root = host.attachShadow({ mode: 'open' });
+    host.setAttribute('data-plumber-shape', '');
+    host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
+    root.innerHTML = `<style>${this.#tokens}${LANGUAGE_CSS}${CSS}</style><div class="layer"></div>`;
+    this.#layer = root.querySelector('.layer');
+    this.#solid = reading.solid ?? [];
+    // A line a person sees runs between neighbours. The reading's lines are every place three or more things share,
+    // anywhere on the page, and some join a word in the header to an icon far below it. So each line is cut into
+    // runs of things with nothing standing between one and the next (no words and no picture that is not its
+    // own), and a run of fewer than three is not a line.
+    const runs = [];
+    for (const l of reading.recipe.lines.at.filter((x) => x.things >= LEAST)) {
+      const all = (l.members ?? []).map((id, k) => ({ id, from: l.spans[k][0], to: l.spans[k][1] })).sort((a, b) => a.from - b.from);
+      let run = [];
+      const end = () => { if (run.length >= LEAST) runs.push({ type: l.type, x: l.x, things: run.length, from: run[0].from, to: Math.max(...run.map((m) => m.to)), set: new Set(run.map((m) => m.id)) }); run = []; };
+      for (const m of all) { if (run.length && this.#blocked(l.x, Math.max(...run.map((r) => r.to)), m.from)) end(); run.push(m); }
+      end();
+    }
+    // One line for each set of things. A column of icons keeps a left edge, a middle and a right edge, and they are
+    // the same things three times; a column of numbers set to the right keeps its right edge, and the left edges
+    // of its two-digit numbers are only how wide two digits are. The line most things keep is drawn, and a line is
+    // not drawn when most of its things already keep one line that is (where two tie, the left edge, then the
+    // middle).
+    const order = { start: 0, middle: 1, end: 2 }, kept = [];
+    for (const l of runs.sort((a, b) => b.things - a.things || order[a.type] - order[b.type])) if (!kept.some((k) => [...l.set].filter((i) => k.set.has(i)).length * 2 > l.set.size)) kept.push(l);
+    const most = Math.max(1, ...kept.map((l) => l.things));
+    this.#lines = kept.length;
+    kept.forEach((l, k) => {
+      for (const [from, to] of this.#clear('y', l.x, l.from, l.to)) {
+        const e = doc.createElement('div'); e.className = 'ln'; e.dataset.type = l.type;
+        e.style.cssText = `left:${px(l.x + OUT[l.type])};top:${px(from)};height:${px(to - from)};opacity:${(0.25 + 0.6 * (l.things / most)).toFixed(2)};--k:${k}`;
+        this.#layer.append(e);
+      }
+    });
+    this.#host?.remove();
+    doc.documentElement.append(host); this.#host = host;
+    this.#seenTo = Math.max(this.#seenTo, was[1] + win.innerHeight);
+  }
+
+  /** The next (+1) or the last (-1) miss, by what it weighs. A preview in play is put back first. */
+  step(by = 1) {
+    if (!this.#misses.length || !this.#send('step')) return this.current;
+    this.#fresh();
+    this.#restore();
+    this.#at = (this.#at + by + this.#misses.length) % this.#misses.length;
+    this.#light();
+    this.#layer.setAttribute('data-point', '');
+    this.#reveal();
+    return this.current;
+  }
+
+  /** Play the lit miss's fix as a preview, or put it back. */
+  press() {
+    const m = this.#misses[this.#at]; if (!m) return this.current;
+    // a miss that is off the screen is gone to first: nothing moves where it cannot be seen
+    if (this.#phase === 'shown' && !this.#seen(m)) { this.#reveal(); this.#layer.setAttribute('data-point', ''); return this.current; }
+    const was = this.#phase;
+    if (!this.#send('press')) return this.current;
+    this.#fresh();
+    // going back relights the same miss, which listens again by itself
+    if (was === 'shown') { this.#move(m); this.#arm(); } else this.#restore(true);
+    return this.current;
+  }
+
+  close() {
+    if (!this.#send('close')) return;
+    this.#run++;
+    this.#fresh();
+    this.#restore();
+    this.#host?.remove(); this.#host = this.#layer = null; this.#misses = []; this.#at = 0; this.#seenTo = 0;
+  }
+
+  // The page has drawn more than was read: a list that shows its rows as they come into view, a window made
+  // narrower. Read it again and keep the same miss lit when it is still there. Not while a fix is being shown.
+  #reread() {
+    const lit = this.#misses[this.#at]?.words;
+    if (!this.#send('reread')) return;
+    this.#fresh();
+    this.#draw();
+    this.#at = Math.max(0, this.#misses.findIndex((m) => m.words === lit));
+    this.#light();
+  }
+
+  get current() {
+    const m = this.#misses[this.#at]; if (!m) return null;
+    return { words: m.words, value: m.value, sure: Math.round(m.likely * 100), at: m.at, seen: this.#seen(m), moved: this.#phase === 'moved', of: this.#misses.length, index: this.#at };
+  }
+
+  #seen(m) { const w = this.#win, a = m.at; return a.y >= w.scrollY && a.y + Math.min(a.h, w.innerHeight) <= w.scrollY + w.innerHeight; }
+  #reveal() {
+    const m = this.#misses[this.#at], w = this.#win; if (!m || this.#seen(m)) return;
+    w.scrollTo({ top: Math.max(0, m.at.y + m.at.h / 2 - w.innerHeight / 2), behavior: w.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  // whether anything stands in a vertical line's way at `x` between `from` and `to`: words or a picture it runs through
+  #blocked(x, from, to) { return to > from && this.#solid.some((u) => x > u.x + 1 && x < u.x + u.w - 1 && u.y < to && u.y + u.h > from); }
+  // The stretches of a line that cross no words: a vertical line ('y') at `at` from `lo` down to `hi`,
+  // or a level one ('x'). Nothing plumber draws runs across text. A thing whose own edge the line is, is not crossed.
+  #clear(axis, at, lo, hi) {
+    const y = axis === 'y', cuts = [];
+    for (const u of this.#solid) {
+      if (!u.words) continue;
+      const [s, e] = y ? [u.x, u.x + u.w] : [u.y, u.y + u.h], [from, to] = y ? [u.y, u.y + u.h] : [u.x, u.x + u.w];
+      if (at > s + 1 && at < e - 1 && to > lo && from < hi) cuts.push([from - 2, to + 2]);
+    }
+    cuts.sort((a, b) => a[0] - b[0]);
+    const out = []; let from = lo;
+    for (const [s, e] of cuts) { if (s - from >= 4) out.push([from, s]); from = Math.max(from, e); }
+    if (hi - from >= 4) out.push([from, hi]);
+    return out;
+  }
+
+  // every miss in one order: the bits it adds times how likely it is a slip (section 21.23)
+  #weigh(reading) {
+    const m = reading.misses, n = (v) => Math.abs(v);
+    const all = [
+      ...m.edges.map((e) => ({ kind: 'edge', ...e, value: `${n(e.by)}px off`, landed: 'on its line', words: `"${e.what}" sits ${n(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.` })),
+      ...m.spaces.map((s) => ({ kind: 'space', ...s, value: `${s.is}px`, landed: `${s.step}px`, words: `The space between "${s.between[0]}" and "${s.between[1]}" is ${s.is}px where ${s.keep} of ${s.of} spaces beside it are ${s.step}px.` })),
+      ...m.sizes.map((f) => ({ kind: 'size', ...f, value: `${f.size}px`, landed: `${f.near}px`, words: `"${f.what}" is ${f.size}px where ${f.kept} ${f.kept === 1 ? 'piece' : 'pieces'} of text drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px.` })),
+      ...m.shapes.map((s) => ({ kind: 'shape', ...s, value: `${n(s.by)}%`, landed: '', words: `A picture ${s.wide} by ${s.tall} is ${n(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the shape the page keeps.` })),
+      ...m.copies.map((c) => ({ kind: 'copy', ...c, value: typeof c.by === 'number' ? `${n(c.by)}px` : 'differs', landed: '', words: `One of ${c.of} things built the same way ("${c.what}") differs from the rest.` })),
+    ];
+    for (const x of all) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
+    return all.sort((a, b) => b.weighs - a.weighs);
+  }
+
+  // the lit miss: its mark, the thing to point at and press, and its pill
+  #light() {
+    const layer = this.#layer, doc = this.#win.document;
+    for (const e of [...layer.querySelectorAll('.own, .to, .ring, .hit, .pl-pill')]) e.remove();
+    layer.removeAttribute('data-landed'); layer.removeAttribute('data-point');
+    const m = this.#misses[this.#at]; if (!m) return;
+    const a = m.at, mk = (cls, css) => { const e = doc.createElement('div'); e.className = cls; e.style.cssText = css; layer.append(e); return e; };
+    if (m.kind === 'edge') {
+      const g = m.among, col = m.in === 'column';
+      // The line its row or column keeps, drawn where it can be seen with the thing (a screen's reach either side) and
+      // never across words. The thing's own edge beside it: along the edge for a left or right edge, and as two
+      // short ticks outside the thing for a middle, which would otherwise run through whatever is in it.
+      const reach = col ? this.#win.innerHeight / 2 : this.#win.innerWidth / 2, lo = col ? Math.max(g.y, a.y - reach) : Math.max(g.x, a.x - reach), hi = col ? Math.min(g.y + g.h, a.y + a.h + reach) : Math.min(g.x + g.w, a.x + a.w + reach);
+      const out = OUT[m.edge] ?? 0;
+      for (const [from, to] of this.#clear(col ? 'y' : 'x', m.line, lo, hi)) mk('to', col ? `left:${px(m.line + out)};top:${px(from)};width:1px;height:${px(to - from)}` : `left:${px(from)};top:${px(m.line + out)};height:1px;width:${px(to - from)}`);
+      const at = m.line + m.by + out, mid = m.edge === 'middle', span = col ? [a.y, a.y + a.h] : [a.x, a.x + a.w];
+      for (const [from, to] of mid ? [[span[0] - 18, span[0] - 2], [span[1] + 2, span[1] + 18]] : [span]) mk('own', col ? `left:${px(at)};top:${px(from)};width:1px;height:${px(to - from)}` : `left:${px(from)};top:${px(at)};height:1px;width:${px(to - from)}`);
+    } else mk('ring', `left:${px(a.x - 4)};top:${px(a.y - 4)};width:${px(a.w + 8)};height:${px(a.h + 8)}`);
+    const hit = doc.createElement('button'); hit.className = 'hit'; hit.type = 'button'; hit.setAttribute('aria-label', `${m.words} Press to see it put right.`);
+    hit.style.cssText = `left:${px(a.x)};top:${px(a.y)};width:${px(a.w)};height:${px(a.h)}`;
+    const pill = doc.createElement('span'); pill.className = 'pl-pill'; pill.dataset.hue = 'coral'; pill.textContent = m.value;
+    // Beside what it is about and never over the thing. For an edge that is the mark: above the thing, next to the
+    // tick, for a column; left of it for a row. For the rest, right of the thing, or left when the page ends there.
+    const wide = doc.documentElement.scrollWidth, right = a.x + a.w + 10 + 90 <= wide;
+    if (m.kind === 'edge') pill.style.cssText = m.in === 'column' ? `left:${px(Math.min(m.line + m.by + 8, wide - 96))};top:${px(Math.max(0, a.y - 28))}` : `left:${px(Math.max(0, a.x - 96))};top:${px(m.line + m.by - 10)}`;
+    else pill.style.cssText = `${right ? `left:${px(a.x + a.w + 10)}` : `right:${px(wide - a.x + 10)}`};top:${px(a.y + a.h / 2 - 10)}`;
+    layer.append(hit, pill);
+    this.#arm();
+  }
+
+  // what the state on screen listens for: gone the moment the state is left
+  #arm() {
+    const layer = this.#layer, hit = layer?.querySelector('.hit'), scope = this.#scope; if (!layer) return;
+    if (hit) {
+      scope.listen(hit, 'pointerenter', () => layer.setAttribute('data-point', ''));
+      scope.listen(hit, 'pointerleave', () => { if (this.#phase === 'shown' && layer.getRootNode().activeElement !== hit) layer.removeAttribute('data-point'); });
+      scope.listen(hit, 'focus', () => layer.setAttribute('data-point', ''));
+      scope.listen(hit, 'click', (e) => { e.preventDefault(); this.press(); });
+    }
+    // Ground that comes on screen for the first time, or a window that changes size, is read again once the
+    // movement stops. Scrolling back over ground already read costs nothing.
+    const settle = (must) => () => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && (must || this.#win.scrollY + this.#win.innerHeight > this.#seenTo + 1)) this.#reread(); }, 250); };
+    scope.listen(this.#win, 'scroll', settle(false), { passive: true });
+    scope.listen(this.#win, 'resize', settle(true));
+    scope.listen(this.#win, 'keydown', (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') { e.preventDefault(); this.close(); }
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); this.step(e.key === 'ArrowRight' ? 1 : -1); }
+      else if (e.key === 'Enter' && layer.getRootNode().activeElement !== hit) { e.preventDefault(); this.press(); }
+    }, true);
+  }
+
+  // the fix as a move: the thing goes where the page keeps such things, on the overlay's spring, and the mark lands
+  #move(m) {
+    const layer = this.#layer, calm = this.#win.matchMedia('(prefers-reduced-motion: reduce)').matches, undo = [];
+    // what is set on the page's own element is remembered, so it can be put back to the letter
+    const set = (el, prop, value, moving) => { const s = el.style, was = [s.getPropertyValue(prop), s.getPropertyValue('transition')]; undo.push({ back: () => s.setProperty(prop, was[0]), tidy: () => s.setProperty('transition', was[1]) }); if (!calm) s.setProperty('transition', `${moving} ${BEAT.move}ms ${SPRING}`); s.setProperty(prop, value); };
+    if (m.kind === 'edge') {
+      const shift = m.in === 'column' ? `${px(-m.by)} 0px` : `0px ${px(-m.by)}`;
+      for (const el of m.els ?? []) set(el, 'translate', shift, 'translate');
+      for (const own of layer.querySelectorAll('.own')) own.style.translate = shift;
+    } else if (m.kind === 'size') for (const el of m.els ?? []) set(el, 'font-size', `${m.near}px`, 'font-size');
+    this.#undo = undo;
+    layer.setAttribute('data-point', '');
+    const pill = layer.querySelector('.pl-pill'), land = () => { layer.setAttribute('data-landed', ''); if (pill && m.landed) { pill.dataset.hue = 'sky'; pill.textContent = m.landed; } };
+    if (calm) land(); else this.#scope.timeout(land, BEAT.move);
+  }
+
+  // Put the page back as it was. `again`: the same miss stays lit and the thing travels back on the spring; the
+  // transition that carries it is taken off when it has landed, or at once if the state is left before that (the
+  // state's scope sees to both). Without `again` everything is put back at once.
+  #restore(again = false) {
+    const undo = this.#undo; this.#undo = null;
+    if (undo) {
+      for (const u of undo) u.back();
+      let done = false; const tidy = () => { if (!done) { done = true; for (const u of undo) u.tidy(); } };
+      if (again) { this.#scope.timeout(tidy, BEAT.move + 40); this.#scope.onEnd(tidy); } else tidy();
+    }
+    if (again && this.#layer) { this.#light(); this.#layer.setAttribute('data-point', ''); }
+  }
+}
+
+/** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
+export async function shapeView(win = window, { tokensCss } = {}) {
+  const tokens = tokensCss ?? await win.fetch(new URL('../tokens.css', import.meta.url)).then((r) => r.text());
+  return new ShapeView(win, tokens);
+}

@@ -124,6 +124,28 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   return data;
 }
 
+// The reading on the page itself, in a window a person can use (section 22): the page with its own lines drawn over
+// it and the first miss lit, from onpage.js. `browser` is a Chromium with a window (not headless). The overlay's
+// source is served to the page under its own path, so nothing has to be set up in the app. It resolves when the
+// window is closed, with what was found when it opened.
+export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {} }) {
+  const page = await browser.newPage({ viewport: null });
+  const src = join(here, '..');
+  await page.route('**/__plumber__/**', (route) => {
+    const file = join(src, decodeURIComponent(new URL(route.request().url()).pathname.split('/__plumber__/')[1] ?? ''));
+    if (!file.startsWith(src)) return route.fulfill({ status: 404, body: '' });
+    try { route.fulfill({ contentType: file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8', body: readFileSync(file) }); } catch { route.fulfill({ status: 404, body: '' }); }
+  });
+  await page.goto(address, { waitUntil: 'load', timeout });
+  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(wait);
+  for (let k = 0, last = -1, same = 0; k < 40 && same < 6; k++) { const n = await page.evaluate(() => document.querySelectorAll('body *').length); same = n === last ? same + 1 : 0; last = n; await page.waitForTimeout(500); }
+  const found = await page.evaluate(async () => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.__plumberShape = await shapeView(window); return await window.__plumberShape.open(); });
+  said(found);
+  await page.waitForEvent('close', { timeout: 0 }).catch(() => {});
+  return found;
+}
+
 export function formatShape(data) {
   if (!data.things) return `Nothing is drawn at ${data.address}: the page is empty, still loading, or behind a sign-in.${data.failed?.length ? ` While it loaded, ${data.failed.length === 1 ? 'a connection' : `${data.failed.length} connections`} failed (${data.failed.slice(0, 3).join(', ')}).` : ''}\n`;
   const narrow = data.narrow ?? null, kept = narrow?.kept ?? null;
