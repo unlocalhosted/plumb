@@ -47,6 +47,8 @@ const FILES = {
   '/__judge/chance.js': [join(here, 'chance.js'), 'text/javascript; charset=utf-8'],
   '/__judge/group.js': [join(here, 'group.js'), 'text/javascript; charset=utf-8'],
   '/__judge/maps.js': [join(here, 'maps.js'), 'text/javascript; charset=utf-8'],
+  '/__judge/copies.js': [join(here, 'copies.js'), 'text/javascript; charset=utf-8'],
+  '/__judge/change.js': [join(here, 'change.js'), 'text/javascript; charset=utf-8'],
   '/__judge/soft.js': [join(here, '../../overlay/src/soft.js'), 'text/javascript; charset=utf-8'],
   '/__judge/tokens.css': [join(here, '../../overlay/src/tokens.css'), 'text/css; charset=utf-8'],
 };
