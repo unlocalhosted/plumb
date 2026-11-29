@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **`plumber shape`.** It reads one page of your running app the way a designer looks at it, with no setup. It
+  finds the lines, spaces and sizes the page keeps and lists what misses them, each with how likely it is a slip. It
+  says how busy the page is, what its looks are made from (typefaces, sizes, weights, colours), and where the eye is
+  pulled on the first screen. `--narrow` reads the page again at a second width. It judges nothing: every miss is
+  worth a look.
+
 ## 0.8.0 · 2026-11-28
 
 - **The page check reads your page in more conditions.** Besides the main read, it now reads the page at four window

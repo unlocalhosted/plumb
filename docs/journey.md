@@ -8309,6 +8309,24 @@ into its own browser. Your app isn't changed.", then the findings.
   backend was answering again by then.*
 - **Media hooks:** the two printouts of the problems page, 13 things and 967.
 
+### 201. The shape command on the site and its test (2026-11-29)
+
+- **The itch:** the command had been built, changed nine times in a day and documented nowhere a user would
+  look. Nothing guarded it. The owner: "keep building, do the site's command list and the test".
+- **How we found it:** both were written down as owed on the day the reading became a command (entry 190).
+- **The system behind it:** tests wait until the work has taken shape, by the owner's rule, and the docs
+  waited with them.
+- **What we tried, what we chose and why:** the site's page on the command line lists the commands by hand,
+  so the command got a row and a section there, and the same on the older docs page, in the agents'
+  instructions and in the changelog. The older site also has a generated table of every command and flag; it
+  lists none of the three commands that open a browser, and refreshing it rewrites every recording of that
+  site, so it was left. The test runs the real command in real Chromium against plain pages a small server
+  draws, and reads only the JSON and the exit code.
+- **The fix and the proof:** four cases pass in 30 seconds. Against a scratch copy of the command with the
+  rule for built pictures switched off, only that case fails; with the size rule switched off, only the size
+  case fails. *The docs section was not opened as a rendered page: the laptop was at 15 of 16 GB.*
+- **Media hooks:** none.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -8333,8 +8351,10 @@ into its own browser. Your app isn't changed.", then the findings.
   Still open: the owner looking at those 16, since the eye so far was ours; pages marked for what is missing;
   the comparison of widths in the view; a model of where people look that was trained on interfaces; and moving
   it from the bench into plumber.
-- The shape engine is a command in the local build (`plumber shape`, entry 190) and is not released: the site's
-  command reference does not list it and no spec test covers it. Its first build was in the judging bench only
+- The shape engine is a command in the local build (`plumber shape`, entry 190) and is not released. It is on
+  the site's command page and a test guards it
+  ([entry 201](#201-the-shape-command-on-the-site-and-its-test-2026-11-29)); the older site's generated command
+  table does not list it. Its first build was in the judging bench only
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
   seen by no judge. Scored against the expert's 21 shape points

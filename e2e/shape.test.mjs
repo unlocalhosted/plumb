@@ -1,0 +1,91 @@
+// @tier browser
+// `plumber shape`: the shape of one page, read by the real CLI in real Chromium from pages a small server draws.
+// It needs no overlay and no project, so the pages are plain HTML. What is guarded is what was agreed
+// (docs/briefs/shape-engine.md, section 21), through what another tool reads: the JSON and the exit code.
+//   - it judges nothing: a page with a miss still exits 0
+//   - a type size is held only against text drawn the same: a paragraph that drifted is said, a wordmark in another
+//     typeface and a deliberate second size are not (21.25)
+//   - what is inside a picture the page builds out of HTML is not marked, and the picture is counted (21.26)
+//   - a page that draws nothing is an error, never an empty report (21.21)
+//   - a second width gives what the page keeps (21.10)
+// Wording is not pinned anywhere.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import http from 'node:http';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const cli = join(repo, 'dist/cli.js');
+const run = promisify(execFile);
+
+const para = (words, style = '') => `<p style="margin:0 0 16px;${style}">${words}</p>`;
+const BODY = ['Every order gets a route the moment it is placed, and the route changes when the weather does.', 'Drivers see one list. Dispatch sees the same list, with the reasons beside each stop.',
+  'Customers get a window of an hour, and a message when the van is two stops away.', 'Returns go on the same van. Nobody books them twice.',
+  'Reports are a page, not a project: what was late, why, and what it cost.', 'It runs on the phones your drivers already have.'];
+const page = (inner) => `<!doctype html><meta charset="utf-8"><title>shape</title>
+<body style="margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff"><main style="max-width:680px;margin:48px auto;padding:0 24px">
+<div style="font:700 17.6px/24px Georgia,serif;margin:0 0 40px">Northwind</div>
+<h1 style="font:600 40px/48px system-ui;margin:0 0 16px">Shipping, without the spreadsheet</h1>
+${inner}
+<h2 style="font:600 24px/32px system-ui;margin:0 0 12px">Pricing</h2>
+${['Billed by the van, by the month.', 'Cancel any time.', 'The first van is free for a month.'].map((w) => para(w, 'font-size:14px;color:#5b6370')).join('\n')}
+${para('Prices exclude tax.', 'font-size:13px;color:#5b6370')}
+</main></body>`;
+const PAGES = {
+  // one paragraph at 16.5px among five at 16px; a wordmark at 17.6px in another typeface; one line at 13px among three at 14px
+  '/drift': page(BODY.map((w, k) => para(w, k === 2 ? 'font-size:16.5px' : '')).join('\n')),
+  '/clean': page(BODY.map((w) => para(w)).join('\n')),
+  // the same drifted paragraph, inside a part the page marks as not there to be used
+  '/mock': page(`${BODY.slice(3).map((w) => para(w)).join('\n')}\n<div aria-hidden="true" inert style="margin:0 0 16px;padding:16px;border-radius:12px;background:#f2f4f7">${BODY.slice(0, 3).map((w, k) => para(w, k === 2 ? 'font-size:16.5px' : '')).join('\n')}</div>`),
+  '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
+};
+
+async function serve(t) {
+  const server = http.createServer((req, res) => { const body = PAGES[new URL(req.url, 'http://x').pathname]; res.writeHead(body ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }); res.end(body ?? ''); });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise((done) => server.close(done)));
+  return `http://127.0.0.1:${server.address().port}/`;
+}
+const shape = (args) => run('node', [cli, 'shape', ...args, '--wait', '0'], { cwd: repo, env: process.env, timeout: 150000 }).then((r) => ({ code: 0, ...r }), (e) => ({ code: e.code, stdout: e.stdout, stderr: e.stderr }));
+const read = async (args) => { const r = await shape([...args, '--json']); assert.equal(r.code, 0, r.stderr); return JSON.parse(r.stdout); };
+
+test('a drifted size is said among text drawn the same, the run still exits 0, and a second width says what the page keeps', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  // the route is given after the command, as a person would
+  const d = await read(['--url', url, 'drift', '--narrow', '390']);
+  assert.equal(d.schemaVersion, 1);
+  assert.ok(d.things > 10, `the page was read: ${d.things} things`);
+  assert.equal(d.misses.sizes.length, 1, JSON.stringify(d.misses.sizes));
+  const [odd] = d.misses.sizes;
+  assert.equal(odd.size, 16.5); assert.equal(odd.near, 16); assert.equal(odd.pieces, 1); assert.equal(odd.kept, 5);
+  // both numbers of the one scale: what it adds, and the evidence that it is a slip
+  assert.ok(odd.adds > 0 && odd.saved > 0, JSON.stringify(odd));
+  // the reading of the whole page is there for another tool: how busy it is, and where the eye is pulled
+  assert.ok(d.busy.bits > 0 && d.busy.saves >= 0 && d.busy.saves <= 1, JSON.stringify(d.busy).slice(0, 200));
+  assert.ok(Array.isArray(d.eye.stops) && d.eye.stops.length > 0);
+  assert.equal(d.narrow.width, 390);
+  assert.ok(d.narrow.kept.both > 0, 'text is followed from the wide page to the narrow one');
+});
+
+test('a page with nothing off says so', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const d = await read(['--url', `${url}clean`]);
+  assert.deepEqual(d.misses.sizes, []);
+});
+
+test('what is inside a picture the page builds out of HTML is not marked, and the picture is counted', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const d = await read(['--url', `${url}mock`]);
+  assert.deepEqual(d.misses.sizes, [], 'the drifted paragraph is inside the part the page marks as not there to be used');
+  assert.equal(d.shown.length, 1); assert.equal(d.shown[0].why, 'said'); assert.ok(d.shown[0].things >= 3);
+});
+
+test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', `${url}empty`]);
+  assert.equal(r.code, 2, r.stderr);
+  assert.equal(r.stdout, '');
+});

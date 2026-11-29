@@ -21,3 +21,23 @@ npx plumber craft --url http://localhost:5173/ --routes / /settings --sarif craf
 - `--root <dir>` is the app's folder, which source paths are relative to (default: the current directory).
 
 It exits 1 when there are findings and 0 when the page is clean. The overlay needs Playwright, an optional dependency: `npm i -D playwright && npx playwright install chromium`, or set `PLUMBER_CHROMIUM` to a Chrome or Chromium you already have. Inside the page, `await window.__plumb.craft()` returns the same findings as plain JSON.
+
+## plumber shape
+
+`plumber shape` reads one page the way a designer looks at it. It finds the lines, spaces and sizes the page keeps, and lists what misses them. It also says how busy the page is and where the eye is pulled. It opens the page in headless Chromium and needs no setup: no overlay, no config and no rules.
+
+```sh
+npx plumber shape --url http://localhost:5173/ settings --narrow 390
+```
+
+- `--url <address>` is your dev server. Without it, Plumber reads the one running in this project.
+- A route after the command is the page to read. The default is `/`.
+- `--width <px>` is how wide the page is read. The default is 1440.
+- `--narrow <px>` reads the page again at a second width, and says what it keeps and what misses there.
+- `--press "words"` presses the control with those words first.
+- `--wait <ms>` gives the page longer to settle. The default is 1500.
+- `--picture <name>` saves two pictures: the page with its lines and misses drawn on it, and the first screen with the eye's stops.
+- `--json` prints the reading as JSON.
+- `--timeout <ms>` limits the page's load. The default is 60000.
+
+Each miss says how many bits it adds to describing the page and how likely it is a slip. A miss is something to look at and does not fail the run: the command exits 0 whatever it finds. It exits 2 when nothing is drawn at the address. It needs Playwright, like `plumber craft`.

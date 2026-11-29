@@ -73,6 +73,11 @@ another), and needs no setup: where plumber isn't wired into the dev server, it 
 browser and leaves the app alone. It needs Playwright's Chromium (`npx playwright install chromium`). While you fix, add `--no-probe`: it skips trying hover, press, menus and the keyboard, which takes most of the
 time (14 s instead of 44 s on a small page). Run it once without `--no-probe` when you're done.
 
+`plumber shape <route>` reads one page's layout with no setup: the lines, spaces and sizes the page keeps, what
+misses them (each with how likely it is a slip), how busy the page is and where the eye is pulled. It judges nothing
+and exits 0; use it to look at a page before and after you change its layout. `--narrow 390` reads it again at a
+phone's width, and `--json` gives the reading as data.
+
 Where it can write the fix itself, a problem ends with `Apply: plumber apply p…`. Run that line: it prints a picture
 of the element before and after (`Before:` and `After:` files). Open them to see what changed. `plumber undo` takes
 it back. Fix the rest by hand from the `→` line. Page fixes come from the last page check, so run it again after you
