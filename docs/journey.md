@@ -8489,6 +8489,21 @@ into its own browser. Your app isn't changed.", then the findings.
   a page that has the fault and one that does not. *The eye was ours.*
 - **Media hooks:** the "side quests" picture with the space above and below it shaded.
 
+### 210. The page's system, written as tokens (2026-11-29)
+
+- **The itch:** each primitive read one part of a page's system. Nothing put them together into something a
+  person can take away.
+- **How we found it:** the roles, the type scale and box roles were each in the reading; together they are a
+  design system's tokens. It is the "roles, not values" direction the owner set on 2026-10-31.
+- **The system behind it:** the readings spoke as findings. None spoke as the system itself.
+- **What we tried, what we chose and why:** a sheet of CSS custom properties, named by role, valued in rem of the
+  page's own root. The spaces were first written as tokens too, and taken out: they are measured from the letters
+  and are not the values in the code, so they are said in a comment.
+- **The fix and the proof:** `plumber shape --system` on the owner's problems page writes Heading 1 at 3rem,
+  Heading 2 at 1.125rem, the body at 0.75rem, panels and buttons with their fills, borders and corners, and says
+  its tokens draw 36% of the page's text and what is off the system. A test case covers a made page.
+- **Media hooks:** the token sheet beside the page it was read from.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10721,6 +10736,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   [Entry 208](#208-roles-for-boxes-and-the-type-scale-across-pages-2026-11-29)
 - Also in the local build: a heading that sits no nearer to what it heads than to what comes before it is said.
   [Entry 209](#209-a-heading-and-the-spaces-round-it-2026-11-29)
+- Also in the local build: `plumber shape --system` writes the page's own design system as CSS custom properties,
+  named by role, in rem of its root.
+  [Entry 210](#210-the-pages-system-written-as-tokens-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)

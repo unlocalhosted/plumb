@@ -68,7 +68,7 @@ Usage: plumber [check] [--json] [--verbose] [--root <dir>] [--config <path>]
        plumber check [--base <git-ref>] [--changed] [--strict-ledger]
        plumber check [--sarif | --agent [--top <n>|all] | --format github]
        plumber census --url <dev server> [--routes / /settings] [--max <n>] [--json]
-       plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--json]
+       plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--system] [--json]
        plumber craft [--url <dev server>] [--routes / /settings] [--json] [--sarif <file>] [--timeout <ms>] [--only <check,check>] [--no-pairs] [--no-probe] [--probe drag] [--probe-budget <n>] [--scope <selector>] [--record-probe <dir>] [--judge]
        plumber agent-docs
        plumber install [--ci] [--list] [--agent <name> ...] | install --hooks [--list]
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
           all: { type: 'boolean' }, broken: { type: 'boolean' }, file: { type: 'string' }, new: { type: 'boolean' }, debt: { type: 'boolean' },
           lang: { type: 'string' }, as: { type: 'string' }, port: { type: 'string' }, stdio: { type: 'boolean' }, watch: { type: 'boolean' },
           markdown: { type: 'boolean' }, since: { type: 'string' }, strict: { type: 'boolean' }, list: { type: 'boolean' },
-          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' }, live: { type: 'boolean' }, 'text-size': { type: 'string' },
+          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' }, live: { type: 'boolean' }, 'text-size': { type: 'string' }, system: { type: 'boolean' },
           'no-open': { type: 'boolean' }, token: { type: 'string' }, done: { type: 'string' }, overlay: { type: 'boolean' }, write: { type: 'boolean' }, roles: { type: 'boolean' }, origin: { type: 'string' }, 'served-root': { type: 'string' },
       } as const;
       // Probe command with all value-taking flags known; --agent is an install
@@ -360,7 +360,7 @@ async function main(): Promise<void> {
       return;
     }
     const { launchChromium } = await import('./craft-run.js');
-    const { shapeRun, shapeSite, formatShape, formatSite } = await import('../overlay/src/shape/run.js');
+    const { shapeRun, shapeSite, formatShape, formatSite, formatSystem } = await import('../overlay/src/shape/run.js');
     // Several routes: the site's pages read together, each as it is and what they say differently (section 25)
     const routes = args.positionals.slice(1);
     if (routes.length > 1) {
@@ -383,7 +383,7 @@ async function main(): Promise<void> {
     const failed = Array.isArray(reading.failed) ? (reading.failed as string[]) : [];
     if (!reading.things) throw new UsageError(`Nothing is drawn at ${address}: the page is empty, still loading, or behind a sign-in.${failed.length ? ` While it loaded, ${failed.length === 1 ? 'a connection' : `${failed.length} connections`} failed (${failed.slice(0, 3).join(', ')}).` : ''}\n  → give it longer (plumber shape --wait 5000), or pass the page's address: plumber shape --url http://localhost:5173/`);
     if (found.length) process.stderr.write(`Reading ${reading.address}, ${found.length > 1 ? 'the dev server in this project that draws a page' : 'the dev server running in this project'}${found.length > 1 ? ` (also running: ${found.filter(url => !String(reading.address).startsWith(url)).join(', ')}; --url picks one)` : ''}.\n`);
-    process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...reading }, null, 2)}\n` : formatShape(reading));
+    process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...reading }, null, 2)}\n` : args.values.system ? formatSystem(reading) : formatShape(reading));
     if (ask.picture && !args.values.json) process.stderr.write(`Drawn over the page: ${ask.picture}-recipe.png and ${ask.picture}-eye.png\n`);
     return;
   }

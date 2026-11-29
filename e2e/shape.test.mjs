@@ -14,6 +14,7 @@
 //   - pages of one site read together say where they draw a heading level or their shared header differently (25)
 //   - type sizes that are whole steps of a fraction of the root are found as that step; a step of a pixel is not (26)
 //   - a heading as near to what is before it as to what it heads is said; one set apart over its section is not (28)
+//   - --system writes the page's roles as CSS custom properties, in rem of the page's root (29)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -162,6 +163,15 @@ test('a heading as near to what is before it as to what it heads is said, and on
   assert.deepEqual(even.roles.torn.map((x) => [x.what, x.kind]), [['Drivers', 'even'], ['Returns', 'even']], JSON.stringify(even.roles.torn));
   const apart = await read(['--url', `${url}apart`]);
   assert.deepEqual(apart.roles.torn, []);
+});
+
+test('--system writes the roles as CSS custom properties, in rem of the page root', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', `${url}scale`, '--system']);
+  assert.equal(r.code, 0, r.stderr);
+  // CSS is output another tool reads, so its declarations are what is held here
+  for (const line of ['--heading-1-size: 3rem;', '--heading-2-size: 1.125rem;', '--body-size: 0.875rem;', '--heading-2-weight: 600;']) assert.ok(r.stdout.includes(line), `${line}\n${r.stdout}`);
+  assert.match(r.stdout, /^:root \{$/m);
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

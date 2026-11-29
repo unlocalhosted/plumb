@@ -8,4 +8,6 @@ export function shapeLive(browser: import('playwright').Browser, ask: { address:
 /** Several pages of one site read together. */
 export function shapeSite(browser: import('playwright').Browser, ask: Omit<ShapeAsk, 'address'> & { addresses: string[] }): Promise<{ pages: ShapeReading[]; across: Record<string, unknown> }>;
 export function formatSite(site: { pages: ShapeReading[]; across: Record<string, unknown> }): string;
+/** The page's own design system, as CSS custom properties with comments. */
+export function formatSystem(reading: ShapeReading): string;
 export function formatShape(reading: ShapeReading): string;

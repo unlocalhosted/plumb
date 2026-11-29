@@ -251,6 +251,54 @@ export function scaleWords(sc, root = 16) {
   return `every size is a whole number of ${tenthOf(sc.step)}px${of}: ${sc.on.map((o) => `${o.size} is ${o.n}`).join(', ')}.${sc.off.length ? ` Off it: ${sc.off.map((x) => `${x}px`).join(', ')}.` : ''}`;
 }
 
+// The page's own design system, written as tokens (section 29). Every primitive gives one part: the roles give the
+// names, the type scale and the root give the rem values, the steps give the spaces, the boxes give fills, borders
+// and corners. Each role's value is the one it uses most; how much of the page those values cover is said, and so is
+// what is off them. It describes the page; it is not a proposal of a better one.
+export function formatSystem(data) {
+  if (!data.things) return `/* Nothing is drawn at ${data.address}. */\n`;
+  const R = data.roles?.list ?? [], r = data.recipe, root = r.root || 16, sc = r.scale;
+  const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const rem = (px) => `${+(px / root).toFixed(4)}rem`, px = (v) => `${tenthOf(v)}px`;
+  const out = [`/* The design system ${data.address} draws, read from the page by plumber shape --system.`, ' * Each name is a role its text or boxes play, from how it is drawn, what it does and what the markup calls it.', ' * Each value is the one that role uses most on this page. */', ':root {'];
+  // type
+  const text = R.filter((x) => x.kind !== 'box');
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  out.push(`  /* Type, in rem of the ${root}px root. ${sc ? cap(scaleWords(sc, root)) : 'No type scale that chance could not have made.'} */`);
+  for (const x of text) {
+    const [family, , weight, ink] = (x.looks[0].look ?? '').split('|'), s = slug(x.name), size = x.looks[0].size ?? x.size;
+    const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '';
+    out.push(`  --${s}-font: "${family}";`, `  --${s}-size: ${rem(size)};  /* ${px(size)}${steps}${x.looks.length > 1 ? `; ${x.looks.length - 1} other ${x.looks.length === 2 ? 'look' : 'looks'} too` : ''} */`, `  --${s}-weight: ${weight};`, `  --${s}-color: ${ink};`);
+  }
+  // spaces
+  const steps = new Map(); for (const [way, list] of [['across', r.steps?.across ?? []], ['down', r.steps?.down ?? []]]) for (const [v, n] of list) { const k = tenthOf(v), e = steps.get(k) ?? steps.set(k, { v: k, across: 0, down: 0 }).get(k); e[way] += n; }
+  const sp = [...steps.values()].sort((a, b) => a.v - b.v);
+  // The spaces are as the eye measures them, from the letters and not from the boxes, so they are not the values in
+  // the code (a line's own leading sits inside them). They are said, and not written as tokens.
+  if (sp.length) {
+    out.push('', `  /* Spaces it repeats between neighbours, as the eye measures them from the letters (not the values in the code)${r.unit ? `; between boxes and pictures it counts in ${r.unit.unit}s` : ''}:`);
+    out.push(`     ${sp.map((e) => `${px(e.v)} (${[e.across && `${e.across} across`, e.down && `${e.down} down`].filter(Boolean).join(', ')})`).join(', ')} */`);
+  }
+  // boxes
+  const boxes = R.filter((x) => x.kind === 'box' && x.name !== 'Shape');
+  if (boxes.length) {
+    out.push('', '  /* Boxes */');
+    for (const x of boxes) {
+      const [, fill, edge, corner] = (x.looks[0].look ?? '').split('|'), s = slug(x.name);
+      if (fill) out.push(`  --${s}-fill: ${fill.replace(/\/(\d+)%$/, (m, a) => `${Math.round(Number(a) * 2.55).toString(16).padStart(2, '0')}`)};`);
+      if (edge) out.push(`  --${s}-border: ${edge.replace(' ', ' solid ')};`);
+      if (corner !== undefined && corner !== '') out.push(`  --${s}-radius: ${Number(corner) > 999 ? '9999px' : `${corner}px`};${Number(corner) > 999 ? '  /* round ends */' : ''}`);
+    }
+  }
+  out.push('}', '');
+  // how much of the page these cover, and what is off them
+  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + (x.looks[0].pieces ?? 0), 0);
+  out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);
+  const off = [...(sc?.off ?? []).map((v) => `${v}px text, off its type scale`), ...(data.misses?.sizes ?? []).map((f) => `${f.size}px text where text drawn the same is ${f.near}px ("${f.what.slice(0, 30)}")`), ...(data.misses?.edges ?? []).map((e) => `"${e.what.slice(0, 30)}", ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares`)];
+  if (off.length) out.push(`/* Off the system: ${off.slice(0, 6).join('; ')}${off.length > 6 ? `; and ${off.length - 6} more` : ''}. */`);
+  return out.join('\n') + '\n';
+}
+
 export function formatShape(data) {
   if (!data.things) return `Nothing is drawn at ${data.address}: the page is empty, still loading, or behind a sign-in.${data.failed?.length ? ` While it loaded, ${data.failed.length === 1 ? 'a connection' : `${data.failed.length} connections`} failed (${data.failed.slice(0, 3).join(', ')}).` : ''}\n`;
   const narrow = data.narrow ?? null, kept = narrow?.kept ?? null;
