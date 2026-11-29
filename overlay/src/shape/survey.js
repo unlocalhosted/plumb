@@ -25,7 +25,7 @@
 
 import { read, pieces, bullets, answers, faces, likeOf } from './read.js';
 import { settle, grow, places, sided, boxOf } from './seen.js';
-import { aligned, shared, stepped, unit, columns, drifted, shaped, weigh, HALF } from './chance.js';
+import { aligned, shared, stepped, unit, columns, drifted, shaped, weigh, scale, HALF } from './chance.js';
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
 import { mend } from './mend.js';
@@ -136,6 +136,8 @@ export function survey(win, site, { live = false } = {}) {
       unit: beat && { unit: beat.unit, on: beat.on, of: beat.of, off: [...new Set(beat.off.map((i) => tenth(hard[i])))] },
       steps: { across: stepsOf('x'), down: stepsOf('y') },
       type: type.map((s) => [tenth(s.at), s.members.length]),
+      // the step or ratio its type sizes are counted in, and the root size the page sets, which rem counts from
+      scale: scale(sizes), root: parseFloat(win.getComputedStyle(win.document.documentElement).fontSize) || 16,
       shapes: forms.shapes.map((s) => [Math.round(s.at * 1000) / 1000, s.members.length]), pictures: pics.length,
     },
     misses: {
@@ -148,6 +150,9 @@ export function survey(win, site, { live = false } = {}) {
     copies: same.sets.map((s) => s.nodes.length),
     // the pictures of interfaces the page builds out of HTML, and how many things each holds (section 21.26)
     shown: got.shown.map(({ why, things, at }) => ({ why, things, at })),
+    // for the overlay: every piece of text with the role it plays, so pointing at one can show its role and the rest
+    // of that role (section 26)
+    ...(live ? { roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, role: played.byLook.get(r.look) ?? null, look: r.look, size: r.size })).filter((x) => x.role) } : {}),
     // for the overlay: every block of text and every picture, as boxes, so a line it draws can stop short of words
     // and is not carried across something that stands in its way
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),

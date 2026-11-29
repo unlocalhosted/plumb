@@ -18,6 +18,7 @@
  *  view.current       the lit miss in plain words, for a bar to say: { words, value, sure, code, at, seen, moved }
  *                     `code`: the declaration that puts it right, and the rule that wrote it
  *  Keys while open: → and ← step, Enter presses, Esc closes. A miss that is off the screen is gone to first.
+ *  Pointing at any piece of text shows the role it plays (Heading 2, Body, Link) and outlines the pieces drawn alike.
  *
  * What is drawn: the page's lines in the instrument hue with the halo every plumber line has; a line more things
  * keep is stronger; a middle line is dashed. The lit miss: its own edge in coral beside the line it misses, or a
@@ -60,6 +61,7 @@ const CSS = `
   .to { --c: var(--pl-instrument); }
   .own { --c: var(--pl-off); outline: 1px solid var(--c); transition: outline-color ${BEAT.out}ms, translate ${BEAT.move}ms ${SPRING}, background-color ${BEAT.out}ms; }
   .ring { position: absolute; box-sizing: border-box; border: 1px dashed var(--pl-off); border-radius: 4px; box-shadow: 0 0 0 1px var(--pl-halo); transition: border-color ${BEAT.out}ms; }
+  .kin { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in oklab, var(--pl-instrument) 55%, transparent); pointer-events: none; }
   .like { position: absolute; box-sizing: border-box; border: 1px solid var(--pl-instrument); border-radius: 4px; opacity: .55; }
   .layer[data-landed] .own { --c: var(--pl-instrument); }
   .layer[data-landed] .ring { border-color: var(--pl-instrument); }
@@ -88,6 +90,8 @@ class ShapeView {
   #fresh() { this.#scope.end(); this.#scope = new Scope(); }
   #win; #tokens; #host = null; #layer = null; #misses = []; #at = 0; #lines = 0; #undo = null; #solid = [];
   #seenTo = 0;  // how far down the page has been on screen: ground seen for the first time may have just been drawn
+  #roles = new Map(); // each piece of text's element → { role, size }, and each role → its elements
+  #byRole = new Map(); #pointed = null;
   #moves = 0;   // scrolls, resizes and changes to the page so far: only the last of a burst reads the page again
   #count = 0;   // how many elements the page had when it was last read
   constructor(win, tokensCss) { this.#win = win; this.#tokens = tokensCss; }
@@ -118,6 +122,9 @@ class ShapeView {
     win.scrollTo({ left: 0, top: 0, behavior: 'instant' });
     let reading; try { reading = survey(win, win.location.host, { live: true }); } finally { win.scrollTo({ left: was[0], top: was[1], behavior: 'instant' }); }
     this.#misses = this.#weigh(reading);
+    // the pieces drawn exactly alike are the ones outlined: all the links of a page are one role and many looks
+    this.#roles = new Map((reading.roleEls ?? []).map((x) => [x.el, x])); this.#byRole = new Map();
+    for (const x of reading.roleEls ?? []) (this.#byRole.get(x.look) ?? this.#byRole.set(x.look, []).get(x.look)).push(x.el);
     const host = doc.createElement('div'), root = host.attachShadow({ mode: 'open' });
     host.setAttribute('data-plumber-shape', '');
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
@@ -201,9 +208,12 @@ class ShapeView {
     const lit = this.#misses[this.#at]?.words;
     if (!this.#send('reread')) return;
     this.#fresh();
+    const pointed = this.#pointed;
     this.#draw();
     this.#at = Math.max(0, this.#misses.findIndex((m) => m.words === lit));
     this.#light();
+    // what was pointed at stays lit
+    if (pointed && this.#roles.has(pointed)) this.#point(this.#roles.get(pointed));
   }
 
   get current() {
@@ -235,6 +245,20 @@ class ShapeView {
     return out;
   }
 
+  // the role of what is pointed at: a sky pill beside it and its kin outlined; null takes them away
+  #point(hit) {
+    const layer = this.#layer; this.#pointed = hit?.el ?? null; if (!layer) return;
+    for (const e of [...layer.querySelectorAll('.kin, .role')]) e.remove();
+    if (!hit) return;
+    const doc = this.#win.document, at = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + this.#win.scrollX, y: r.top + this.#win.scrollY, w: r.width, h: r.height }; };
+    const kin = this.#byRole.get(hit.look) ?? [];
+    for (const el of kin.slice(0, 300)) { const b = at(el); if (!b.w) continue; const e = doc.createElement('div'); e.className = 'kin'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)}`; layer.append(e); }
+    const b = at(hit.el), pill = doc.createElement('span'), wide = doc.documentElement.scrollWidth;
+    pill.className = 'pl-pill role'; pill.dataset.hue = 'sky'; pill.textContent = `${hit.role} · ${Math.round(hit.size * 10) / 10}px${kin.length > 1 ? ` · ${kin.length} drawn alike` : ''}`;
+    pill.style.cssText = `${b.x + b.w + 10 + 160 <= wide ? `left:${px(b.x + b.w + 10)}` : `right:${px(wide - b.x + 10)}`};top:${px(b.y + Math.min(b.h, 24) / 2 - 10)};opacity:1`;
+    layer.append(pill);
+  }
+
   // every miss in one order: the bits it adds times how likely it is a slip (section 21.23)
   #weigh(reading) {
     const m = reading.misses, n = (v) => Math.abs(v);
@@ -264,7 +288,7 @@ class ShapeView {
     const layer = this.#layer, doc = this.#win.document;
     for (const e of [...layer.querySelectorAll('.own, .to, .ring, .like, .hit, .pl-pill')]) e.remove();
     layer.removeAttribute('data-landed'); layer.removeAttribute('data-point');
-    const m = this.#misses[this.#at]; if (!m) return;
+    const m = this.#misses[this.#at]; if (!m) { this.#arm(); return; }
     const a = m.at, mk = (cls, css) => { const e = doc.createElement('div'); e.className = cls; e.style.cssText = css; layer.append(e); return e; };
     if (m.kind === 'edge') {
       const g = m.among, col = m.in === 'column';
@@ -307,12 +331,24 @@ class ShapeView {
     const settle = (must) => () => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && (must || this.#win.scrollY + this.#win.innerHeight > this.#seenTo + 1)) this.#reread(); }, 250); };
     scope.listen(this.#win, 'scroll', settle(false), { passive: true });
     scope.listen(this.#win, 'resize', settle(true));
-    // A page that was opened on while it was still loading draws the rest later. When its elements change in number
-    // and then hold still, it is read again. (The count is the test the command uses for a page gone quiet.)
+    // A page that was opened on while it was still loading draws the rest later. Twice a second the number of its
+    // elements is looked at; when it has changed and held for one look, the page is read again. (The count is the
+    // test the command uses for a page gone quiet. A page that changes all the time, a clock or a ticker, would
+    // never let a wait for stillness end, so this looks on a beat instead.)
     const count = () => this.#win.document.querySelectorAll('body *').length;
-    const grown = new this.#win.MutationObserver(() => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && count() !== this.#count) this.#reread(); }, 250); });
-    grown.observe(this.#win.document.body, { childList: true, subtree: true });
-    scope.onEnd(() => grown.disconnect());
+    let last = count();
+    // A change of a few elements is the page answering the pointer (a hover effect), not a page that has drawn more:
+    // it is read again only when it has grown or shrunk by a fiftieth. *The fiftieth is ours.*
+    const look = () => { const n = count(); if (n === last && Math.abs(n - this.#count) * 50 > this.#count && this.#phase === 'shown') this.#reread(); else { last = n; scope.timeout(look, 500); } };
+    scope.timeout(look, 500);
+    // Pointing at any piece of text shows the role it plays: one pill beside it, and a quiet outline on every other
+    // piece that plays the same role, so the page's system can be seen by moving the pointer (section 26).
+    scope.listen(this.#win, 'pointermove', (e) => {
+      let el = e.target; while (el && el.nodeType === 1 && !this.#roles.has(el)) el = el.parentElement;
+      const hit = el && this.#roles.get(el);
+      if ((hit?.el ?? null) !== this.#pointed) this.#point(hit ?? null);
+    }, { passive: true, capture: true }); // before the page's own handlers, which may keep a move to themselves
+    scope.onEnd(() => this.#point(null));
     scope.listen(this.#win, 'keydown', (e) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Escape') { e.preventDefault(); this.close(); }

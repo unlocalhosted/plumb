@@ -12,6 +12,7 @@
   text plays (headings by level, body, links, controls) and puts the eye's first stops in them, and `--text-size`
   reads the page again at a larger text size and says when a heading no longer reads as one. Given several routes,
   it reads the pages of one site together and says where they draw a heading level or their header differently.
+  It finds the step or ratio a page counts its type sizes in, and in `--live` pointing at text shows its role.
 
 ## 0.8.0 · 2026-11-28
 

@@ -8440,6 +8440,23 @@ into its own browser. Your app isn't changed.", then the findings.
   pages: none that can be served now has several.*
 - **Media hooks:** none.
 
+### 207. A page's type scale, and roles under the pointer (2026-11-29)
+
+- **The itch:** the roles were in a printout. The owner wants the primitives to combine "like magic", which is
+  something felt on the page.
+- **How we found it:** the roles reading showed that the owner's type sizes all looked like multiples of one
+  small number.
+- **The system behind it:** the unit a page counts in was read for spacing only.
+- **What we tried, what we chose and why:** a scale is a step or a ratio that every size is a whole number of,
+  tested by chance and by the bits it saves, with a blind size written as finely as the page writes its own. A
+  1px step, which fits any whole-pixel page, and a 6px step with three sizes off it, which fits Tailwind's list,
+  were both refused by that. On the page, pointing at text shows its role and lights the pieces drawn alike.
+  The first form re-read the page on every change, and the owner's hover effects cleared the pill each time.
+- **The fix and the proof:** the reading says the owner's type sizes are all whole eighths of the 17.6px root,
+  and names the six sizes on the system design page that are off it. In the live view, pointing at a problem
+  title says "Link, 17.6px, 150 drawn alike" and lights all 150.
+- **Media hooks:** the problems page with the 150 titles lit, and the pill.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10608,6 +10625,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: `plumber shape` takes several routes and says where the pages of one site draw a heading
   level or their shared header differently.
   [Entry 206](#206-pages-of-one-site-read-together-2026-11-29)
+- Also in the local build: the reading finds the step or ratio a page counts its type sizes in, and in the live
+  view pointing at any text shows its role and lights the text drawn alike.
+  [Entry 207](#207-a-pages-type-scale-and-roles-under-the-pointer-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
   [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)

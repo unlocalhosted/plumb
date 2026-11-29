@@ -284,3 +284,41 @@ export function drifted(pieces) {
   }
   return out.sort((a, b) => b.saved - a.saved);
 }
+
+// A page's type scale (section 26): the step its sizes are counted in. Spacing has its unit (`unit`); type sizes are
+// stated exactly, so they can be read more finely. Two kinds of scale are tried, by the same chance test:
+//   steps   every size a whole number of one step (11, 13.2, 15.4 and 52.8 are 5, 6, 7 and 24 steps of 2.2px)
+//   ratio   every size the smallest times a whole power of one ratio (12, 15, 18.75 are 12 × 1.25^0, ^1, ^2)
+// A candidate is every difference between two sizes, and every size, divided by 1 to 4 (for a step), and every
+// ratio between two sizes, to the 1st to 4th root (for a ratio). How many candidates there were is how many tries
+// chance had. A size is on the scale within `tol` (a twentieth of a pixel: sizes are stated, not measured). A blind
+// size is written as finely as the page writes its own: in whole pixels where every size is one.
+//   scale(sizes, tol) → null | { kind: 'steps' | 'ratio', step, on: [{ size, n }], off: [size], nfa, saved }
+// A scale is said when chance would not make it and it saves Jeffreys' 1.66 bits; of several, the one that saves most.
+export function scale(sizes, tol = 0.05) {
+  const v = [...new Set(sizes.filter((x) => x > 0).map((x) => Math.round(x * 100) / 100))].sort((a, b) => a - b); if (v.length < 3) return null;
+  const steps = new Set(), ratios = new Set();
+  for (let i = 0; i < v.length; i++) for (let k = 1; k <= 4; k++) {
+    if (v[i] / k >= 1) steps.add(Math.round((v[i] / k) * 1000) / 1000);
+    for (let j = i + 1; j < v.length; j++) { if ((v[j] - v[i]) / k >= 1) steps.add(Math.round(((v[j] - v[i]) / k) * 1000) / 1000); const r = (v[j] / v[i]) ** (1 / k); if (r > 1 + WEBER) ratios.add(Math.round(r * 10000) / 10000); }
+  }
+  // How finely the page writes its sizes: in whole pixels, if every one is, and then a blind size is a whole pixel too.
+  // So a step of a pixel tells nothing on such a page, and a step of 2px is half as telling as it looks.
+  const grain = v.every((x) => Math.abs(x - Math.round(x)) <= tol) ? 1 : 2 * tol;
+  const tries = steps.size + ratios.size; let best = null;
+  const judge = (kind, step, place) => {
+    const on = [], off = [];
+    for (const x of v) { const [n, near] = place(x); (Math.abs(x - near) <= tol ? on : off).push(kind === 'steps' ? { size: x, n } : { size: x, n }); }
+    const p = kind === 'steps' ? Math.min(1, grain / step) : Math.min(1, grain / (v[0] * Math.log(step))); // the share of places a blind size would land on
+    const nfa = tries * tail(v.length, on.length, p);
+    // and shorter to write: each size as so many steps, against each as a size of its own; the step, and which
+    // sizes are off it, are paid for (section 21.23's account, for a scale)
+    const own = Math.log2((v[v.length - 1] - v[0]) / grain + 1), most = Math.max(...on.map((o) => Math.abs(o.n))) + 1;
+    let pick = 0; for (let i = 1; i <= off.length; i++) pick += Math.log2((v.length - off.length + i) / i);
+    const saved = v.length * own - (Math.log2(tries) + on.length * Math.log2(most) + off.length * own + pick);
+    if (on.length >= 3 && nfa < 1 && saved >= WORTH && (!best || saved > best.saved)) best = { kind, step, on, off: off.map((o) => o.size), nfa, saved: Math.round(saved * 10) / 10 };
+  };
+  for (const s of steps) judge('steps', s, (x) => { const n = Math.round(x / s); return [n, n * s]; });
+  for (const r of ratios) judge('ratio', r, (x) => { const n = Math.round(Math.log(x / v[0]) / Math.log(r)); return [n, v[0] * r ** n]; });
+  return best;
+}
