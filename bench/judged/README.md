@@ -149,7 +149,10 @@ page's code and no number is picked by hand (`chance.js`, pure). A line is a pla
 or end than chance would put there on a page this size and this full. A miss is a thing off a line its row or
 column keeps: far enough to be seen, closer than chance would leave it, and shorter to describe as "on the line, a
 little off" than as standing on its own. The view draws the lines that run down the page and lists the misses,
-most bits saved first.
+most bits saved first. The same reading, now called "The page's recipe", also gives the spaces a page repeats, the
+sizes it sets text in, the unit it counts its spaces in and its columns, each found the same way, and text set finer
+than any step the page makes on purpose. `change.js` (pure) compares two readings of one page, wide and narrow:
+whether the same things are there, read in the same order and standing together as before.
 
 Every reading is taken twice, six seconds apart, and a finding that rests on something that moved or changed size
 is left out: a tile that cycles through its own contents is not a page at rest.

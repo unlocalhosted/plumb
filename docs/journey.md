@@ -7907,6 +7907,25 @@ into its own browser. Your app isn't changed.", then the findings.
   against a page's source.
 - **Media hooks:** `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/craft-columns.png` (local).
 
+### 183. A page's own grain, and what it keeps when made narrow (2026-11-29)
+
+- **The itch:** the owner: "keep building dont stop". Two ideas from the first day were still untouched: how big
+  a difference must be before it is on purpose, and what must survive a change.
+- **The grain:** the smallest difference a page makes between two of its own type sizes is the finest thing it
+  does on purpose. A size closer to one of them than that is shown. On one page the sizes are never closer than
+  7.7%, and two titles are set at 26px beside twelve at 27px. No number is picked.
+- **The change:** two readings of one page, at 1,440 and 390 wide, compared as two shapes. Are they the same
+  things, read in the same order, standing together as before, with the same recipe? Each is a count.
+- **The proof:** on 45 saved screens the grain marks 19 sizes. Of ten pages read at both widths, one keeps every
+  pair in order and all 92 pairs together; one keeps its unit of 8 and drops its four columns; one keeps 54 of
+  335 pairs together; and a page of three columns of cards keeps 69% of its order.
+- **A dead end:** groups across every distance, as a measured chance that a gap is read as a break. The review
+  says the law's slope differs from person to person and gives no single value, so a percentage would be mine.
+  The two anchors it does give (a coin flip at equal gaps, one reading past 1.5) are already what the engine uses.
+- **What is not shown:** which changes at phone width a person would call a fault. The comparison is not in the
+  bench's view yet.
+- **Media hooks:** the runs' output in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/lines/`.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -7919,8 +7938,10 @@ into its own browser. Your app isn't changed.", then the findings.
   pictures: two plainly real, two arguable, one false. Hierarchy as a count was tried and did not hold. The unit a page
   counts in and its columns are found too
   ([entry 182](#182-the-unit-a-page-counts-in-and-its-columns-2026-11-29)), and nobody has checked one against a
-  page's source. Still not started: groups across every distance, what survives a change of width, cues added into
-  one decision, and how big a difference has to be before it is on purpose.
+  page's source. A page's own grain judges type sizes, and two readings of
+  a page at two widths are compared for what the page keeps
+  ([entry 183](#183-a-pages-own-grain-and-what-it-keeps-when-made-narrow-2026-11-29)). Still open: cues added
+  into one decision, the comparison of widths in the view, and a person looking at what all of this marks.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
