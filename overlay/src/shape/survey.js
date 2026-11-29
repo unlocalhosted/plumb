@@ -33,7 +33,11 @@ const round = (bs) => { const x = Math.min(...bs.map((b) => b.x)), y = Math.min(
 export function survey(win, site) {
   const got = read(win); got.units = settle(got.units);
   const tree = grow(got.units), tree2 = grow(got.units, 'chance'), found = pieces(win, site, got);
-  const said = (i) => (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || `a ${got.units[i].kind}`;
+  // the words as they are drawn, for saying a thing: a line break inside a heading is a space to a reader, and
+  // `textContent` has none. (`texts` below stays as written: it is how a block is known again at another width,
+  // and what is drawn changes with the width.)
+  const drawnWords = (el) => (el.innerText ?? el.textContent ?? '');
+  const said = (i) => drawnWords(got.els[i].el).trim().replace(/\s+/g, ' ').slice(0, 40) || `a ${got.units[i].kind}`;
   const words = (n) => { const u = unitsIn(n).find((i) => got.units[i].kind === 'text'); return u === undefined ? 'a picture or a box' : said(u); };
   // where each piece sits, as the view sets it: the block of text it is part of, and that block's place
   const blocks = new Map(), where = places(tree, got.units);
@@ -50,7 +54,9 @@ export function survey(win, site) {
   const down = ['start', 'middle', 'end'].flatMap((type) => shared(drawn.map(({ u }) => (type === 'start' ? u.x : type === 'middle' ? u.x + u.w / 2 : u.x + u.w)), win.innerWidth).map((l) => ({ type, at: l.at, members: l.members })));
   const solid = (n) => n.type === 'box' || (n.type === 'unit' && ['box', 'picture'].includes(got.units[n.unit].kind));
   const hard = sides.flatMap((r) => r.gaps.filter((g, k) => g > HALF && solid(r.items[k]) && solid(r.items[k + 1])));
-  const spaces = sides.flatMap((r) => r.gaps).filter((g) => g > HALF);
+  // the steps the page keeps, by direction: a space across a row and a space down a column are never laid side
+  // by side, so one list of both shows near-twins that nobody can see (37px across and 38.5px down, on one page)
+  const stepsOf = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return (v.length ? shared(v, Math.max(...v), HALF).sort((a, b) => a.at - b.at) : []).map((s) => [tenth(s.at), s.members.length]); };
   const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part' && !got.units[r.unit]?.turned), sizes = sized.map(({ r }) => r.size);
   const byAt = (a, b) => a.at - b.at, type = sizes.length ? shared(sizes, Math.max(...sizes), 0.05).sort(byAt) : [], beat = unit(hard, 0.25);
   const cols = columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w })));
@@ -89,7 +95,7 @@ export function survey(win, site) {
         at: down.map((l) => ({ type: l.type, x: tenth(l.at), things: l.members.length, from: Math.round(Math.min(...l.members.map((m) => drawn[m].u.y))), to: Math.round(Math.max(...l.members.map((m) => drawn[m].u.y + drawn[m].u.h))) })) },
       columns: cols && { count: cols.count, width: cols.width, gap: cols.gap, from: Math.round(cols.from) },
       unit: beat && { unit: beat.unit, on: beat.on, of: beat.of, off: [...new Set(beat.off.map((i) => tenth(hard[i])))] },
-      steps: (spaces.length ? shared(spaces, Math.max(...spaces), HALF).sort(byAt) : []).map((s) => [tenth(s.at), s.members.length]),
+      steps: { across: stepsOf('x'), down: stepsOf('y') },
       type: type.map((s) => [tenth(s.at), s.members.length]),
       shapes: forms.shapes.map((s) => [Math.round(s.at * 1000) / 1000, s.members.length]), pictures: pics.length,
     },
@@ -109,7 +115,7 @@ export function survey(win, site) {
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
-    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
+    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
     answers: answers(win).map((a) => ({ things: a.els.length, changes: a.changes, what: (a.els[0].textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a picture' })),
   };

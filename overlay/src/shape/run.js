@@ -53,7 +53,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   data = await readAt(width, !!picture); if (narrowWidth) narrow = await readAt(narrowWidth);
   // where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed
   const seenAt = (d) => {
-    let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.texts[i], named: d.shape.names?.[i] ?? null })).filter((u) => u.y < d.tall && u.y + u.h > 0 && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
+    let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.says?.[i] ?? d.shape.texts[i], named: d.shape.names?.[i] ?? null })).filter((u) => u.y < d.tall && u.y + u.h > 0 && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
     // a thing that can be pressed stands for the words and pictures inside it
     const press = things.filter((t) => t.kind === 'box'), inside = (t, b) => t.x >= b.x - 1 && t.y >= b.y - 1 && t.x + t.w <= b.x + b.w + 1 && t.y + t.h <= b.y + b.h + 1;
     for (const b of press) { const held = things.filter((t) => t !== b && t.kind !== 'box' && inside(t, b)); if (!b.text) b.text = held.find((t) => t.text)?.text ?? null; for (const t of held) t.gone = true; }
@@ -61,7 +61,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     if (things.length < 3) return null;
     const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), second = d.again ? stops(pull(png(d.again)), things, 5) : order, sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
     const texts = things.filter((t) => t.kind === 'text' && t.size), head = texts.length ? texts.reduce((a, t) => (t.size > a.size ? t : a)) : null;
-    return { stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, share: o.share, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
+    return { stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, share: o.share, strength: o.peak / order[0].peak, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
       on: { pressed: sum((t) => PRESS.has(t.does)), pictures: sum((t) => t.kind === 'picture' && !PRESS.has(t.does)), text: sum((t) => t.kind === 'text' && !PRESS.has(t.does)) },
       head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 }, map: p };
   };
@@ -115,12 +115,18 @@ export function formatShape(data) {
   const DOING = { plain: 'do nothing', page: 'open another page of the site', jump: 'jump within this page', leaves: 'leave the site', control: 'do something here' };
   const DOES = { plain: 'does nothing', page: 'opens another page of the site', jump: 'jumps within this page', leaves: 'leaves the site', control: 'does something here' };
   const r = data.recipe, out = [];
+  // words are cut at a word, and a thing with neither words nor a name is said by where it is on the screen
+  const cut = (t, n = 40) => { if (t.length <= n) return t; const k = t.lastIndexOf(' ', n); return `${t.slice(0, k > n * 0.6 ? k : n).replace(/[\s,;:&-]+$/, '')}…`; };
+  const wide = (data.eye?.map.width ?? 0) * (data.eye?.map.cell ?? 0), tall = (data.eye?.map.height ?? 0) * (data.eye?.map.cell ?? 0), third = (v, of, names) => names[Math.min(2, Math.max(0, Math.floor((3 * v) / of)))];
+  const place = (b) => { const row = third(b.y + b.h / 2, tall, ['top', 'middle', 'bottom']), col = third(b.x + b.w / 2, wide, ['left', 'middle', 'right']); return row === 'middle' && col === 'middle' ? 'in the middle of the screen' : `at the ${row === 'middle' ? '' : `${row} `}${col} of the screen`; };
+  const name = (s) => (s.what ? `"${cut(s.what)}"` : s.named ? `${s.kind === 'picture' ? 'a picture' : 'a thing with no words,'} named "${cut(s.named)}"` : `${s.kind === 'picture' ? 'a picture with no name' : 'a thing with no words or name'}, ${place(s.box)}`);
   out.push(`${data.address}  at ${data.width} wide`, '');
   out.push('WHAT IT IS MADE OF');
   out.push(`  ${many(data.things, 'drawn thing', 'drawn things')}. ${r.lines.start + r.lines.middle + r.lines.end} lines run down the page (${r.lines.start} that things start on, ${r.lines.middle} they are centred on, ${r.lines.end} they end on). ${r.lines.on} things sit on at least one.`);
   out.push(`  Columns: ${r.columns ? `${r.columns.count}, each ${r.columns.width}px wide and ${r.columns.gap}px apart, the first ${r.columns.from}px in` : 'no even columns that chance could not have made'}.`);
   out.push(`  Unit: ${r.unit ? `it counts in ${r.unit.unit}s. ${r.unit.on} of ${r.unit.of} spaces between boxes and pictures are whole units${r.unit.off.length ? ` (not: ${r.unit.off.slice(0, 6).join(', ')}px)` : ''}` : 'none that chance could not have made'}.`);
-  out.push(`  Steps (the spaces it repeats): ${list(r.steps)}.`);
+  out.push(`  Steps across (the spaces it repeats between neighbours in a row): ${list(r.steps.across)}.`);
+  out.push(`  Steps down (between neighbours in a column): ${list(r.steps.down)}.`);
   out.push(`  Type (the sizes it sets text in): ${list(r.type)}.`);
   // a shape is named when it is one people have a name for; the name is a label and judges nothing
   const NAMED = [[1, 'square'], [4 / 3, '4:3'], [3 / 2, '3:2'], [16 / 9, '16:9'], [16 / 10, '16:10'], [2, '2:1'], [3 / 4, '3:4'], [2 / 3, '2:3'], [9 / 16, '9:16'], [5 / 4, '5:4'], [4 / 5, '4:5']];
@@ -155,15 +161,15 @@ export function formatShape(data) {
   for (const a of data.answers) out.push(`  ${many(a.things, 'thing answers', 'things answer')} the pointer (${a.changes.join(', ')}) and ${a.things === 1 ? 'is' : 'are'} no control ("${a.what}").`);
   if (data.eye) {
     const e = data.eye, pc = (v) => (v < 0.005 ? 'under 1%' : `${Math.round(v * 100)}%`), flat = e.stands && e.stands < 2;
-    const name = (s) => (s.what ? `"${s.what.slice(0, 40)}"` : s.named ? `${s.kind === 'picture' ? 'a picture' : 'a thing with no words,'} named "${s.named.slice(0, 40)}"` : s.kind === 'picture' ? 'a picture' : 'a thing with no words or name');
     out.push('', 'WHERE THE EYE IS PULLED  (the first screen, from its pixels; what stands out, not what is read)');
     if (flat) out.push(`  Nothing on this screen stands out much: the first stop pulls only ${e.stands.toFixed(1)} times as hard as the last of these, so their order means little.`);
-    e.stops.forEach((s, k) => out.push(`  ${k + 1}. ${name(s)}${PRESS.has(s.does) ? ', which can be pressed' : ''}: ${pc(s.share)} of the screen's pull.`));
+    out.push('  In the order the eye would jump, by the strongest point in each thing. The share after it is how much of the screen\'s whole pull the thing holds: a large thing holds more and can still come later.');
+    e.stops.forEach((s, k) => out.push(`  ${k + 1}. ${name(s)}${PRESS.has(s.does) ? ', which can be pressed' : ''}: ${k ? `${(s.strength ?? 0).toFixed(2)} times as strong` : 'the strongest point'}; holds ${pc(s.share)} of the pull.`));
     const loose = e.stops.map((s, k) => (s.held === false ? k + 1 : 0)).filter(Boolean);
     if (loose.length) out.push(`  ${loose.length === 1 ? `Stop ${loose[0]} did` : `Stops ${loose.slice(0, -1).join(', ')} and ${loose[loose.length - 1]} did`} not hold ${loose.length === 1 ? 'its place' : 'their places'} between two looks a moment apart: the page is moving, and what is there pulls about as hard as its neighbours.`);
     out.push(`  Of the whole screen's pull: ${pc(e.on.pressed)} on what can be pressed, ${pc(e.on.pictures)} on pictures, ${pc(e.on.text)} on text that does nothing, ${pc(Math.max(0, 1 - e.on.pressed - e.on.pictures - e.on.text))} on bare ground and the edges of boxes.`);
     if (e.stands && !flat) out.push(`  The first stop pulls ${e.stands.toFixed(1)} times as hard as the last of these.`);
-    if (e.head) out.push(`  The largest text ("${e.head.what.slice(0, 40)}", ${e.head.size}px) is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}.`);
+    if (e.head) out.push(`  The largest text ("${cut(e.head.what)}", ${e.head.size}px) is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}.`);
   }
   if (kept) {
     const n = kept.order.same + kept.order.swapped, nm = narrow.misses, r2 = narrow.recipe;
@@ -173,5 +179,14 @@ export function formatShape(data) {
     out.push(`  Standing together: ${kept.together.kept} of the ${kept.together.wide} pairs that stand in one row or column when wide still do; ${kept.together.made} new pairs are made.`);
     out.push(`  Recipe: unit ${r.unit?.unit ?? 'none'} → ${r2.unit?.unit ?? 'none'}; columns ${r.columns?.count ?? 'none'} → ${r2.columns?.count ?? 'none'}; misses ${total} → ${nm.edges.length + nm.spaces.length + nm.sizes.length + nm.shapes.length + nm.copies.length}.`);
   }
+  // The reading in a few lines, first: one line for each question a person asks of a page (does it hold together,
+  // can I tell what does what, where do I look, does it survive being made narrow). Each is a count from below.
+  const telling = [...m.edges.map((e) => [e.saved, `"${cut(e.what)}" sits ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares`]), ...m.spaces.map((x) => [x.saved, `the space between "${cut(x.between[0], 24)}" and "${cut(x.between[1], 24)}" is ${x.is}px where its neighbours keep ${x.step}px`]), ...m.shapes.map((x) => [x.saved, `a picture ${x.wide} by ${x.tall} is off the shape the page keeps`]), ...m.copies.map((c) => [c.saved ?? 0, `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest`]), ...m.sizes.map((f) => [0, `text at ${f.size}px beside the ${f.near}px the page uses`])].sort((a, b) => b[0] - a[0])[0]?.[1];
+  const short = [`  ${total ? `${many(total, 'thing misses', 'things miss')} what the page keeps to, among ${data.things}.${telling ? ` Most telling: ${telling}.` : ''}` : `Nothing misses what the page keeps to, among ${many(data.things, 'thing', 'things')}.`}`];
+  const odd = data.looks.sets.reduce((n, x) => n + x.things - Math.max(...x.does.map(([, k]) => k)), 0);
+  short.push(odd ? `  ${many(odd, 'thing is', 'things are')} drawn exactly like others that do something else (${many(data.looks.sets.length, 'look', 'looks')}).` : '  How a thing is drawn tells what it does, everywhere.');
+  if (data.eye) { const e = data.eye, flat = e.stands && e.stands < 2, first = e.stops[0]; short.push(`  ${flat ? `Nothing on the first screen stands out: its strongest thing (${name(first)}) pulls only ${e.stands.toFixed(1)} times as hard as its fifth` : `The eye goes first to ${name(first)}`}${e.head ? (e.head.stop === 1 ? (flat ? '' : ', which is also its largest text') : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.`); }
+  if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
+  out.splice(2, 0, 'IN SHORT', ...short, '');
   return out.join('\n') + '\n';
 }
