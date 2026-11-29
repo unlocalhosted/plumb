@@ -7,6 +7,7 @@ import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { opener, repo, run } from './helpers/bare-cli.mjs';
+import { runnerOf } from '../dist/runner.js';
 
 const viteConfig = "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\nexport default defineConfig({ plugins: [react()] });\n";
 const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
@@ -76,7 +77,7 @@ test('--yes stops at the same gates: a dev config with uncommitted changes, and 
   const before = await snapshot(root);
   const dirty = run(['--root', root, '--yes']);
   assert.equal(dirty.code, 2);
-  assert.equal(dirty.stderr, "✗ vite.config.ts has changes you haven't committed.\n  → Commit or stash them, then run npx plumber again.\n");
+  assert.equal(dirty.stderr, `✗ vite.config.ts has changes you haven't committed.\n  → Commit or stash them, then run ${runnerOf(root)} plumber again.\n`);
   assert.deepEqual(await snapshot(root), before, 'a stopped run writes nothing');
   const bare = await mkdtemp(join(tmpdir(), 'plumber-yes-')); // outside the repo, so no react resolves from above
   t.after(() => rm(bare, { recursive: true, force: true }));

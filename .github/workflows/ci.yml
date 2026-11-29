@@ -1,8 +1,10 @@
 name: ci
+# Runs for a release (a v* tag) or by hand from the Actions tab, not on every push:
+# CI minutes cost money, and only what ships needs to stay green.
 on:
   push:
-    branches: [main]
-  pull_request:
+    tags: ['v*']
+  workflow_dispatch:
 jobs:
   test:
     runs-on: ubuntu-latest
