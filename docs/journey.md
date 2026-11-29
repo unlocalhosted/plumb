@@ -8225,7 +8225,7 @@ into its own browser. Your app isn't changed.", then the findings.
   also taken, and are no pictures. A mock built at full size with nothing said about it is not caught.*
 - **Media hooks:** the sheets of every part found (other people's pages, kept outside the repository).
 
-### 196. What a look costs, and what misses when narrow (2026-11-29)
+### 196. A look's cost and the narrow page's misses (2026-11-29)
 
 - **The itch:** the busy number let a page's looks go free, so fifty unrelated looks cost the same as fifty
   made from a small palette. And the reading at a narrow width counted its misses without naming one.
@@ -10297,7 +10297,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   [Entry 195](#195-pictures-a-page-builds-out-of-html-2026-11-29)
 - Also in the local build: the reading names the palettes a page's looks are made from (typefaces, sizes, weights,
   colours, fills), and at a second width it names what misses there.
-  [Entry 196](#196-what-a-look-costs-and-what-misses-when-narrow-2026-11-29)
+  [Entry 196](#196-a-looks-cost-and-the-narrow-pages-misses-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

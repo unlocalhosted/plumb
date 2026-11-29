@@ -62,7 +62,11 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     if (things.length < 3) return null;
     const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), second = d.again ? stops(pull(png(d.again)), things, 5) : order, sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
     const texts = things.filter((t) => t.kind === 'text' && t.size), head = texts.length ? texts.reduce((a, t) => (t.size > a.size ? t : a)) : null;
-    return { stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, share: o.share, strength: o.peak / order[0].peak, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
+    // How many places compete for the eye. The pull that falls on the things is a share for each; the entropy of
+    // those shares, as a power of two, is how many things pulling equally would be as spread as this screen is. One
+    // clear focus gives a number near one; a screen where nothing leads gives a number near how many things it has.
+    const on = share.reduce((n, v) => n + v, 0), spread = on > 0 ? 2 ** share.reduce((h, v) => (v > 0 ? h - (v / on) * Math.log2(v / on) : h), 0) : null;
+    return { spread: spread && { places: Math.round(spread * 10) / 10, of: things.length }, stands: order.length > 1 ? order[0].peak / order[order.length - 1].peak : null, stops: order.map((o, k) => ({ held: second[k]?.thing === o.thing, kind: things[o.thing].kind, does: things[o.thing].does, what: things[o.thing].text ?? null, named: things[o.thing].named, share: o.share, strength: o.peak / order[0].peak, at: o.at, box: { x: things[o.thing].x, y: things[o.thing].y, w: things[o.thing].w, h: things[o.thing].h } })),
       on: { pressed: sum((t) => PRESS.has(t.does)), pictures: sum((t) => t.kind === 'picture' && !PRESS.has(t.does)), text: sum((t) => t.kind === 'text' && !PRESS.has(t.does)) },
       head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 }, map: p };
   };
@@ -193,15 +197,15 @@ export function formatShape(data) {
   for (const k of data.marks) out.push(`  A list's ${k.numbers ? 'numbers' : 'bullets'} start about ${Math.round(Math.abs(k.by))}px off the line its paragraphs keep ("${k.first}").`);
   for (const a of data.answers) out.push(`  ${many(a.things, 'thing answers', 'things answer')} the pointer (${a.changes.join(', ')}) and ${a.things === 1 ? 'is' : 'are'} no control ("${a.what}").`);
   if (data.eye) {
-    const e = data.eye, pc = (v) => (v < 0.005 ? 'under 1%' : `${Math.round(v * 100)}%`), flat = e.stands && e.stands < 2;
+    const e = data.eye, pc = (v) => (v < 0.005 ? 'under 1%' : `${Math.round(v * 100)}%`);
     out.push('', 'WHERE THE EYE IS PULLED  (the first screen, from its pixels; what stands out, not what is read)');
-    if (flat) out.push(`  Nothing on this screen stands out much: the first stop pulls only ${e.stands.toFixed(1)} times as hard as the last of these, so their order means little.`);
+    if (e.spread) out.push(`  The pull on this screen is spread as if ${e.spread.places} things pulled equally; it has ${e.spread.of}. Near one, the screen has one clear focus; near ${e.spread.of}, nothing leads.`);
     out.push('  In the order the eye would jump, by the strongest point in each thing. The share after it is how much of the screen\'s whole pull the thing holds: a large thing holds more and can still come later.');
     e.stops.forEach((s, k) => out.push(`  ${k + 1}. ${name(s)}${PRESS.has(s.does) ? ', which can be pressed' : ''}: ${k ? `${(s.strength ?? 0).toFixed(2)} times as strong` : 'the strongest point'}; holds ${pc(s.share)} of the pull.`));
     const loose = e.stops.map((s, k) => (s.held === false ? k + 1 : 0)).filter(Boolean);
     if (loose.length) out.push(`  ${loose.length === 1 ? `Stop ${loose[0]} did` : `Stops ${loose.slice(0, -1).join(', ')} and ${loose[loose.length - 1]} did`} not hold ${loose.length === 1 ? 'its place' : 'their places'} between two looks a moment apart: the page is moving, and what is there pulls about as hard as its neighbours.`);
     out.push(`  Of the whole screen's pull: ${pc(e.on.pressed)} on what can be pressed, ${pc(e.on.pictures)} on pictures, ${pc(e.on.text)} on text that does nothing, ${pc(Math.max(0, 1 - e.on.pressed - e.on.pictures - e.on.text))} on bare ground and the edges of boxes.`);
-    if (e.stands && !flat) out.push(`  The first stop pulls ${e.stands.toFixed(1)} times as hard as the last of these.`);
+    if (e.stands) out.push(`  The first stop pulls ${e.stands.toFixed(1)} times as hard as the last of these.`);
     if (e.head) out.push(`  The largest text ("${cut(e.head.what)}", ${e.head.size}px) is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}.`);
   }
   if (kept) {
@@ -224,7 +228,7 @@ export function formatShape(data) {
   const sum = all.reduce((n, x) => n + x.adds, 0);
   const short = all.length ? [`  What this page probably did not mean adds about ${sum.toFixed(1)} bits to describing it, among ${many(data.things, 'thing', 'things')}. Most first:`, ...all.slice(0, 3).map((x) => `    ${bitsOf(x.adds)}  ${x.text}.`), ...(all.length > 3 ? [`    and ${all.length - 3} more below.`] : [])] : [`  Nothing breaks this page's own recipe, among ${many(data.things, 'thing', 'things')}, and how a thing is drawn tells what it does everywhere.`];
   if (B) short.push(`  It takes ${aScreen(B, data)} bits a screen to write this page down (${num(B.bits)} in all, ${each(B.bits, every(data))} a thing); its lines, steps and copies save ${Math.round(B.saves * 100)}% of what its places and spaces would take with none.`);
-  if (data.eye) { const e = data.eye, flat = e.stands && e.stands < 2, first = e.stops[0]; short.push(`  ${flat ? `Nothing on the first screen stands out: its strongest thing (${name(first)}) pulls only ${e.stands.toFixed(1)} times as hard as its fifth` : `The eye goes first to ${name(first)}`}${e.head ? (e.head.stop === 1 ? (flat ? '' : ', which is also its largest text') : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.`); }
+  if (data.eye) { const e = data.eye, first = e.stops[0]; short.push(`  The eye goes first to ${name(first)}${e.head ? (e.head.stop === 1 ? ', which is also its largest text' : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.${e.spread ? ` The pull on the first screen is spread as if ${e.spread.places} things pulled equally, of ${e.spread.of}.` : ''}`); }
   if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
   out.splice(2, 0, 'IN SHORT', ...short, '');
   return out.join('\n') + '\n';
