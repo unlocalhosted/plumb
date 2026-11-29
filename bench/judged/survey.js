@@ -84,7 +84,9 @@ export function survey(win, site) {
   return {
     width: win.innerWidth, things: drawn.length, groups: { breaks, sure, twoWays },
     recipe: {
-      lines: { start: down.filter((l) => l.type === 'start').length, middle: down.filter((l) => l.type === 'middle').length, end: down.filter((l) => l.type === 'end').length, on: new Set(down.flatMap((l) => l.members)).size },
+      lines: { start: down.filter((l) => l.type === 'start').length, middle: down.filter((l) => l.type === 'middle').length, end: down.filter((l) => l.type === 'end').length, on: new Set(down.flatMap((l) => l.members)).size,
+        // each line: where it is, how many things keep it, and how far down the page those things reach
+        at: down.map((l) => ({ type: l.type, x: tenth(l.at), things: l.members.length, from: Math.round(Math.min(...l.members.map((m) => drawn[m].u.y))), to: Math.round(Math.max(...l.members.map((m) => drawn[m].u.y + drawn[m].u.h))) })) },
       columns: cols && { count: cols.count, width: cols.width, gap: cols.gap, from: Math.round(cols.from) },
       unit: beat && { unit: beat.unit, on: beat.on, of: beat.of, off: [...new Set(beat.off.map((i) => tenth(hard[i])))] },
       steps: (spaces.length ? shared(spaces, Math.max(...spaces), HALF).sort(byAt) : []).map((s) => [tenth(s.at), s.members.length]),

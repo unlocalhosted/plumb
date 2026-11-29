@@ -176,7 +176,9 @@ recipe, what misses it, the fewest changes that put the misses right, what its l
 eye groups things the page built apart (`survey.js` is the same readings taken in one go, and says where on the
 page each miss is). `--narrow 390` reads it a second time at that width and says
 what the page keeps: its things, the order they are read in, which stand together, its recipe. `--width` sets the
-first width, `--press "words"` presses one thing first, `--json` gives the data. It needs only a page that answers, such as a dev server on this machine.
+first width, `--press "words"` presses one thing first, `--json` gives the data. `--picture <name>` draws the reading over
+the page itself: `<name>-recipe.png` is the whole page with the lines its things keep and each miss outlined, and
+`<name>-eye.png` is the first screen with the pull as a red wash and the first stops numbered. It needs only a page that answers, such as a dev server on this machine.
 
 Every reading is taken twice, six seconds apart, and a finding that rests on something that moved or changed size
 is left out: a tile that cycles through its own contents is not a page at rest.

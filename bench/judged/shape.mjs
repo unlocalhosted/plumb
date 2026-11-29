@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node bench/judged/shape.mjs <address> [--width 1440] [--narrow 390] [--press "words on a control"] [--wait 1500] [--json]
+// node bench/judged/shape.mjs <address> [--width 1440] [--narrow 390] [--press "words on a control"] [--wait 1500] [--json] [--picture <name>]
 //
 // Reads the shape of any page from the command line: its recipe (the lines, steps, type sizes, unit and columns it
 // is made of) and what misses it, how sure its groups are, what its looks leave unsaid, and where the eye groups
@@ -21,7 +21,7 @@ const address = args.find((a) => /^https?:\/\//.test(a));
 if (!address) { console.error('usage: node bench/judged/shape.mjs <address> [--width 1440] [--press "words"] [--wait 1500] [--json]'); process.exit(2); }
 
 const browser = await chromium.launch();
-const readAt = async (width) => {
+const readAt = async (width, keep = false) => {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
   await page.route('**/__shape__/*.js', (route) => {
     const name = new URL(route.request().url()).pathname.split('/').pop();
@@ -41,10 +41,12 @@ const readAt = async (width) => {
   const shot = await page.screenshot({ type: 'png' });
   const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);
   read.shot = shot; read.tall = 900;
-  await page.close(); return read;
+  if (keep) read.page = page; else await page.close();
+  return read;
 };
 let data, narrow = null;
-try { data = await readAt(Number(flag('width', 1440))); if (flag('narrow', null)) narrow = await readAt(Number(flag('narrow'))); } finally { await browser.close(); }
+const picture = flag('picture', null);
+try { data = await readAt(Number(flag('width', 1440)), !!picture); if (flag('narrow', null)) narrow = await readAt(Number(flag('narrow'))); } catch (error) { await browser.close(); throw error; }
 // where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
 const seenAt = (d) => {
@@ -61,6 +63,41 @@ const seenAt = (d) => {
     head: head && { what: head.text, size: head.size, stop: order.findIndex((o) => things[o.thing].i === head.i) + 1 }, map: p };
 };
 data.eye = seenAt(data); delete data.shot; if (narrow) delete narrow.shot;
+// --picture <name>: the reading drawn over the page itself. <name>-recipe.png is the whole page with the lines its
+// things keep (blue where they start, green where they are centred, violet where they end), its columns as bands,
+// and each miss outlined in red with what it is off by. <name>-eye.png is the first screen with the pull as a red
+// wash and the first stops numbered.
+if (picture) {
+  const page = data.page; delete data.page;
+  const clear = () => page.evaluate(() => document.querySelectorAll('.__shape__').forEach((e) => e.remove()));
+  await page.evaluate(({ r, m }) => {
+    const tall = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight), root = document.createElement('div');
+    root.className = '__shape__'; root.style.cssText = `position:absolute;left:0;top:0;width:100%;height:${tall}px;z-index:2147483647;pointer-events:none;overflow:hidden`;
+    const mk = (css, text) => { const e = document.createElement('div'); e.style.cssText = `position:absolute;box-sizing:border-box;${css}`; if (text) e.textContent = text; root.appendChild(e); return e; };
+    if (r.columns) for (let k = 0; k < r.columns.count; k++) mk(`left:${r.columns.from + k * (r.columns.width + r.columns.gap)}px;top:0;width:${r.columns.width}px;height:${tall}px;background:rgba(10,92,255,0.05)`);
+    const most = Math.max(1, ...r.lines.at.map((l) => l.things)), tint = { start: '10,92,255', middle: '18,161,80', end: '138,43,226' };
+    for (const l of r.lines.at) mk(`left:${l.x}px;top:${l.from}px;width:0;height:${l.to - l.from}px;border-left:1px ${l.type === 'middle' ? 'dashed' : 'solid'} rgba(${tint[l.type]},${0.25 + 0.65 * (l.things / most)})`);
+    const tag = (b, text) => { mk(`left:${b.x - 2}px;top:${b.y - 2}px;width:${b.w + 4}px;height:${b.h + 4}px;border:2px solid #e5263c;border-radius:3px`); mk(`left:${Math.max(0, b.x - 2)}px;top:${Math.max(0, b.y - 20)}px;background:#e5263c;color:#fff;font:600 11px/16px system-ui,sans-serif;padding:0 5px;border-radius:3px;white-space:nowrap`, text); };
+    for (const e of m.edges) tag(e.at, `${Math.abs(e.by)}px off the ${e.edge} ${e.keep} share`);
+    for (const s of m.spaces) tag(s.at, `${s.is}px where ${s.keep} are ${s.step}px`);
+    for (const f of m.sizes) tag(f.at, `${f.size}px beside ${f.near}px`);
+    for (const s of m.shapes) tag(s.at, `${Math.abs(s.by)}% off its shape`);
+    for (const c of m.copies) tag(c.at, 'a copy that differs');
+    document.documentElement.appendChild(root);
+  }, { r: data.recipe, m: data.misses });
+  await page.screenshot({ path: `${picture}-recipe.png`, fullPage: true }); await clear();
+  if (data.eye) {
+    await page.evaluate((e) => {
+      const c = document.createElement('canvas'); c.className = '__shape__'; c.width = window.innerWidth; c.height = window.innerHeight; c.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none'; document.documentElement.appendChild(c);
+      const g = c.getContext('2d'), top = Math.max(...e.values), floor = [...e.values].sort((a, b) => a - b)[Math.floor(e.values.length / 2)];
+      e.values.forEach((v, i) => { const k = (v - floor) / (top - floor || 1); if (k <= 0) return; g.fillStyle = `rgba(255,0,60,${Math.min(0.7, 0.7 * Math.sqrt(k))})`; g.fillRect((i % e.width) * e.cell, Math.floor(i / e.width) * e.cell, e.cell, e.cell); });
+      e.stops.forEach((s, k) => { g.strokeStyle = '#0a5cff'; g.lineWidth = 2; g.strokeRect(s.box.x, s.box.y, s.box.w, s.box.h); g.fillStyle = '#0a5cff'; g.beginPath(); g.arc(s.at.x, s.at.y, 14, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 16px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k + 1), s.at.x, s.at.y + 1); });
+    }, { values: Array.from(data.eye.map.map), width: data.eye.map.width, cell: data.eye.map.cell, stops: data.eye.stops });
+    await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${picture}-eye.png` });
+  }
+  await page.close();
+}
+await browser.close();
 const kept = narrow && survives(data.shape, narrow.shape);
 if (kept) data.narrow = { width: narrow.width, kept, recipe: narrow.recipe, misses: narrow.misses };
 delete data.shape;
