@@ -243,32 +243,35 @@ export function shaped(things) {
   return { shapes: lines.map((l) => ({ at: Math.exp(l.at), members: l.members })).sort((a, b) => b.members.length - a.members.length), strays: strays.sort((a, b) => b.saved - a.saved) };
 }
 
-// A page's own grain (section 21.9). The smallest difference a page uses on purpose between two values of one kind
-// is the finest thing it does on purpose. A value outside the recipe that sits closer to a recipe value than that
-// cannot be a step of the page's own: it is finer than anything the page does.
-//   fine(values, recipe)  values: one per thing; recipe: the values the page keeps (three or more)
-//                         → [{ value, members: [index], near, by, grain }]  `by` and `grain` are ratios less one:
-//                         a size is told from another by proportion, so sizes are compared as ratios
-export function fine(values, recipe, same = 0.05) {
-  // one step between two sizes is not a habit: a grain needs three sizes, so two steps, to be the page's own
-  const rec = [...recipe].sort((a, b) => a - b); if (rec.length < 3) return [];
-  const grain = Math.min(...rec.slice(1).map((v, k) => v / rec[k])), loose = new Map();
-  // the page's sizes from smallest to largest, counted in steps a person can tell apart: what it costs to write a
-  // size of its own
-  const step = Math.log(1 + WEBER), span = Math.log(Math.max(...values, ...rec) / Math.min(...values, ...rec)) / step, own = Math.log2(Math.max(1, span));
-  values.forEach((v, i) => { if (!rec.some((r) => Math.abs(r - v) <= same)) (loose.get(v) ?? loose.set(v, []).get(v)).push(i); });
-  const out = [];
-  for (const [value, members] of loose) {
-    const near = rec.reduce((a, c) => (Math.abs(Math.log(c / value)) < Math.abs(Math.log(a / value)) ? c : a)), ratio = Math.max(value / near, near / value);
-    // Off, and not a step of its own: nearer to a size the page has than to where its next step would fall (less
-    // than half the grain, as ratios), and far enough from that size to be told from it (one part in sixty).
-    if (Math.log(ratio) < Math.log(grain) / 2 && ratio - 1 > WEBER) {
-      // The same account as an edge off a line. `saved`: how much shorter "that size, so many steps off" is than
-      // a size of its own. Sizes fill a small range, so it is often no shorter, and then the evidence is weak.
-      // `adds`: whichever is shorter for the pieces together, each written as a near miss or one new size.
-      const d = Math.log(ratio) / step, miss = Math.log2(rec.length) + 1 + bits(Math.max(1, Math.round(d)));
-      out.push({ value, members, near, by: ratio - 1, grain: grain - 1, saved: Math.round((own - miss) * 10) / 10, adds: Math.round(Math.min(members.length * adds(d), own) * 10) / 10 });
+// A type size among text otherwise drawn the same (section 21.25). A size is one property of a style, so it is
+// held only against text that is the same in everything else: one style at two sizes. Within such a set the size
+// most pieces have is kept and a size fewer have is tried against it, by the three tests every kind passes: it can
+// be seen (more than one part in sixty), chance would not leave it that close, and "the kept size, so many steps
+// off" is shorter to write than "a size of its own" by Jeffreys' 1.66 bits. Steps are sizes a person can tell
+// apart; a size of its own is one of those between the page's smallest and largest.
+//   drifted(pieces)  pieces: [{ size, like }]  like: everything drawn about the text but its size, as one string
+//   → [{ value, members: [index], near, kept, of, by, saved, nfa, adds }]  `kept`: how many pieces have the size
+//     it is near; `of`: how many pieces the set has; `by`: a ratio less one; `adds`: what the pieces at the odd
+//     size add to describing the page, the shorter of each written as a near miss and one new size
+export function drifted(pieces) {
+  const sizes = pieces.map((p) => p.size).filter((v) => v > 0); if (sizes.length < 3) return [];
+  const step = Math.log(1 + WEBER), span = Math.log(Math.max(...sizes) / Math.min(...sizes)) / step, own = Math.log2(Math.max(1, span));
+  // a set, and inside it the pieces at each size (a size is stated exactly: a twentieth of a pixel is the same)
+  const sets = new Map();
+  pieces.forEach((p, i) => { if (!(p.size > 0)) return; const set = sets.get(p.like) ?? sets.set(p.like, new Map()).get(p.like), key = Math.round(p.size * 20) / 20; (set.get(key) ?? set.set(key, []).get(key)).push(i); });
+  const tries = [];
+  for (const set of sets.values()) {
+    const of = [...set.values()].reduce((n, l) => n + l.length, 0); if (set.size < 2 || of < 3) continue; // two pieces that differ are two pieces
+    for (const [value, members] of set) {
+      const kept = [...set].filter(([, l]) => l.length > members.length); if (!kept.length) continue;
+      const [near, at] = kept.reduce((a, c) => (Math.abs(Math.log(c[0] / value)) < Math.abs(Math.log(a[0] / value)) ? c : a)), ratio = Math.max(value / near, near / value);
+      if (ratio - 1 > WEBER) tries.push({ value, members, near, kept: at.length, of, lines: kept.length, d: Math.log(ratio) / step, by: ratio - 1 });
     }
   }
-  return out.sort((a, b) => a.by - b.by);
+  const out = [];
+  for (const t of tries) {
+    const nfa = tries.length * Math.min(1, (2 * t.d * t.lines) / Math.max(1, span)), saved = own - (Math.log2(t.lines) + 1 + bits(Math.max(1, Math.round(t.d))));
+    if (nfa < 1 && saved >= WORTH) out.push({ value: t.value, members: t.members, near: t.near, kept: t.kept, of: t.of, by: t.by, saved: Math.round(saved * 10) / 10, nfa, adds: Math.round(Math.min(t.members.length * adds(t.d), own) * 10) / 10 });
+  }
+  return out.sort((a, b) => b.saved - a.saved);
 }

@@ -133,6 +133,10 @@ export function faces(win, got) {
   };
 }
 
+// a text look with its size left out: what text has to share before its sizes can be held against each other
+// (the size is the second part of the look `pieces` builds)
+export const likeOf = (look) => look.split('|').filter((_, k) => k !== 1).join('|');
+
 export function pieces(win, site, seen) {
   const doc = win.document, rows = [], els = [], carriers = new Map();
   const here = real(new URL(win.location.href)), home = here.host === win.location.host ? bare(site) : bare(here.host);

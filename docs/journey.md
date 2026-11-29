@@ -8179,6 +8179,29 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the sheet of the four calmest and four busiest first screens (kept outside the repository:
   they are other people's pages), and the owner's printout at two widths.
 
+### 194. Type sizes among text drawn the same (2026-11-29)
+
+- **The itch:** the size reading made six marks on the saved pages and a designer would point at none of
+  them. Three were inside mock interfaces, one was a wordmark, one a title in handwriting. The owner: "keep
+  building, do the type sizes next".
+- **How we found it:** the check behind the one scale (entry 192) put every mark in order against verdicts
+  from their pictures, and the size marks were the ones that broke it.
+- **The system behind it:** a size was held against every size the page keeps. A wordmark was never meant to
+  be the size of the paragraphs, so its distance from them says nothing.
+- **What we tried, what we chose and why:** a size is one property of a style. Text drawn the same in
+  everything but size is one style at two sizes, and that is where a drifted size shows. So a size is now held
+  only against text of the same typeface, weight, colour, underline, case, slant, strength and box. It is the
+  rule spaces already had (only between the same kinds of edge). Inside such a set there is often one kept size,
+  so "the kept size, a few steps off" is at last shorter to write than "a size of its own", and the size
+  reading can pass the same three tests as every other kind. The half-grain rule, which was ours, is gone.
+- **The fix and the proof:** on a page made for it, a paragraph at 16.5px among five at 16px is said, a
+  wordmark in another typeface is not, and a 13px line among 14px lines is a second size. On 40 saved pages the
+  six old marks are gone and one new one appears: four titles at 14.5px in a list of eleven at 14px. On the
+  owner's app the wordmark is no longer marked. *One mark on forty pages is not a rate, and nobody has marked
+  these pages for sizes that drifted.*
+- **Media hooks:** the made page with its one mark, and the list with two title sizes (a crop of someone
+  else's page, kept outside the repository).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10155,6 +10178,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: the reading says how busy a page is, as the bits it takes to write the page down with
   its own lines, spaces and looks, for one screen of it, and how much of that its recipe saves.
   [Entry 193](#193-how-busy-a-page-is-2026-11-29)
+- Also in the local build: a type size is marked only when text drawn the same in everything else has another
+  size, so a wordmark is no longer taken for a paragraph that slipped.
+  [Entry 194](#194-type-sizes-among-text-drawn-the-same-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

@@ -19,9 +19,9 @@
 //     shape                   { tree, units, texts } for setting this reading against another (change.js)
 //   }
 
-import { read, pieces, bullets, answers, faces } from './read.js';
+import { read, pieces, bullets, answers, faces, likeOf } from './read.js';
 import { settle, grow, places, sided, boxOf } from './seen.js';
-import { aligned, shared, stepped, unit, columns, fine, shaped, weigh, HALF } from './chance.js';
+import { aligned, shared, stepped, unit, columns, drifted, shaped, weigh, HALF } from './chance.js';
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
 import { mend } from './mend.js';
@@ -110,7 +110,7 @@ export function survey(win, site) {
     misses: {
       edges: edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(run.boxes[s.item]), among: round(run.boxes), line: Math.round(s.line.at * 10) / 10 }; }),
       spaces: steps.strays.map((s) => { const run = sides[s.run]; return { between: [words(run.items[s.gap]), words(run.items[s.gap + 1])], is: tenth(run.gaps[s.gap]), step: tenth(s.step.at), keep: s.step.members.length, of: run.gaps.length, adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: round([boxOf(run.items[s.gap]), boxOf(run.items[s.gap + 1])]), among: round(run.items.map(boxOf)) }; }),
-      sizes: fine(sizes, type.map((t) => t.at)).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, grain: Math.round(f.grain * 1000) / 10, pieces: f.members.length, adds: f.adds, saved: f.saved, what: sized[f.members[0]].r.text, at: spot(onPage(found.els[sized[f.members[0]].i].el)) })),
+      sizes: drifted(sized.map(({ r }) => ({ size: r.size, like: likeOf(r.look) }))).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, kept: f.kept, of: f.of, pieces: f.members.length, adds: f.adds, saved: f.saved, weight: weigh(f.saved), chance: f.nfa, what: sized[f.members[0]].r.text, at: spot(onPage(found.els[sized[f.members[0]].i].el)) })),
       shapes: forms.strays.map((s) => ({ is: Math.round(s.is * 1000) / 1000, shape: Math.round(s.shape * 1000) / 1000, by: Math.round(s.by * 1000) / 10, wide: Math.round(pics[s.item].u.w), tall: Math.round(pics[s.item].u.h), adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(pics[s.item].u) })),
       copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, adds: c.adds ?? tenth(Math.log2(same.sets[c.set].nodes.length / Math.max(1, same.sets[c.set].nodes.length - c.of))), saved: c.saved, weight: c.saved != null ? weigh(c.saved) : undefined, chance: c.nfa, at: round(c.at.map(boxOf)), among: round(same.sets[c.set].nodes.map(boxOf)) })),
     },
