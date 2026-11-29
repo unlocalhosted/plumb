@@ -19,7 +19,8 @@
  *
  * What is drawn: the page's lines in the instrument hue with the halo every plumber line has; a line more things
  * keep is stronger; a middle line is dashed. The lit miss: its own edge in coral beside the line it misses, or a
- * dashed ring for a size or a space. One line is drawn for each set of things, and no line runs across words. No label sits on any line (visual, not labels), and no bits are shown.
+ * dashed ring for a size or a space. A thing drawn like others that do something else gets the ring, and the
+ * things it is drawn like get a quiet outline, so it is read against them. One line is drawn for each set of things, and no line runs across words. No label sits on any line (visual, not labels), and no bits are shown.
  * Reduced motion: lines and moves appear at once.
  * ───────────────────────────────────────────────────────── */
 import { survey } from './survey.js';
@@ -50,11 +51,14 @@ const CSS = `
   :host { all: initial; }
   .layer { position: absolute; left: 0; top: 0; pointer-events: none; }
   .ln, .own, .to { position: absolute; background: var(--c); box-shadow: 0 0 0 1px var(--pl-halo); }
-  .ln { --c: var(--pl-instrument); width: 1px; transform-origin: top; animation: draw ${BEAT.in}ms ease-out both; animation-delay: calc(var(--k) * 24ms); }
+  .ln { --c: var(--pl-instrument); width: 1px; transform-origin: top; }
+  /* the lines draw in once, when the view opens, a few at a time; a page read again is redrawn with no show */
+  .layer[data-opening] .ln { animation: draw ${BEAT.in}ms ease-out both; animation-delay: calc(min(var(--k), 8) * 24ms); }
   .ln[data-type="middle"] { background: none; box-shadow: none; border-left: 1px dashed var(--pl-instrument); }
   .to { --c: var(--pl-instrument); }
   .own { --c: var(--pl-off); outline: 1px solid var(--c); transition: outline-color ${BEAT.out}ms, translate ${BEAT.move}ms ${SPRING}, background-color ${BEAT.out}ms; }
   .ring { position: absolute; box-sizing: border-box; border: 1px dashed var(--pl-off); border-radius: 4px; box-shadow: 0 0 0 1px var(--pl-halo); transition: border-color ${BEAT.out}ms; }
+  .like { position: absolute; box-sizing: border-box; border: 1px solid var(--pl-instrument); border-radius: 4px; opacity: .55; }
   .layer[data-landed] .own { --c: var(--pl-instrument); }
   .layer[data-landed] .ring { border-color: var(--pl-instrument); }
   .hit { position: absolute; pointer-events: auto; cursor: pointer; background: none; border: 0; padding: 0; border-radius: 4px; }
@@ -62,7 +66,7 @@ const CSS = `
   .pl-pill { position: absolute; opacity: 0; transition: opacity ${BEAT.out}ms; }
   .layer[data-point] .pl-pill { opacity: 1; }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .ln { animation: none; } .own, .ring, .pl-pill { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln { animation: none; } .own, .ring, .pl-pill { transition: none; } }
 `;
 const px = (v) => `${Math.round(v * 10) / 10}px`;
 // A line along a left or right edge is drawn just outside it, so the hairline and its halo never sit on the first
@@ -82,7 +86,8 @@ class ShapeView {
   #fresh() { this.#scope.end(); this.#scope = new Scope(); }
   #win; #tokens; #host = null; #layer = null; #misses = []; #at = 0; #lines = 0; #undo = null; #solid = [];
   #seenTo = 0;  // how far down the page has been on screen: ground seen for the first time may have just been drawn
-  #moves = 0;   // scrolls and resizes so far: only the last of a burst reads the page again
+  #moves = 0;   // scrolls, resizes and changes to the page so far: only the last of a burst reads the page again
+  #count = 0;   // how many elements the page had when it was last read
   constructor(win, tokensCss) { this.#win = win; this.#tokens = tokensCss; }
 
   /** Read the page and draw it, once it has come to rest. Resolves with what was found, as plain data. */
@@ -116,6 +121,7 @@ class ShapeView {
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
     root.innerHTML = `<style>${this.#tokens}${LANGUAGE_CSS}${CSS}</style><div class="layer"></div>`;
     this.#layer = root.querySelector('.layer');
+    if (!this.#host) this.#layer.setAttribute('data-opening', '');
     this.#solid = reading.solid ?? [];
     // A line a person sees runs between neighbours. The reading's lines are every place three or more things share,
     // anywhere on the page, and some join a word in the header to an icon far below it. So each line is cut into
@@ -148,6 +154,7 @@ class ShapeView {
     this.#host?.remove();
     doc.documentElement.append(host); this.#host = host;
     this.#seenTo = Math.max(this.#seenTo, was[1] + win.innerHeight);
+    this.#count = doc.querySelectorAll('body *').length;
   }
 
   /** The next (+1) or the last (-1) miss, by what it weighs. A preview in play is put back first. */
@@ -165,6 +172,9 @@ class ShapeView {
   /** Play the lit miss's fix as a preview, or put it back. */
   press() {
     const m = this.#misses[this.#at]; if (!m) return this.current;
+    // only an edge and a size have a fix to play. For a look, whether the look is wrong or the deed is, the reading
+    // cannot say
+    if (m.kind !== 'edge' && m.kind !== 'size') { this.#reveal(); this.#layer.setAttribute('data-point', ''); return this.current; }
     // a miss that is off the screen is gone to first: nothing moves where it cannot be seen
     if (this.#phase === 'shown' && !this.#seen(m)) { this.#reveal(); this.#layer.setAttribute('data-point', ''); return this.current; }
     const was = this.#phase;
@@ -232,6 +242,16 @@ class ShapeView {
       ...m.shapes.map((s) => ({ kind: 'shape', ...s, value: `${n(s.by)}%`, landed: '', words: `A picture ${s.wide} by ${s.tall} is ${n(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the shape the page keeps.` })),
       ...m.copies.map((c) => ({ kind: 'copy', ...c, value: typeof c.by === 'number' ? `${n(c.by)}px` : 'differs', landed: '', words: `One of ${c.of} things built the same way ("${c.what}") differs from the rest.` })),
     ];
+    // A look that stands for one thing and that a few things break (section 21.23): each odd thing is one stop of the
+    // walk, shown with the things it is drawn like. A look that was never tied to one deed is not a miss.
+    const DOES = { plain: 'does nothing', page: 'opens a page', jump: 'jumps within the page', leaves: 'leaves the site', control: 'does something here' };
+    const DO = { plain: 'do nothing', page: 'open a page', jump: 'jump within the page', leaves: 'leave the site', control: 'do something here' };
+    for (const set of reading.looks?.sets ?? []) {
+      if (!(set.saved > 0) || !set.odd?.length) continue;
+      const [role, n] = set.does[0], kind = set.kind === 'box' ? 'boxes' : 'pieces of text';
+      for (const o of set.odd) all.push({ kind: 'look', at: o.at, like: set.most, value: `drawn like ${n}`, landed: '', adds: set.bits / set.odd.length, saved: set.saved,
+        words: `"${o.text}" ${DOES[o.role]}, and is drawn exactly like ${n} ${kind} that ${DO[role]}.` });
+    }
     for (const x of all) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
     return all.sort((a, b) => b.weighs - a.weighs);
   }
@@ -239,7 +259,7 @@ class ShapeView {
   // the lit miss: its mark, the thing to point at and press, and its pill
   #light() {
     const layer = this.#layer, doc = this.#win.document;
-    for (const e of [...layer.querySelectorAll('.own, .to, .ring, .hit, .pl-pill')]) e.remove();
+    for (const e of [...layer.querySelectorAll('.own, .to, .ring, .like, .hit, .pl-pill')]) e.remove();
     layer.removeAttribute('data-landed'); layer.removeAttribute('data-point');
     const m = this.#misses[this.#at]; if (!m) return;
     const a = m.at, mk = (cls, css) => { const e = doc.createElement('div'); e.className = cls; e.style.cssText = css; layer.append(e); return e; };
@@ -253,8 +273,12 @@ class ShapeView {
       for (const [from, to] of this.#clear(col ? 'y' : 'x', m.line, lo, hi)) mk('to', col ? `left:${px(m.line + out)};top:${px(from)};width:1px;height:${px(to - from)}` : `left:${px(from)};top:${px(m.line + out)};height:1px;width:${px(to - from)}`);
       const at = m.line + m.by + out, mid = m.edge === 'middle', span = col ? [a.y, a.y + a.h] : [a.x, a.x + a.w];
       for (const [from, to] of mid ? [[span[0] - 18, span[0] - 2], [span[1] + 2, span[1] + 18]] : [span]) mk('own', col ? `left:${px(at)};top:${px(from)};width:1px;height:${px(to - from)}` : `left:${px(from)};top:${px(at)};height:1px;width:${px(to - from)}`);
-    } else mk('ring', `left:${px(a.x - 4)};top:${px(a.y - 4)};width:${px(a.w + 8)};height:${px(a.h + 8)}`);
-    const hit = doc.createElement('button'); hit.className = 'hit'; hit.type = 'button'; hit.setAttribute('aria-label', `${m.words} Press to see it put right.`);
+    } else {
+      // the things it is drawn like, quietly, so the odd one is read against them; then the odd one, in coral
+      for (const b of m.like ?? []) mk('like', `left:${px(b.x - 3)};top:${px(b.y - 3)};width:${px(b.w + 6)};height:${px(b.h + 6)}`);
+      mk('ring', `left:${px(a.x - 4)};top:${px(a.y - 4)};width:${px(a.w + 8)};height:${px(a.h + 8)}`);
+    }
+    const hit = doc.createElement('button'); hit.className = 'hit'; hit.type = 'button'; hit.setAttribute('aria-label', m.kind === 'edge' || m.kind === 'size' ? `${m.words} Press to see it put right.` : m.words);
     hit.style.cssText = `left:${px(a.x)};top:${px(a.y)};width:${px(a.w)};height:${px(a.h)}`;
     const pill = doc.createElement('span'); pill.className = 'pl-pill'; pill.dataset.hue = 'coral'; pill.textContent = m.value;
     // Beside what it is about and never over the thing. For an edge that is the mark: above the thing, next to the
@@ -280,6 +304,12 @@ class ShapeView {
     const settle = (must) => () => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && (must || this.#win.scrollY + this.#win.innerHeight > this.#seenTo + 1)) this.#reread(); }, 250); };
     scope.listen(this.#win, 'scroll', settle(false), { passive: true });
     scope.listen(this.#win, 'resize', settle(true));
+    // A page that was opened on while it was still loading draws the rest later. When its elements change in number
+    // and then hold still, it is read again. (The count is the test the command uses for a page gone quiet.)
+    const count = () => this.#win.document.querySelectorAll('body *').length;
+    const grown = new this.#win.MutationObserver(() => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && count() !== this.#count) this.#reread(); }, 250); });
+    grown.observe(this.#win.document.body, { childList: true, subtree: true });
+    scope.onEnd(() => grown.disconnect());
     scope.listen(this.#win, 'keydown', (e) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Escape') { e.preventDefault(); this.close(); }

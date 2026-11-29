@@ -139,7 +139,9 @@ export function survey(win, site, { live = false } = {}) {
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
-    looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
+    looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved,
+      // for the overlay: where each thing of the set is, the ones that do what most do and the odd ones apart
+      ...(live ? { most: s.does[0][1].map((i) => spot(onPage(found.els[i].el))), odd: s.does.slice(1).flatMap(([r, l]) => l.map((i) => ({ at: spot(onPage(found.els[i].el)), role: r, text: found.rows[i].text }))) } : {}) })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
     crossings,
     // the misses put right together: the fewest changes that clear the most, and the misses no change clears
     mend: { before: mended.before, after: mended.after,

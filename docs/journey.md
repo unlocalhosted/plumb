@@ -8368,6 +8368,10 @@ into its own browser. Your app isn't changed.", then the findings.
   turns the pill sky; pressing again puts it back. Looked at in the Browser pane at two widths. *The window
   itself was not opened here; the same call was run without one. It is a preview: nothing is written, and how
   a move becomes a line of code is still not known.*
+  Later the same day: a view opened on a page still loading now reads again when the page has drawn the
+  rest; a re-read redraws with no show; and a thing drawn like others that do something else is a stop on
+  the walk, ringed in coral with the things it is drawn like outlined quietly. *A page that reveals its rows
+  as they scroll gives a different list of misses from one reading to the next, and a person will meet that.*
 - **Media hooks:** the owner's problems page with its columns drawn, and the card before and after the move.
 
 ## Open gaps
