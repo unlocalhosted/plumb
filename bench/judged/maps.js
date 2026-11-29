@@ -1,0 +1,49 @@
+// What a look leaves unsaid (docs/briefs/shape-engine.md, section 21.12). Pure: the page's things in, bits out.
+//
+// The engine's first idea is two pictures of one page: what it looks like it means, and what it means. Here that
+// is one comparison and no list of rules. Every thing on the page is sorted twice: by how it is drawn, and by what
+// it does. If how a thing is drawn settled what it does, each set of things drawn alike would do one thing. Where a
+// set does several, a reader who has seen how the thing is drawn still does not know what it does, and how much
+// they do not know is a number: the entropy of what the set's things do, in bits, times how many things there are.
+// (Category theory calls this asking whether the map from looks to deeds is a function, and a thesis by Zheplinska
+// (2024) models an interface as exactly these two structures joined by a pullback. The bits are Shannon's.)
+//
+//   unsaid(things)  things: [{ look, role, kind, scope, carrier, named }]
+//                     look     everything drawn about it, as one string
+//                     role     what it does: 'plain' | 'page' | 'jump' | 'leaves' | 'control'. 'part' and 'here' are
+//                              left out: a piece of a larger link, and the link to the page you are on
+//                     kind     'text' | 'box'; scope: 'ground' or inside boxes. A look is only compared among
+//                              things of one kind that sit the same way, as in alike.js
+//                     carrier  the link or control it is inside, or -1: the pieces of one link drawn one way are
+//                              one thing
+//                     named    on a thing that leaves the site: its own word says where it goes. Such a thing is
+//                              left out, because the reader does know (the expert's own limit)
+//                   → { things, told, bits, sets }
+//                     things  how many were compared
+//                     told    of all there is to know about what the page's things do, the share that how they
+//                             are drawn settles (1 when every look does one thing)
+//                     bits    what is left unsaid, in bits, over the whole page
+//                     sets    the looks that leave something unsaid, most bits first:
+//                             [{ bits, each, members: [index], does: [[role, [index]]] }]  `does` most common first
+// A set of fewer than LEAST things is not reported: two things that differ are two things.
+
+const LEAST = 3;
+const entropy = (counts) => { const n = counts.reduce((s, c) => s + c, 0); return counts.reduce((s, c) => (c ? s - (c / n) * Math.log2(c / n) : s), 0); };
+
+export function unsaid(things) {
+  const seen = new Set(), kept = [];
+  things.forEach((t, i) => {
+    if (!t.look || !['plain', 'page', 'jump', 'leaves', 'control'].includes(t.role) || (t.role === 'leaves' && t.named)) return;
+    if (t.carrier >= 0) { const k = `${t.carrier}|${t.look}`; if (seen.has(k)) return; seen.add(k); }
+    kept.push(i);
+  });
+  const by = (list, key) => { const m = new Map(); for (const i of list) { const k = key(things[i]); (m.get(k) ?? m.set(k, []).get(k)).push(i); } return m; };
+  const base = entropy([...by(kept, (t) => t.role).values()].map((l) => l.length)) * kept.length;
+  let bits = 0; const sets = [];
+  for (const members of by(kept, (t) => `${t.kind}|${t.scope === 'ground' ? 'ground' : 'boxed'}|${t.look}`).values()) {
+    const does = [...by(members, (t) => t.role)].sort((a, b) => b[1].length - a[1].length); if (does.length < 2) continue;
+    const each = entropy(does.map(([, l]) => l.length)); bits += each * members.length;
+    if (members.length >= LEAST) sets.push({ bits: Math.round(each * members.length * 10) / 10, each: Math.round(each * 100) / 100, members, does });
+  }
+  return { things: kept.length, told: base ? Math.round((1 - bits / base) * 100) / 100 : 1, bits: Math.round(bits * 10) / 10, sets: sets.sort((a, b) => b.bits - a.bits) };
+}

@@ -28,7 +28,7 @@
 //     go on the chances stay near the middle, which is the honest answer: three things evenly spaced come out at
 //     about one in three for either gap, and six at next to nothing.
 // Ours, with no source: defining a group by its gaps; taking the spread as known; the even prior at each join;
-// joining the closest pair first when two joins are as likely as each other. The paper leaves these to whoever uses it.
+// joining across the narrowest gap first. The paper leaves these to whoever uses it.
 
 const EVEN = Math.log(0.5); // before the gaps are looked at, one group and two are as likely as each other
 const lse = (a, b) => (a > b ? a + Math.log1p(Math.exp(b - a)) : b + Math.log1p(Math.exp(a - b)));
@@ -53,8 +53,15 @@ function build(logs, spread, mu, whole) {
   };
   while (row.length > 1) {
     let best = -1, made = null;
-    // the likeliest join first; of joins as likely as each other (two single things always are), the closest pair
-    for (let i = 0; i + 1 < row.length; i++) { const m = join(row[i], row[i + 1]); if (!made || m.r > made.r + 1e-9 || (Math.abs(m.r - made.r) <= 1e-9 && logs[row[i].to] < logs[row[best].to])) { made = m; best = i; } }
+    // Always across the narrowest gap left, so the tree is the order in which things would run together if every
+    // one of them grew outward at the same rate: groups at every distance. The test then says, at each joining,
+    // whether it made one group or left two. (Joining the likeliest pair first was tried: two lone things always
+    // join at one half, which outranks any join the gaps argue against, and a section's last line was paired with
+    // the next section's heading across the widest gap on the page.) Of gaps as narrow as each other, the likelier.
+    for (let i = 0; i + 1 < row.length; i++) {
+      const g = logs[row[i].to]; if (made && g > logs[row[best].to] + 1e-9) continue;
+      const m = join(row[i], row[i + 1]); if (!made || g < logs[row[best].to] - 1e-9 || m.r > made.r) { made = m; best = i; }
+    }
     row.splice(best, 2, made);
   }
   // A gap is a break when every cluster that holds both its sides is split: the cluster they first meet in, and

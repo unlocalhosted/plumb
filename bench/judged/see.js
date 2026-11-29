@@ -13,6 +13,7 @@ import { judge, twins } from './alike.js';
 import { judge as near, RATIO as APART } from './near.js';
 import { judge as regular, mark as slipOf } from './regular.js';
 import { aligned, shared, stepped, unit, columns, fine, HALF } from './chance.js';
+import { unsaid } from './maps.js';
 import { judge as louder, heads, ranked, pictured } from './loud.js';
 import { judge as ending } from './last.js';
 
@@ -495,7 +496,13 @@ const CSS = `
 const WAYS = { page: 'open another page of the site', jump: 'jump down this page', leaves: 'leave the site', control: 'do something here' };
 const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const DOES = (k) => (k === 'plain' ? 'are plain text' : k === 'leaves' ? 'leave the site' : k === 'control' ? 'do something here' : k === 'jump' ? 'jump within this page' : `open pages of this site${k.length > 5 ? ` under ${k.slice(5)}` : ''}`);
+const DOING = { plain: ['does nothing', 'do nothing'], page: ['opens another page of the site', 'open another page of the site'], jump: ['jumps within this page', 'jump within this page'], leaves: ['leaves the site', 'leave the site'], control: ['does something here', 'do something here'] };
 const SAID = {
+  unsaid: (f, rows) => {
+    const n = f.odd.length + f.many.length, box = rows[f.many[0]].kind === 'box';
+    return [`${n} ${box ? 'boxes' : 'pieces of text'} drawn alike do ${f.does.length} different things`,
+      `${f.does.map(([r, k]) => `${k} ${DOING[r][k === 1 ? 0 : 1]}`).join(', ')}. Nothing drawn says which. Having seen how one is drawn, a reader is still ${f.each >= 0.95 ? 'a full coin flip or more' : f.each >= 0.5 ? 'most of a coin flip' : 'part of a coin flip'} short of knowing what it does (${f.each} bits each, ${f.bits} over the set).`];
+  },
   'answers-pointer': (f) => ['Answers the pointer, and does nothing when pressed',
     `Under the pointer ${f.odd.length === 1 ? 'this changes' : `each of these ${f.odd.length} changes`} its ${f.changes.join(', ')}. ${f.odd.length === 1 ? 'It is not a link or a control and holds none' : 'None is a link or a control or holds one'}, so the page promises something and nothing follows. Read from the page's style rules; the pointer was not moved.`],
   'two-lists-one-look': (f) => ['Two lists of different things, drawn as one',
@@ -608,7 +615,8 @@ export function see(el, root, base, loaded, soften) {
   };
   const list = () => {
     const rows = found.rows;
-    $('.alike').innerHTML = `<div><h2>Look against role</h2><p>Pieces of text that are drawn exactly alike and are not the same kind of thing. This is what the reading says. No judge has checked it.</p></div>
+    $('.alike').innerHTML = `<div><h2>Look against role</h2><p>Things that are drawn exactly alike and do not do the same thing. This is what the reading says. No judge has checked it.</p></div>
+      <p>${found.said.things} things on this page can be told apart by what they do. How they are drawn settles ${Math.round(found.said.told * 100)}% of that. The rest, ${found.said.bits} bits, is in ${many(found.said.sets.length, 'look', 'looks')} that ${found.said.sets.length === 1 ? 'does' : 'do'} more than one thing, most first. The findings after those come from the older rules.</p>
       ${found.findings.length ? `<ul class="finds">${found.findings.map((f, k) => { const [title, body] = SAID[f.kind](f, rows); return `<li><button type="button" data-find="${k}" aria-pressed="${k === pick}"><b>${f.firm ? '' : 'Worth a look: '}${title}</b><span>${esc(body)}</span><span>${(f.heads ?? f.odd.slice(0, 6).map((i) => rows[i].text)).map((t) => `<em>${esc(t)}</em>`).join(' · ')}${f.odd.length > 6 ? ` and ${f.odd.length - 6} more` : ''}</span><span>${f.kind === 'answers-pointer' ? esc(rows[f.odd[0]].words) : `Drawn as: ${esc(rows[f.odd[0]].words)}, ${f.beside ? 'side by side with others drawn the same' : 'each on a line of its own'}, ${f.scope === 'ground' ? 'on the page itself' : 'inside boxes'}`}</span></button></li>`; }).join('')}</ul>` : '<p>Nothing on this page looks like one thing and is another.</p>'}`;
   };
   // space against belonging: the gap between two groups, and the largest gap inside one
@@ -960,7 +968,9 @@ export function see(el, root, base, loaded, soften) {
       const link = found.els[i].el.closest(CARRIER);
       const at = e && where.get(blocks.get(e)); if (at) Object.assign(row, { unit: blocks.get(e), whole: !link || link.textContent.trim().length >= e.textContent.trim().length * 0.8, scope: at.scope, row: at.row, group: at.group, place: at.place, up: at.up, cousin: at.cousin, heads: heads.get(blocks.get(e)) ?? [] });
     });
-    found.findings = [...judge(found.rows), ...twins(found.rows, got.units)];
+    // what a look leaves unsaid (maps.js): one comparison of how things are drawn with what they do
+    found.said = unsaid(found.rows);
+    found.findings = [...found.said.sets.map((s) => ({ kind: 'unsaid', odd: s.does.slice(1).flatMap(([, l]) => l), many: s.does[0][1], look: found.rows[s.members[0]].look, beside: false, scope: found.rows[s.members[0]].scope, firm: false, does: s.does.map(([r, l]) => [r, l.length]), bits: s.bits, each: s.each })), ...judge(found.rows), ...twins(found.rows, got.units)];
     // what answers the pointer and is not a control: each is a row of its own, compared with nothing
     for (const a of answers(win)) {
       const odd = a.els.map((el) => {
@@ -1104,7 +1114,18 @@ export function see(el, root, base, loaded, soften) {
     // each reading's button says how many firm findings it has, so a person knows where to look first
     const firmIn = { alike: found.findings.filter((f) => f.firm).length, near: spaced.filter((s) => s.tier === 'claim').length, even: evens.filter((e) => e.v.firm).length, held: boxed.filter((h) => h.tier === 'claim').length, loud: shouts.length };
     for (const b of root.querySelectorAll('[data-mode]')) { const n = firmIn[b.dataset.mode]; b.dataset.name ??= b.textContent; b.textContent = n ? `${b.dataset.name} · ${n}` : b.dataset.name; }
-    window.__seen = { got, tree, found, spaced, words, moved, lined: { page: lined.page, strays: lined.strays.map((s) => ({ ...s, line: { at: s.line.at, members: s.line.members.length }, of: lined.runs[s.run].boxes.length, axis: lined.runs[s.run].axis, text: words(lined.runs[s.run].items[s.item]) })), things: lined.things, on: lined.on, fine: lined.fine.map((f) => ({ value: f.value, near: f.near, by: f.by, grain: f.grain, pieces: f.members.length, text: found.rows[f.members[0]].text })), beat: lined.beat && { ...lined.beat, off: lined.beat.off.map((i) => lined.hard[i].g) }, cols: lined.cols, scale: lined.scale.map((s) => [Math.round(s.at * 10) / 10, s.members.length]), type: lined.type.map((s) => [s.at, s.members.length]), steps: lined.steps.strays.map((s) => ({ by: s.by, at: s.step.at, keep: s.step.members.length, of: lined.runs[s.run].gaps.length, saved: s.saved, nfa: s.nfa })) }, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
+    // How far a grouping agrees with the page's own structure: of its groups of two or more things, how many are
+    // exactly the things inside one element of the page, so that whoever built the page wrapped them together too.
+    // A weak judge (a page can be built any way), but it is not ours and it is the same for both groupings.
+    const fits = (t) => {
+      const els = got.els.map((e) => e.el), drawn = got.units.map((u) => u.kind !== 'line'); let groups = 0, exact = 0;
+      const walk = (n) => {
+        if (n.type !== 'unit') { const us = unitsIn(n); if (us.length >= 2) { groups++; let top = els[us[0]]; for (const i of us) while (top && !top.contains(els[i])) top = top.parentElement; let inside = 0; if (top) els.forEach((e, i) => { if (drawn[i] && top.contains(e)) inside++; }); if (inside === us.length) exact++; } }
+        (n.children ?? []).forEach(walk);
+      };
+      walk(t); return { groups, exact };
+    };
+    window.__seen = { got, tree, fits: { ratio: fits(tree), chance: fits(tree2) }, found, spaced, words, moved, lined: { page: lined.page, strays: lined.strays.map((s) => ({ ...s, line: { at: s.line.at, members: s.line.members.length }, of: lined.runs[s.run].boxes.length, axis: lined.runs[s.run].axis, text: words(lined.runs[s.run].items[s.item]) })), things: lined.things, on: lined.on, fine: lined.fine.map((f) => ({ value: f.value, near: f.near, by: f.by, grain: f.grain, pieces: f.members.length, text: found.rows[f.members[0]].text })), beat: lined.beat && { ...lined.beat, off: lined.beat.off.map((i) => lined.hard[i].g) }, cols: lined.cols, scale: lined.scale.map((s) => [Math.round(s.at * 10) / 10, s.members.length]), type: lined.type.map((s) => [s.at, s.members.length]), steps: lined.steps.strays.map((s) => ({ by: s.by, at: s.step.at, keep: s.step.members.length, of: lined.runs[s.run].gaps.length, saved: s.saved, nfa: s.nfa })) }, evens, marks: marks.map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })), held: boxed, loud: shouts.map((s) => ({ tier: 'claim', kind: 'accent', say: `${s.share}% of ${s.letters} letters in the accent: ${words(leaf(s.unit))}` })), tops: tops.map((t) => `${words(leaf(t.unit))} (${t.size}px/${t.weight})`), said, meant, screenful, pictures: overs };
     const rank = { claim: 0, note: 1, agree: 2 }; spaced.sort((a, b) => rank[a.tier] - rank[b.tier] || a.v.r - b.v.r); npick = null; listNear();
     const count = (k) => got.units.filter((u) => u.kind === k).length;
     $('.tally').textContent = `${count('text')} blocks of text, ${count('picture')} pictures, ${count('box')} drawn boxes and ${count('line')} lines, read at ${win.innerWidth} wide${pressed ? `, ${pressed}` : ''}.${settled ? '' : ' The page was still moving after 8 seconds, so it was read as it stood.'}`;
