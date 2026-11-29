@@ -8292,7 +8292,7 @@ into its own browser. Your app isn't changed.", then the findings.
   look is not known: nobody's eyes were tracked.*
 - **Media hooks:** the owner's home page with the pull drawn over it, before and after.
 
-### 200. A loading screen is named, and a page is read at rest (2026-11-29)
+### 200. Naming a loading screen and reading a page at rest (2026-11-29)
 
 - **The itch:** three times in one day the command read the owner's app while its backend was not answering,
   and reported the loading screen as the page.
@@ -10373,7 +10373,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   [Entry 199](#199-the-direction-of-edges-in-the-eyes-pull-2026-11-29)
 - Also in the local build: the reading says when a page's connections failed while it loaded, so a loading screen
   is not taken for the page.
-  [Entry 200](#200-a-loading-screen-is-named-and-a-page-is-read-at-rest-2026-11-29)
+  [Entry 200](#200-naming-a-loading-screen-and-reading-a-page-at-rest-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)
