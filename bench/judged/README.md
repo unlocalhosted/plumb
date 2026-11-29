@@ -159,6 +159,11 @@ grouping: a row is built up by joining neighbours, each join is a test of "one g
 the chance that it is a break. In the Groups reading, "Grouped by chance" draws the page grouped that way
 (`grow(units, 'chance')` in `seen.js`). Every other reading still uses the groups made by the ratio of gaps.
 
+`maps.js` (pure) is how things are drawn against what they do as one comparison: where things drawn alike do
+several things, the entropy of what they do is what a reader still does not know, in bits. Its sets are the first
+findings of "Look against role". `copies.js` (pure) finds neighbours built the same way and sets each part of each
+copy against the same part of the others; the recipe reading lists the copies that are off.
+
 Every reading is taken twice, six seconds apart, and a finding that rests on something that moved or changed size
 is left out: a tile that cycles through its own contents is not a page at rest.
 

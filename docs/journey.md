@@ -7972,6 +7972,28 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** `docs/research/harvests/raunofreiberg-portfolio-reviews/local/groups/` (local): one page
   drawn both ways.
 
+### 186. One comparison for looks and deeds, and copies that are not quite copies (2026-11-29)
+
+- **The itch:** the owner: "why do you keep ... stopping ?". I had ended four turns with a report where the list
+  of work was plain. This entry covers three pieces done without one.
+- **A fault fixed first:** grouping by chance paired a section's last link with the next section's heading,
+  across the widest gap on the page. Two lone things always join at "no evidence either way", and that outranked
+  every join the gaps argued against. Things now join across the narrowest gap first, which is also the first
+  day's idea of watching groups form as everything grows outward.
+- **Looks and deeds, as one comparison:** every thing is sorted by how it is drawn and by what it does. Where
+  things drawn alike do several things, the entropy of what they do is what a reader still does not know. On 42
+  saved screens how things are drawn settles 83% of what they do, and the rest is in 82 looks. One line now says
+  what took two of the expert's points: "7 pieces of text drawn alike do 3 different things". The five older rules
+  make 39 findings on those screens, and 36 fall inside it.
+- **Copies:** neighbours built the same way are copies, and each part is set against the same part of the
+  others. The first cut marked 44 copies as off. Looking at them gave three causes: a part that follows another
+  in a row starts wherever the words before it ended; a space that two of nine copies share is no rule; and a copy
+  whose every piece of text differs is a table's head or the picked item. With those out, 8 are marked on 69 sets.
+- **What is not shown:** nobody has judged the 82 looks or the 8 copies. Copies need a page that has drifted to
+  show what they are for, and the saved pages were built with care.
+- **References:** Zheplinska's thesis and Leyton's theory (`docs/references.md`, 2026-11-29, the wider map).
+- **Media hooks:** the runs' output in `docs/research/harvests/raunofreiberg-portfolio-reviews/local/groups/`.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
