@@ -9,6 +9,7 @@
 //               roles and addresses, which is the weaker reading the spec allows where there is no source.
 // The judging bench's view of all this is bench/judged/see.js.
 import { mark as slipOf } from './regular.js';
+import { WEBER } from './chance.js';
 
 export const PICTURE = new Set(['img', 'video', 'canvas', 'svg', 'picture', 'iframe', 'object', 'embed']);
 const NEVER = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'title', 'br', 'wbr', 'plumb-overlay', 'nextjs-portal']);
@@ -108,7 +109,31 @@ export function read(win) {
   const wide = Math.max(doc.documentElement.scrollWidth, vw);
   const page = { x0: -win.scrollX, x1: wide - win.scrollX, y0: -Infinity, y1: Infinity, by: [] };
   walk(doc.body, -1, (() => { const b = colour(win.getComputedStyle(doc.body).backgroundColor); return b[3] >= 128 ? b : colour(win.getComputedStyle(doc.documentElement).backgroundColor)[3] >= 128 ? colour(win.getComputedStyle(doc.documentElement).backgroundColor) : [255, 255, 255, 255]; })(), page);
-  return { units, els, lay, vw };
+  // A picture that the page builds out of HTML (section 21.26): a card that shows a product's screen, a preview at
+  // half size, a mascot made of twelve shapes. It is on the page as a picture is, and what is inside it is not the
+  // page's own layout or type. Two things say so, and neither is a guess about what it looks like:
+  //   said    the page itself marks the part as not there to be used: `aria-hidden="true"` (ARIA: hidden from the
+  //           accessibility API, for "redundant or extraneous content") or `inert` (HTML: cannot be focused or
+  //           pressed, and "should not contain any content or controls which are critical")
+  //   scaled  it is drawn at another size than it is built at: a transform that stretches or shrinks by more than
+  //           the one part in sixty a person can tell. What its styles say (13px text) is not what is drawn (6.5px)
+  // The outermost such part counts, and only when it holds three things or more: one hidden heading is still a
+  // heading on the page. Its units are left out of the judging the way a turned thing is (`turned`), and carry
+  // `shown` (and `upright` when they were not turned to begin with); `shown` on the result lists the parts.
+  const frames = new Map(), why = (e) => {
+    // a part hidden from assistive technology that still holds a link or a control a person can press is a
+    // mistake in the page, and is read as the page
+    if (e.inert || (e.getAttribute('aria-hidden') === 'true' && !e.querySelector('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'))) return 'said';
+    const m = /^matrix\(([^)]+)\)/.exec(win.getComputedStyle(e).transform)?.[1].split(',').map(Number);
+    return m && (Math.abs(Math.hypot(m[0], m[1]) - 1) > WEBER || Math.abs(Math.hypot(m[2], m[3]) - 1) > WEBER) ? 'scaled' : null;
+  };
+  const frameOf = (el) => { let top = null; for (let e = el; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) { if (!frames.has(e)) frames.set(e, why(e)); if (frames.get(e)) top = e; } return top; };
+  const held = new Map(); units.forEach((u, i) => { if (u.kind === 'line') return; const n = els[i].el, f = frameOf(n.nodeType === 1 ? n : n.parentElement); if (f) (held.get(f) ?? held.set(f, []).get(f)).push(i); });
+  const shown = [];
+  // a part drawn at another size that holds half the page or more is the page itself, drawn at that size
+  const all = units.filter((u) => u.kind !== 'line').length;
+  for (const [f, list] of held) { if (list.length < 3 || (frames.get(f) === 'scaled' && list.length * 2 >= all)) continue; for (const i of list) { if (!units[i].turned) units[i].upright = true; units[i].turned = true; units[i].shown = frames.get(f); } const r = f.getBoundingClientRect(); shown.push({ el: f, why: frames.get(f), things: list.length, at: { x: Math.round(r.left + win.scrollX), y: Math.round(r.top + win.scrollY), w: Math.round(r.width), h: Math.round(r.height) } }); }
+  return { units, els, lay, vw, shown, shownIn: (el) => shown.some((s) => s.el.contains(el)) };
 }
 // one box round every line of a block's text
 export function inkBox(parts) {

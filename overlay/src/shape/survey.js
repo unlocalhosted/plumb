@@ -51,6 +51,10 @@ export function survey(win, site) {
     const at = e && where.get(blocks.get(e)); if (at) Object.assign(row, { unit: blocks.get(e), scope: at.scope, row: at.row, group: at.group, cousin: at.cousin });
   });
 
+  // what sits inside a picture of an interface is not the page's own (section 21.26): its pieces are left out of
+  // the sizes and the looks, as its units are left out of the lines and steps
+  found.rows.forEach((row, i) => { if (got.shownIn(found.els[i].el)) row.shown = true; });
+
   // the recipe
   const sides = sided(tree, got.units, faces(win, got));
   const drawn = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind !== 'line' && u.w >= 3 && u.h >= 3 && !u.turned);
@@ -60,7 +64,7 @@ export function survey(win, site) {
   // the steps the page keeps, by direction: a space across a row and a space down a column are never laid side
   // by side, so one list of both shows near-twins that nobody can see (37px across and 38.5px down, on one page)
   const stepsOf = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return (v.length ? shared(v, Math.max(...v), HALF).sort((a, b) => a.at - b.at) : []).map((s) => [tenth(s.at), s.members.length]); };
-  const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part' && !got.units[r.unit]?.turned), sizes = sized.map(({ r }) => r.size);
+  const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part' && !r.shown && !got.units[r.unit]?.turned), sizes = sized.map(({ r }) => r.size);
   const byAt = (a, b) => a.at - b.at, type = sizes.length ? shared(sizes, Math.max(...sizes), 0.05).sort(byAt) : [], beat = unit(hard, 0.25);
   const cols = columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w })));
   // the shapes of its pictures: whole ones, upright, and large enough that a pixel of rounding is under one part in sixty
@@ -68,7 +72,11 @@ export function survey(win, site) {
   const edges = aligned(sides), steps = stepped(sides), mended = mend(tree, got.units, faces(win, got));
   const drawnAs = new Map(); found.rows.forEach((r) => { if (r.kind === 'text' && r.unit >= 0 && !drawnAs.has(r.unit)) drawnAs.set(r.unit, r); });
   const lookCount = new Map(); for (const r of found.rows) if (r.kind === 'text') lookCount.set(r.look, (lookCount.get(r.look) ?? 0) + 1);
-  const same = copies(tree2, got.units, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0);
+  // Copies are found with the pictures the page builds out of HTML left in: a row with an icon made of parts is
+  // still a copy of the next row. What is off inside such a picture is not said (section 21.26).
+  const open = got.shown.length > 0, every = open ? got.units.map((u) => (u.upright ? { ...u, turned: false } : u)) : got.units;
+  const same = copies(tree2, every, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0);
+  same.strays = same.strays.filter((c) => !c.at.some((n) => unitsIn(n).some((i) => got.units[i].shown)));
 
   // how sure the page's groups are
   let breaks = 0, sure = 0, twoWays = 0;
@@ -89,10 +97,13 @@ export function survey(win, site) {
   const onPage = (el) => { const r = el.getBoundingClientRect(); return { x: r.x + win.scrollX, y: r.y + win.scrollY, w: r.width, h: r.height }; };
   // what each unit does: a thing that can be pressed anywhere in it counts as that
   const doing = new Map(); for (const r of found.rows) if (r.unit >= 0 && r.role && r.role !== 'part' && (!doing.has(r.unit) || doing.get(r.unit) === 'plain')) doing.set(r.unit, r.role);
+  // How busy a page is counts everything the eye takes in, so it opens the pictures of interfaces that the judging
+  // leaves shut: the same rows and columns, with those things back in.
+  const sidesAll = open ? sided(tree, every, faces(win, got)) : sides, linesAll = open ? aligned(sidesAll).lines : edges.lines;
   // every copy after the first of its set is written by the first: the units inside it, each with its copy's name
   const copyOf = new Map(); same.sets.forEach((set, k) => set.nodes.slice(1).forEach((node, c) => { for (const u of unitsIn(node)) if (!copyOf.has(u)) copyOf.set(u, `${k}:${c}`); }));
   const rawSteps = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return v.length ? shared(v, Math.max(...v), HALF).map((st) => st.at) : []; };
-  const looks = unsaid(found.rows), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
+  const looks = unsaid(found.rows.map((r) => (r.shown ? { ...r, look: '' } : r))), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   return {
     // how far down the page its things reach: an app that scrolls inside a frame of its own is as tall as its
     // things, whatever the document says
@@ -115,8 +126,10 @@ export function survey(win, site) {
       copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, adds: c.adds ?? tenth(Math.log2(same.sets[c.set].nodes.length / Math.max(1, same.sets[c.set].nodes.length - c.of))), saved: c.saved, weight: c.saved != null ? weigh(c.saved) : undefined, chance: c.nfa, at: round(c.at.map(boxOf)), among: round(same.sets[c.set].nodes.map(boxOf)) })),
     },
     copies: same.sets.map((s) => s.nodes.length),
+    // the pictures of interfaces the page builds out of HTML, and how many things each holds (section 21.26)
+    shown: got.shown.map(({ why, things, at }) => ({ why, things, at })),
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
-    busy: busy(sides, edges.lines, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
+    busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
     crossings,
     // the misses put right together: the fewest changes that clear the most, and the misses no change clears

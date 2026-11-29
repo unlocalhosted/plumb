@@ -8202,6 +8202,29 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the made page with its one mark, and the list with two title sizes (a crop of someone
   else's page, kept outside the repository).
 
+### 195. Pictures a page builds out of HTML (2026-11-29)
+
+- **The itch:** a page that shows a product's screen often builds that screen out of HTML, and the reading
+  took its buttons and 8px labels for the page's own. The owner: "keep building, do the mock interfaces next".
+- **How we found it:** three of the 16 marks looked at as pictures (entry 188) were inside such screens.
+- **The system behind it:** the reading had one idea of a picture, an image or a drawing, and everything else
+  on the page was the page.
+- **What we tried, what we chose and why:** two real ones were opened element by element. One page marks each
+  screen `aria-hidden` and `inert`. The other draws a working component at half size. So a part is a picture
+  when the page itself says it is not there to be used (the ARIA and HTML standards, both read on the page), or
+  when it is drawn at another size than it is built at, and it holds three things or more. Neither test looks
+  at what the part resembles. The first sweep showed two errors: on two sites the whole page is drawn at a
+  scale, and a hidden part can still hold working links. A scaled part that holds half the page or more is now
+  the page, and a hidden part with something to press is a mistake in the page and no picture.
+- **The fix and the proof:** what is inside a built picture is no longer held against the page's lines,
+  steps, sizes or looks. It still counts towards how busy the page is, and copies are still found through it.
+  Each part found on the owner's three pages and 40 saved pages was cut out and looked at: screens of
+  products, mascots, stickers, icons. On the owner's problems page the 29 found are the theme switch's sun, the
+  count of problems and an icon of twelve shapes for each problem; that page's marks, copies and busy number
+  did not change. *The eye was ours. A calendar's row of weekday letters and a count drawn digit by digit are
+  also taken, and are no pictures. A mock built at full size with nothing said about it is not caught.*
+- **Media hooks:** the sheets of every part found (other people's pages, kept outside the repository).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10181,6 +10204,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: a type size is marked only when text drawn the same in everything else has another
   size, so a wordmark is no longer taken for a paragraph that slipped.
   [Entry 194](#194-type-sizes-among-text-drawn-the-same-2026-11-29)
+- Also in the local build: a screen of a product or an icon that a page builds out of HTML is read as a picture,
+  so nothing inside it is marked against the page's own layout.
+  [Entry 195](#195-pictures-a-page-builds-out-of-html-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

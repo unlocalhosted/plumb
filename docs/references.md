@@ -537,6 +537,16 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   the command lists the first things the eye is pulled to. The edge-direction maps are left out.
 - Used in: `docs/briefs/shape-engine.md` section 21.20, [journey entry 189](journey.md#189-where-the-eye-is-pulled-from-the-pages-pixels-2026-11-29).
 
+## 2026-11-29 · What a page says is not there to be used (found by us)
+
+- What: WAI-ARIA 1.2, the `aria-hidden` state, https://www.w3.org/TR/wai-aria-1.2/#aria-hidden; and the HTML
+  standard, sections 6.3 "Inert subtrees" and 6.3.2 "The inert attribute",
+  https://html.spec.whatwg.org/multipage/interaction.html#the-inert-attribute. Both read on the page.
+- Why we looked: the reading marked things inside screens of products that pages build out of HTML, and a
+  rule for telling those from the page needed something better than what they look like.
+- What it changed: a part the page marks `aria-hidden` or `inert` is read as a picture.
+- Used in: `docs/briefs/shape-engine.md` section 21.26, [journey entry 195](journey.md#195-pictures-a-page-builds-out-of-html-2026-11-29).
+
 ## 2026-11-29 · Rosenholtz on visual clutter (found by us)
 
 - What: Ruth Rosenholtz's abstract for a talk, "Measuring Visual Clutter", read in full at

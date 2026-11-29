@@ -598,6 +598,7 @@ export function see(el, root, base, loaded, soften) {
     const kind = kinds(got, win); evens = [];
     // a thing that is turned or slanted has no edge to line up: the box round it is not what is drawn
     const slant = new Map(), turned = (n) => unitsIn(n).some((u) => {
+      if (got.units[u].turned) return true; // the page reader's own mark: turned, or inside a picture of an interface
       for (let e = got.els[u].el; e && e !== win.document.body; e = e.parentElement) {
         if (!slant.has(e)) { const t = win.getComputedStyle(e).transform, m = /^matrix\(([^)]+)\)/.exec(t)?.[1].split(',').map(Number); slant.set(e, t.startsWith('matrix3d') || (!!m && (Math.abs(m[1]) > 0.001 || Math.abs(m[2]) > 0.001))); }
         if (slant.get(e)) return true;
