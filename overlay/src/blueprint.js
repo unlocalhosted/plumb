@@ -24,6 +24,7 @@
  * drawn in the overlay's shadow root, so leaving has nothing to restore.
  * ───────────────────────────────────────────────────────── */
 import { Reader } from './blueprint-reader.js';
+import { Scope } from './scope.js';
 import { MarkLayer, MARKS_CSS } from './blueprint-marks.js';
 import { Glass, GLASS_CSS } from './blueprint-glass.js';
 import { PANEL_CSS } from './blueprint-panel.js';
@@ -63,9 +64,37 @@ export const BLUEPRINT_CSS = GLASS_CSS + MARKS_CSS + LAYER_CSS + PANEL_CSS + SEL
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Blueprint's own mode: off, fading in, on, fading out. A refused start (the server failed) is said through onState
+// and moves nothing.
+/** @machine */
+export const BLUEPRINT = {
+  id: 'blueprint',
+  owner: 'Blueprint',
+  field: '#state',
+  initial: 'off',
+  token: '#write', // the write in progress (Apply from the fix panel): {} per write; its slots below are its own
+  cancel: ['destroy'],
+  states: {
+    off:      { on: { enter: 'entering' }, ignores: ['destroy'] },
+    entering: { on: { shown: 'on', leave: 'leaving', destroy: 'off' } },
+    on:       { on: { leave: 'leaving', destroy: 'off' } },
+    leaving:  { on: { enter: 'entering', faded: 'off', reset: 'off', destroy: 'off' } }, // enter: turned back on mid-fade; reset: for something else
+  },
+};
+
 export class Blueprint {
   #host; #layer; #marks; #reader; #glass; #onState; #onProgress;
-  #state = 'off';
+  #state = BLUEPRINT.initial;
+  #send(event) {
+    const next = BLUEPRINT.states[this.#state]?.on?.[event];
+    if (next) this.#state = next;
+    return !!next;
+  }
+  // onState with where it stands, after each move (as before: also when nothing moved, for destroy)
+  #said() { this.#onState?.(this.#state); }
+  #write = null;
+  // what Blueprint starts for as long as it lives (the hold on the page, a wanted element's wait): destroy ends it
+  #life = new Scope();
   #timer = 0;
   #craft; #items = []; #selection; #changes; #holding = false;
   #scope = null; // an Alt+click: the element read, with what's inside it; null is the whole page (Alt+B)
@@ -84,12 +113,13 @@ export class Blueprint {
     // Without this the marks came only after the hand let go, which is exactly when the fault is gone.
     let holdTimer = 0, holdTick = 0;
     const release = () => { clearTimeout(holdTimer); clearInterval(holdTick); holdTimer = holdTick = 0; if (this.#craft.now) { this.#craft.now = false; if (this.active) this.#reader?.refresh(); } };
-    addEventListener('pointerdown', (e) => {
+    this.#life.listen(window, 'pointerdown', (e) => {
       if (!this.active || e.button !== 0 || e.composedPath().includes(this.#host)) return;
       release();
       holdTimer = setTimeout(() => { this.#craft.now = true; this.#reader?.refresh(); holdTick = setInterval(() => this.#reader?.refresh(), 250); }, 250);
     }, { capture: true });
-    for (const type of ['pointerup', 'pointercancel', 'blur']) addEventListener(type, release, { capture: true });
+    for (const type of ['pointerup', 'pointercancel', 'blur']) this.#life.listen(window, type, release, { capture: true });
+    this.#life.onEnd(release);
     this.#layer = Object.assign(document.createElement('div'), { className: 'bp', hidden: true });
     root.appendChild(this.#layer);
     this.#glass = new Glass(root, host);
@@ -142,7 +172,7 @@ export class Blueprint {
     });
     // the fix panel counts every place in the code the page renders, on the page or not; what is drawn, listed and
     // selected is what the page shows
-    this.#reader = new Reader(host, { unrendered: true, onChange: (all) => { const items = all.filter((i) => i.el); this.#items = items; this.#marks.set(items); this.#fix.set(all); this.#selection.refresh(this.#itemOf(this.#selection.el)); if (this.#want) this.#holdWanted(this.#settled); }, onProgress: (p) => { this.#fix.progress(p); this.#onProgress?.(p); this.#clearAfterWrite(p); this.#settled = p.done ?? (!!p.total && p.read === p.total); if (this.#want && this.#settled) { const want = this.#want; setTimeout(() => { if (this.#want === want) this.#holdWanted(true); }, 300); } }, enrich: (items) => this.#craft.enrich(items), busy: () => asking() || this.#craft.busy || !!this.#host.asking });
+    this.#reader = new Reader(host, { unrendered: true, onChange: (all) => { const items = all.filter((i) => i.el); this.#items = items; this.#marks.set(items); this.#fix.set(all); this.#selection.refresh(this.#itemOf(this.#selection.el)); if (this.#want) this.#holdWanted(this.#settled); }, onProgress: (p) => { this.#fix.progress(p); this.#onProgress?.(p); this.#clearAfterWrite(p); this.#settled = p.done ?? (!!p.total && p.read === p.total); if (this.#want && this.#settled) { const want = this.#want; this.#life.timeout(() => { if (this.#want === want) this.#holdWanted(true); }, 300); } }, enrich: (items) => this.#craft.enrich(items), busy: () => asking() || this.#craft.busy || !!this.#host.asking });
   }
 
   // A key while blueprint is on (the widget asks only when nothing is pinned or being typed): true when used.
@@ -183,10 +213,10 @@ export class Blueprint {
 
   enter({ instant = false, scope = null, card = false, box = false } = {}) {
     if (this.active) return;
-    if (this.#host.health === 'failed') return this.#set('refused');
+    if (this.#host.health === 'failed') return this.#onState?.('refused');
     clearTimeout(this.#timer);
     // turned on again mid-fade for something else (one element, or the whole page): read afresh
-    if (this.#state === 'leaving' && scope !== this.#scope) { this.#teardown(); this.#set('off'); }
+    if (this.#state === 'leaving' && scope !== this.#scope) { this.#teardown(); this.#send('reset'); this.#said(); }
     this.#scope = scope;
     if (this.#state === 'off') {
       const t0 = performance.now();
@@ -202,11 +232,11 @@ export class Blueprint {
     this.#glass.on();
     this.#fix.show(true);
     if (scope && hasText(scope) && !box) this.#fix.edit(scope);
-    this.#set('entering');
+    this.#send('enter'); this.#said();
     if (instant || still()) return this.#on();
     // one frame at opacity 0 before the fade, so the transition has somewhere to start
     this.#marks.dim('shown');
-    requestAnimationFrame(() => { if (this.#state === 'entering') this.#layer.setAttribute('data-on', ''), this.#marks.dim('on'); });
+    this.#life.frame(() => { if (this.#state === 'entering') this.#layer.setAttribute('data-on', ''), this.#marks.dim('on'); });
     this.#timer = setTimeout(() => this.#on(), FADE_IN);
   }
 
@@ -221,7 +251,7 @@ export class Blueprint {
     this.#marks.dim('shown');
     this.#marks.clear();
     this.#fix.show(false);
-    this.#set('leaving');
+    this.#send('leave'); this.#said();
     if (instant || still()) return this.#off();
     this.#timer = setTimeout(() => this.#off(), FADE_OUT);
   }
@@ -229,8 +259,9 @@ export class Blueprint {
   // Remove everything at once, from any state (the overlay is going away).
   destroy() {
     clearTimeout(this.#timer);
+    this.#life.end();
     this.#teardown();
-    this.#set('off');
+    this.#send('destroy'); this.#said();
   }
 
   invalidate(change) {
@@ -424,6 +455,7 @@ export class Blueprint {
   // `said`: what the fix changed, in words, kept for a reload the write causes; every write's undo handle comes back
   // `at`: the fix's place in the panel's list, so a reload the write causes comes back on the fix after it
   async #applyAll(tokens, keeps = [], total = tokens.length + keeps.length, swaps = [], said = FIX.applied(total), at = null) {
+    const write = (this.#write = {});
     const undo = (this.#undos = []);
     // one fix, one step: the panel's swaps, the edits by id and the theme's write all carry its group
     const trace = this.#trace = traceOf(at?.meta ?? { step: FIX.card.steps.fix });
@@ -504,7 +536,7 @@ export class Blueprint {
     // is written at a time, so a class change that didn't land is put back on the page, never left waiting
     const left = this.#changes.count, leftWhy = this.#changes.why;
     if (left) this.#changes.discardAll();
-    this.#saying = null; this.#trace = null;
+    if (write === this.#write) { this.#saying = null; this.#trace = null; this.#write = null; }
     if (!left && !refused.length && undo.length) this.#host.remember?.(said, undo, at, trace.group);
     return { count: left + refused.length, why: leftWhy ?? why, refused, undo, group: trace.group };
   }
@@ -513,7 +545,7 @@ export class Blueprint {
   async #asRules(b, trace) {
     const changes = Object.entries(b.styles).map(([prop, value], id) => ({ id, prop, value, els: [b.el], scope: 'one', befores: [''] }));
     // the server's undo for each write joins the fix's own, so the bar's Undo takes the stylesheet edit back too
-    const sent = async (method, body) => { const answer = await post(method, body); if (answer?.undo?.length) (this.#undos ??= []).push(...answer.undo); return answer; };
+    const sent = async (method, body) => { const answer = await post(method, body); if (answer?.undo?.length) this.#undos.push(...answer.undo); return answer; };
     const ctx = { post: sent, request, group: () => trace.group, keep: () => {} };
     // where each value comes from, read with the fix's preview taken off (it is inline, and would be taken for yours).
     // A property nothing sets yet (a gap the row never had) goes into the rule that styles the element: one that sets
@@ -788,24 +820,19 @@ export class Blueprint {
     if (this.#state !== 'entering') return;
     this.#layer.setAttribute('data-on', '');
     this.#marks.dim('on');
-    this.#set('on');
+    this.#send('shown'); this.#said();
     this.#marks.invalidate();
   }
 
   #off() {
     if (this.#state !== 'leaving') return;
     this.#teardown();
-    this.#set('off');
+    this.#send('faded'); this.#said();
   }
 
   // The fix panel's box, for marks that must not sit under it.
   panelRect() {
     return this.active ? this.#fix.rect : null;
-  }
-
-  #set(state) {
-    if (state !== 'refused') this.#state = state;
-    this.#onState?.(state);
   }
 
   #teardown() {

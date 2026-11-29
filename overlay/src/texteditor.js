@@ -35,6 +35,7 @@ import { FIX } from './words.js';
 import { contextOf } from './hierarchy.js'; // the element's place among its peers: the step that fits, the ones that break the order
 import { placeOf, atPlace } from './stamp.js';
 import { Claims, LEVEL } from './claims.js';
+import { Scope } from './scope.js';
 import { PICKER_CSS, picker } from './picker.js'; // the panel's fields: the same token picker the design site shows
 import { glyph } from './glyphs.js';
 import { BUTTON_CSS, button } from './kit.js';
@@ -285,22 +286,90 @@ const said = (key, v, el) => {
   return String(v);
 };
 
+// The words card: closed, reading the element, ready to edit, or saying why it can't. A file written while it is open
+// reads the element again (reloading): the card keeps showing what it showed, and lands back on ready or error.
+/** @machine */
+export const WORDS_CARD = {
+  id: 'words-card',
+  owner: 'TextEditor',
+  field: '#state',
+  token: '#visit',
+  initial: 'off',
+  cancel: ['close'],
+  states: {
+    off:     { on: { edit: 'loading' }, ignores: ['close'] },
+    loading: { flight: 'read', on: { edit: 'loading', loaded: 'ready', failed: 'error', close: 'off' } },
+    ready:     { on: { edit: 'loading', reload: 'reloading', close: 'off' } },
+    reloading: { flight: 'read', on: { edit: 'loading', reload: 'reloading', loaded: 'ready', failed: 'error', close: 'off' } },
+    error:     { on: { edit: 'loading', reload: 'reloading', close: 'off' } },
+  },
+  flights: { read: { ifLeft: 'drop' } },
+};
+// A press on a field: a click opens it; a press that became a drag does not open it when it lets go.
+/** @machine */
+export const WORDS_PRESS = {
+  id: 'words-press',
+  owner: 'TextEditor',
+  field: '#gesture',
+  send: '#sendPress',
+  token: '#visit',
+  initial: 'click',
+  states: {
+    click: { on: { dragged: 'drag' }, ignores: ['press'] },
+    drag:  { on: { press: 'click', consumed: 'click' } }, // consumed: the click that ends a drag is the drag's
+  },
+};
+// Focus goes into the card once, when it has been read; every redraw after keeps it where it is.
+/** @machine */
+export const WORDS_FOCUS = {
+  id: 'words-focus',
+  owner: 'TextEditor',
+  field: '#focusing',
+  send: '#sendFocus',
+  token: '#visit',
+  initial: 'settled',
+  states: {
+    settled: { on: { want: 'wanted' } },
+    wanted:  { on: { want: 'wanted', took: 'settled' } },
+  },
+};
+
 export class TextEditor {
   #el; #caret; #ring; #host;
-  #target = null; #at = null; #props = null; #state = 'off'; #error = null; #rowError = null;
+  #target = null; #at = null; #props = null; #state = WORDS_CARD.initial; #error = null; #rowError = null;
+  #send(event) {
+    const next = WORDS_CARD.states[this.#state]?.on?.[event];
+    if (next) this.#state = next;
+    return !!next;
+  }
+  // what the card shows: its fields (ready, or reloading after a write that left it ready), or why it can't
+  get #ready() { return this.#state === 'ready' || (this.#state === 'reloading' && !this.#error); }
+  get #failed() { return this.#state === 'error' || (this.#state === 'reloading' && !!this.#error); }
+  #gesture = WORDS_PRESS.initial;
+  #sendPress(event) {
+    const next = WORDS_PRESS.states[this.#gesture]?.on?.[event];
+    if (next) this.#gesture = next;
+    return !!next;
+  }
+  #focusing = WORDS_FOCUS.initial;
+  #sendFocus(event) {
+    const next = WORDS_FOCUS.states[this.#focusing]?.on?.[event];
+    if (next) this.#focusing = next;
+    return !!next;
+  }
   #row = 0;            // the field in hand (↑ ↓), an index into the fields shown
   #peek = null;        // { key, i } the choice previewed on the element
   #shown = new Claims(LEVEL.peek); // what a peek shows on the element; claims.js keeps what the page had
-  #seq = 0;
+  #seq = 0;            // the order of reads: a re-read after a write replaces the one before it
+  #visit = 0;          // the card's open on one element: +1 when it opens and when it closes; what lands for an old visit is no one's
+  #life = new Scope(); // what this visit started (frames that place the card, a drag's frames): close ends it
   #editing = null;     // { key, at, typed, moved } a value open, its scale shown; null at rest
   #menu = null;        // 'style' | 'color' while its list is open
   #drag = null;        // the drag in progress: { cancel() }
-  #dragged = false;    // the press that just ended was a drag, not a click
   #railFor = null;     // the value whose scale is already open (it opens once, not on every step)
   #ctx = null;         // contextOf(target): its role, its container's levels, and per value the step that fits
   #site = null;        // where its classes are written (locate.js classSiteOf): read and written there; refused: locked
   #read0 = null;       // what the page showed when the words were read: { size (px), values: computed per prop }
-  #focus = false;      // the card takes focus once it is read (Tab reaches every field)
   #pk = new Map();     // key → its picker in the panel (rebuilt with every draw)
   #held = new Map();   // key → the token picked and not yet written (kept through redraws and re-reads)
   #pend = new Claims(LEVEL.card); // what the held values show on the element until they are written
@@ -321,7 +390,7 @@ export class TextEditor {
     this.#el.addEventListener('pointerdown', (e) => { const f = e.target.closest('.fld[data-key]'); if (f && e.button === 0) this.#press(e, f.dataset.key); });
     this.#el.addEventListener('focusin', (e) => {
       const f = e.target.closest?.('.fld[data-key], .fld[data-menu], .seg'); if (!f || this.#drag) return;
-      const k = f.dataset.key ?? f.dataset.menu ?? 'text-transform', keys = this.#state === 'ready' ? this.#fields(this.#rows()) : [];
+      const k = f.dataset.key ?? f.dataset.menu ?? 'text-transform', keys = this.#ready ? this.#fields(this.#rows()) : [];
       const i = keys.indexOf(k); if (i < 0 || i === this.#row) return;
       this.#row = i;
       if (this.#editing && this.#editing.key !== k) return this.#close();
@@ -337,7 +406,7 @@ export class TextEditor {
       const up = e.target.closest('.up[data-up]');
       if (up) return this.#climb(+up.dataset.up);
       const f = e.target.closest('.fld[data-key]');
-      if (f) { if (this.#dragged) { this.#dragged = false; return; } return this.#open(f.dataset.key); }
+      if (f) { if (this.#sendPress('consumed')) return; return this.#open(f.dataset.key); }
       const m = e.target.closest('.fld[data-menu]');
       if (m) return this.#toggleMenu(m.dataset.menu);
       const t = e.target.closest('.tk[data-i]');
@@ -365,11 +434,12 @@ export class TextEditor {
   get name() { return this.#at?.chain?.[0]?.component ?? componentOf(this.#target) ?? this.#target?.localName ?? ''; }
 
   async edit(el) {
+    const visit = ++this.#visit;
     this.#unpeek();
     this.#drag?.cancel();
     this.#pend.clear(); this.#held.clear(); this.#queue = null;
-    this.#target = el; this.#at = null; this.#props = null; this.#error = null; this.#rowError = null; this.#row = 0; this.#editing = null; this.#menu = null; this.#railFor = null; this.#ctx = null; this.#site = null; this.#read0 = null; this.#focus = true;
-    this.#state = 'loading';
+    this.#target = el; this.#at = null; this.#props = null; this.#error = null; this.#rowError = null; this.#row = 0; this.#editing = null; this.#menu = null; this.#railFor = null; this.#ctx = null; this.#site = null; this.#read0 = null; this.#sendFocus('want');
+    this.#send('edit');
     this.#el.hidden = false; this.#caret.hidden = false; this.#ring.hidden = false;
     // a new element pops in again
     this.#el.style.animation = 'none'; void this.#el.offsetWidth; this.#el.style.removeProperty('animation');
@@ -377,14 +447,16 @@ export class TextEditor {
     addEventListener('resize', this.#follow);
     this.#draw();
     await this.#read();
-    if (this.#state === 'ready') this.#resume();
+    if (visit !== this.#visit) return;
+    if (this.#ready) this.#resume();
   }
   close() {
-    this.#seq++; // a read still out lands on a closed card: it is no one's now
+    this.#seq++; this.#visit++; // a read or a write still out lands on a closed card: it is no one's now
+    this.#life.end(); this.#life = new Scope();
     this.#drag?.cancel();
     this.#editing = null; this.#menu = null;
     this.#pend.clear(); this.#held.clear(); this.#queue = null;
-    this.#unpeek(); this.#target = null; this.#state = 'off'; this.#props = null;
+    this.#unpeek(); this.#target = null; this.#send('close'); this.#props = null;
     this.#el.hidden = true; this.#caret.hidden = true; this.#ring.hidden = true; this.#el.innerHTML = '';
     removeEventListener('scroll', this.#follow, { capture: true });
     removeEventListener('resize', this.#follow);
@@ -398,18 +470,20 @@ export class TextEditor {
       if (!again) { this.close(); return this.#host.closed?.(); }
       this.#target = again;
     }
+    this.#send('reload');
     await this.#read();
   }
   #stamp = null;
 
   async #read() {
-    const el = this.#target, seq = ++this.#seq;
+    const el = this.#target, seq = ++this.#seq, visit = this.#visit;
     this.#stamp = placeOf(el);
     try {
       const at = this.#at ?? await locate(el);
-      if (seq !== this.#seq) return;
+      if (visit !== this.#visit || seq !== this.#seq) return;
       // not placed in the source: why, in the words the fix panel uses (outside the project, or not reachable)
-      if (!at?.file) { const why = await this.#host.why?.(el).catch(() => null); if (seq !== this.#seq) return; this.#state = 'error'; this.#error = why ?? W.unreachable; return this.#draw(); }
+      if (!at?.file) { const why = await this.#host.why?.(el).catch(() => null); if (visit !== this.#visit || seq !== this.#seq) return; this.#send('failed'); this.#error = why ?? W.unreachable; return this.#draw(); }
+      if (visit !== this.#visit || seq !== this.#seq) return;
       this.#at = at;
       const cs = getComputedStyle(el);
       const computed = Object.fromEntries(ORDER.slice(1).map((k) => [k, cs.getPropertyValue(k)]));
@@ -417,20 +491,21 @@ export class TextEditor {
       // where its classes are written: its own line when the className there holds them, else the usage that passes them
       // in (a file's hash changes with every write: found again each time). Nowhere: the card is locked, and says why
       const site = await classSiteOf(el).catch(() => null);
-      if (seq !== this.#seq) return;
+      if (visit !== this.#visit || seq !== this.#seq) return;
       this.#site = site && !site.refused && site.prop !== 'className' ? { refused: W.passedIn(site.prop) } : site;
       const here = site && !site.refused && site.prop === 'className' ? site : at;
       const props = await request('props', { file: here.file, line: here.line, column: here.column, computed: JSON.stringify(computed) });
-      if (seq !== this.#seq) return;
-      if (!props?.props) { this.#state = 'error'; this.#error = W.unreachable; return this.#draw(); }
-      this.#props = props; this.#state = 'ready'; this.#error = null;
+      if (visit !== this.#visit || seq !== this.#seq) return;
+      if (!props?.props) { this.#send('failed'); this.#error = W.unreachable; return this.#draw(); }
+      this.#props = props; this.#send('loaded'); this.#error = null;
       this.#ctx = this.#contextNow();
     } catch (error) {
-      if (seq !== this.#seq) return;
-      this.#state = 'error';
+      if (visit !== this.#visit || seq !== this.#seq) return;
+      this.#send('failed');
       // still reading the project, or failed to start, say so in their own words; no answer at all is a server down
       this.#error = error?.starting || error?.failed ? error.message : W.down;
     }
+    if (visit !== this.#visit || seq !== this.#seq) return;
     this.#draw();
   }
 
@@ -593,7 +668,7 @@ export class TextEditor {
     const el = this.#target, name = this.name, at = where ? `${where.file.split('/').pop()}:${where.line}` : '';
     let body = '';
     if (this.#state === 'loading') body = `<div class="fields"><div class="ph" style="grid-column:1/-1"></div><div class="ph"></div><div class="ph"></div><div class="ph"></div><div class="ph"></div></div>`;
-    else if (this.#state === 'error') body = `<div class="down" role="alert">${esc(this.#error)}</div>`;
+    else if (this.#failed) body = `<div class="down" role="alert">${esc(this.#error)}</div>`;
     else {
       const rows = this.#rows(), by = new Map(rows.map((r) => [r.key, r])), keys = this.#fields(rows);
       this.#row = Math.max(0, Math.min(keys.length - 1, this.#row));
@@ -615,16 +690,16 @@ export class TextEditor {
     }
     // a write that was refused says why, under the values (the value stays as it was, to try again)
     if (this.#rowError && !this.#editing) body += `<div class="down" role="alert">${esc(this.#rowError.text)}</div>`;
-    const reach = this.#state === 'ready' ? this.#host.elsewhere?.(el) ?? 0 : 0;
+    const reach = this.#ready ? this.#host.elsewhere?.(el) ?? 0 : 0;
     const problems = this.#host.problems?.() ?? 0;
     const dark = this.#host.dark?.() ? 'dark' : 'light';
     this.#el.dataset.scheme = dark; this.#caret.dataset.scheme = dark;
     this.#el.setAttribute('aria-label', W.region(name));
     // what can't be changed here, said at rest: the classes written nowhere it can reach, else each fluid value
-    const fluids = this.#state === 'ready' && !this.#locked ? this.#rows().filter((r) => r.fluidNote).map((r) => r.fluidNote) : [];
-    const lock = this.#state === 'ready' && this.#locked ? `<div class="lock" role="note">${ICON.lock}<span>${esc(this.#site.refused)}</span></div>`
+    const fluids = this.#ready && !this.#locked ? this.#rows().filter((r) => r.fluidNote).map((r) => r.fluidNote) : [];
+    const lock = this.#ready && this.#locked ? `<div class="lock" role="note">${ICON.lock}<span>${esc(this.#site.refused)}</span></div>`
       : fluids.length ? `<div class="lock" role="note">${ICON.lock}<span>${fluids.map(esc).join('<br>')}</span></div>` : '';
-    const root = this.#el.getRootNode(), focused = this.#focus || this.#el.contains(root.activeElement);
+    const root = this.#el.getRootNode(), focused = this.#focusing === 'wanted' || this.#el.contains(root.activeElement);
     this.#el.innerHTML = `<div class="hd">${this.#upsHtml()}<span class="n">${esc(name)}${name !== el.localName ? ` <span>· ${esc(el.localName)}</span>` : ''}</span><span class="at">${esc(at)}</span></div>`
       + (reach && !this.#locked ? `<div class="reach">${esc(W.reach(reach))}</div>` : '') + lock + body
       + (problems ? `<div class="more"><span>${esc(W.problems(problems))}</span><button type="button" class="show">${W.show} <kbd>.</kbd></button></div>` : '');
@@ -633,7 +708,7 @@ export class TextEditor {
     this.#place();
     // focus in the card (once it is read), on the field in hand; kept there through every redraw
     if (focused && this.#state !== 'loading') {
-      this.#focus = false;
+      this.#sendFocus('took');
       const f = this.#el.querySelector('.fld[data-at], .seg[data-at]') ?? this.#el.querySelector('.pk .row:not(.locked) .val') ?? this.#el.querySelector('.fld[tabindex="0"], button.fld, .seg .ch, .up');
       (f?.matches('.seg') ? f.querySelector('.ch[aria-checked="true"]') ?? f.querySelector('.ch') : f)?.focus({ preventScroll: true });
     }
@@ -641,7 +716,7 @@ export class TextEditor {
 
   // beside the element: right when it fits, else left, else below; the caret on the element's middle
   // the page scrolled or resized: the card follows its words. Its own body scrolling is not the page moving
-  #follow = (e) => { if (e?.composedPath?.().includes(this.#el)) return; if (this.#target) requestAnimationFrame(() => this.#place()); };
+  #follow = (e) => { if (e?.composedPath?.().includes(this.#el)) return; if (this.#target) this.#life.frame(() => this.#place()); };
   #place() {
     const el = this.#target;
     if (!el?.isConnected) return;
@@ -713,7 +788,7 @@ export class TextEditor {
     if (!step || r.disabled || !this.#props || (step.token === r.current && !r.byHand)) return;
     this.#unpeek();
     this.#rowError = null;
-    const name = this.name;
+    const name = this.name, visit = this.#visit;
     // a colour is said by its token's name (draw), not its value
     const text = key === 'style' ? W.styled(step.label, name) : W.changed(r.label, key === 'color' ? step.token : said(key, step.value ?? step.label, this.#target), name);
     try {
@@ -726,6 +801,7 @@ export class TextEditor {
       this.#host.said?.(text, result?.undo ? [result.undo] : []);
       return true;
     } catch (error) {
+      if (visit !== this.#visit) return false; // closed, or open on another element: the error is not this card's to say
       this.#rowError = { key, text: error?.message ?? String(error) };
       this.#queue = null;
       this.#draw();
@@ -962,11 +1038,14 @@ export class TextEditor {
     // a write can reload the page (where the app has no hot update): what is still to go is kept in this tab, tied to
     // the element's place in the code, and picked up when the card opens on it again (#resume)
     this.#keep(this.#queue ? this.#queue.map((k) => [k, this.#held.get(k)]) : null);
+    const visit = this.#visit;
     const ok = await this.#write(key, i);
+    if (visit !== this.#visit) return;
     if (!ok) { this.#held.set(key, token); this.#queue = null; this.#keep(null); this.#refresh(); return; }
     // the next one is written against the file as it is now: read it again here, whether or not the overlay's own
     // reader (Blueprint) is on to do it
     await this.#read();
+    if (visit !== this.#visit) return;
     if (this.#queue) this.#next();
   }
 
@@ -1060,10 +1139,10 @@ export class TextEditor {
     const offHome = home < 0;
     const host = this.#el.getRootNode().host;
     let d = null;
-    this.#dragged = false;
+    this.#sendPress('press');
     const label = (n) => `${fmtOf(key, n)}${key === 'font-weight' ? '' : UNIT[key]}`;
     const begin = () => {
-      this.#dragged = true;
+      this.#sendPress('dragged');
       this.#menu = null;
       this.#row = this.#fields(this.#rows()).indexOf(key);
       this.#editing = { key, at: home >= 0 ? home : this.#startOf(r), typed: '', moved: true };
@@ -1083,7 +1162,7 @@ export class TextEditor {
         d.knob.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.15)' }], { duration: 180, easing: EXPO, fill: 'forwards' });
         d.bub.animate([{ transform: 'translateY(4px) scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: EXPO });
       }
-      requestAnimationFrame(frame);
+      this.#life.frame(frame);
     };
     // where the thumb is drawn: the hand, pulled onto the nearest step (a cubic magnet: firm on it, free at the
     // midpoint); past an end, a rubber band
@@ -1131,7 +1210,7 @@ export class TextEditor {
       d.bub.style.translate = `calc(-50% + ${Math.round((Math.max(lo, Math.min(hi, d.x)) - d.x) * 10) / 10}px) 0`;
       if (!STILL()) for (const tk of d.ticks) tk.i.style.transform = `scaleY(${1 + 0.55 * Math.exp(-(((tk.x - d.x) / SWELL) ** 2))})`;
       if (d.mode !== 'hold' && Math.abs(d.x - target) < 0.15 && Math.abs(d.v) < 4) return d.done();
-      requestAnimationFrame(frame);
+      this.#life.frame(frame);
     };
     const move = (ev) => {
       if (!d) { if (Math.abs(ev.clientX - x0) < 3) return; begin(); }
@@ -1192,7 +1271,7 @@ export class TextEditor {
       }
     }
     if (k === 'Enter' && this.#held.size && !this.#queue) { this.#writeAll(); return true; }
-    const rows = this.#state === 'ready' ? this.#rows() : [];
+    const rows = this.#ready ? this.#rows() : [];
     const keys = this.#fields(rows), r = rows.find((x) => x.key === keys[this.#row]);
     const ed = this.#editing;
     if (ed) {
