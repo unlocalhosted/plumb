@@ -8225,6 +8225,23 @@ into its own browser. Your app isn't changed.", then the findings.
   also taken, and are no pictures. A mock built at full size with nothing said about it is not caught.*
 - **Media hooks:** the sheets of every part found (other people's pages, kept outside the repository).
 
+### 196. What a look costs, and what misses when narrow (2026-11-29)
+
+- **The itch:** the busy number let a page's looks go free, so fifty unrelated looks cost the same as fifty
+  made from a small palette. And the reading at a narrow width counted its misses without naming one.
+- **How we found it:** both were written down as owed when the busy number was built (entry 193).
+- **The system behind it:** a look was one opaque string. Its parts (typeface, size, weight, colour) were never
+  read as choices from a palette.
+- **What we tried, what we chose and why:** a look is written by naming one value from each of the page's
+  palettes, once for every look. What a palette value itself costs is left out: for a colour that needs the
+  smallest difference a person can tell, which we have not read from a source.
+- **The fix and the proof:** the reading says the palettes: on the owner's problems page, text from 3
+  typefaces, 6 sizes, 3 weights and 7 colours; boxes from 24 fills, 2 outlines and 6 corners. That page goes
+  from 373 to 423 bits a screen. Across 40 pages the four calmest and four busiest are the same eight as
+  before. At 390 wide the reading now names the page's one miss there, a title 2.7px off the top its row
+  shares, which the wide page does not have.
+- **Media hooks:** the owner's printout at two widths.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -10243,6 +10260,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - Also in the local build: a screen of a product or an icon that a page builds out of HTML is read as a picture,
   so nothing inside it is marked against the page's own layout.
   [Entry 195](#195-pictures-a-page-builds-out-of-html-2026-11-29)
+- Also in the local build: the reading names the palettes a page's looks are made from (typefaces, sizes, weights,
+  colours, fills), and at a second width it names what misses there.
+  [Entry 196](#196-what-a-look-costs-and-what-misses-when-narrow-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

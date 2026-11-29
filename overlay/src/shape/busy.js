@@ -16,7 +16,7 @@
 //   - A space is held against the steps the whole page keeps in that direction, since a page's spaces are one
 //     scale and not one for each row.
 //   - The recipe is paid for: each line that is not the frame's own, and each step, is a length of its own,
-//     counted once. So is saying which way each value is written, by how often each way is used.
+//     counted once, and each look is a value named from each of the page's palettes. So is saying which way each value is written, by how often each way is used.
 //
 //   tell(length)   how many lengths a person can tell apart up to `length` px. Up to 60px every pixel, since no
 //                  step is finer than a pixel; beyond, each step is one part in sixty longer than the last.
@@ -31,7 +31,8 @@
 //     where, spaces  { bits, recipe, kept, near, own, free, lines | steps }  `bits` is everything written for this
 //                    part, the recipe (`recipe`) included; kept, near and own count the values written each way;
 //                    `free` is what the part would take with every value a length of its own
-//     drawn          { bits, things, ways }
+//     drawn          { bits, recipe, things, ways, made }  `recipe`: what the looks themselves take, inside `bits`;
+//                    `made`: for each kind of thing, how many looks and how many values each of their parts takes
 //     saves          the share of `free` that the lines, steps and copies save, over where and spaces together
 //     once           how many things are inside a copy that is written by the first of its set
 
@@ -95,7 +96,18 @@ export function busy(runs, lines, steps, looks, copyOf = new Map()) {
   // A block of text wears a look once, however many pieces the page cuts its words into (a heading split into a
   // span for each word is one thing drawn one way); a block that mixes three looks wears three.
   const worn = new Set(), first = looks.filter((l) => { const k = `${l.unit}|${l.look}`; if (copyOf.has(l.unit) || worn.has(k)) return false; worn.add(k); return true; }), count = new Map(); for (const l of first) count.set(l.look, (count.get(l.look) ?? 0) + 1);
-  const drawn = { bits: first.length * entropy([...count.values()]), things: first.length, ways: count.size };
+  // What the looks themselves take. A look is a set of choices: a typeface, a size, a weight, a colour and so on
+  // (the parts of the string, split at '|'; the first names the kind of thing). The page's palette for each choice
+  // is the values it uses there, and a look is written by naming one value from each. Fifty looks made from three
+  // sizes and four colours are cheaper than fifty made from fifty. What a palette value costs to state (a colour
+  // of its own, say) is not counted: the smallest colour difference a person can tell was not read from a source.
+  const made = {}; let palette = 0;
+  for (const look of count.keys()) { const [kind, ...parts] = look.split('|'); (made[kind] ??= []).push(parts); }
+  for (const kind of Object.keys(made)) {
+    const list = made[kind], wide = Math.max(...list.map((f) => f.length)), values = Array.from({ length: wide }, (_, k) => new Set(list.map((f) => f[k] ?? '')).size);
+    palette += list.length * values.reduce((sum, v) => sum + Math.log2(v), 0); made[kind] = { ways: list.length, values };
+  }
+  const drawn = { bits: first.length * entropy([...count.values()]) + palette, recipe: palette, things: first.length, ways: count.size };
   const free = where.free + spaces.free, round = (o) => { for (const k of Object.keys(o)) o[k] = Math.round(o[k] * 10) / 10; return o; };
-  return { bits: Math.round((where.bits + spaces.bits + drawn.bits) * 10) / 10, where: round(where), spaces: round(spaces), drawn: round(drawn), free: Math.round(free * 10) / 10, saves: free ? Math.round((1 - (where.bits + spaces.bits) / free) * 1000) / 1000 : 0, once: copyOf.size };
+  return { bits: Math.round((where.bits + spaces.bits + drawn.bits) * 10) / 10, where: round(where), spaces: round(spaces), drawn: { ...round(drawn), made }, free: Math.round(free * 10) / 10, saves: free ? Math.round((1 - (where.bits + spaces.bits) / free) * 1000) / 1000 : 0, once: copyOf.size };
 }

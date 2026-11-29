@@ -149,22 +149,27 @@ export function formatShape(data) {
     out.push(`  ${num(B.bits)} bits for ${many(every(data), 'thing', 'things')}: ${aScreen(B, data)} a screen (the page is ${screens(data).toFixed(1)} screens long) and ${each(B.bits, every(data))} a thing.`);
     out.push(`  ${part(B.where, 'where things sit across their row or column', 'a line it keeps')}`);
     out.push(`  ${part(B.spaces, 'the spaces between neighbours', 'a step it keeps')}`);
-    out.push(`  ${num(B.drawn.bits).padStart(7)} bits  how things are drawn: ${num(B.drawn.things)} things drawn ${many(B.drawn.ways, 'way', 'ways')}.`);
+    // the palettes the looks are made from, in the order read.js builds a look
+    const TEXT = ['typeface', 'size', 'weight', 'colour'], BOX = [null, 'fill', 'outline', 'corner'], pal = (kind, names) => { const v = B.drawn.made?.[kind]?.values; return v ? names.map((n, k) => (n && v[k] > 0 ? many(v[k], n, `${n}s`) : null)).filter(Boolean).join(', ') : ''; };
+    out.push(`  ${num(B.drawn.bits).padStart(7)} bits  how things are drawn: ${num(B.drawn.things)} things drawn ${many(B.drawn.ways, 'way', 'ways')}. The ways themselves take ${num(B.drawn.recipe ?? 0)} of those bits${pal('text', TEXT) ? `: text is made from ${pal('text', TEXT)}` : ''}${pal('box', BOX) ? `${pal('text', TEXT) ? ';' : ':'} boxes from ${pal('box', BOX)}` : ''}.`);
     if (B.once) out.push(`  ${num(B.once)} of its things are inside a copy of a neighbour built the same way, and are written once, by the first.`);
     out.push(`  With every place and space of every thing written as a length of its own, the first two would take ${num(B.free)} bits: its lines, steps and copies save ${Math.round(B.saves * 100)}%.`, '');
   }
   // One list across the kinds, the miss that adds most to describing the page first (section 21.23). `adds` is
   // the order; the bits saved, where a kind has them, are the evidence that the miss is a slip.
-  const rows = [
+  const rowsFor = (m) => {
+    const rows = [
     ...m.edges.map((e) => ({ kind: 'edge', adds: e.adds, saved: e.saved, weight: e.weight, text: `"${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.`, short: `"${cut(e.what)}" sits ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares` })),
     ...m.spaces.map((x) => ({ kind: 'space', adds: x.adds, saved: x.saved, weight: x.weight, text: `between "${x.between[0]}" and "${x.between[1]}": ${x.is}px where ${x.keep} of ${x.of} spaces are ${x.step}px.`, short: `the space between "${cut(x.between[0], 24)}" and "${cut(x.between[1], 24)}" is ${x.is}px where its neighbours keep ${x.step}px` })),
     ...m.sizes.map((f) => ({ kind: 'type', adds: f.adds, saved: f.saved, weight: f.weight, text: `${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px of ${many(f.kept, 'piece', 'pieces')} drawn the same in everything else.`, short: `${many(f.pieces, 'piece', 'pieces')} of text at ${f.size}px where ${f.kept} drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px ("${cut(f.what, 24)}")` })),
     ...m.shapes.map((x) => ({ kind: 'shape', adds: x.adds, saved: x.saved, weight: x.weight, text: `a picture ${x.wide} by ${x.tall} is ${Math.abs(x.by)}% ${x.by > 0 ? 'wider' : 'taller'} than the ${form(x.shape)} the page keeps.`, short: `a picture ${x.wide} by ${x.tall} is off the ${form(x.shape)} the page keeps` })),
     ...m.copies.map((c) => ({ kind: 'copy', adds: c.adds, saved: c.saved ?? null, weight: c.weight, text: `one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.`, short: `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest` })),
-  ];
-  // what a miss weighs: the bits it adds, times how likely it is a slip (even odds where nothing says)
-  for (const x of rows) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
-  rows.sort((a, b) => b.weighs - a.weighs);
+    ];
+    // what a miss weighs: the bits it adds, times how likely it is a slip (even odds where nothing says)
+    for (const x of rows) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
+    return rows.sort((a, b) => b.weighs - a.weighs);
+  };
+  const rows = rowsFor(m);
   const pct = (v) => `${Math.round(v * 100)}%`;
   const bitsOf = (v) => `${(v ?? 0).toFixed(1).padStart(5)} bits`;
   out.push(`WHAT MISSES IT  (${total}; by the bits each adds to describing the page times how likely it is a slip, most first; each is worth a look, none is a verdict)`);
@@ -207,6 +212,10 @@ export function formatShape(data) {
     out.push(`  Standing together: ${kept.together.kept} of the ${kept.together.wide} pairs that stand in one row or column when wide still do; ${kept.together.made} new pairs are made.`);
     if (B && narrow.busy) out.push(`  Busy: ${aScreen(B, data)} → ${aScreen(narrow.busy, narrow)} bits a screen, ${each(B.bits, every(data))} → ${each(narrow.busy.bits, every(narrow))} a thing; its lines, steps and copies save ${Math.round(B.saves * 100)}% → ${Math.round(narrow.busy.saves * 100)}%.`);
     out.push(`  Recipe: unit ${r.unit?.unit ?? 'none'} → ${r2.unit?.unit ?? 'none'}; columns ${r.columns?.count ?? 'none'} → ${r2.columns?.count ?? 'none'}; misses ${total} → ${nm.edges.length + nm.spaces.length + nm.sizes.length + nm.shapes.length + nm.copies.length}.`);
+    // what misses the narrow page's own recipe, by the same weighing, the first three
+    const nr = rowsFor(nm);
+    for (const x of nr.slice(0, 3)) out.push(`  ${bitsOf(x.weighs)}  ${x.kind.padEnd(5)}  ${x.text}  [adds ${x.adds} bits; ${x.saved != null ? `a slip ${pct(x.likely)} likely` : 'nothing says whether it was meant'}]`);
+    if (nr.length > 3) out.push(`  and ${nr.length - 3} more at this width.`);
   }
   // The reading in a few lines, first: one line for each question a person asks of a page (does it hold together,
   // can I tell what does what, where do I look, does it survive being made narrow). Each is a count from below.
