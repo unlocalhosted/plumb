@@ -17,7 +17,7 @@
 //     shape                   { tree, units, texts } for setting this reading against another (change.js)
 //   }
 
-import { read, pieces, bullets, answers, faces } from './see.js';
+import { read, pieces, bullets, answers, faces } from './read.js';
 import { settle, grow, places, sided, boxOf } from './seen.js';
 import { aligned, shared, stepped, unit, columns, fine, shaped, weigh, HALF } from './chance.js';
 import { unsaid } from './maps.js';

@@ -8072,6 +8072,29 @@ into its own browser. Your app isn't changed.", then the findings.
   saves it, and a second picture of the whole page with the lines its things keep drawn down it.
 - Spec: `docs/briefs/shape-engine.md` section 21.20.
 
+### 190. The shape reading becomes a command of plumber (2026-11-29)
+
+- **The itch:** the reading lived in the judging bench. To use it on a project you had to know the bench was
+  there and type a path into it. The owner ran it that way on their own app, and the output had a stop it called
+  "a thing with no words", two stops at 0%, and two looks described in the same words.
+- **How we found it:** the owner's own run, read line by line beside the two pictures it drew. The nameless
+  first stop was a round red button with a spoken name and no visible words.
+- **The system behind it:** the engine was written as part of the bench, so plumber could not ship it. One
+  1,300-line file both read the page and drew the bench's view. And the printout had only ever been read by the
+  person who wrote it.
+- **What we tried, what we chose and why:** shipping the bench folder with the package was the quick way and
+  would have put the bench's view in every install. We moved the engine's files into the folder plumber ships
+  and cut the large file in two, so the bench now borrows the engine. The readings that
+  were scored against the expert and lost stay in the bench.
+- **The fix and the proof:** `plumber shape` reads a page of the project's dev server. The reading of three
+  pages of the owner's app is the same before and after the move in every section but the eye's
+  (`diff` of the saved printouts). In the eye's section the fifth stop on one page changed between runs: two
+  pictures pull almost equally, which is written down as a fault of the reading. The bench view opens and reads a saved
+  page with no errors. A thing with no words is now called by its spoken name, and a look says whether it sits
+  on the open page or inside boxes.
+- **Media hooks:** the command's printout for the owner's problems page, and the two pictures it draws
+  (kept on the owner's machine: they show the owner's app).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -8096,7 +8119,8 @@ into its own browser. Your app isn't changed.", then the findings.
   Still open: the owner looking at those 16, since the eye so far was ours; pages marked for what is missing;
   the comparison of widths in the view; a model of where people look that was trained on interfaces; and moving
   it from the bench into plumber.
-- The shape engine's first build is in the judging bench and nowhere else
+- The shape engine is a command in the local build (`plumber shape`, entry 190) and is not released: the site's
+  command reference does not list it and no spec test covers it. Its first build was in the judging bench only
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been
   seen by no judge. Scored against the expert's 21 shape points
@@ -9993,6 +10017,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- In the local build, not yet released: `plumber shape` reads a page's shape (the lines, spaces, sizes and
+  picture shapes it keeps, what misses them, the fewest changes that put that right, and where the eye is pulled).
+  Nothing is judged; every miss is worth a look. [Entry 190](#190-the-shape-reading-becomes-a-command-of-plumber-2026-11-29)
 - Plumber works on React 18 apps styled with Linaria, like Twenty: every element is tied to the line that draws it
   (2,185 of 2,185 on four pages, from 1,230), and holding Alt over anything names that line. Twenty also has an answer
   key now, 822 judged places. [Entry 181](#181-plumber-works-on-a-react-18-app-twenty-which-gets-an-answer-key-2026-11-29)

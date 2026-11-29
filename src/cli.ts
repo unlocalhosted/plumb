@@ -68,6 +68,7 @@ Usage: plumber [check] [--json] [--verbose] [--root <dir>] [--config <path>]
        plumber check [--base <git-ref>] [--changed] [--strict-ledger]
        plumber check [--sarif | --agent [--top <n>|all] | --format github]
        plumber census --url <dev server> [--routes / /settings] [--max <n>] [--json]
+       plumber shape [--url <dev server>] [<route>] [--narrow <width>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--json]
        plumber craft [--url <dev server>] [--routes / /settings] [--json] [--sarif <file>] [--timeout <ms>] [--only <check,check>] [--no-pairs] [--no-probe] [--probe drag] [--probe-budget <n>] [--scope <selector>] [--record-probe <dir>] [--judge]
        plumber agent-docs
        plumber install [--ci] [--list] [--agent <name> ...] | install --hooks [--list]
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
           all: { type: 'boolean' }, broken: { type: 'boolean' }, file: { type: 'string' }, new: { type: 'boolean' }, debt: { type: 'boolean' },
           lang: { type: 'string' }, as: { type: 'string' }, port: { type: 'string' }, stdio: { type: 'boolean' }, watch: { type: 'boolean' },
           markdown: { type: 'boolean' }, since: { type: 'string' }, strict: { type: 'boolean' }, list: { type: 'boolean' },
-          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' },
+          url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' },
           'no-open': { type: 'boolean' }, token: { type: 'string' }, done: { type: 'string' }, overlay: { type: 'boolean' }, write: { type: 'boolean' }, roles: { type: 'boolean' }, origin: { type: 'string' }, 'served-root': { type: 'string' },
       } as const;
       // Probe command with all value-taking flags known; --agent is an install
@@ -168,7 +169,7 @@ async function main(): Promise<void> {
   if (args.values.decline?.length && command !== 'propose') throw new UsageError('--decline requires plumber propose.\n  → plumber propose --decline spacing=13px');
   if (args.values.decline?.length && args.values.write) throw new UsageError('Choose --decline or --write.\n  → plumber propose --write');
   if (!Object.hasOwn(commandFlags, command)) throw new UsageError(unknownName('command', command, Object.keys(commandFlags)));
-  if (command === 'craft' || command === 'census' ? false : (explaining || inspecting || comparingTokens || command === 'fix' || command === 'apply') ? args.positionals.length !== 2 : command === 'accept' || command === 'undo' ? args.positionals.length > 2 : args.positionals.length > 1) {
+  if (command === 'craft' || command === 'census' ? false : command === 'shape' ? args.positionals.length > 2 : (explaining || inspecting || comparingTokens || command === 'fix' || command === 'apply') ? args.positionals.length !== 2 : command === 'accept' || command === 'undo' ? args.positionals.length > 2 : args.positionals.length > 1) {
     throw new UsageError(`Unexpected arguments for plumber ${command}.\n  → plumber --help`);
   }
   if (args.values.json && ['install', 'doctor'].includes(command)) throw new UsageError(`plumber ${command} prints text; remove --json.\n  → plumber ${command}`);
@@ -194,7 +195,7 @@ async function main(): Promise<void> {
     if (args.values[name]?.trim() === '') throw new UsageError(`Provide a non-empty path for --${name}.\n  → plumber --help`);
   }
   // craft reads a running page, not the project: no workspace to choose, the root only shortens paths
-  const project = bare ? await (await import('./onboarding/gates.js')).chooseProject(args.values.root) : command === 'craft' || command === 'census' ? { root: resolve(args.values.root ?? process.cwd()), notice: '' } : await cliProject(args.values.root, command === 'state');
+  const project = bare ? await (await import('./onboarding/gates.js')).chooseProject(args.values.root) : command === 'craft' || command === 'census' || command === 'shape' ? { root: resolve(args.values.root ?? process.cwd()), notice: '' } : await cliProject(args.values.root, command === 'state');
   if (project.notice) process.stderr.write(project.notice);
   const options = {
     // Agent edits need a single matching value, not a family's token inventory.
@@ -321,6 +322,36 @@ async function main(): Promise<void> {
     const spec = pages.find(page => page.spec)?.spec ?? null;
     process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, root: options.root, spec, routes: pages.map(({ spec: _s, ...page }) => page), findings }, null, 2)}\n` : formatCraft(pages, findings, options.root));
     process.exitCode = findings.some((finding) => finding.severity === 'error') ? 1 : 0;
+    return;
+  }
+  if (command === 'shape') {
+    // The shape of one page of a running dev server: what it is made of, what misses that, and where the eye is
+    // pulled, read in headless Chromium (overlay/src/shape/run.js). It judges nothing: every miss is worth a look.
+    if (!args.values.url?.trim()) {
+      const { findDevServer } = await import('./dev-server.js');
+      const servers = await findDevServer(options.root);
+      if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (npm run dev), then run this again, or pass its address: plumber shape --url http://localhost:5173/`);
+      args.values.url = servers[0]!.url;
+      process.stderr.write(`Reading ${servers[0]!.url}, the dev server running in this project${servers.length > 1 ? ` (also running: ${servers.slice(1).map(s => s.url).join(', ')}; --url picks one)` : ''}.\n`);
+    }
+    let address: string;
+    try { address = new URL(args.positionals[1] ?? '', args.values.url).href; } catch { throw new UsageError(`--url ${args.values.url}: not an address.\n  → plumber shape --url http://localhost:5173/`); }
+    const whole = (name: 'timeout' | 'width' | 'narrow' | 'wait', fallback: number | null, least: number, what: string): number | null => {
+      const given = args.values[name];
+      if (given === undefined) return fallback;
+      const n = Number(given);
+      if (!Number.isInteger(n) || n < least) throw new UsageError(`--${name} is ${what}, at least ${least}.\n  → plumber shape --${name} ${Math.max(least, fallback ?? 390)}`);
+      return n;
+    };
+    const ask = { address, timeout: whole('timeout', 60000, 1000, 'milliseconds')!, width: whole('width', 1440, 200, 'how wide the page is read, in pixels')!, narrow: whole('narrow', null, 200, 'a second width to read the page at, in pixels'),
+      wait: whole('wait', 1500, 0, 'milliseconds to let the page settle')!, press: args.values.press ?? null, picture: args.values.picture ?? null };
+    const { launchChromium } = await import('./craft-run.js');
+    const { shapeRun, formatShape } = await import('../overlay/src/shape/run.js');
+    const browser = await launchChromium();
+    let reading;
+    try { reading = await shapeRun(browser, ask); } finally { await browser.close(); }
+    process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...reading }, null, 2)}\n` : formatShape(reading));
+    if (ask.picture && !args.values.json) process.stderr.write(`Drawn over the page: ${ask.picture}-recipe.png and ${ask.picture}-eye.png\n`);
     return;
   }
   if (command === 'census') {

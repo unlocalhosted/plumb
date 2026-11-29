@@ -36,6 +36,7 @@
     "dist",
     "overlay/client.js",
     "overlay/src/*.js",
+    "overlay/src/shape/*.js",
     "overlay/src/tokens.css",
     "schema",
     "action.yml",

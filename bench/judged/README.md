@@ -169,9 +169,17 @@ a page keeps for its pictures. A thing that is turned is marked when the page is
 a space is held only against spaces between the same kinds of edge, and a miss is said only when it is at least
 "substantial" on Jeffreys' scale (1.66 bits). `pull.js` (pure) is the saliency model of Itti, Koch and Niebur
 (1998) for brightness and colour: from the pixels of the first screen it gives a map of where the eye is pulled,
-and the command lists the first things it lands on (`png.mjs` reads the screenshot).
+and the command lists the first things it lands on (`png.js` reads the screenshot).
 
-**Without the bench.** `node bench/judged/shape.mjs <address>` reads any page from the command line and prints its
+**Where the files are.** The engine's own files are in `overlay/src/shape/`, which plumber ships: `read.js` (the one
+file that touches a page), `seen.js`, `group.js`, `chance.js`, `regular.js`, `maps.js`, `copies.js`, `mend.js`,
+`change.js`, `pull.js`, `png.js`, `survey.js` and `run.js` (the command). What stays here is the bench: the
+server, the view (`see.js`), the judging pages and the readings scored against the expert (`alike.js`, `near.js`,
+`loud.js`, `last.js`). The server hands the view the engine's files from their new place under the same addresses.
+
+**Without the bench.** `plumber shape [<route>]` reads a page of the dev server running in the project (or
+`--url <address>`), and `node bench/judged/shape.mjs <address>` is the same reading without building plumber.
+Both read any page from the command line and print its
 recipe, what misses it, the fewest changes that put the misses right, what its looks leave unsaid and where the
 eye groups things the page built apart (`survey.js` is the same readings taken in one go, and says where on the
 page each miss is). `--narrow 390` reads it a second time at that width and says
