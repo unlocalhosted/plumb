@@ -1,6 +1,5 @@
 {
   "keys": [
-    "sm/implicit-machine|overlay/src/breakit.js|module|flags:on,probing,sorting,typing,wrecked|1",
     "sm/implicit-machine|src/session/engine.ts|Session|flags:batchRead,healing,inventoryDirty,keeping,native,patternsDirty,refreshAfterWrite|1",
     "sm/implicit-machine|src/session/worker.ts|module|flags:dirty,metadataDirty,metadataFull|1",
     "sm/listener-pair|overlay/src/craft-record.js|module|pointermove:(anonymous)|1",

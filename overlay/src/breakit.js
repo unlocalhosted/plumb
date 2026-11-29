@@ -64,6 +64,7 @@ import { request } from './api.js';
 import { BUTTON_CSS, button } from './kit.js';
 import { TOY_DEFS, toyOf } from './toys.js';
 import { soften } from './soft.js';
+import { Scope } from './scope.js';
 
 const tokensCss = await send(new URL('./tokens.css', import.meta.url)).then((response) => response.text()).catch((error) => {
   console.warn('[plumb] React Plumber could not load its styles, so it stays hidden. Your app is not affected; reload to try again.', error);
@@ -90,8 +91,60 @@ const LETTER = /\p{L}/u, LETTERS = /\p{L}/gu;
 
 // ── state ───────────────────────────────────────────────────
 
-let kinds = new Map(), sorting = false, tally = null;   // text node → 'fixed' | 'prop' | 'list' | 'data'
-let host = null, on = false, frame = 0, growing = 0, notes = [], index = 0, before = null, observer = null;
+// What the toy on is doing, one thing at a time: Longer on (sorting the page's words first when they are not sorted
+// yet), Extreme sorting then probing, Typing typing. Turning a toy off stops it from any of them.
+/** @machine */
+export const BREAK_WORK = {
+  id: 'break-work',
+  owner: 'module',
+  field: 'work',
+  send: 'sendWork',
+  token: 'runs',
+  initial: 'idle',
+  cancel: ['stop'],
+  states: {
+    idle:           { on: { grow: 'longer', sortExtreme: 'sortingExtreme', probe: 'probing', type: 'typing' }, ignores: ['stop', 'sort', 'sorted', 'probed', 'typed'] },
+    longer:         { on: { sort: 'sortingLonger', stop: 'idle' }, ignores: ['grow', 'sorted'] },
+    sortingLonger:  { on: { sorted: 'longer', stop: 'idle' } },
+    sortingExtreme: { on: { sorted: 'idle', stop: 'idle' } },
+    probing:        { on: { probed: 'idle', stop: 'idle' } },
+    typing:         { on: { typed: 'idle', stop: 'idle' } },
+  },
+};
+// The Lists toy can crash the page (React takes it down): it stops there, and turning it off reloads the page.
+/** @machine */
+export const BREAK_CRASH = {
+  id: 'break-crash',
+  owner: 'module',
+  field: 'crashed',
+  send: 'sendCrash',
+  token: 'runs',
+  initial: 'clean',
+  states: {
+    clean:   { on: { wreck: 'wrecked' }, ignores: ['clear'] },
+    wrecked: { on: { clear: 'clean' }, ignores: ['wreck'] },
+  },
+};
+let work = BREAK_WORK.initial;
+function sendWork(event) {
+  const next = BREAK_WORK.states[work]?.on?.[event];
+  if (next) work = next;
+  return !!next;
+}
+let crashed = BREAK_CRASH.initial;
+function sendCrash(event) {
+  const next = BREAK_CRASH.states[crashed]?.on?.[event];
+  if (next) crashed = next;
+  return !!next;
+}
+const isOn = () => work === 'longer' || work === 'sortingLonger';             // Longer is on
+const isSorting = () => work === 'sortingLonger' || work === 'sortingExtreme';
+const isWrecked = () => crashed === 'wrecked';
+
+// what Break it starts while it is shown (its frames and timers): hiding it ends them
+let life = new Scope();
+let kinds = new Map(), tally = null;   // text node → 'fixed' | 'prop' | 'list' | 'data'
+let host = null, frame = 0, growing = 0, notes = [], index = 0, before = null, observer = null;
 const held = new Map();   // text node or input → { orig, base, extra, now }
 
 function eligible(node) {
@@ -134,7 +187,7 @@ function quietly(fn) { observer?.disconnect(); fn(); observer?.observe(document.
 const WATCH = { childList: true, subtree: true, characterData: true };
 
 function heard(records) {
-  if (!on) return;
+  if (!isOn()) return;
   quietly(() => {
     for (const r of records) {
       if (r.type === 'characterData') {
@@ -151,7 +204,9 @@ function heard(records) {
 }
 
 async function grow() {
-  if (!tally) { sorting = true; paint(); await sortAll(); sorting = false; if (!on) return; }
+  const run = runs;
+  if (!tally) { sendWork('sort'); paint(); await sortAll(); if (run !== runs) return; sendWork('sorted'); if (!isOn()) return; }
+  if (run !== runs) return;
   before = measure(); lined = lineup();
   observer = new MutationObserver(heard);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -216,6 +271,7 @@ function inSentence(f) {
 
 /** Sort every eligible run of words on the page, a few at a time. */
 async function sortAll() {
+  const run = runs;
   const nodes = [], seen = new Set();
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) if (eligible(n) && !kinds.has(n)) nodes.push(n);
@@ -225,7 +281,7 @@ async function sortAll() {
   for (const n of nodes) { const at = n.parentElement.getAttribute('data-plumb-source'); if (at) (bySite.get(at) ?? bySite.set(at, []).get(at)).push(n); }
   const memo = new Map();                                          // one lookup per element and words
   let next = 0;
-  const work = async () => {
+  const worker = async () => {
     while (next < nodes.length) {
       const n = nodes[next++], key = n.parentElement;
       const k = `${norm(n.data)}`;
@@ -234,7 +290,8 @@ async function sortAll() {
       kinds.set(n, await byEl.get(k));
     }
   };
-  await Promise.all(Array.from({ length: 8 }, work));
+  await Promise.all(Array.from({ length: 8 }, worker));
+  if (run !== runs) return; // the toy was turned off: the next one sorts again
   // a list is one thing: its items take the kind most of them have (an array typed into the component stays fixed;
   // items fed from a catalogue elsewhere are content). Its stretched items say so as 'list'
   for (const group of bySite.values()) {
@@ -512,12 +569,13 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 let stage = null, ground = [255, 255, 255];   // { frame, from, width, sweeping }
 // a frame, or 50ms when the tab is in the background and frames stop: the sweep never stalls
-const frames = (n = 1) => new Promise((r) => { let left = n, done = false; const tick = () => { if (done) return; if (--left <= 0) { done = true; r(); } else wait(); }; const wait = () => { requestAnimationFrame(tick); setTimeout(tick, 50); }; wait(); });
+const frames = (n = 1) => new Promise((r) => { let left = n, done = false, raf = 0, to = 0; const tick = () => { if (done) return; if (--left <= 0) { done = true; cancelAnimationFrame(raf); clearTimeout(to); r(); } else wait(); }; const wait = () => { raf = requestAnimationFrame(tick); to = setTimeout(tick, 50); }; wait(); });
 const STEP = 16, NARROWEST = 320;
 
 function setWidth(w) { if (!stage) return; stage.width = w; stage.frame.style.width = `${w}px`; const pill = host?.shadowRoot.querySelector('.wpx'); if (pill) pill.textContent = `${w}px`; }
 
 async function narrower() {
+  const run = runs;
   // the hidden copy that counts ahead squeezes itself: a browser will not load a page inside a copy of itself inside another copy
   if (window.name === 'plumb-ahead' && frameElement) {
     stage = { frame: frameElement, from: Math.min(innerWidth, 1440), width: 0, sweeping: true, self: frameElement.style.width };
@@ -533,21 +591,24 @@ async function narrower() {
   stage.frame.style.background = `rgb(${ground.slice(0, 3).join(' ')})`;   // the page's own ground: an app with a transparent body is not see-through
   stage.frame.src = location.href;
   await loaded; await new Promise((r) => setTimeout(r, 900));   // the app's first render, its fonts
-  const mine = stage; if (!mine || toy !== 'narrower') return;
+  const mine = stage; if (run !== runs || !mine || toy !== 'narrower') return;
   return squeeze(mine);
 }
 async function squeeze(mine) {
+  const run = runs;
   const win = mine.frame.contentWindow, base = measure(win, { all: true }), first = new Map();
   // squeeze a step a frame: you watch the page give way, and each break is caught at the width it starts
   for (let w = mine.from - STEP; ; w = Math.max(NARROWEST, w - STEP)) {
     if (stage !== mine) return;
     setWidth(w); await frames(1);
+    if (run !== runs || stage !== mine) return;
     for (const b of measure(win, { all: true }).values()) {
       if (base.get(b.el)?.kind === b.kind || first.has(b.el) || old(b, base)) continue;
       first.set(b.el, { ...b, width: w });
     }
     if (w === NARROWEST) break;
   }
+  if (run !== runs || stage !== mine) return;
   mine.sweeping = false;
   // one row or list giving way breaks several of its things at the same width: said once, by its first
   const seen = new Map();
@@ -605,7 +666,7 @@ const KINDS = [
   { id: 'number', as: 'With a nine-digit number', make: (t) => (/\d/.test(t) ? t.replace(/\d[\d,.]*/g, '123,456,789') : null) },
 ];
 const swapped = new Map();   // text node → { orig, now }
-let probing = false, tried = 0;
+let tried = 0;
 
 function swapTo(kind) {
   unswap();
@@ -636,13 +697,17 @@ function boxesOf() {
 }
 
 async function extreme() {
-  if (!tally) { sorting = true; paint(); await sortAll(); sorting = false; if (toy !== 'extreme') return; }
-  probing = true; tried = 0; paint();
+  const run = runs;
+  if (!tally) { sendWork('sortExtreme'); paint(); await sortAll(); if (run !== runs) return; sendWork('sorted'); if (toy !== 'extreme') return; }
+  if (run !== runs) return;
+  sendWork('probe'); tried = 0; paint();
   const base = measure(window, { all: true }), sized = boxesOf(), found = new Map();   // the whole page: a person scrolls
   for (const kind of KINDS) {
     if (toy !== 'extreme') { unswap(); return; }
     const wide = innerWidth;
-    swapTo(kind); await frames(2); tried++;
+    swapTo(kind); await frames(2);
+    if (run !== runs) return; // turned off (its words already put back) or on again: this run is over
+    tried++;
     if (innerWidth !== wide) continue;   // the window changed size mid-step: not the content's doing
     for (const b of measure(window, { all: true }).values()) {
       const k = `${b.kind}|${sourceOf(b.el) ?? ''}|${kind.id}`;
@@ -659,7 +724,8 @@ async function extreme() {
     }
   }
   unswap(); await frames(1);
-  probing = false;
+  if (run !== runs) return;
+  sendWork('probed');
   notes = [...found.values()].map((n) => { const t = say(n); return { ...n, ...t, title: `${n.variant.as}${n.variant.as.endsWith(',') ? '' : ','} ${t.title}`, source: sourceOf(n.el) }; });
   index = 0;
   if (notes.length) showVariant(0); else paint();
@@ -667,7 +733,7 @@ async function extreme() {
 function showVariant(i) {
   index = i; const n = notes[i];
   swapTo(n.variant);
-  requestAnimationFrame(() => { const r = rectOf(n); if (r && (r.top < 0 || r.top + r.height > innerHeight - 160)) n.el.scrollIntoView({ block: 'center' }); later(); });
+  life.frame(() => { const r = rectOf(n); if (r && (r.top < 0 || r.top + r.height > innerHeight - 160)) n.el.scrollIntoView({ block: 'center' }); later(); });
   paint();
 }
 
@@ -698,7 +764,7 @@ function hook() {
   XMLHttpRequest.prototype.send = function () {
     if (!caught(this.__plumbUrl)) return realSend.apply(this, arguments);
     act.sent.push(this.__plumbUrl);
-    if (act.mode === 'slow') { setTimeout(() => realSend.apply(this, arguments), SLOW_MS); return; }
+    if (act.mode === 'slow') { life.timeout(() => realSend.apply(this, arguments), SLOW_MS); return; }
     act.failedAt = performance.now();
     // an XHR cannot be answered by hand: sent to a closed port, it fails as a network error does
     const args = this.__plumbArgs.slice(); args[1] = 'http://127.0.0.1:9/plumber-failed-this';
@@ -729,7 +795,7 @@ function pressed(event) {
   });
   seen.observe(document.body, { childList: true, subtree: true, characterData: true });
   Object.assign(act, { phase: 'watching', control: c, label: norm(c.textContent || c.value || c.getAttribute('aria-label') || 'it').slice(0, 30), before: stateOf(c), spinBefore: spinners(), t0: performance.now(), sent: [], words, seen });
-  setTimeout(() => { if (act?.control === c) act.during = { ...stateOf(c), spin: spinners() }; }, 600);
+  life.timeout(() => { if (act?.control === c) act.during = { ...stateOf(c), spin: spinners() }; }, 600);
   act.timer = setTimeout(() => judgeAction(), act.mode === 'slow' ? SLOW_MS + 1500 : WATCH_MS);
   paint();
 }
@@ -775,7 +841,7 @@ const TYPED = [
   { id: 'empty', as: 'nothing', value: () => '' },
 ];
 const FIELD = 'input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="url"], input[type="tel"], input[type="password"], textarea';
-let typing = false, typedIn = 0, shown = null;   // shown: { f, orig } while a note's value sits in its field
+let typedIn = 0, shown = null;   // shown: { f, orig } while a note's value sits in its field
 
 function enter(f, v) {
   const proto = f.localName === 'textarea' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -799,7 +865,8 @@ function lists() {
 }
 
 async function typeAll() {
-  typing = true; typedIn = 0; paint();
+  const run = runs;
+  sendWork('type'); typedIn = 0; paint();
   const fields = [...document.querySelectorAll(FIELD)].filter((f) => !f.closest(OURS) && !f.disabled && !f.readOnly && f.checkVisibility?.());
   const found = new Map();
   for (const f of fields) {
@@ -811,8 +878,8 @@ async function typeAll() {
       if (v === null || v === orig) continue;
       const base = measure(window, { all: true }), box = f.getBoundingClientRect(), words = visibleWords(), had = lists(), wide = innerWidth;
       enter(f, v); await frames(2); await pause(350);   // a search that waits for typing to stop (300ms is common)
-      if (toy !== 'typing') { enter(f, orig); break; }
-      if (innerWidth !== wide) { enter(f, orig); await frames(2); continue; }   // the window changed size, not the content: nothing to judge
+      if (run !== runs) { enter(f, orig); return; }   // turned off: the field gets its own value back, and this run is over
+      if (innerWidth !== wide) { enter(f, orig); await frames(2); if (run !== runs) return; continue; }   // the window changed size, not the content: nothing to judge
       const into = `Typing ${t.as} into ${name}`, add = (k, n) => { if (!found.has(k)) found.set(k, { live: true, ...n, field: f, typed: t, title: `${into}, ${n.title}` }); };
       for (const b of measure(window, { all: true }).values()) {
         if (base.get(b.el)?.kind === b.kind || old(b, base) || b.el === f) continue;
@@ -836,9 +903,11 @@ async function typeAll() {
         break;
       }
       enter(f, orig); await frames(2); await pause(200);
+      if (run !== runs) return;
     }
   }
-  typing = false;
+  if (run !== runs) return;
+  sendWork('typed');
   // a field that grows is the cause; what it pushes off the screen is its consequence, said in the same note
   const all = [...found.values()], out = [];
   for (const f of new Set(all.map((n) => n.field))) {
@@ -861,7 +930,7 @@ async function typeAll() {
 function showTyped(i) {
   unshow(); index = i; const n = notes[i];
   if (n?.field && n.typed) { shown = { f: n.field, orig: n.field.value }; enter(n.field, n.typed.value(n.field)); }
-  requestAnimationFrame(() => { if (n) scrollToNote(n.el); later(); });
+  life.frame(() => { if (n) scrollToNote(n.el); later(); });
   paint();
 }
 // up and down only: a field that grew past the screen must not drag the page sideways into empty space
@@ -930,7 +999,7 @@ function feed(list, arr) {
   } catch { return false; }   // the part is gone (the page crashed and React took it down)
 }
 // a part that throws while drawing: React reports it on the window (nothing caught it) or on the console (a boundary did)
-let crash = null, wrecked = false;
+let crash = null;
 const realError = console.error;
 // the first line of the app's own code in the stack: where it throws
 const thrownAt = (err) => { const m = /\/src\/(?:[^\s?:()]*\/)?([^/\s?:()]+\.[jt]sx?)(?:\?[^:\s)]*)?:(\d+)/.exec(String(err?.stack ?? '')); return m ? `${m[1]}:${m[2]}` : null; };
@@ -948,15 +1017,16 @@ function refresh(list) {
 }
 
 async function sizeAll() {
+  const run = runs;
   listing = true; listed = 0; paint();
   if (!renderer()) { listing = false; sizedLists = []; notes = []; paint(); return; }
   await settle();   // a list the last run put back is drawn again first
-  if (toy !== 'lists') return;
+  if (run !== runs) return;
   sizedLists = findLists();
   const found = [];
-  wrecked = false;
+  sendCrash('clear');
   for (const list of sizedLists) {
-    if (toy !== 'lists' || wrecked) break;
+    if (toy !== 'lists' || isWrecked()) break;
     listed++; paint();
     const label = list.noun === 'items' ? `items in ${list.name}` : list.noun;
     for (const size of SIZES) {
@@ -966,13 +1036,18 @@ async function sizeAll() {
       const t0 = performance.now();
       listenCrash();
       feed(list, size.make(list.orig)); await frames(1);
+      if (run !== runs) return;   // turned off: Lists put the list back as it left
       const took = performance.now() - t0;   // React draws before the next frame: how long the screen was frozen
-      await settle(); unlistenCrash();
+      await settle();
+      if (run !== runs) return;
+      unlistenCrash();
       if (crash) {
         // the page threw: say so, and stop here. If React took the page down, turning the toy off reloads it
         found.push({ live: true, list, size, kind: 'crash', el: list.box, at: crash.at, title: `${size.as} ${label}, the page crashes.`, why: `${crash.part ?? list.name} throws “${crash.message}”. Code that reads the ${list.noun} must expect ${size.id === 'none' ? 'none' : size.id === 'one' ? 'only one' : 'a hundred'}.` });
-        if (!feed(list, list.orig) || !document.body.innerText.trim()) wrecked = true;
-        await settle(); if (!list.box.isConnected && !document.querySelector(`[data-plumb-source^="${CSS.escape(list.at)}"]`)) wrecked = true;
+        if (!feed(list, list.orig) || !document.body.innerText.trim()) sendCrash('wreck');
+        await settle();
+        if (run !== runs) return;
+        if (!list.box.isConnected && !document.querySelector(`[data-plumb-source^="${CSS.escape(list.at)}"]`)) sendCrash('wreck');
         break;
       }
       if (toy !== 'lists') break;
@@ -1012,8 +1087,10 @@ async function sizeAll() {
         }
       }
       feed(list, list.orig); await settle();
+      if (run !== runs) return;
     }
   }
+  if (run !== runs) return;
   listing = false;
   // one note per break and list and size: the same break said once
   const keyed = new Map();
@@ -1023,10 +1100,13 @@ async function sizeAll() {
 }
 // put the note's size back on its list, so the break is on screen; the list's own items come back after
 async function showSized(i) {
+  const run = runs;
   unsize(); index = i; const n = notes[i];
-  if (n && (n.kind === 'crash' || wrecked)) { paint(); return; }   // never crash the page again to show it
+  if (n && (n.kind === 'crash' || isWrecked())) { paint(); return; }   // never crash the page again to show it
   if (n) {
-    sized = n.list; feed(n.list, n.size.make(n.list.orig)); await settle(); refresh(n.list);
+    sized = n.list; feed(n.list, n.size.make(n.list.orig)); await settle();
+    if (run !== runs) return;
+    refresh(n.list);
     // React drew new elements for this size: point the note at the ones now on screen
     if (!n.el?.isConnected) {
       if (n.kind === 'stretch') n.el = n.list.items[0];
@@ -1035,6 +1115,7 @@ async function showSized(i) {
     }
     if (n.el?.isConnected) scrollToNote(n.el);
   }
+  if (run !== runs) return;
   paint();
 }
 function unsize() { if (sized) { feed(sized, sized.orig); sized = null; } }
@@ -1107,8 +1188,9 @@ async function toggleFix() {
   // the fix is judged like the stress was: what it breaks that was not broken a moment ago is said, not hidden
   const was = measure(window, { all: true });
   fixed = { n, undo: make(), after: null };
+  const run = runs;
   paint(); await frames(2); await pause(400);   // let transitions the fix set off finish before judging it
-  if (!fixed || fixed.n !== n) return;
+  if (run !== runs || !fixed || fixed.n !== n) return;
   const now = [...measure(window, { all: true }).values()].filter((b) => (!was.has(b.el) || was.get(b.el).kind !== b.kind) && b.kind !== 'sideways' ? true : b.kind === 'sideways' && ![...was.values()].some((w) => w.kind === 'sideways'));
   const rank = { sideways: 0, cut: 1, overlap: 2, spill: 3 }; now.sort((x, y) => (rank[x.kind] ?? 9) - (rank[y.kind] ?? 9));
   fixed.moved = now.map((b) => `${b.kind}: ${nameOf(b.el)}${b.other ? ' / ' + nameOf(b.other) : ''}`);
@@ -1123,13 +1205,13 @@ export function setToy(next) {
   unfix();
   if (next === toy) next = null;
   if (!waiting) {   // a toy still waiting for a still page never started: there is nothing of its to put back
-    if (toy === 'longer') { on = false; shrink(); }
+    if (toy === 'longer') { sendWork('stop'); shrink(); }
     if (toy === 'narrower') unstage();
     if (toy === 'bigger') unbig();
-    if (toy === 'extreme') { unswap(); probing = false; }
+    if (toy === 'extreme') { unswap(); sendWork('stop'); }
     if (toy === 'action') disarm();
-    if (toy === 'typing') { unshow(); typing = false; }
-    if (toy === 'lists') { unsize(); listing = false; unlistenCrash(); if (wrecked) { wrecked = false; location.reload(); } }
+    if (toy === 'typing') { unshow(); sendWork('stop'); }
+    if (toy === 'lists') { unsize(); listing = false; unlistenCrash(); if (isWrecked()) { sendCrash('clear'); location.reload(); } }
   }
   toy = next; notes = []; index = 0;
   const run = ++runs;
@@ -1141,7 +1223,7 @@ export function setToy(next) {
   still().then(() => {
     if (run !== runs || !host) return;
     waiting = false;
-    if (toy === 'longer') { on = true; grow(); }
+    if (toy === 'longer') { sendWork('grow'); grow(); }
     if (toy === 'narrower') narrower();
     if (toy === 'bigger') bigger();
     if (toy === 'extreme') extreme();
@@ -1212,7 +1294,7 @@ function verdict() {
     return `From ${stage.from}px down to ${NARROWEST}px, ${count(notes.length, 'thing breaks', 'things break')}. The first at ${notes[0].width}px.`;
   }
   if (toy === 'typing') {
-    if (typing) return `Typing a long line, a pasted link, pasted lines and nothing into each field… (field ${typedIn})`;
+    if (work === 'typing') return `Typing a long line, a pasted link, pasted lines and nothing into each field… (field ${typedIn})`;
     if (!typedIn) return 'There is no field on this page to type into.';
     return `Typed four kinds of value into ${count(typedIn, 'field', 'fields')}: ${notes.length ? count(notes.length, 'thing breaks', 'things break') : 'nothing breaks'}. Each field is back as it was.`;
   }
@@ -1220,7 +1302,7 @@ function verdict() {
     const missed = unreached ? ` ${count(unreached, 'list is', 'lists are')} drawn from words written into the part itself, left alone.` : '';
     if (!renderer()) return 'This page’s React does not let plumber hand a list other items (a production build). Try it on the dev server.';
     if (listing) return `Giving each list no items, one, and a hundred… (list ${listed} of ${sizedLists.length})`;
-    if (wrecked) return `The page crashed and React took it down, so plumber stopped there. Turning Lists off reloads the page.`;
+    if (isWrecked()) return `The page crashed and React took it down, so plumber stopped there. Turning Lists off reloads the page.`;
     if (!sizedLists.length) return `No list on this page is fed from data or passed in.${missed}`;
     return `Gave ${count(sizedLists.length, 'list', 'lists')} no items, one and a hundred: ${notes.length ? count(notes.length, 'thing breaks', 'things break') : 'nothing breaks'}. Each is back as it was.${missed}`;
   }
@@ -1235,9 +1317,9 @@ function verdict() {
       : `It handled it${good.length ? `: ${good.join(', and ')}` : ''}. Press it again to test once more.`;
   }
   if (toy === 'extreme') {
-    if (sorting) return 'Finding the words that can change: the ones passed into reusable parts, and the ones from data…';
+    if (isSorting()) return 'Finding the words that can change: the ones passed into reusable parts, and the ones from data…';
     const where = tally ? `${tally.prop + tally.list + tally.data} places that can change` : 'the places that can change';
-    if (probing) return `Trying no words, one letter, 60 letters, one unbroken word and a nine-digit number in ${where}… (${tried} of ${KINDS.length})`;
+    if (work === 'probing') return `Trying no words, one letter, 60 letters, one unbroken word and a nine-digit number in ${where}… (${tried} of ${KINDS.length})`;
     return `Tried five kinds of content in ${where}: ${notes.length ? count(notes.length, 'thing breaks', 'things break') : 'nothing breaks'}.`;
   }
   if (toy === 'bigger') {
@@ -1245,7 +1327,7 @@ function verdict() {
     const stuck = locked.reduce((t, g) => t + g.count, 0);
     return `Text at 200%: ${count(lay, 'thing breaks', 'things break')}, and ${count(stuck, 'run of words stays', 'runs of words stay')} the same size, from ${count(locked.length, 'cause', 'causes')}.`;
   }
-  if (sorting) return 'Finding the words that can change: the ones passed into reusable parts, and the ones from data…';
+  if (isSorting()) return 'Finding the words that can change: the ones passed into reusable parts, and the ones from data…';
   const of = tally ? `${tally.prop + tally.list + tally.data} runs of words can change (${tally.list} in repeated parts, ${tally.prop} passed into reusable parts, ${tally.data} from data); ${tally.fixed} are fixed copy, left alone. ` : '';
   if (growing) return of + 'Growing them to twice their length…';
   if (!notes.length) return of + 'At twice the length, nothing breaks.';
@@ -1265,39 +1347,44 @@ const STOPS = [
 ];
 const seen = new Map();   // toy id → how many things did not hold up there, once it has been tried
 const turn = (dir) => { const i = STOPS.findIndex(([id]) => id === toy); setToy(STOPS[(i + dir + STOPS.length) % STOPS.length][0]); };
-const isBusy = () => !!(waiting || growing || sorting || stage?.sweeping || probing || typing || listing || act?.phase === 'watching');
+const isBusy = () => !!(waiting || growing || isSorting() || stage?.sweeping || work === 'probing' || work === 'typing' || listing || act?.phase === 'watching');
 /** For the copy that counts ahead: how many things do not hold up at the stop it is on, or null while it is still trying. */
 export const readAhead = () => { if (!toy || isBusy()) return null; paint(); return isBusy() ? null : notes.length; };
 
 // ── counting ahead: a hidden copy of the page, taken through the stops ──
 const AHEAD = 'plumb-ahead', AHEAD_ORDER = ['narrower', 'bigger', 'longer', 'extreme', 'typing', 'lists'];   // narrower first, on a copy nothing has touched (after Typing it counted breaks that were not there); lists last: it may have to reload its page
-let ahead = null;   // { frame } while a copy is counting
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-async function countAhead() {
-  if (window.name === AHEAD || ahead) return;   // a copy never makes a copy
+// Its own process: it runs across the toys you turn on and off, so it has its own run (#mine), not the toys'.
+class AheadCount {
+  #mine = null;   // { frame } while a copy is counting; stop() lets it go
+  stop() { this.#mine = null; }
+  async start() {
+  if (window.name === AHEAD || this.#mine) return;   // a copy never makes a copy
   const todo = AHEAD_ORDER.filter((id) => !seen.has(id));
   if (!todo.length) return;
-  const frame = document.createElement('iframe'), mine = ahead = { frame };
+  const frame = document.createElement('iframe'), mine = this.#mine = { frame };
   frame.name = AHEAD; frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = `position:fixed;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px;border:0;visibility:hidden;pointer-events:none`;
   try {
     const loaded = new Promise((r) => frame.addEventListener('load', r, { once: true }));
     frame.src = location.href; host.shadowRoot.append(frame);
     await loaded; await nap(900);   // the app's first render, its fonts
-    if (ahead !== mine) return;
+    if (this.#mine !== mine) return;
     const copy = await new frame.contentWindow.Function('u', 'return import(u)')(import.meta.url);
     copy.showBreakIt();
     for (const id of todo) {
       copy.setToy(id); await nap(400);
       let n = null;
-      for (const until = performance.now() + 25000; performance.now() < until && ahead === mine; await nap(150)) { n = copy.readAhead(); if (n != null) { await nap(150); n = copy.readAhead(); if (n != null) break; } }
-      if (ahead !== mine) return;
-      if (n != null && !seen.has(id)) { seen.set(id, n); if (toy !== id) paint(); }
+      for (const until = performance.now() + 25000; performance.now() < until && this.#mine === mine; await nap(150)) { n = copy.readAhead(); if (n != null) { await nap(150); n = copy.readAhead(); if (n != null) break; } }
+      if (this.#mine !== mine) return;
+      if (n != null && !seen.has(id)) { seen.set(id, n); if (toy !== id) life.frame(paint); }   // the bar shows the new count on its next frame
       copy.setToy(null); await nap(500);   // the copy back as it was, and settled, before the next stop is measured against it
     }
   } catch (error) { console.debug('[plumb] Break it could not count ahead on a copy of this page; each stop still counts when you visit it.', error); }
-  finally { frame.remove(); if (ahead === mine) ahead = null; }
+  finally { frame.remove(); if (this.#mine === mine) this.#mine = null; }
+  }
 }
+const ahead = new AheadCount();
 
 function headline(busy) {
   if (!toy) return 'Your page, as it is';
@@ -1321,7 +1408,7 @@ function skeleton() {
 function paint() {
   frame = 0;
   if (!host) return;
-  if (!fixed && (toy === 'longer' && on && !growing && !sorting && tally || toy === 'bigger')) {
+  if (!fixed && (toy === 'longer' && isOn() && !growing && !isSorting() && tally || toy === 'bigger')) {
     const keep = notes[index]?.el;
     notes = [...judge(), ...(toy === 'bigger' ? locked.map((n) => ({ ...n, ...say(n), source: sourceOf(n.el) })) : [])];
     const again = keep ? notes.findIndex((n) => n.el === keep) : -1;
@@ -1377,18 +1464,20 @@ export function showBreakIt() {
   ground = [document.body, document.documentElement].map((e) => /rgba?\(([^)]+)\)/.exec(getComputedStyle(e).backgroundColor)?.[1].split(/[,/]/).map(parseFloat)).find((c) => c && (c[3] ?? 1) > 0.5) ?? [255, 255, 255];
   host.setAttribute('data-scheme', 0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2] < 128 ? 'dark' : 'light');
   host.setAttribute('data-arrive', '');
-  setTimeout(() => host?.removeAttribute('data-arrive'), 600);
+  if (!life.open) life = new Scope();
+  life.timeout(() => host?.removeAttribute('data-arrive'), 600);
   document.documentElement.append(host);
   skeleton();
   addEventListener('scroll', later, { capture: true, passive: true });
   addEventListener('resize', later, { passive: true });
   paint();
-  countAhead();
+  ahead.start();
 }
 export function hideBreakIt() {
   if (!host) return;
   setToy(null);
-  ahead = null;
+  ahead.stop();
+  life.end();
   removeEventListener('scroll', later, { capture: true });
   removeEventListener('resize', later);
   cancelAnimationFrame(frame); frame = 0;
