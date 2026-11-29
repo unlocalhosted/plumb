@@ -8572,8 +8572,10 @@ into its own browser. Your app isn't changed.", then the findings.
   proposed as folds into the nearest style, with what would change.
 - **The fix and the proof:** the problems page's tokens now draw 573 of its 583 pieces (98%). Its three link
   colours turn out to be the difficulty tags, each kept as a style. Eight looks drawn once or twice fold in, and
-  each says what would change ("Sign in", 15.4px, into the orange style). That one is a poor proposal, flagged as
-  one to look at.
+  each says what would change. The first version proposed turning "Sign in" orange: it is white text on the dark
+  Sign in button, which a look did not record. Each look now carries the ground behind it, grounds are told apart
+  at 3:1 (WCAG 2, 1.4.11), and a fold changes at most two things; "Sign in" and one control drawn its own way are
+  left, and five folds bring the sheet to 580 of 582.
 - **Media hooks:** the folds comment beside the pieces it names.
 
 ## Open gaps

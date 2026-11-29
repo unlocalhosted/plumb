@@ -334,10 +334,21 @@ function tidy(text, STYLE) {
   const folds = [];
   for (const r of text) {
     const styles = r.looks.map((l, k) => ({ l, k })).filter(({ l, k }) => !k || l.pieces >= STYLE);
+    // Where two of a role's styles differ by their colour alone, the colour tells them apart (kinds of tag, states):
+    // a fold that changes a colour then changes what the piece says, and costs one change more.
+    const parts = (l) => (l.look ?? '').split('|'), only = (a, b) => { const d = parts(a).map((v, j) => (v !== parts(b)[j] ? j : -1)).filter((j) => j >= 0); return d.length === 1 && d[0] === 3; };
+    const telling = styles.some((x) => styles.some((y) => x !== y && only(x.l, y.l)));
     for (const l of r.looks.slice(1)) {
       if (l.pieces >= STYLE) continue;
-      const q = (l.look ?? '').split('|');
-      const near = styles.map(({ l: m, k }) => ({ k, m, apart: (m.look ?? '').split('|').map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => a.apart.length - b.apart.length)[0];
+      const q = parts(l), cost = (apart) => apart.length + (telling && apart.includes(3) ? 1 : 0);
+      // only into a style drawn on a ground like its own: words on a dark fill are not words on the page's white.
+      // Two grounds are told apart at 3:1, the contrast WCAG 2 (1.4.11) asks of parts of an interface told apart.
+      const alike = (a, b) => a === b || (contrast(a, b) ?? 1) < 3;
+      const near = styles.filter(({ l: m }) => alike(m.ground, l.ground)).map(({ l: m, k }) => ({ k, m, apart: parts(m).map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => cost(a.apart) - cost(b.apart))[0];
+      if (!near) { folds.push({ role: r.name, pieces: l.pieces, what: (l.text ?? '').slice(0, 24), alone: `is drawn on ${l.ground}, where no style of its role is: a style of its own, or a role apart` }); continue; }
+      // a fold is a change of one or two things (ours); a look three or more apart from every style is drawn its own
+      // way on purpose (a wordmark), and is left
+      if (cost(near.apart) > 2) { folds.push({ role: r.name, pieces: l.pieces, what: (l.text ?? '').slice(0, 24), alone: 'differs from every style of its role in three things or more: drawn its own way, and left' }); continue; }
       folds.push({ role: r.name, pieces: l.pieces, what: (l.text ?? '').slice(0, 24) || unlike(r.looks[0].look, l.look), into: near.k ? `style ${styles.indexOf(styles.find((x) => x.k === near.k)) + 1}` : 'its token', change: unlike(l.look, near.m.look) });
     }
   }
@@ -417,9 +428,9 @@ export function formatSystem(data) {
   // (the fewest of typeface, size, weight and colour to change). Then every piece is drawn with a token.
   const folds = tidy(text, STYLE);
   if (folds.length) {
-    const gain = folds.reduce((n, f) => n + f.pieces, 0);
-    out.push(`/* A tidier sheet: ${folds.length} ${folds.length === 1 ? 'look is' : 'looks are'} drawn once or twice. Folded into the nearest style of ${folds.length === 1 ? 'its' : 'their'} role, the tokens would draw ${held + gain} of ${all} pieces (${Math.round((100 * (held + gain)) / all)}%).`);
-    for (const f of folds.slice(0, 10)) out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") into ${f.into}, by changing ${f.change}`);
+    const gain = folds.reduce((n, f) => n + (f.alone ? 0 : f.pieces), 0), into = folds.filter((f) => !f.alone).length;
+    out.push(`/* A tidier sheet: ${folds.length} ${folds.length === 1 ? 'look is' : 'looks are'} drawn once or twice. With the ${into} that are one or two changes from a style of their role folded into it, the tokens would draw ${held + gain} of ${all} pieces (${Math.floor((100 * (held + gain)) / all)}%).`);
+    for (const f of folds.slice(0, 10)) out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") ${f.alone ? f.alone : `into ${f.into}, by changing ${f.change}`}`);
     if (folds.length > 10) out.push(` *   and ${folds.length - 10} more`);
     out.push(' * Each is a proposal: a look drawn once may be meant (an accent, a label in a corner). */');
   }
