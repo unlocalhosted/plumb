@@ -12,6 +12,7 @@
 //     looks                   { things, told, bits, sets, ways } how things are drawn against what they do (maps.js)
 //     crossings               groups that cut across what the page built together
 //     marks, answers          list numbers off the text's line; things that answer the pointer and do nothing
+//     shape                   { tree, units, texts } for setting this reading against another (change.js)
 //   }
 
 import { read, pieces, bullets, answers } from './see.js';
@@ -87,6 +88,8 @@ export function survey(win, site) {
     copies: same.sets.map((s) => s.nodes.length),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits })), ways: looks.ways.filter(([, , l]) => l.length > 1).map(([role, kind, l]) => ({ role, kind, looks: l.map((x) => x.length) })) },
     crossings,
+    // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
+    shape: { tree: tree2, units: got.units.map((u) => ({ kind: u.kind })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
     answers: answers(win).map((a) => ({ things: a.els.length, changes: a.changes, what: (a.els[0].textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a picture' })),
   };

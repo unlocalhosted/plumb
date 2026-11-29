@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node bench/judged/shape.mjs <address> [--width 1440] [--press "words on a control"] [--wait 1500] [--json]
+// node bench/judged/shape.mjs <address> [--width 1440] [--narrow 390] [--press "words on a control"] [--wait 1500] [--json]
 //
 // Reads the shape of any page from the command line: its recipe (the lines, steps, type sizes, unit and columns it
 // is made of) and what misses it, how sure its groups are, what its looks leave unsaid, and where the eye groups
@@ -11,19 +11,20 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { survives } from './change.js';
 
 const here = dirname(fileURLToPath(import.meta.url)), args = process.argv.slice(2);
 const flag = (name, fallback) => { const k = args.indexOf(`--${name}`); return k >= 0 ? args[k + 1] : fallback; };
 const address = args.find((a) => /^https?:\/\//.test(a));
 if (!address) { console.error('usage: node bench/judged/shape.mjs <address> [--width 1440] [--press "words"] [--wait 1500] [--json]'); process.exit(2); }
 
-const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: Number(flag('width', 1440)), height: 900 }, deviceScaleFactor: 1 });
-await page.route('**/__shape__/*.js', (route) => {
-  const name = new URL(route.request().url()).pathname.split('/').pop();
-  try { route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: readFileSync(join(here, name)) }); } catch { route.fulfill({ status: 404, body: '' }); }
-});
-let data;
-try {
+const browser = await chromium.launch();
+const readAt = async (width) => {
+  const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+  await page.route('**/__shape__/*.js', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    try { route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: readFileSync(join(here, name)) }); } catch { route.fulfill({ status: 404, body: '' }); }
+  });
   await page.goto(address, { waitUntil: 'load', timeout: 60000 });
   // A page that draws itself after it loads is read once it has gone quiet: no more requests for half a second
   // (a loading state can sit still for longer than that), then the same number of elements on six looks half a
@@ -33,8 +34,14 @@ try {
   for (let k = 0, last = -1, same = 0; k < 40 && same < 6; k++) { const n = await page.evaluate(() => document.querySelectorAll('body *').length); same = n === last ? same + 1 : 0; last = n; await page.waitForTimeout(500); }
   const press = flag('press', null);
   if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
-  data = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);
-} finally { await browser.close(); }
+  const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host);
+  await page.close(); return read;
+};
+let data, narrow = null;
+try { data = await readAt(Number(flag('width', 1440))); if (flag('narrow', null)) narrow = await readAt(Number(flag('narrow'))); } finally { await browser.close(); }
+const kept = narrow && survives(data.shape, narrow.shape);
+if (kept) data.narrow = { width: narrow.width, kept, recipe: narrow.recipe, misses: narrow.misses };
+delete data.shape;
 
 if (args.includes('--json')) { console.log(JSON.stringify(data, null, 1)); process.exit(0); }
 
@@ -67,4 +74,12 @@ if (!data.crossings.length) out.push('  nothing.');
 if (data.marks.length || data.answers.length) out.push('', 'ALSO');
 for (const k of data.marks) out.push(`  A list's ${k.numbers ? 'numbers' : 'bullets'} start about ${Math.round(Math.abs(k.by))}px off the line its paragraphs keep ("${k.first}").`);
 for (const a of data.answers) out.push(`  ${many(a.things, 'thing answers', 'things answer')} the pointer (${a.changes.join(', ')}) and ${a.things === 1 ? 'is' : 'are'} no control ("${a.what}").`);
+if (kept) {
+  const n = kept.order.same + kept.order.swapped, nm = narrow.misses, r2 = narrow.recipe;
+  out.push('', `WHAT IT KEEPS AT ${narrow.width} WIDE`);
+  out.push(`  Things: ${kept.wide} blocks of text wide and ${kept.narrow} narrow. ${kept.both} can be followed from one to the other; ${kept.gone} are only on the wide page and ${kept.come} only on the narrow one.`);
+  out.push(`  Order: ${n ? `${(100 * kept.order.same / n).toFixed(1)}% of ${n} pairs are read in the same order` : 'too few things to say'}.${kept.order.movers.length ? ` Moves most: ${kept.order.movers.slice(0, 4).map((m) => `"${m.text.slice(0, 24)}" (against ${m.against})`).join(', ')}.` : ''}`);
+  out.push(`  Standing together: ${kept.together.kept} of the ${kept.together.wide} pairs that stand in one row or column when wide still do; ${kept.together.made} new pairs are made.`);
+  out.push(`  Recipe: unit ${r.unit?.unit ?? 'none'} → ${r2.unit?.unit ?? 'none'}; columns ${r.columns?.count ?? 'none'} → ${r2.columns?.count ?? 'none'}; misses ${total} → ${nm.edges.length + nm.spaces.length + nm.sizes.length + nm.copies.length}.`);
+}
 console.log(out.join('\n'));

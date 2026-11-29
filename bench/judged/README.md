@@ -166,8 +166,9 @@ copy against the same part of the others; the recipe reading lists the copies th
 
 **Without the bench.** `node bench/judged/shape.mjs <address>` reads any page from the command line and prints its
 recipe, what misses it, what its looks leave unsaid and where the eye groups things the page built apart
-(`survey.js` is the same readings taken in one go). `--width 390` reads it narrow, `--press "words"` presses one
-thing first, `--json` gives the data. It needs only a page that answers, such as a dev server on this machine.
+(`survey.js` is the same readings taken in one go). `--narrow 390` reads it a second time at that width and says
+what the page keeps: its things, the order they are read in, which stand together, its recipe. `--width` sets the
+first width, `--press "words"` presses one thing first, `--json` gives the data. It needs only a page that answers, such as a dev server on this machine.
 
 Every reading is taken twice, six seconds apart, and a finding that rests on something that moved or changed size
 is left out: a tile that cycles through its own contents is not a page at rest.
