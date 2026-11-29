@@ -8020,6 +8020,34 @@ into its own browser. Your app isn't changed.", then the findings.
 - **What is not shown:** a person's judgement of any of it.
 - **Media hooks:** the app's report at `bench/judged/sets/own-algorecall/shape-2026-11-29.txt` (local).
 
+### 188. Every mark looked at as a picture, and the misses put right together (2026-11-29)
+
+- **The itch:** the readings built from chance had made dozens of marks and almost none had been looked at. Five
+  had, and one of those was false. The owner asks "have you even seen what you made" about anything shown unseen.
+- **How we found it:** every miss on 41 saved pages was cut out as a picture, with the thing outlined in red and
+  the line it misses in green, twelve sheets of six. 69 marks. Judged by eye, most were false.
+- **The system behind it:** each judge had been checked on the pages it was written against, and counted
+  afterwards. A count says nothing about whether a mark is true. The false ones had six causes, and each was a
+  thing the instrument did not know about the page: a card can be tilted, text does not reach the edge of its
+  box, a barely shorter story is barely evidence, a type size one step away is a step, an icon can be centred
+  over its label, and a space can be what the words left.
+- **What we tried, what we chose and why:** a pixel allowance for the space under text was the first thought and
+  it needed a number nobody has measured. Holding a space only against spaces between the same kinds of edge
+  needs none. For "how much shorter is enough" there is a published scale: bits saved are the log of the odds,
+  and Jeffreys calls odds under about 3 to 1 barely worth mentioning ([references](references.md)).
+- **The fix and the proof:** on the same pages 69 marks became 16. By the same eye six are plainly there, with
+  the off-centre menu the expert named among them, six are arguable, three are inside mock-ups, one could not be
+  judged. On the owner's app ten became three. What the fixes threw out that was real is not known.
+- **Put right together:** a new instrument tries each fix on a copy of the page, moves things as a page would,
+  reads the page again and keeps the change that leaves the fewest misses. On the saved readings 27 misses were
+  cleared by 25 changes. These pages have too few misses each to show what it is for.
+- **The shapes a page keeps:** the same chance test on the proportions of pictures finds square, 4:3, 16:9, 16:10
+  and 3:4 on its own, on 17 screens. Nothing is off them. Balance was looked at and not built: a page does not
+  mean to be balanced.
+- **Media hooks:** the sheets of cut-out marks, before and after (they hold other people's pages, so they stay
+  off the repository). `node bench/judged/shape.mjs <address>` now prints "PUT RIGHT TOGETHER" and the shapes.
+- Spec: `docs/briefs/shape-engine.md` sections 21.17 to 21.19.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -8037,9 +8065,10 @@ into its own browser. Your app isn't changed.", then the findings.
   ([entry 183](#183-a-pages-own-grain-and-what-it-keeps-when-made-narrow-2026-11-29)). Grouping is now also read as a probability
   ([entry 185](#185-grouping-as-a-probability-2026-11-29)). The whole of it runs on any page from one command
   ([entry 187](#187-two-trees-that-cross-one-kind-drawn-several-ways-and-the-engine-on-the-command-line-2026-11-29)).
-  Still open: a person looking at what all of this marks, which nothing built today can stand in for; the
-  comparison of widths in the view; clutter and where people look; fixes solved together; and moving it from the
-  bench into plumber.
+  Every mark was then cut out as a picture and judged, and 69 became 16
+  ([entry 188](#188-every-mark-looked-at-as-a-picture-and-the-misses-put-right-together-2026-11-29)).
+  Still open: the owner looking at those 16, since the eye so far was ours; pages marked for what is missing;
+  the comparison of widths in the view; clutter and where people look; and moving it from the bench into plumber.
 - The shape engine's first build is in the judging bench and nowhere else
   ([entry 170](#170-the-first-build-of-the-shape-engine-run-to-its-end-in-one-night-2026-11-27)). The spec is not
   signed off. None of its numbers has been set against judged screens. Eight of its ten firm findings have been

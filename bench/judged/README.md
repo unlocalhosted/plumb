@@ -162,11 +162,17 @@ the chance that it is a break. In the Groups reading, "Grouped by chance" draws 
 `maps.js` (pure) is how things are drawn against what they do as one comparison: where things drawn alike do
 several things, the entropy of what they do is what a reader still does not know, in bits. Its sets are the first
 findings of "Look against role". `copies.js` (pure) finds neighbours built the same way and sets each part of each
-copy against the same part of the others; the recipe reading lists the copies that are off.
+copy against the same part of the others; the recipe reading lists the copies that are off. `mend.js` (pure) puts
+the edge and space misses right together: it tries each fix on a copy of the page, moves things as a page would,
+reads the page again, and keeps the change that leaves the fewest misses. `shaped` in `chance.js` finds the shapes
+a page keeps for its pictures. A thing that is turned is marked when the page is read and left out by every judge,
+a space is held only against spaces between the same kinds of edge, and a miss is said only when it is at least
+"substantial" on Jeffreys' scale (1.66 bits).
 
 **Without the bench.** `node bench/judged/shape.mjs <address>` reads any page from the command line and prints its
-recipe, what misses it, what its looks leave unsaid and where the eye groups things the page built apart
-(`survey.js` is the same readings taken in one go). `--narrow 390` reads it a second time at that width and says
+recipe, what misses it, the fewest changes that put the misses right, what its looks leave unsaid and where the
+eye groups things the page built apart (`survey.js` is the same readings taken in one go, and says where on the
+page each miss is). `--narrow 390` reads it a second time at that width and says
 what the page keeps: its things, the order they are read in, which stand together, its recipe. `--width` sets the
 first width, `--press "words"` presses one thing first, `--json` gives the data. It needs only a page that answers, such as a dev server on this machine.
 

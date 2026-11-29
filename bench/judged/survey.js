@@ -6,8 +6,8 @@
 //   survey(win, site) → {
 //     width, things           the window's width, and how many drawn things were read
 //     groups                  { breaks, sure, twoWays } of the page grouped by chance (group.js)
-//     recipe                  { lines: { start, middle, end, on }, columns, unit, steps, type } (chance.js)
-//     misses                  { edges, spaces, sizes, copies } each a list, most telling first. Each says where it
+//     recipe                  { lines: { start, middle, end, on }, columns, unit, steps, type, shapes } (chance.js)
+//     misses                  { edges, spaces, sizes, shapes, copies } each a list, most telling first. Each says where it
 //                             is: `at` the thing's box on the page, `among` the box round the row, column or set
 //     copies                  how many copies each set of things built the same way has (copies.js)
 //     looks                   { things, told, bits, sets, ways } how things are drawn against what they do (maps.js)
@@ -19,7 +19,7 @@
 
 import { read, pieces, bullets, answers, faces } from './see.js';
 import { settle, grow, places, sided, boxOf } from './seen.js';
-import { aligned, shared, stepped, unit, columns, fine, weigh, HALF } from './chance.js';
+import { aligned, shared, stepped, unit, columns, fine, shaped, weigh, HALF } from './chance.js';
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
 import { mend } from './mend.js';
@@ -54,6 +54,8 @@ export function survey(win, site) {
   const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part' && !got.units[r.unit]?.turned), sizes = sized.map(({ r }) => r.size);
   const byAt = (a, b) => a.at - b.at, type = sizes.length ? shared(sizes, Math.max(...sizes), 0.05).sort(byAt) : [], beat = unit(hard, 0.25);
   const cols = columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w })));
+  // the shapes of its pictures: whole ones, upright, and large enough that a pixel of rounding is under one part in sixty
+  const pics = drawn.filter(({ u }) => u.kind === 'picture' && Math.min(u.w, u.h) >= 60 && !Object.values(u.cut ?? {}).some((c) => c > 0.5)), forms = shaped(pics.map(({ u }) => u));
   const edges = aligned(sides), steps = stepped(sides), mended = mend(tree, got.units, faces(win, got));
   const drawnAs = new Map(); found.rows.forEach((r) => { if (r.kind === 'text' && r.unit >= 0 && !drawnAs.has(r.unit)) drawnAs.set(r.unit, r); });
   const lookCount = new Map(); for (const r of found.rows) if (r.kind === 'text') lookCount.set(r.look, (lookCount.get(r.look) ?? 0) + 1);
@@ -85,11 +87,13 @@ export function survey(win, site) {
       unit: beat && { unit: beat.unit, on: beat.on, of: beat.of, off: [...new Set(beat.off.map((i) => tenth(hard[i])))] },
       steps: (spaces.length ? shared(spaces, Math.max(...spaces), HALF).sort(byAt) : []).map((s) => [tenth(s.at), s.members.length]),
       type: type.map((s) => [tenth(s.at), s.members.length]),
+      shapes: forms.shapes.map((s) => [Math.round(s.at * 1000) / 1000, s.members.length]), pictures: pics.length,
     },
     misses: {
       edges: edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(run.boxes[s.item]), among: round(run.boxes), line: Math.round(s.line.at * 10) / 10 }; }),
       spaces: steps.strays.map((s) => { const run = sides[s.run]; return { between: [words(run.items[s.gap]), words(run.items[s.gap + 1])], is: tenth(run.gaps[s.gap]), step: tenth(s.step.at), keep: s.step.members.length, of: run.gaps.length, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: round([boxOf(run.items[s.gap]), boxOf(run.items[s.gap + 1])]), among: round(run.items.map(boxOf)) }; }),
       sizes: fine(sizes, type.map((t) => t.at)).map((f) => ({ size: tenth(f.value), near: tenth(f.near), by: Math.round(f.by * 1000) / 10, grain: Math.round(f.grain * 1000) / 10, pieces: f.members.length, what: sized[f.members[0]].r.text, at: spot(onPage(found.els[sized[f.members[0]].i].el)) })),
+      shapes: forms.strays.map((s) => ({ is: Math.round(s.is * 1000) / 1000, shape: Math.round(s.shape * 1000) / 1000, by: Math.round(s.by * 1000) / 10, wide: Math.round(pics[s.item].u.w), tall: Math.round(pics[s.item].u.h), saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(pics[s.item].u) })),
       copies: same.strays.map((c) => ({ what: words(same.sets[c.set].nodes[c.copy]), of: same.sets[c.set].nodes.length, part: c.what, by: c.what === 'look' ? drawnAs.get(unitsIn(c.at[0])[0])?.words : c.by, shared: c.what === 'look' ? undefined : c.shared, agree: c.of, saved: c.saved, weight: c.saved != null ? weigh(c.saved) : undefined, chance: c.nfa, at: round(c.at.map(boxOf)), among: round(same.sets[c.set].nodes.map(boxOf)) })),
     },
     copies: same.sets.map((s) => s.nodes.length),

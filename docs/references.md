@@ -523,6 +523,20 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   shorter to describe as a miss. `bench/judged/chance.js`.
 - Used in: `docs/briefs/shape-engine.md` section 21.3, [journey entry 180](journey.md#180-the-pages-own-lines-found-by-chance-alone-2026-11-29).
 
+## 2026-11-29 · Jeffreys' scale for how strong evidence is (found by us)
+
+- What: the scale in Harold Jeffreys, "Theory of Probability" (3rd edition, 1961), for the odds between two
+  accounts of the same data: under 10^(1/2) to 1 "barely worth mentioning", then substantial, strong, very strong,
+  and above 100 to 1 decisive. Read on Wikipedia's page "Bayes factor", https://en.wikipedia.org/wiki/Bayes_factor,
+  which gives it in bits (1.6, 3.3, 5.0, 6.6). The book was not opened. The same page gives Kass and Raftery's
+  (1995) coarser version.
+- Why we looked: the judges said a miss whenever "on the line, off by this much" was a shorter story than "at a
+  place of its own", by any margin. Looked at as pictures, the marks that were shorter by a fraction of a bit were
+  nearly all false.
+- What it changed: a miss is said only from 1.66 bits, and each miss carries the scale's word for its strength.
+  `WORTH` and `weigh` in `bench/judged/chance.js`.
+- Used in: `docs/briefs/shape-engine.md` section 21.17, [journey entry 188](journey.md#188-every-mark-looked-at-as-a-picture-and-the-misses-put-right-together-2026-11-29).
+
 ## 2026-11-29 · Mathematics for judging a page's shape: the wider map (found by us)
 
 - What: a survey of what exists beyond the four results the engine stood on, written up in

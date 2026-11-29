@@ -213,6 +213,25 @@ export function columns(starts, ends, things = null) {
   return { count: best.s.length, width: Math.round(width * 10) / 10, gap: Math.round((best.every - width) * 10) / 10, from, at: best.s, every: best.every, nfa: best.nfa };
 }
 
+// The proportions a page keeps (section 21.19): the shapes of its pictures, as width over height, by the same three
+// tests as its lines. A shape more pictures share than chance allows is one of the page's own; a picture close to
+// one and visibly off it, where saying "that shape, off by this much" is the shorter story, misses it.
+//   shaped(things)  things: [{ w, h }]  → { shapes: [{ at, members }], strays: [{ item, is, shape, by, nfa, saved }] }
+//                   `at`, `is` are width over height; `by` is how far off as a ratio less one (0.04 is 4% wider)
+// Two shapes are told apart by proportion, one part in sixty, as two positions are (*borrowed: the measurement is
+// for position*). Shapes are compared as logs, so that twice as wide and twice as tall are equally far from square.
+export function shaped(things) {
+  const v = things.map((t) => Math.log(t.w / t.h)), same = Math.log(1 + WEBER); if (v.length < 3) return { shapes: [], strays: [] };
+  const range = Math.max(Math.max(...v) - Math.min(...v), 2 * same), lines = shared(v, range, same), on = new Set(lines.flatMap((l) => l.members)), tries = [];
+  v.forEach((x, i) => { if (on.has(i) || !lines.length) return; const line = lines.reduce((a, c) => (Math.abs(x - c.at) < Math.abs(x - a.at) ? c : a)); tries.push({ item: i, by: x - line.at, line }); });
+  const strays = [];
+  for (const t of tries) {
+    const d = Math.abs(t.by), nfa = tries.length * Math.min(1, (2 * d * lines.length) / range), saved = Math.log2(Math.max(1, range / same)) - (Math.log2(lines.length) + 1 + bits(Math.max(1, Math.round(d / same))));
+    if (d > same && nfa < 1 && saved >= WORTH) strays.push({ item: t.item, is: Math.exp(v[t.item]), shape: Math.exp(t.line.at), by: Math.exp(t.by) - 1, nfa, saved: Math.round(saved * 10) / 10 });
+  }
+  return { shapes: lines.map((l) => ({ at: Math.exp(l.at), members: l.members })).sort((a, b) => b.members.length - a.members.length), strays: strays.sort((a, b) => b.saved - a.saved) };
+}
+
 // A page's own grain (section 21.9). The smallest difference a page uses on purpose between two values of one kind
 // is the finest thing it does on purpose. A value outside the recipe that sits closer to a recipe value than that
 // cannot be a step of the page's own: it is finer than anything the page does.

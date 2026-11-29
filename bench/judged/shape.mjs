@@ -55,13 +55,18 @@ out.push(`  Columns: ${r.columns ? `${r.columns.count}, each ${r.columns.width}p
 out.push(`  Unit: ${r.unit ? `it counts in ${r.unit.unit}s. ${r.unit.on} of ${r.unit.of} spaces between boxes and pictures are whole units${r.unit.off.length ? ` (not: ${r.unit.off.slice(0, 6).join(', ')}px)` : ''}` : 'none that chance could not have made'}.`);
 out.push(`  Steps (the spaces it repeats): ${list(r.steps)}.`);
 out.push(`  Type (the sizes it sets text in): ${list(r.type)}.`);
+// a shape is named when it is one people have a name for; the name is a label and judges nothing
+const NAMED = [[1, 'square'], [4 / 3, '4:3'], [3 / 2, '3:2'], [16 / 9, '16:9'], [16 / 10, '16:10'], [2, '2:1'], [3 / 4, '3:4'], [2 / 3, '2:3'], [9 / 16, '9:16'], [5 / 4, '5:4'], [4 / 5, '4:5']];
+const form = (v) => NAMED.find(([n]) => Math.abs(Math.log(v / n)) < Math.log(1 + 1 / 60))?.[1] ?? `${v.toFixed(2)} to 1`;
+if (r.pictures >= 3) out.push(`  Shapes (of its ${r.pictures} larger pictures): ${r.shapes.map(([v, n]) => `${form(v)} (${n})`).join(', ') || 'none that chance could not have made'}.`);
 out.push(`  Things built the same way: ${data.copies.length ? `${many(data.copies.length, 'set', 'sets')} (${data.copies.join(', ')} copies)` : 'no three neighbours'}.`);
 out.push(`  Groups: ${data.groups.breaks} breaks between groups, ${data.groups.sure} sure (19 in 20 or more), ${data.groups.twoWays} that read two ways.`, '');
-const m = data.misses, total = m.edges.length + m.spaces.length + m.sizes.length + m.copies.length;
+const m = data.misses, total = m.edges.length + m.spaces.length + m.sizes.length + m.shapes.length + m.copies.length;
 out.push(`WHAT MISSES IT  (${total}; each is worth a look, none is a verdict)`);
 for (const e of m.edges) out.push(`  edge   "${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.  [${e.weight}: ${e.saved} bits]`);
 for (const s of m.spaces) out.push(`  space  between "${s.between[0]}" and "${s.between[1]}": ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px.  [${s.weight}: ${s.saved} bits]`);
 for (const f of m.sizes) out.push(`  type   ${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px the page uses; its own sizes are never closer than ${f.grain}%.`);
+for (const s of m.shapes) out.push(`  shape  a picture ${s.wide} by ${s.tall} is ${Math.abs(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the ${form(s.shape)} the page keeps.  [${s.weight}: ${s.saved} bits]`);
 for (const c of m.copies) out.push(`  copy   one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.${c.saved != null ? `  [${c.weight}: ${c.saved} bits]` : ''}`);
 if (!total) out.push('  nothing.');
 if (data.mend.before) {
@@ -87,6 +92,6 @@ if (kept) {
   out.push(`  Things: ${kept.wide} blocks of text wide and ${kept.narrow} narrow. ${kept.both} can be followed from one to the other; ${kept.gone} are only on the wide page and ${kept.come} only on the narrow one.`);
   out.push(`  Order: ${n ? `${(100 * kept.order.same / n).toFixed(1)}% of ${n} pairs are read in the same order` : 'too few things to say'}.${kept.order.movers.length ? ` Moves most: ${kept.order.movers.slice(0, 4).map((m) => `"${m.text.slice(0, 24)}" (against ${m.against})`).join(', ')}.` : ''}`);
   out.push(`  Standing together: ${kept.together.kept} of the ${kept.together.wide} pairs that stand in one row or column when wide still do; ${kept.together.made} new pairs are made.`);
-  out.push(`  Recipe: unit ${r.unit?.unit ?? 'none'} → ${r2.unit?.unit ?? 'none'}; columns ${r.columns?.count ?? 'none'} → ${r2.columns?.count ?? 'none'}; misses ${total} → ${nm.edges.length + nm.spaces.length + nm.sizes.length + nm.copies.length}.`);
+  out.push(`  Recipe: unit ${r.unit?.unit ?? 'none'} → ${r2.unit?.unit ?? 'none'}; columns ${r.columns?.count ?? 'none'} → ${r2.columns?.count ?? 'none'}; misses ${total} → ${nm.edges.length + nm.spaces.length + nm.sizes.length + nm.shapes.length + nm.copies.length}.`);
 }
 console.log(out.join('\n'));
