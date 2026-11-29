@@ -158,19 +158,12 @@ reserved.)
 
 ### State machines without a table (2026-11-29)
 
-All 17 that `sm/implicit-machine` found are declared now (journey, state chapter, entries 8 and 9); the baseline holds
-none, so a new one blocks the edit. What the conversions turned up and left open:
+All 17 that `sm/implicit-machine` found are declared, and what converting them uncovered is fixed (journey, state
+chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty, so anything new blocks the edit.
 
-- The spacing layer (`Spacing` in `layoutcard.js`) is created nowhere; only its CSS and `Layout` are imported. Remove
-  it, or wire it back.
-- Break it's hidden copy throws in its Narrower sweep: `sourceOf` of an element with no parent (`squeeze`). Seen on
-  the code before these changes too.
-- The words card shows "12px small" for a heading whose size (`text-5xl`, 48px) is not on the project's type scale:
-  the server has no current value for it, and the card shows a step instead of the size drawn.
-- The engine's tables are the config form: every write is checked against its table, but there is no token, so the
-  engine's answers after an await are not checked the way the overlay's are.
-- Clean-up holds 18 of the 19 remaining stale-answer findings (`sm/flight-check`), and its safety from a late answer
-  depends on `stop()` changing its token.
+- Open, the owner's call: the spacing layer (`Spacing` in `layoutcard.js`) is created nowhere since the element card
+  was retired, and it holds the owner's own uncommitted edits (spacing set in an element's own style). Remove it, or
+  bring spacing drags to the X-ray card.
 
 ### Blueprint
 

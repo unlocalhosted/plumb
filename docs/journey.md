@@ -8888,6 +8888,32 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the words card writing to a heading and reading it back; the everystate trace for the words card's
   second read before its "reloading" state existed.
 
+### 10. What converting them left open, closed (2026-11-29)
+
+- **The itch:** the owner, after entry 9's list of what was still open: "fix the open ones too".
+- **How we found it:** the five items entry 9 put in the backlog, and the errors `sm check` still reported.
+- **The system behind it:** two of the five were old bugs the conversions only uncovered. The engine's was a gap in
+  the oracle: it knew one way to keep async work safe (a token checked after each await), and the engine keeps it safe
+  another way (one operation at a time through a queue, and a host that sends one call at a time). Binding a token
+  there asked for 79 checks, some of them in `finally` blocks that must always end a write's transaction.
+- **What we tried, what we chose and why:** a check after every await in the engine was ruled out: it would have been
+  ceremony inside the queue and harm in those `finally` blocks. Instead the oracle learned the queue (a table beside
+  the code names it), counter brackets (`restarts++` then `restarts--` in `finally`) and awaits in a branch that always
+  returns. Three of those changes were wrong at first and the oracle's own tests caught them: the bracket rule hid the
+  engine's old save-and-restore bug until it was narrowed to counters; the dead-end rule forgot that a `finally` runs
+  after a `return`; and a callback written inside a queued method was counted as queued though it runs later. What
+  was left outside the queue in the engine is guarded. The spacing layer was not removed: its class holds the owner's
+  own uncommitted edits (journey entry 96 says they were left alone on purpose when the element card was retired).
+- **The fix and the proof:** Break it's hidden copy no longer throws on a break found on `<html>`; the words card shows
+  a heading drawn at 48px as "48px, hard-coded" where it showed 12px; the clean-up's 18 stale-answer findings are
+  guarded, and reading the whole site became its own small class because it spans passes; `keep()` no longer records
+  a table for a project that changed while it was writing; the Vite host no longer clears a newer server's release.
+  `sm check` on plumb: 0 errors, 0 advice, an empty baseline. The engine's tests for overlapping applies, the kept
+  table, bursts, crashes and a worker crash: 13 of 13. sm's own tests: 123 of 123. On the Ledger example: the card,
+  Break it counting ahead, the clean-up reading the page and then the whole site, and a write and its undo through the
+  rebuilt engine.
+- **Media hooks:** the words card on the heading, before (12px small) and after (48px, hard-coded).
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -10412,6 +10438,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W48
 
+- Break it no longer throws while counting ahead; the words card shows a size off your scale as it is drawn; the
+  clean-up and the engine drop answers that land after you moved on. [State chapter, entry 10](#10-what-converting-them-left-open-closed-2026-11-29)
 - For anyone changing plumber: every piece of state in the overlay and the engine now has a declared table, and the
   overlay drops answers that land after it, or the card that asked, has moved on.
   [State chapter, entry 9](#9-all-17-machines-get-their-tables-2026-11-29)
