@@ -14,3 +14,7 @@ h1 { font-size: 28px; margin: 0 0 8px; }
 .qa { padding: 10px 0; border-top: 1px solid #ebe9e4; }
 .qa dt { font-weight: 600; } .qa dd { margin: 4px 0 0; color: #5b5750; }
 .problem { color: #a3271a; }
+
+.save { font: inherit; padding: 8px 14px; border-radius: 10px; border: 0; background: #e8e2d6; color: #2b2620; transition: background 120ms, transform 120ms; }
+.save.lit { background: #ddd4c4; }
+.save.pressed { background: #cfc4b0; transform: scale(0.97); }

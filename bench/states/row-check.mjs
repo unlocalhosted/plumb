@@ -125,6 +125,8 @@ for (const path of pages) {
       const t0 = Date.now();
       await row.locator(`button[data-chip="${c.id}"]`).click({ timeout: 5000 }).catch(() => {});
       const rest = await settled();
+      // Slow rests a second into its wait; its answer lands at 3 s, and the line then says what the landing moved
+      if (c.id === 'net:slow') await page.waitForFunction(() => !/Its answer comes/.test(document.querySelector('plumb-overlay')?.shadowRoot?.querySelector('.st-line')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
       const here = (rest ? await chips() : []).find((x) => x.current);
       const shot = `${String(report.length).padStart(3, '0')}-${t.file.split('/').pop()}-${c.id.replace(/[^a-z0-9]+/gi, '-')}.png`;
       const clip = await page.evaluate(() => { const r = document.querySelector('plumb-overlay').shadowRoot.querySelector('.st-row').getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 40), width: 720, height: 300 }; }).catch(() => null);
@@ -142,7 +144,8 @@ for (const path of pages) {
     if (!opened) continue;
     entry.judgedMs = opened;
     entry.flaggedAtOpen = (await chips()).filter((c) => c.wrong).map((c) => c.name);
-    for (const c of entry.chips) {
+    // Slow is a wait and then an answer: played each time, never shown in place
+    for (const c of entry.chips.filter((x) => x.id !== 'net:slow')) {
       await page.evaluate(() => { window.__rowCheckMark = 1; });
       const t0 = Date.now();
       await row.locator(`button[data-chip="${c.id}"]`).click({ timeout: 5000 }).catch(() => {});
@@ -151,7 +154,7 @@ for (const path of pages) {
       const look = await looks(t), words = await shows(t.file);
       c.inPlace = { ms: Date.now() - t0, reloaded, sameLook: look === c.look, sameWords: words === c.shows };
     }
-    const inPlace = await esc(entry.chips.every((c) => !c.inPlace?.reloaded));
+    const inPlace = await esc(entry.chips.every((c) => !c.inPlace || !c.inPlace.reloaded));
     entry.restoredInPlace = inPlace.ok;
     if (!inPlace.ok) entry.restoreInPlaceNote = inPlace;
   }

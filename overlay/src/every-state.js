@@ -3,8 +3,8 @@
  *
  * Every state a component can be in, played in the person's own page. sm reads the states and the way into each from
  * the code (the session's `states`, from @unlocalhosted/sm); this plays that way here: the element used as a hand would
- * (a click, a press and hold, a pointer over it, typing), the clipboard made to answer or refuse, a request held, failed
- * or answered empty, the app's long timers held while the state is looked at. Nothing is faked on the page: the
+ * (a click, a press and hold, a pointer over it, typing), the clipboard made to answer or refuse, a request held, failed,
+ * answered empty or answered late, the app's long timers held while the state is looked at. Nothing is faked on the page: the
  * component itself goes there.
  *
  *  statesOf(el)          the machines of the component `el` is in, each with its states and the steps into each
@@ -13,8 +13,9 @@
  *  back()                the page as it was: holds let go, the page loaded again
  *  resume()              after a reload asked by go(), plays the steps it asked for
  *
- * A component's state is read back from React itself where it is a word (a phase): the hook that holds it. A state
- * held in booleans is played and not read back: `reached` says which.
+ * A component's state is read back from React itself: where it is a word (a phase), the hook that holds it; where it is
+ * made of flags (`down` and `over`), the hooks that hold what the table says each flag is in it. `reached` says whether
+ * it got there (null: there was nothing to read it by).
  * ──────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 import { request } from './api.js';
 import { mapFrame } from './sourcemap.js';
@@ -173,13 +174,56 @@ async function play(m, state) {
   if (!s?.reachable) throw new Error(`\`${state}\` cannot be reached`);
   control.hold = true;
   const steps = [];
-  for (const step of s.path ?? []) steps.push(await take(step, m.actions ?? []));
+  // a state made of flags is read back by them: their values now, at the start, and after each step
+  // (two frames first: the person's own pointer, just moved from the component to the row, leaves it a frame late)
+  if (s.is) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const seen = s.is ? [[flagValues(m), m.initial]] : null;
+  for (const step of s.path ?? []) {
+    steps.push(await take(step, m.actions ?? []));
+    if (seen) { await new Promise((r) => requestAnimationFrame(r)); seen.push([flagValues(m), step.to]); }
+  }
   await settle(m.root ? shown(m.root) : null);
-  // a phase is a value one hook holds (`'copied'`): read back. A state made of flags (`down over`) is no hook's value: it
-  // is played, not read back
+  if (seen) seen.push([flagValues(m), state]);
+  // a phase is a value one hook holds (`'copied'`): read back. A state made of flags (`down over`) is read back by them
   const phase = m.states.some((s) => holds(m, s.state) === true);
-  const reached = phase ? holds(m, state) : null;
+  const reached = phase ? holds(m, state) : seen ? flagsHeld(m, seen) : null;
   return { machine: m.machine, state, steps, reached };
+}
+
+// The component's state values now, by hook: a useState's value, a ref's `current`. Only what a flag can hold is kept
+// (a word, a number, true or false, nothing). null when the component is not drawn.
+function flagValues(m) {
+  const el = m.root ? shown(m.root) : null;
+  const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  let f = k ? el[k] : null;
+  for (; f; f = f.return) if ((f.type?.displayName ?? f.type?.name) === m.function && typeof f.type === 'function') break;
+  if (!f) return null;
+  // React keeps two copies of a component and the page's element may point at the older one; a hook's queue (and a
+  // ref's box) is shared by both, and the queue holds the value last drawn
+  const out = new Map(), plain = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v);
+  let i = 0;
+  for (let h = f.memoizedState; h && i < 200; h = h.next, i++) {
+    const v = h.queue && 'lastRenderedState' in h.queue ? h.queue.lastRenderedState : h.memoizedState;
+    if (h.queue) { if (plain(v)) out.set(i, v); } else if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 1 && 'current' in v && plain(v.current)) out.set(i, v.current);
+  }
+  return out;
+}
+
+// Whether the flags hold what the table says, all along the way: each flag is its own hook of the component, one that
+// held the flag's value in every state passed through (the start, after each step, now). A flag whose value changed on
+// the way is pinned to the hook that changed with it; when no hook can be, the state wasn't reached. The start may not
+// be the table's (the person's pointer was on the component, a field had focus): then the steps alone decide. null
+// when the component wasn't there to read.
+function flagsHeld(m, seen) {
+  if (seen.some(([v]) => !v)) return null;
+  const isOf = (name) => m.states.find((x) => x.state === name)?.is ?? null;
+  const flags = Object.keys(isOf(seen.at(-1)[1]) ?? {}), hooks = [...seen.at(-1)[0].keys()];
+  const fits = (readings) => {
+    const holds = (flag, i) => readings.every(([v, name]) => { const is = isOf(name); return !is || !(flag in is) || (v.has(i) && v.get(i) === is[flag]); });
+    const pick = (k, used) => k === flags.length || hooks.some((i) => !used.has(i) && holds(flags[k], i) && pick(k + 1, new Set([...used, i])));
+    return pick(0, new Set());
+  };
+  return fits(seen) || (seen.length > 2 && fits(seen.slice(1)));
 }
 
 /** Puts the component in `state`. From its start, here and now; from anywhere else, after loading the page again. */
@@ -279,7 +323,7 @@ async function outermost(stack) {
   return last;
 }
 
-/** Puts the component's requests in `mode` (hold, fail, empty, through) from the page's start: the page loads again. */
+/** Puts the component's requests in `mode` (hold, fail, empty, slow, through) from the page's start: the page loads again. */
 export function goNet(c, mode, at) {
   ask({ file: c.file, name: c.name, fn: c.fn ?? null, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at });
   location.reload();
@@ -289,6 +333,7 @@ export function goNet(c, mode, at) {
 // after the reload: the component's requests asked for and answered as the rule says (a held one only asked), then drawn
 async function playNet(want) {
   const n = net(), paths = want.net.paths ?? [];
+  if (want.net.mode === 'slow') return playSlow(want);
   for (let i = 0; i < 100; i++) {
     const reqs = (n?.requests ?? []).filter((r) => paths.includes(r.path));
     if (reqs.length && (want.net.mode === 'hold' || reqs.every((r) => r.done != null))) break;
@@ -297,6 +342,47 @@ async function playNet(want) {
   await settle(drawnBy(want.file)[0] ?? null);
   return { state: want.state, net: want.net, steps: [`${want.net.mode} ${paths.join(', ')}`], reached: true, drawn: drawnBy(want.file).length };
 }
+
+// Slow: the component's requests answered late (overlay/early.js sends them 3 s late). The state is the component one
+// second into the wait, when a person starts to wonder whether anything is happening; then the answer lands, and what
+// it moves is measured: `landing` says how far the elements in the window after the component moved, in px
+async function playSlow(want) {
+  const n = net(), paths = want.net.paths ?? [], file = want.file;
+  const mine = () => (n?.requests ?? []).filter((r) => paths.includes(r.path));
+  for (let i = 0; i < 100 && !mine().length; i++) await new Promise((r) => setTimeout(r, 100));
+  const asked = Math.min(...mine().map((r) => r.at), performance.now());
+  const wait = asked + 1000 - performance.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const before = after(file);
+  const landing = (async () => {
+    const end = performance.now() + (n?.slow ?? 3000) + 15000;
+    while (performance.now() < end && !(mine().length && mine().every((r) => r.done != null))) await new Promise((r) => setTimeout(r, 100));
+    await settle(drawnBy(file)[0] ?? null);
+    return { moved: moved(before), ms: Math.round(Math.max(0, ...mine().map((r) => (r.done ?? 0) - r.at))) };
+  })();
+  return { state: want.state, net: want.net, steps: [`slow ${paths.join(', ')}`], reached: true, drawn: drawnBy(file).length, landing };
+}
+// what comes after the component in the page and is in the window now, where each is on the page: an answer that
+// pushes these is a jump a person sees (an unexpected layout shift, web.dev/articles/cls). 40 at most
+function after(file) {
+  const mine = drawnBy(file), last = mine.at(-1);
+  if (!last) return [];
+  const out = [];
+  for (const e of document.body.querySelectorAll('*')) {
+    if (out.length >= 40) break;
+    if (!(last.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING) || mine.some((r) => r.contains(e)) || e.closest('plumb-overlay')) continue;
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) continue;
+    out.push([e, r.top + scrollY, r.left + scrollX]);
+  }
+  return out;
+}
+// the farthest any of them moved, in px (gone from the page: not counted)
+const moved = (before) => Math.round(Math.max(0, ...before.filter(([e]) => e.isConnected).map(([e, y, x]) => {
+  const r = e.getBoundingClientRect();
+  return Math.max(Math.abs(r.top + scrollY - y), Math.abs(r.left + scrollX - x));
+})));
 
 /** The page as it was: the holds let go, nothing asked for after the reload. */
 export function back() {

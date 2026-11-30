@@ -15,8 +15,10 @@
  *              then the component put back: plumber's marks are on the row before anything is clicked
  *  holding     the component is in a state you chose: the row stays on it, whatever you point at, until Esc
  *  network     a component whose files asked for data (overlay/early.js notes every request and the code that asked)
- *              also gets Loading, Nothing yet and Couldn't load: its requests held, answered empty or failed from the
- *              page's start. A component with no table of its own starts at Loaded, the page as it is
+ *              also gets Loading, Nothing yet, Couldn't load and Slow: its requests held, answered empty, failed or
+ *              answered 3 s late from the page's start (Slow is the component a second into the wait; the line says
+ *              when the answer lands and whether it pushed the page). A component with no table of its own starts at
+ *              Loaded, the page as it is
  *  words       only names at rest. The one line under the row is said only while something happens (playing) or
  *              went wrong (couldn't get there, a failure that looks like the answer, a component that vanishes)
  * ───────────────────────────────────────────────────────── */
@@ -122,7 +124,9 @@ export const STATES_ROW = {
 };
 
 // the network states, named for what a person sees, in the order a load goes
-const NET = [['hold', 'Loading'], ['empty', 'Nothing yet'], ['fail', 'Couldn’t load']];
+const NET = [['hold', 'Loading'], ['empty', 'Nothing yet'], ['fail', 'Couldn’t load'], ['slow', 'Slow']];
+// what the component says, for comparing a wait with an empty answer
+const wordsOf = (file) => drawnBy(file).map((e) => (e.innerText ?? '').replace(/\s+/g, ' ').trim()).join(' | ');
 
 export class StatesRow {
   #phase = STATES_ROW.initial;
@@ -312,14 +316,28 @@ export class StatesRow {
     if (missed) this.#wrong.add(chip); else this.#wrong.delete(chip);
     const root = this.#anchor();
     if (!missed) keep(this.#seen, chip, root ? lookOf(root) : 'gone');
-    // played the honest way: its values kept, so it is shown in place from now on
-    if (!missed && !r.instant) learn(this.#seen, chip, snapshot(this.#c)); // drawn or not: found by its name when it draws nothing
+    if (!missed && chip.startsWith('net:')) keep(this.#seen, `words:${chip}`, wordsOf(this.#c.file));
+    // played the honest way: its values kept, so it is shown in place from now on. Not Slow: it is a wait and an
+    // answer, played each time
+    if (!missed && !r.instant && !r.landing) learn(this.#seen, chip, snapshot(this.#c)); // drawn or not: found by its name when it draws nothing
     this.#judge();
-    this.#draw(missed ? `Couldn’t put it in ${this.#nameOf(chip)}` : this.#problems.get(chip) ?? null);
+    if (r.landing && !missed) this.#slow(chip, r.landing);
+    else this.#draw(missed ? `Couldn’t put it in ${this.#nameOf(chip)}` : this.#problems.get(chip) ?? null);
     this.#scope.listen(window, 'keydown', (e) => {
       if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); this.#back(); }
       else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && this.#row.matches(':hover')) this.#key(e);
     }, true);
+  }
+
+  // Slow, a second in: the line says the answer is on its way, then whether its landing pushed the page
+  #slow(chip, landing) {
+    this.#draw(this.#problems.get(chip) ?? 'Its answer comes at 3 s…', { calm: !this.#problems.has(chip) });
+    this.#scope.wait(landing).then((l) => {
+      if (this.#at !== chip) return;
+      keep(this.#seen, `moved:${chip}`, l.moved);
+      this.#judge();
+      this.#draw(this.#problems.get(chip) ?? `Answered after ${(l.ms / 1000).toFixed(1)} s. Nothing on the page moved.`, { calm: !this.#problems.has(chip) });
+    }, () => {});
   }
 
   // Esc while a state plays: the page as it was, at once
@@ -366,6 +384,12 @@ export class StatesRow {
       if (good) this.#problems.set(`m:${bad.state}`, `When it fails, it looks like it worked: the same colour as ${said(good.state)}, only the words change.`);
     }
     if (looks['net:fail'] === 'gone') this.#problems.set('net:fail', `When its data can’t load, ${this.#c.name} vanishes and nothing on the page says so.`);
+    // - a wait that says there is nothing: the same words as an empty answer, so a person waiting is told it's empty
+    const empty = looks['words:net:empty'];
+    for (const wait of ['net:hold', 'net:slow']) if (empty && looks[`words:${wait}`] === empty) this.#problems.set(wait, `While its data is on the way, it says there’s nothing: the same words as Nothing yet.`);
+    // - an answer that lands late and pushes what's below it: the page jumps under the reader (web.dev/articles/cls).
+    //   Under 4 px is rounding, not a jump
+    if (looks['moved:net:slow'] >= 4) this.#problems.set('net:slow', `When its data comes late, what’s below ${this.#c.name} jumps ${looks['moved:net:slow']} px as it lands. Keep its space while it loads.`);
   }
 
   // the machine's states, the start first, then each by how far in it is; then the data's, in the order a load goes
@@ -388,7 +412,7 @@ export class StatesRow {
 
   #hide() { this.#row.hidden = true; this.#line.hidden = true; this.#c = null; }
 
-  #draw(line = null) {
+  #draw(line = null, { calm = false } = {}) {
     const busy = this.#phase === 'playing' || this.#phase === 'gone';
     this.#row.setAttribute('aria-label', `States of ${this.#c?.name ?? 'this component'}`);
     this.#row.toggleAttribute('aria-busy', busy);
@@ -399,7 +423,7 @@ export class StatesRow {
     this.#row.hidden = false;
     this.#line.textContent = line ?? '';
     this.#line.hidden = !line;
-    this.#line.toggleAttribute('data-wrong', !!line && !busy);
+    this.#line.toggleAttribute('data-wrong', !!line && !busy && !calm);
     this.#place();
     // the component moves as it changes state and as the page scrolls: the row goes with it, once a frame at most
     const again = () => this.#scope.frame(() => this.#place());

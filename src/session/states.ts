@@ -55,7 +55,11 @@ export async function componentStates(root: string, file: string, text: string):
   const machines: Record<string, unknown>[] = [];
   for (const t of tables) {
     const r = await s.reach(t.canonical, file, text, read);
-    machines.push({ ...r, drafted: t.drafted, open: t.open });
+    // what each flag holds in each state (`down: true, over: false`): a state made of flags is read back by them once
+    // it is played, since no single value of the component names it
+    const is = new Map(((t.canonical as { states?: { name: string; is: Record<string, unknown> | null }[] }).states ?? []).map((x) => [x.name, x.is]));
+    const states = (r.states as Record<string, unknown>[] | undefined)?.map((x) => ({ ...x, is: is.get(x.state as string) ?? null }));
+    machines.push({ ...r, ...(states ? { states } : {}), drafted: t.drafted, open: t.open });
   }
   // the files it imports, for the overlay: a component's requests are the ones these files or its own asked for
   // and its contents, short: what the overlay keeps about a state holds for these contents only

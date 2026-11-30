@@ -3,7 +3,8 @@
 // and Couldn't load, on the person's own page; Esc puts the data back. The request goes out before the overlay has
 // loaded, so this is the early script's job on each host: noting the request with the code that asked for it, and
 // holding or failing it from the page's start. On Next with Turbopack the code that asked is a bundled chunk, read
-// through its source map. A state played once is shown in place after that, with no reload.
+// through its source map. A state played once is shown in place after that, with no reload. Slow is played each time:
+// the request answered 3 s late, the component read a second into the wait.
 // @tier host
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -55,7 +56,7 @@ async function playNotes(t, name, bundler) {
   await page.mouse.move(box.x + 12, box.y + box.height / 2, { steps: 2 });
   await row.waitFor({ timeout: 30000 });
   await page.keyboard.up('Alt');
-  assert.deepEqual(await row.locator('button').allTextContents(), ['Loaded', 'Loading', 'Nothing yet', 'Couldn’t load']);
+  assert.deepEqual(await row.locator('button').allTextContents(), ['Loaded', 'Loading', 'Nothing yet', 'Couldn’t load', 'Slow']);
   const play = async (chip, words) => {
     await row.locator('button', { hasText: chip }).click();
     await page.waitForFunction((chip) => {
@@ -73,6 +74,11 @@ async function playNotes(t, name, bundler) {
   await play('Loading', 'Loading notes…');
   await play('Couldn’t load', "Couldn't load the notes.");
   assert.equal(await page.evaluate(() => window.__stillHere), true, `the page was loaded again on ${name} ${bundler ?? ''}`);
+  // Slow: a second into the wait the component still says it is loading; the answer lands at 3 s and the notes show,
+  // and the row's line says when it landed and whether it moved the page
+  await play('Slow', 'Loading notes…');
+  await notes.locator('li').first().waitFor({ timeout: 15000 });
+  await page.waitForFunction(() => /Answered after|jumps/.test(document.querySelector('plumb-overlay')?.shadowRoot?.querySelector('.st-line')?.textContent ?? ''), null, { timeout: 15000 });
   await page.keyboard.press('Escape');
   await page.waitForLoadState('load');
   await ready();
@@ -81,6 +87,6 @@ async function playNotes(t, name, bundler) {
   assert.deepEqual(errors, []);
 }
 
-test('Next 16 turbopack: a component that loads on mount plays Loading, Couldn’t load and Nothing yet', { timeout: 420000 }, (t) => playNotes(t, 'next16', 'turbopack'));
+test('Next 16 turbopack: a component that loads on mount plays Loading, Couldn’t load, Nothing yet and Slow', { timeout: 420000 }, (t) => playNotes(t, 'next16', 'turbopack'));
 test('Next 16 webpack: the same', { timeout: 420000 }, (t) => playNotes(t, 'next16', 'webpack'));
 test('Vite 8: the same', { timeout: 300000 }, (t) => playNotes(t, 'vite8'));
