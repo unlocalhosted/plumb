@@ -172,7 +172,7 @@ try {
         // weight, colour, case, slant and letter spacing (the tidier sheet), and translate and transition (a fix played
         // as a move). A page animating itself (dots sliding, a glow redrawn, a fade on scroll) changes other things,
         // which are not the view's to put back.
-        const OWN = ['font-family', 'font-size', 'font-weight', 'color', 'text-transform', 'font-style', 'letter-spacing', 'translate', 'transition'];
+        const OWN = ['font-family', 'font-size', 'font-weight', 'color', '-webkit-text-fill-color', 'text-transform', 'font-style', 'letter-spacing', 'translate', 'transition'];
         // (text inside an SVG drawing is never a piece the reader restyles, and a hero that animates its letters'
         // weight changes it by itself)
         const styles = () => new Map([...document.querySelectorAll('body *')].filter((e) => !e.closest('svg')).map((e) => [e, OWN.map((p) => e.style?.getPropertyValue(p) ?? '').join('|')]));
