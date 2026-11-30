@@ -675,6 +675,12 @@ export class Session extends EventEmitter {
   }
   private async reconcile(query?: string[], full = false): Promise<string[]> {
     this.reconciliations++;
+    const from = performance.now();
+    try { return await this.reconcileOnce(query, full); }
+    // PLUMBER_TIME=1: each check of files before an answer, how many it named and how long it took
+    finally { if (process.env.PLUMBER_TIME) process.stderr.write(`time reconcile ${query ? query.length : 'all'} ${Math.round(performance.now() - from)}\n`); }
+  }
+  private async reconcileOnce(query?: string[], full = false): Promise<string[]> {
     const changed = new Set<string>();
     do {
       for (const path of await this.scan(false, query, full)) changed.add(path);

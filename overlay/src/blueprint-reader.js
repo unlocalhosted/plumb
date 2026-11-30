@@ -172,6 +172,16 @@ export class Reader {
     return true;
   }
 
+  // What a read still waits on, by name (the headless run's wait-* marks): the first condition `settled` stops at
+  waitingOn() {
+    if (this.#inflight) return 'elements-asked'; if (this.#codeInflight) return 'code-asked'; if (!this.#running) return 'not-running';
+    if (this.#pending) return 'parked'; if (this.#throttle) return 'throttle';
+    if (performance.now() < this.#quietUntil()) return 'page-not-quiet';
+    if (this.#busy?.()) return 'rule-question';
+    for (const item of this.#items.values()) if (item.state !== 'ready') return `item-${item.state}`;
+    return '';
+  }
+
   // Draw again from what's already read (the mode turned back on mid-sweep).
   refresh() {
     this.#progress = '';

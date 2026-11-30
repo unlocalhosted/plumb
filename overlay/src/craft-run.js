@@ -246,6 +246,9 @@ async function readOnce(overlay, { timeout = 60000, quiet = 600, grey = false, s
     let last = '', since = performance.now();
     for (;;) {
       const key = blueprint.items.map((i) => i.id + ':' + i.marks.length).join(',');
+      // what kept it from finishing, by name, for PLUMBER_TIME (a page that never settles names its reason)
+      const waiting = key !== last ? 'marks-changed' : blueprint.waitingOn?.() ?? '';
+      if (waiting) performance.measure(`plumb:wait-${waiting}`, { start: performance.now() - 100 });
       if (key !== last || !blueprint.settled) (last = key), (since = performance.now());
       else if (performance.now() - since >= quiet) break;
       if (performance.now() - started > timeout) { complete = false; break; }

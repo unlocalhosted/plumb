@@ -292,6 +292,7 @@ export class Blueprint {
   get settled() {
     return this.active && this.#reader.settled && !this.#craft.busy; // nothing left to read, and nothing left to judge
   }
+  waitingOn() { return !this.active ? 'inactive' : this.#reader.waitingOn() || (this.#craft.busy ? 'judging' : ''); }
 
   healthChanged(status) {
     if (this.active) this.#reader.healthChanged(status);
