@@ -20,7 +20,7 @@
   // the rule for this request: { mode: 'hold' | 'fail' | 'empty' | 'through', paths?: [...] } (no paths: every request)
   const ruleFor = (p) => { const r = net.rule; return r && r.mode !== 'through' && (!r.paths || r.paths.includes(p)) ? r.mode : null; };
   const note = (p, method) => {
-    const req = { path: p, method, stack: new Error().stack ?? '', at: performance.now(), done: null, status: null };
+    const req = { path: p, method, stack: new Error().stack ?? '', at: performance.now(), done: null, status: null, type: null };
     if (net.requests.length < 300) net.requests.push(req);
     return req;
   };
@@ -33,10 +33,10 @@
     if (ours(p)) return realFetch(input, init);
     const req = note(p, String(init?.method ?? input?.method ?? 'GET').toUpperCase());
     const mode = ruleFor(p);
-    const done = (status) => { req.done = performance.now(); req.status = status; };
+    const done = (status, type = null) => { req.done = performance.now(); req.status = status; req.type = type; };
     if (mode === 'hold') return new Promise(() => {});
     if (mode === 'fail') { done(500); return Promise.resolve(failed()); }
-    const real = realFetch(input, init).then((r) => { done(r.status); return r; }, (e) => { done(0); throw e; });
+    const real = realFetch(input, init).then((r) => { done(r.status, r.headers.get('content-type')); return r; }, (e) => { done(0); throw e; });
     if (mode === 'empty') return real.then(async (r) => new Response(emptied(await r.text().catch(() => '')), { status: 200, headers: { 'content-type': 'application/json' } }));
     return real;
   };
@@ -49,7 +49,7 @@
       const at = this.__plumb;
       if (!at || ours(at.p)) return send.apply(this, args);
       const req = note(at.p, at.method), mode = ruleFor(at.p);
-      this.addEventListener('loadend', () => { req.done = performance.now(); req.status = this.status; });
+      this.addEventListener('loadend', () => { req.done = performance.now(); req.status = this.status; req.type = this.getResponseHeader('content-type'); });
       if (mode === 'hold') return undefined;
       if (mode === 'fail') { setTimeout(() => { req.done = performance.now(); req.status = 0; this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0); return undefined; }
       if (mode === 'empty') {

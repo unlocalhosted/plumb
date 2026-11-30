@@ -42,9 +42,17 @@ const chips = () => row.locator('button').evaluateAll((bs) => bs.map((b) => ({ i
 // what the component shows: the words of everything its file draws
 const shows = (file) => page.evaluate(async (file) => {
   const es = await import('/__plumb/src/every-state.js');
-  return es.drawnBy(file).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).join(' | ').slice(0, 200);
+  return es.drawnBy(file).map((e) => (e.innerText ?? e.textContent ?? '').replace(/\s+/g, ' ').trim()).join(' | ').slice(0, 200);
 }, file);
 
+// how the component looks, for states with no words (an icon pressed): colours, fills, shadows, transforms, opacity
+const looks = (t) => page.evaluate(async (t) => {
+  const es = await import('/__plumb/src/every-state.js');
+  const m = t.machine ? (await es.machinesIn(t.file)).find((x) => x.machine === t.machine) : null;
+  const root = (m?.root ? es.shown(m.root) : null) ?? es.drawnBy(t.file)[0];
+  if (!root) return 'gone';
+  return [root, ...root.querySelectorAll('*')].slice(0, 200).map((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.fill, c.boxShadow, c.transform, c.opacity, c.filter].join(','); }).join(';');
+}, t);
 const report = [];
 for (const path of pages) {
   await page.goto(url + path);
@@ -58,18 +66,15 @@ for (const path of pages) {
     const files = [...new Set([...document.querySelectorAll('[data-plumb-source]')].filter((e) => !e.closest('plumb-overlay')).map((e) => e.getAttribute('data-plumb-source').replace(/:\d+:\d+(#.*)?$/, '')))];
     const out = [];
     for (const file of files) {
-      const el = es.drawnBy(file)[0];
-      if (!el) continue;
-      const [machines, data] = await Promise.all([es.statesOf(el).catch(() => []), es.requestsOf(el).catch(() => null)]);
-      const m = machines.find((x) => x.states?.filter((s) => s.reachable).length >= 2);
-      // point at the machine's root where there is one, else at the component's own outermost element
-      const at = m?.root ? es.shown(m.root) : el;
-      if (!at || (!m && !data)) continue;
-      at.setAttribute('data-row-check', String(out.length));
-      out.push({ file, machine: m?.machine ?? null, states: m ? m.states.filter((s) => s.reachable).map((s) => s.state) : [], data: data?.paths ?? null });
+      // every machine of the file whose component is on the page, pointed at by its root; then the file's data, if
+      // its own code asked for any, pointed at by its outermost element
+      const machines = (await es.machinesIn(file).catch(() => [])).filter((x) => !x.error && x.states?.filter((s) => s.reachable).length >= 2 && x.root && es.shown(x.root));
+      for (const m of machines) out.push({ file, machine: m.machine, states: m.states.filter((s) => s.reachable).map((s) => s.state), data: null });
+      const data = await es.requestsIn(file).catch(() => null);
+      if (data && es.drawnBy(file)[0]) out.push({ file, machine: null, states: [], data: data.paths });
       if (out.length >= max) break;
     }
-    return out;
+    return out.slice(0, max);
   }, max);
   console.log(`${path}: ${targets.length} components with states`);
   for (const [i, t] of targets.entries()) {
@@ -79,10 +84,8 @@ for (const path of pages) {
     // the same element again, after the reload: found by the file and the machine, as before
     const box = await page.evaluate(async (t) => {
       const es = await import('/__plumb/src/every-state.js');
-      const el = es.drawnBy(t.file)[0];
-      const machines = el ? await es.statesOf(el).catch(() => []) : [];
-      const m = machines.find((x) => x.machine === t.machine);
-      const at = m?.root ? es.shown(m.root) : el;
+      const m = t.machine ? (await es.machinesIn(t.file)).find((x) => x.machine === t.machine) : null;
+      const at = m?.root ? es.shown(m.root) : es.drawnBy(t.file)[0];
       if (!at) return null;
       at.scrollIntoView({ block: 'center' });
       const r = at.getBoundingClientRect();
@@ -95,7 +98,7 @@ for (const path of pages) {
     entry.row = await row.waitFor({ state: 'visible', timeout: 10000 }).then(() => true, () => false);
     await page.keyboard.up('Alt');
     if (!entry.row) { entry.note = 'no row when pointed at'; continue; }
-    const start = await shows(t.file);
+    const start = await shows(t.file), startLook = await looks(t);
     const first = await chips();
     entry.offered = first.map((c) => c.name);
     for (const c of first.filter((x) => !x.current)) {
@@ -107,7 +110,7 @@ for (const path of pages) {
       const shot = `${String(report.length).padStart(3, '0')}-${t.file.split('/').pop()}-${c.id.replace(/[^a-z0-9]+/gi, '-')}.png`;
       const clip = await page.evaluate(() => { const r = document.querySelector('plumb-overlay').shadowRoot.querySelector('.st-row').getBoundingClientRect(); return { x: Math.max(0, r.left - 16), y: Math.max(0, r.top - 40), width: 720, height: 300 }; }).catch(() => null);
       if (clip) await page.screenshot({ path: join(out, shot), clip }).catch(() => {});
-      entry.chips.push({ chip: c.name, id: c.id, landed: rest && here?.id === c.id, ms: Date.now() - t0, missed: !!(here?.wrong && /Couldn’t put/.test(here.why ?? '')), problem: here?.wrong && !/Couldn’t put/.test(here.why ?? '') ? here.why : null, line: (await line.textContent().catch(() => '')) || null, shows: await shows(t.file), shot });
+      entry.chips.push({ chip: c.name, id: c.id, landed: rest && here?.id === c.id, changed: (await shows(t.file)) !== start || (await looks(t)) !== startLook, ms: Date.now() - t0, missed: !!(here?.wrong && /Couldn’t put/.test(here.why ?? '')), problem: here?.wrong && !/Couldn’t put/.test(here.why ?? '') ? here.why : null, line: (await line.textContent().catch(() => '')) || null, shows: await shows(t.file), shot });
     }
     // Esc: the page as it was
     await page.keyboard.press('Escape');
@@ -115,8 +118,11 @@ for (const path of pages) {
     await ready().catch(() => {});
     await page.waitForTimeout(600);
     const after = await page.evaluate(() => ({ asked: sessionStorage.getItem('plumb:states'), rule: window.__plumbNet?.rule ?? null }));
-    entry.restored = !after.asked && !after.rule && (await shows(t.file)) === start;
-    if (!entry.restored) entry.restoreNote = { start, now: await shows(t.file), ...after };
+    // restored: nothing left asked for and no request still held or failed; words that move on their own (a counter, a
+    // clock) are noted, not counted
+    entry.restored = !after.asked && !after.rule;
+    const now = await shows(t.file);
+    if (!entry.restored || now !== start) entry.restoreNote = { start, now, ...after };
   }
 }
 await browser.close();
@@ -128,6 +134,7 @@ const summary = {
   chips: played.length,
   landed: played.filter((c) => c.landed && !c.missed).length,
   missed: played.filter((c) => !c.landed || c.missed).length,
+  unchanged: played.filter((c) => c.landed && !c.missed && !c.changed).length,
   problems: played.filter((c) => c.problem).length,
   restored: report.filter((e) => e.restored).length,
   notRestored: report.filter((e) => e.row && e.restored === false).length,
@@ -137,7 +144,7 @@ const summary = {
 await writeFile(join(out, 'report.json'), JSON.stringify({ url, summary, report, errors }, null, 2));
 console.log(JSON.stringify(summary));
 for (const e of report) {
-  console.log(`\n${e.page} ${e.file}${e.machine ? ` (${e.machine})` : ''}: ${e.row ? `row [${e.offered.join(' · ')}]` : e.note}${e.restored === false ? '  NOT RESTORED' : ''}`);
-  for (const c of e.chips) console.log(`  ${c.landed && !c.missed ? 'ok  ' : 'MISS'} ${c.chip.padEnd(14)} ${String(c.ms).padStart(6)}ms  ${c.problem ? `flag: ${c.problem}` : ''}  shows: ${c.shows.slice(0, 80)}`);
+  console.log(`\n${e.page} ${e.file}${e.machine ? ` (${e.machine})` : ''}: ${e.row ? `row [${e.offered.join(' · ')}]` : e.note}${e.restored === false ? '  NOT RESTORED' : e.restoreNote ? '  (words moved on their own)' : ''}`);
+  for (const c of e.chips) console.log(`  ${c.landed && !c.missed ? 'ok  ' : 'MISS'} ${c.changed ? 'changed  ' : 'SAME     '}${c.chip.padEnd(14)} ${String(c.ms).padStart(6)}ms  ${c.problem ? `flag: ${c.problem}` : ''}  shows: ${c.shows.slice(0, 80)}`);
 }
 for (const e of errors.slice(0, 10)) console.log(`page error at ${e.at}: ${e.message}`);

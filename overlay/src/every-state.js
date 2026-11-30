@@ -175,7 +175,9 @@ async function play(m, state) {
   const steps = [];
   for (const step of s.path ?? []) steps.push(await take(step, m.actions ?? []));
   await settle(m.root ? shown(m.root) : null);
-  const phase = !!m.states.length && typeof holds(m, m.initial) === 'boolean';
+  // a phase is a value one hook holds (`'copied'`): read back. A state made of flags (`down over`) is no hook's value: it
+  // is played, not read back
+  const phase = m.states.some((s) => holds(m, s.state) === true);
   const reached = phase ? holds(m, state) : null;
   return { machine: m.machine, state, steps, reached };
 }
@@ -230,7 +232,11 @@ export async function requestsIn(file) {
   // folder of the project (its last two parts at least)
   const tails = files.flatMap((f) => { const parts = f.split('/'); return parts.slice(0, -1).map((_, i) => `/${parts.slice(i).join('/')}`).filter((t) => t.split('/').length > 2); });
   const paths = [];
-  for (const r of n.requests.filter((x) => x.method === 'GET')) {
+  // data, the kind a person waits for and reads: an answer in JSON or text, not a font, a picture or a sound the code
+  // fetched to draw with
+  const asset = /\.(woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico|mp3|mp4|webm|wav|ogg|wasm|glb|gltf)$/i;
+  const data = (r) => !asset.test(r.path) && (!r.type || /json|text\/plain|xml|graphql|csv|ndjson|event-stream/i.test(r.type));
+  for (const r of n.requests.filter((x) => x.method === 'GET' && data(x))) {
     r.owner ??= outermost(r.stack);
     const src = await r.owner;
     if (src && tails.some((t) => src.includes(t)) && !paths.includes(r.path)) paths.push(r.path);
