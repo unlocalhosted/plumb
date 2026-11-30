@@ -100,6 +100,7 @@ const CSS = `
   .fold { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1px var(--pl-instrument), 0 0 0 2px var(--pl-halo); }
   /* the roles view: each piece outlined in its role's hue; the legend a row of the overlay's pills */
   .rl { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1.5px var(--c), 0 0 0 2.5px var(--pl-halo); }
+  .rl.dash { box-shadow: 0 0 0 1px var(--pl-halo); border: 1.5px dashed var(--c); }
   .legend { position: fixed; left: 20px; bottom: 20px; display: flex; flex-wrap: wrap; gap: 6px; max-width: min(640px, calc(100vw - 40px)); }
   .legend .pl-pill { position: static; opacity: 1; }
   .off { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in oklab, var(--pl-instrument) 55%, transparent); border-radius: 4px; }
@@ -284,17 +285,18 @@ class ShapeView {
     this.#fresh(); this.#restore(); this.#clearModes();
     if (this.#phase !== 'roled') { this.#light(); return; }
     const layer = this.#layer, doc = this.#win.document; layer.setAttribute('data-mode', 'roles');
-    // the roles in the reading's order (headings by level, body, other text, links, controls), the overlay's hues in
-    // turn; past six, the rest share a quiet outline
-    const order = (this.#last?.roles?.list ?? []).map((r) => r.name), by = new Map();
+    // A role takes its hue from what it is (visual-language.md, the hue table): headings are type, sky; other text is
+    // words, lilac; links and controls are what you press, pink. Within a kind the first role is drawn solid and the
+    // rest dashed, so Body and smaller text are told apart without a hue that means something else.
+    const list = this.#last?.roles?.list ?? [], order = list.map((r) => r.name), kindOf = new Map(list.map((r) => [r.name, r.kind])), by = new Map();
     for (const x of this.#roles.values()) (by.get(x.role) ?? by.set(x.role, []).get(x.role)).push(x.el);
-    const names = [...by.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b)), HUES = ['sky', 'coral', 'mint', 'butter', 'lilac', 'pink'];
+    const names = [...by.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b)), HUE = { heading: 'sky', text: 'lilac', link: 'pink', control: 'pink' }, seen = new Set();
     const legend = doc.createElement('div'); legend.className = 'legend';
-    names.forEach((name, k) => {
-      const hue = HUES[k], c = hue ? (hue === 'butter' ? 'var(--pl-butter-line)' : `var(--pl-${hue})`) : 'color-mix(in oklab, var(--pl-instrument) 45%, transparent)';
-      for (const el of by.get(name).slice(0, 400)) { const b = this.#box(el); if (!b.w || !this.#shown(el)) continue; const e = doc.createElement('div'); e.className = 'rl'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)};--c:${c}`; layer.append(e); }
-      const chip = doc.createElement('span'); chip.className = 'pl-pill'; chip.dataset.hue = hue ?? 'sky'; chip.textContent = `${name} · ${by.get(name).length}`; if (!hue) chip.style.opacity = '.6'; legend.append(chip);
-    });
+    for (const name of names) {
+      const kind = kindOf.get(name) ?? 'text', hue = HUE[kind] ?? 'lilac', first = !seen.has(hue); seen.add(hue);
+      for (const el of by.get(name).slice(0, 400)) { const b = this.#box(el); if (!b.w || !this.#shown(el)) continue; const e = doc.createElement('div'); e.className = first ? 'rl' : 'rl dash'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)};--c:var(--pl-${hue})`; layer.append(e); }
+      const chip = doc.createElement('span'); chip.className = 'pl-pill'; chip.dataset.hue = hue; chip.textContent = `${name} · ${by.get(name).length}${first ? '' : ' · dashed'}`; legend.append(chip);
+    }
     const back = doc.createElement('span'); back.className = 'pl-pill'; back.dataset.hue = 'sky'; back.textContent = 'R to go back'; legend.append(back);
     this.#hud.append(legend);
     this.#arm();
