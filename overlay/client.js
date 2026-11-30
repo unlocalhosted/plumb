@@ -33,6 +33,8 @@ window.__plumb = {
         return { ...health, hydrated };
       }
       if (health?.status === 'failed') throw new Error(health.diagnostic ?? 'Plumb failed to start.');
+      // read and stopped on the project (it waits for a file to be saved): not ready, and waiting would never end
+      if (health?.status === 'invalid') throw new Error(health.diagnostic ?? health.failure?.message ?? 'Plumb cannot read this project until a file is saved.');
       await new Promise(r => setTimeout(r, interval));
     }
   },

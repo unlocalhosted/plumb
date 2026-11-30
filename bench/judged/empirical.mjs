@@ -80,6 +80,8 @@ try {
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, bypassCSP: true });
       await page.route('**/__plumber__/**', (r) => { const f = join(src, decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); try { r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); } catch { r.fulfill({ status: 404, body: '' }); } });
       await page.goto(address, { waitUntil: 'load', timeout: 60000 }); await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {}); await still(page, 1500);
+      // at rest, as the reading takes the page: anything moving that will stop (an entrance) has stopped
+      for (let k = 0; k < 40 && await page.evaluate(() => document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity))).catch(() => false); k++) await page.waitForTimeout(500);
 
       // 5: each colour token against the browser's own computed colour of a piece in that role (through a canvas, as
       // the browser itself turns oklch and the rest into sRGB)
@@ -93,7 +95,7 @@ try {
           const ref = tokens.textColor?.[slug(x.role)]?.$value; if (!ref || x.look !== s.roles.list.find((r) => r.name === x.role)?.looks?.[0]?.look) continue;
           const tok = tokens.color?.[ref.slice(7, -1)]?.$value; if (!tok) continue;
           const want = [1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), got = rgb(getComputedStyle(x.el).color);
-          out.checked++; if (want.some((v, k) => Math.abs(v - got[k]) > 1)) out.off.push({ role: x.role, token: tok.hex, page: got });
+          out.checked++; if (want.some((v, k) => Math.abs(v - got[k]) > 1)) out.off.push({ role: x.role, token: tok.hex, page: got, look: x.look.split('|').slice(0, 4).join(','), text: (x.el.textContent ?? '').trim().slice(0, 30), tag: x.el.localName });
           if (out.checked >= 40) break;
         }
         return out;
