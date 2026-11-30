@@ -85,14 +85,16 @@ try {
 
       // 5: each colour token against the browser's own computed colour of a piece in that role (through a canvas, as
       // the browser itself turns oklch and the rest into sRGB)
-      row.colours = await page.evaluate(async (tokens) => {
+      // (the token file was written from the reading, so a token is held against pieces of the look the reading put first:
+      // a second reading of a page that moves can rank its looks otherwise)
+      row.colours = await page.evaluate(async ({ tokens, first }) => {
         const { survey } = await import('/__plumber__/shape/survey.js'); const s = survey(window, location.host, { live: true });
         const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
         const rgb = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
         const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         const out = { checked: 0, off: [] };
         for (const x of s.roleEls) {
-          const ref = tokens.textColor?.[slug(x.role)]?.$value; if (!ref || x.look !== s.roles.list.find((r) => r.name === x.role)?.looks?.[0]?.look) continue;
+          const ref = tokens.textColor?.[slug(x.role)]?.$value; if (!ref || x.look !== first[x.role]) continue;
           const tok = tokens.color?.[ref.slice(7, -1)]?.$value; if (!tok) continue;
           // letters painted with a gradient show its stops, not their colour: the token must be one of the stops
           let painted = []; const st = getComputedStyle(x.el);
@@ -102,7 +104,7 @@ try {
           if (out.checked >= 40) break;
         }
         return out;
-      }, tk.doc ?? {});
+      }, { tokens: tk.doc ?? {}, first: Object.fromEntries(R.map((r) => [r.name, r.looks?.[0]?.look])) });
 
       // 6: faint text, and text said to be fine, measured in the pixels
       const pieces = await page.evaluate(async () => {
@@ -179,7 +181,10 @@ try {
         const wait0 = (ms) => new Promise((r) => setTimeout(r, ms)), noise = new Set();
         for (let k = 0; k < 4; k++) { const a = styles(); await wait0(1800); for (const [e, s] of a) if (OWN.map((p) => e.style?.getPropertyValue(p) ?? '').join('|') !== s) noise.add(e); }
         const now = (e) => OWN.map((p) => e.style?.getPropertyValue(p) ?? '').join('|');
-        const diffs = (a) => [...a].filter(([e, s]) => e.isConnected && !noise.has(e) && now(e) !== s).map(([e, s]) => `${e.localName}.${String(e.className).slice(0, 24)} ${s.slice(0, 40)} → ${now(e).slice(0, 40)}`);
+        // The view writes a transition only with its own spring (a linear() curve) and puts the old one back; a change
+        // to the transition alone that carries no such curve is the page retiming its own fades (seen on two pages)
+        const own = (e, s) => { const was = s.split('|'), is = now(e).split('|'), k = OWN.indexOf('transition'); return was.some((v, j) => j !== k && v !== is[j]) || /linear\(/.test(is[k]); };
+        const diffs = (a) => [...a].filter(([e, s]) => e.isConnected && !noise.has(e) && now(e) !== s && own(e, s)).map(([e, s]) => `${e.localName}.${String(e.className).slice(0, 24)} ${s.slice(0, 40)} → ${now(e).slice(0, 40)}`);
         const same = (a) => diffs(a).length;
         const host = () => document.querySelector('[data-plumber-shape]')?.shadowRoot, marks = () => host()?.querySelectorAll('.rl, .fold, .left, .off, .stop, .act').length ?? 0;
         const wait = (ms) => new Promise((r) => setTimeout(r, ms)), key = (k) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
