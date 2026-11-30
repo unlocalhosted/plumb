@@ -33,12 +33,16 @@ const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
 // half seconds on a page that never changed, and nine on one that blinks.)
 export const still = (page, hold) => page.evaluate((hold) => new Promise((done) => {
   const count = () => document.querySelectorAll('body *').length, end = Date.now() + 20000;
+  // A page that says it is busy is not done, however still it holds: a part marked aria-busy, a progress bar, or a
+  // page that is little more than a status message ("Loading…"). (A loading screen held still for longer than the
+  // hold on the owner's app, and was read as the page.)
+  const busy = () => !!document.querySelector('[aria-busy="true"], [role="progressbar"]') || (count() < 40 && !!document.querySelector('[role="status"]'));
   let last = count(), since = Date.now(), fresh = since; const seen = new Set([last]);
   const look = () => {
     const n = count(), now = Date.now();
-    if (n !== last) { last = n; since = now; }
+    if (n !== last || busy()) { last = n; since = now; }
     if (!seen.has(n)) { seen.add(n); fresh = now; }
-    if (now - since >= hold || now - fresh >= 2 * hold || now >= end) done(); else setTimeout(look, 100);
+    if (now >= end || (!busy() && (now - since >= hold || now - fresh >= 2 * hold))) done(); else setTimeout(look, 100);
   };
   look();
 }), hold).catch(() => {});
@@ -60,12 +64,40 @@ export async function lend(page) {
 
 // Where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed. `d` is a
 // reading with `shot` (and `again`, a moment later) of the first screen, and `tall` its height.
-export function seenAt(d) {
-  let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.says?.[i] ?? d.shape.texts[i], named: d.shape.names?.[i] ?? null })).filter((u) => u.y < d.tall && u.y + u.h > 0 && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
-  // a thing that can be pressed stands for the words and pictures inside it
+// the text, the pictures and the things that can be pressed, between two heights of the page; a thing that can be
+// pressed stands for the words and pictures inside it
+function thingsIn(d, top, bottom) {
+  let things = d.shape.units.map((u, i) => ({ ...u, i, text: d.shape.says?.[i] ?? d.shape.texts[i], named: d.shape.names?.[i] ?? null })).filter((u) => u.y < bottom && u.y + u.h > top && (u.kind === 'text' || u.kind === 'picture' || (u.kind === 'box' && PRESS.has(u.does))));
   const press = things.filter((t) => t.kind === 'box'), inside = (t, b) => t.x >= b.x - 1 && t.y >= b.y - 1 && t.x + t.w <= b.x + b.w + 1 && t.y + t.h <= b.y + b.h + 1;
   for (const b of press) { const held = things.filter((t) => t !== b && t.kind !== 'box' && inside(t, b)); if (!b.text) b.text = held.find((t) => t.text)?.text ?? null; for (const t of held) t.gone = true; }
-  things = things.filter((t) => !t.gone);
+  return things.filter((t) => !t.gone);
+}
+
+// The main action among some things (section 30): a filled button with words whose fill stands out at 3:1 from what is
+// behind it, drawn once or twice among `all` (a filled button repeated down a list belongs to the list); of several,
+// the one standing out most. → { act, filled, pressed } with `act` and each of `filled` as { t, k }
+function mainOf(d, things, all = things) {
+  const roleOf = (t) => d.shape.roleOf?.[t.i] ?? null, lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, ground = d.ground ?? '#ffffff';
+  const pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does) && (t.kind === 'box' || t.kind === 'picture' || /^(Link|Control)/.test(roleOf(t) ?? '')));
+  const fillOf = (t) => (lookOf(t) ?? '').split('|')[1]?.replace(/\/\d+%$/, '') || null, stands = (t) => contrast(fillOf(t), d.shape.groundOf?.[t.i] ?? ground) ?? 0;
+  const strong = (t) => roleOf(t) === 'Button, filled' && stands(t) >= 3, alike = (t) => all.filter((u) => strong(u) && lookOf(u) === lookOf(t)).length;
+  const filled = pressed.filter(({ t }) => strong(t) && alike(t) <= 2), act = filled.reduce((a, x) => (!a || stands(x.t) > stands(a.t) || (stands(x.t) === stands(a.t) && x.t.w * x.t.h > a.t.w * a.t.h) ? x : a), null);
+  return { act, filled, pressed };
+}
+
+// The main action of each screen down the page (section 38), from the drawing alone: the eye's reading needs a
+// screen's pixels, and only the first is taken. A long page asks for one action a screen at most, or none.
+export function actionsDown(d) {
+  const tall = d.screen ?? 900, reach = d.reach ?? tall, all = thingsIn(d, -Infinity, Infinity), out = [];
+  for (let k = 0, top = 0; top < reach && k < 40; k++, top += tall) {
+    const here = all.filter((t) => t.y + t.h / 2 >= top && t.y + t.h / 2 < top + tall), { act, filled } = mainOf(d, here, all);
+    out.push({ screen: k + 1, what: act ? act.t.text ?? act.t.named ?? null : null, filled: filled.length, others: filled.filter((x) => x !== act).map((x) => x.t.text ?? x.t.named ?? null) });
+  }
+  return out;
+}
+
+export function seenAt(d) {
+  const things = thingsIn(d, 0, d.tall);
   if (things.length < 3) return null;
   const p = pull(png(d.shot)), share = shares(p, things), order = stops(p, things, 5), second = d.again ? stops(pull(png(d.again)), things, 5) : order, sum = (f) => things.reduce((s, t, k) => s + (f(t) ? share[k] : 0), 0);
   const texts = things.filter((t) => t.kind === 'text' && t.size), head = texts.length ? texts.reduce((a, t) => (t.size > a.size ? t : a)) : null;
@@ -76,19 +108,9 @@ export function seenAt(d) {
   // clear focus gives a number near one; a screen where nothing leads gives a number near how many things it has.
   // The page's main action (section 30). Fluent 2: "Only use one primary button in a layout for the most important
   // action"; Android's TV buttons: "The more important the action is, the more emphasis its button should have", and
-  // a filled button has "the most visual impact". So the main action is a filled button with words, and one the
-  // first screen draws once or twice: a filled button repeated down a list (three or more alike) is that list's.
-  // Its emphasis is how far its fill stands from what is behind it: at 3:1 or more (what WCAG 2, 1.4.11, asks of a
-  // part of an interface told apart) it is high; a fill barely off the ground is a tonal button, not a main action.
-  // Of several, the one standing out most. Then two views are set side by side: what the drawing says is the main
-  // action, and what the pixels pull to. It should pull harder than anything else that can be pressed.
-  const lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, ground = d.ground ?? '#ffffff';
-  // what can be pressed, as an action: a pressable box or picture, or text that is itself a link or a control (a
-  // sentence with a link in it is a sentence)
-  const pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does) && (t.kind === 'box' || t.kind === 'picture' || /^(Link|Control)/.test(roleOf(t) ?? '')));
-  const fillOf = (t) => (lookOf(t) ?? '').split('|')[1]?.replace(/\/\d+%$/, '') || null, stands = (t) => contrast(fillOf(t), d.shape.groundOf?.[t.i] ?? ground) ?? 0;
-  const filledAll = pressed.filter(({ t }) => roleOf(t) === 'Button, filled' && stands(t) >= 3), alike = (x) => filledAll.filter((y) => lookOf(y.t) === lookOf(x.t)).length;
-  const filled = filledAll.filter((x) => alike(x) <= 2), act = filled.reduce((a, x) => (!a || stands(x.t) > stands(a.t) || (stands(x.t) === stands(a.t) && x.t.w * x.t.h > a.t.w * a.t.h) ? x : a), null);
+  // a filled button has "the most visual impact". See mainOf. Then two views are set side by side: what the drawing
+  // says is the main action, and what the pixels pull to. It should pull harder than anything else that can be pressed.
+  const { act, filled, pressed } = mainOf(d, things);
   const action = act && { what: act.t.text ?? null, named: act.t.named, box: { x: act.t.x, y: act.t.y, w: act.t.w, h: act.t.h }, stop: order.findIndex((o) => o.thing === act.k) + 1, share: share[act.k], filled: filled.length, others: filled.filter((x) => x !== act).map((x) => x.t.text ?? x.t.named ?? null),
     louder: pressed.filter((x) => x !== act && share[x.k] > share[act.k]).sort((a, b) => share[b.k] - share[a.k]).map((x) => ({ what: x.t.text ?? x.t.named ?? null, role: roleOf(x.t), times: share[x.k] / Math.max(share[act.k], 1e-9) })) };
   const on = share.reduce((n, v) => n + v, 0), spread = on > 0 ? 2 ** share.reduce((h, v) => (v > 0 ? h - (v / on) * Math.log2(v / on) : h), 0) : null;
@@ -142,7 +164,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   let data, narrow = null;
   data = await readAt(width, !!picture); if (narrowWidth) narrow = await readAt(narrowWidth);
   const larger = textSize ? await readAt(width, false, textSize) : null;
-  { const t = Date.now(); data.eye = seenAt(data); data.times.eye = Date.now() - t; } delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
+  { const t = Date.now(); data.eye = seenAt(data); data.times.eye = Date.now() - t; } data.actions = actionsDown(data); delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
   // --picture <name>: the reading drawn over the page itself. <name>-recipe.png is the whole page with the lines its
   // things keep (blue where they start, green where they are centred, violet where they end), its columns as bands,
   // and each miss outlined in red with what it is off by. <name>-eye.png is the first screen with the pull as a red
@@ -651,6 +673,17 @@ export function formatShape(data) {
     if (e.main && e.main.what !== e.head?.what) out.push(`  The page's ${e.main.role} ("${cut(e.main.what)}") is ${e.main.stop ? `stop ${e.main.stop}` : 'not among the first five stops'}.`);
     out.push(...actionLines(e, name, cut));
   }
+  // the main action of each screen down the page (section 38)
+  const AD = data.actions ?? [];
+  if (AD.length > 1) {
+    out.push('', `MAIN ACTIONS DOWN THE PAGE  (one screen at a time, ${AD.length} screens; from the drawing, not the pixels)`);
+    // runs of screens with none are said together
+    for (let k = 0; k < AD.length; k++) {
+      const a = AD[k];
+      if (!a.what && !a.filled) { let e = k; while (e + 1 < AD.length && !AD[e + 1].what && !AD[e + 1].filled) e++; out.push(`  ${e > k ? `Screens ${a.screen} to ${AD[e].screen}` : `Screen ${a.screen}`}: no button drawn as a main action.`); k = e; continue; }
+      out.push(`  Screen ${a.screen}: ${a.what ? `"${cut(a.what, 34)}"` : 'a filled button with no words'}${a.filled > 1 ? `, and ${a.filled - 1} more drawn as main actions (${a.others.map((w) => (w ? `"${cut(w, 20)}"` : 'one with no words')).join(', ')})` : ''}.`);
+    }
+  }
   if (data.larger) {
     const L = data.larger, grew = (r) => (r.from ? r.to / r.from : 1);
     out.push('', `WITH LARGER TEXT  (the browser's text size set to ${L.size}px, as a person can set it)`);
@@ -682,6 +715,7 @@ export function formatShape(data) {
   if (B) short.push(`  It takes ${aScreen(B, data)} bits a screen to write this page down (${num(B.bits)} in all, ${each(B.bits, every(data))} a thing); its lines, steps and copies save ${Math.round(B.saves * 100)}% of what its places and spaces would take with none.`);
   if (data.eye) { const e = data.eye, first = e.stops[0], as = first.role ? `, ${/^[AEIOU]/.test(first.role) ? 'an' : 'a'} ${first.role.toLowerCase().replace(/^heading/, 'heading')}` : ''; short.push(`  The eye goes first to ${name(first)}${as}${e.main ? (e.main.stop === 1 ? `, which is the page's ${e.main.role}` : `; the page's ${e.main.role} ("${cut(e.main.what, 30)}") is ${e.main.stop ? `stop ${e.main.stop}` : 'not among the first five stops'}`) : e.head ? (e.head.stop === 1 ? ', which is also its largest text' : `; the largest text ("${cut(e.head.what, 30)}") is ${e.head.stop ? `stop ${e.head.stop}` : 'not among the first five stops'}`) : ''}.${e.spread ? ` The pull on the first screen is spread as if ${e.spread.places} things pulled equally, of ${e.spread.of}.` : ''}`); }
   if (data.eye) { const a = actionLines(data.eye, name, cut)[0]; if (a) short.push(a); }
+  if (AD.length > 1) { const has = AD.filter((a) => a.what || a.filled).length, many2 = AD.filter((a) => a.filled > 1); short.push(`  Down the page, ${has} of its ${AD.length} screens ${has === 1 ? 'draws' : 'draw'} a main action${many2.length ? `; screen ${many2.map((a) => a.screen).join(', ')} ${many2.length === 1 ? 'draws' : 'draw'} more than one` : ''}.`); }
   if (data.larger) { const L = data.larger; short.push(L.under.length || L.swapped.length ? `  With the text size set to ${L.size}px, ${[...L.under.map((u) => `${u.name} becomes ${u.same ? 'the same size as' : 'smaller than'} the body`), ...L.swapped.map(([a, b]) => `${a} becomes smaller than ${b}`)].join('; ')}.` : `  With the text size set to ${L.size}px, the order of its roles holds.`); }
   if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
   out.splice(out.indexOf('') + 1, 0, 'IN SHORT', ...short, '');

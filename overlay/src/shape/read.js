@@ -262,14 +262,24 @@ export function pieces(win, site, seen) {
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
   // A box is pressable when it is a link or a control, is inside one, or holds one that covers nearly all of it.
   // Not read: a link stretched over a card by a pseudo-element, and how large the box is.
+  const boxEls = new Set((seen?.units ?? []).map((u, i) => (u.kind === 'box' ? seen.els[i].el : null)).filter(Boolean));
   seen?.units.forEach((u, i) => {
     if (u.kind !== 'box') return;
     // its own size, not the part of it that shows: a sheet cut by the window is still the whole link
     const el = seen.els[i].el, st = win.getComputedStyle(el), own = el.getBoundingClientRect(), area = own.width * own.height;
     let [role, carrier] = roleOf(el), link = carrier;
     if (role === 'plain') for (const c of el.querySelectorAll(CARRIER)) { const r = c.getBoundingClientRect(); if (r.width * r.height >= area * 0.8) { [role] = roleOf(c); link = c; break; } }
-    // a small box inside a large link (a tag on a card that is one link) is a part of that link, not a thing to press
-    else if (carrier && carrier !== el) { const r = carrier.getBoundingClientRect(); if (area < r.width * r.height * 0.8) role = 'part'; }
+    // A small box inside a large link (a tag on a card that is one link) is a part of that link, not a thing to press:
+    // when the link, or a drawn box in it round this one, is itself drawn. A box that nothing drawn holds is the link's
+    // own drawing when it also holds the link's words, however much larger the link is (a button padded out to a 44px
+    // place to press). An icon's tile in a row that is one link holds none of the row's words, and is a part.
+    else if (carrier && carrier !== el) {
+      const r = carrier.getBoundingClientRect(), said = (e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (area < r.width * r.height * 0.8) {
+        const own = said(carrier).length > 0 && said(el).length >= said(carrier).length * 0.9;
+        if (!own) role = 'part'; else for (let e = el.parentElement; e && carrier.contains(e); e = e.parentElement) if (boxEls.has(e)) { role = 'part'; break; }
+      }
+    }
     if (blended(el)) return;
     const raw = colour(st.backgroundColor), fill = raw[3] ? `${hex(raw)}${raw[3] < 250 ? `/${Math.round(raw[3] / 2.55)}%` : ''}` : '';
     const edge = parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none' ? `${Math.round(parseFloat(st.borderTopWidth) * 10) / 10}px ${hex(colour(st.borderTopColor))}` : '';
