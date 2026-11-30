@@ -75,6 +75,15 @@ reserved.)
   stays on for 5 minutes between checks (journey entry 213). Still open from it: the first check still pays the
   start (about 24 s on cal.com), and the four extra views share one slow Next dev server (37 s together).
 
+- **Twenty's people page doesn't finish its read in 120 s (2026-11-30).** About 1,000 elements, each asking a chain
+  of questions one after another (where it's written, its reading, its classes), each a round trip of about 100 ms
+  through the dev server: the read waits 87 s while plumber's server works 34 s, and reads 389-488 elements. Fewer,
+  bigger questions per element is the fix (journey entry 214; `PLUMBER_TIME=1` shows the plumb:wait-* marks).
+- **The dock asks for readiness on every page load (2026-11-30).** Its answer needs the whole-app report and runs on
+  the dev server's own thread: on Twenty one took 165 s, every other question waited behind it, and the dev server's
+  memory climbed to 4.7 GB. Page checks skip it; a person's own browser still asks. Ask it once the whole-app report
+  is ready, and keep the answer small.
+
 - **The shape engine, beyond its first build (2026-11-27).** In the bench and not in plumber. Not reached: the
   meaning of words (which thing matters most), the page in a second state (under the pointer, a tab pressed,
   scrolled), balance and proportion, a row cut off by the window, list bullets off the text's line, "nearly alike".

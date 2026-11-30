@@ -9249,6 +9249,52 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   whole-app work. In Open gaps.
 - **Media hooks:** the start-up timer across four checks in a row (23 s, then 0.6, 1.1, 0.01).
 
+### 214. Plumber's server on a big app holds under 1 GB (2026-11-30)
+
+- **The itch:** Twenty's dev server sat at 5.1 GB with plumber in it. The owner: "bruh but 5gb isn't acceptable why do
+  you think we will ask user to install the plumber and give us 5 gb ?". Then: "keep bringing it down".
+- **How we found it:** a gauge first, because single readings swung from 1.6 to 3.3 GB between runs of the same code:
+  the lowest steady memory over a minute after start-up, with every thread collecting its garbage before it reports
+  (`PLUMBER_MEMORY=1`, `node --expose-gc`). Then per-thread heaps, V8's own statistics, memory at the end of each
+  start-up phase, and the process's memory map. Several guesses were wrong on the way: the C allocator's pools, the
+  resolvers' caches and the collection threads each turned out small; and one 568 MB "peak" was the breakdown itself,
+  serializing every field to weigh it.
+- **The system behind it:** plumber's server was built for speed with nothing holding it to a memory budget, and the
+  costs piled up out of sight, mostly outside the JavaScript heaps the usual tools report:
+  - oxc's raw-transfer mode reuses large buffers, and every page they ever touched stays resident: about 1.8 GB.
+  - choosing which files are yours parsed all of Twenty's modules in full just to read their import lines, and each
+    parse hands its syntax tree over as one long text: 1.85 GB at the peak.
+  - V8 sized each thread's young space by the machine and kept it reserved: 607 MB of heap around 330 MB of live data.
+  - the engine kept the text of all 25,072 files it watches (107 million characters), and read them all at once.
+- **What we changed:** raw transfer is off; the file choice reads import paths with a small lexer (it agrees with oxc
+  on every one of Twenty's 7,783 modules); each session thread's young space is capped at 8 MB; the engine keeps a
+  scan's texts only while it runs and reads 64 files at a time; collection uses two threads, not four; oxc's
+  allocator hands freed memory back.
+- **The proof:** on Twenty, settled memory 3.35-3.42 GB before, 756-792 MB after; the start-up peak 3.1 GB before,
+  1.87 GB after. With Twenty's own dev server around it, the whole process idles at 1.45 GB, against 5.1 GB. Start-up
+  takes about 45 s instead of 37 s (raw transfer was the speed). Questions are answered as fast: 130 at once in 309 ms
+  capped against 329 ms uncapped. The targeted session tests pass on vm-agent (37 of 37).
+- **Twenty's slow reads, found on the way:** each page a check opens asked for the dock's readiness list, whose answer
+  needs the whole-app report; 22 of them in one check, one taking 165 s, with every other question waiting behind
+  them, and memory climbing back to 4.7 GB. A page check's pages now skip it (nobody sees the dock there). The
+  overlay also asked again for answers it had: 334 index questions for 76 files and 311 for 139 places, because
+  answers were kept 2 s; a check keeps them for the read. And every page waited its full 35 s to go quiet, because
+  Twenty keeps a stream open; a stream now counts as done once its headers say so.
+- **And the class questions:** each `classes` answer listed the file's imports by parsing every module up to six
+  imports away, again for every question; on Twenty's people page that was 37 of 51 s for 60 questions. The listing's
+  own hop limit also marked the trace as cut short, so 159 of 230 answers came back empty. The files now come from the
+  import graph the component analysis already resolved: 230 real questions take a median 28 ms instead of about
+  845 ms, none is cut short, and 40 class names are placed in code instead of 18. `places` also checks only the files
+  it names, where it checked all 25,072.
+- **Results on Twenty's pages:** the settings page's whole check takes 71 s with a complete read in 21 s (231-241 s
+  and an incomplete read this morning), 25 findings. The people page's check takes 161 s and reads 389-488 elements in
+  its 120 s, against 264-280 s and 25-28 elements; it still doesn't finish.
+- **What's left on the people page:** the read waits 87 of its 120 s with element readings in flight, while plumber's
+  server is busy for 34 s of it. Each element asks a chain of questions one after another (where it's written, its
+  reading, its classes), each a round trip of about 100 ms through Twenty's dev server. The next step is fewer,
+  bigger questions per element. In Open gaps.
+- **Media hooks:** the memory table (3.4 GB to 0.78 GB); the 22 readiness answers stacked against the read.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11263,9 +11309,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
-- **Twenty's page reads wait on something that isn't plumber's own work** (2026-11-30): the people page never
-  settles within 120 s and reads a different number of elements each run; the settings page idles 90 s. Not diagnosed
-  ([entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)).
+- **Twenty's people page still doesn't finish in 120 s** (2026-11-30): each element asks a chain of questions one
+  after another, about 100 ms a round trip through Twenty's dev server; the reader waits 87 s while the server works
+  34 s. Fewer, bigger questions per element is the next step ([entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)).
+- **The dock asks for readiness on every page load** (2026-11-30): its answer needs the whole-app report, which held
+  every other question for up to 165 s on Twenty and lifted the dev server's memory. Page checks skip it now; a
+  person's own browser does not.
 - **Wrong notes on a real app.** Of 38 wrong findings on crafting-ui, 30 are fixed (entries 143 and 144), 2 were my misjudgement, 6 remain. On algorecall 22 of 153 read were wrong; all 22 are fixed (entries 147 and 149) ([entry 145](#145-scoring-every-check-on-algorecall-2026-11-26), [entry 147](#147-drawings-are-not-the-page-2026-11-26)). [Entry 141](#141-scoring-every-check-on-crafting-ui-2026-11-26), [entry 143](#143-fixing-four-causes-of-wrong-notes-2026-11-26), [entry 144](#144-the-last-five-kinds-of-wrong-note-2026-11-26)
 - **The footer's count is a recording.** It has to be recorded again (`node web/scripts/findings.mjs`, with the dev server up) whenever the homepage changes, and nothing enforces that yet. It was read at 1280px, in light, at rest ([entry](#87-the-footer-is-a-demo-on-our-own-faults-2026-11-22)).
 - **The release checks live outside the repo.** The width sweep, the drawing check and the script that plays the footer are one session's temporary files, so the next deploy starts without them.
@@ -11323,6 +11372,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Plumber's server on a big app holds under 1 GB: Twenty settles at 756-792 MB instead of 3.35-3.42 GB, and its
+  dev server idles at 1.45 GB with plumber in it, not 5.1 GB. [Entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)
+- Page checks on Twenty finish where they gave up: the settings page in 71 s with every element read (231-241 s and
+  an incomplete read before), and class questions are answered from the import graph, placing twice as many names.
+  [Entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)
 - Alt over a component shows a row of its states; a click puts the real component in that state on your own page,
   and plumber marks a failure that looks like success. [Entry 19](#19-the-states-row-puts-every-state-on-the-element-2026-11-30)
 - The states row shows a component's data states (Loading, Nothing yet, Couldn't load) and says when it vanishes on a
