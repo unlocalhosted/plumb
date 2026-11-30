@@ -51,8 +51,13 @@ async function site(t, { extra = '' } = {}) {
   // a theme write reloads the page: a read that lands mid-reload is asked again once the page is back
   const styleOf = async (id) => {
     for (let i = 0; ; i++) {
-      try { return await page.evaluate((id) => { const cs = getComputedStyle(document.getElementById(id)); return { size: cs.fontSize, lh: cs.lineHeight, ls: cs.letterSpacing, weight: cs.fontWeight, transform: cs.textTransform, cls: document.getElementById(id).className }; }, id); }
-      catch (error) { if (i > 60 || !/Execution context was destroyed|Target closed|navigation/.test(error.message)) throw error; await page.waitForTimeout(500); }
+      // the page back but the app not rendered yet (a slow machine) is the same as mid-reload: asked again
+      try {
+        const read = await page.evaluate((id) => { const el = document.getElementById(id); if (!el) return null; const cs = getComputedStyle(el); return { size: cs.fontSize, lh: cs.lineHeight, ls: cs.letterSpacing, weight: cs.fontWeight, transform: cs.textTransform, cls: el.className }; }, id);
+        if (read) return read;
+        if (i > 60) throw new Error(`#${id} is not on the page`);
+        await page.waitForTimeout(500);
+      } catch (error) { if (i > 60 || !/Execution context was destroyed|Target closed|navigation/.test(error.message)) throw error; await page.waitForTimeout(500); }
     }
   };
   // the page has stopped reloading: two reads 800 ms apart both land
