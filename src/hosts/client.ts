@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +29,19 @@ export async function overlayClient(module = 'client.js'): Promise<string> {
   // Ship the audited ES modules; an old, untracked overlay/dist bundle must
   // never replace them or silently discard dependency license headers.
   const code = await readFile(new URL('../../overlay/' + module, import.meta.url), 'utf8');
+  if (process.env.PLUMBER_SM_TRACE) await loaded('overlay/' + module);
   return process.env.PLUMBER_SM_TRACE && module.endsWith('.js') ? recorded(module, code) : code;
+}
+
+// With PLUMBER_SM_TEST (scripts/test.mjs), each overlay module a test's page loads is written once to
+// <PLUMBER_SM_TRACE>/loads.jsonl, so `sm affected` knows which tests reach a changed module that holds no machine.
+const loads = new Set<string>();
+async function loaded(file: string): Promise<void> {
+  const test = process.env.PLUMBER_SM_TEST;
+  const dir = process.env.PLUMBER_SM_TRACE;
+  if (!test || !dir || loads.has(file)) return;
+  loads.add(file);
+  try { await mkdir(dir, { recursive: true }); await appendFile(join(dir, 'loads.jsonl'), JSON.stringify({ file, test }) + '\n'); } catch { /* a load record is a hint for test selection, never a reason to fail serving */ }
 }
 
 // PLUMBER_SM_TRACE=<folder>: every step the overlay's machines take is recorded and posted back (sm spec 17), to be
