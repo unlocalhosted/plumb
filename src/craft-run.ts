@@ -323,12 +323,12 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
     // a kept server answers one address; when it serves this app under another loopback name, that name is used, so a
     // slow 'localhost' (taken as 127.0.0.1 on a busy machine) never throws away the 24 s the server cost to start
     const base = await (await import('./page-server.js')).keptAlias(options.root, await reachable(options.url));
+    headlessRun(browser); // before the first page: the page asking whether plumber is installed asked for readiness too
     if (!await timed(null, 'loads-overlay', () => loadsOverlay(browser, new URL(options.routes[0] ?? '/', base).href))) {
       process.stderr.write('Plumber isn\'t set up in this app\'s dev server, so the check brings its own copy into its own browser. Your app isn\'t changed.\n');
       stopOwn = await timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base));
     }
     if (options.proof || options.only?.length) proofRun(browser, options.proof?.without ?? [], options.only);
-    headlessRun(browser);
     for (const route of options.routes) {
       const url = new URL(route, base).href;
       // motion on: a page loaded with reduced motion hides every animation from every rule

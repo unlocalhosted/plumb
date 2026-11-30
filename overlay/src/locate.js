@@ -309,7 +309,9 @@ async function indexOf(source, options) {
     // a file changes under a running page: the next question reads the index again
     // "outside your source" is not kept even for a moment: adding the file to `source` (setup's own fix) must show at
     // the next click
-    pending.then((answer) => { if (answer?.untracked) { if (indexes.get(key) === pending) indexes.delete(key); } else setTimeout(() => { if (indexes.get(key) === pending) indexes.delete(key); }, 2000); }, () => indexes.delete(key));
+    // A page check (globalThis.__plumbCheck) edits nothing while it reads, so its answers are kept for the read: with
+    // 2 s, Twenty's people page asked 334 indexes for 76 files, one at a time behind everything else (2026-11-30)
+    pending.then((answer) => { if (answer?.untracked) { if (indexes.get(key) === pending) indexes.delete(key); } else if (!globalThis.__plumbCheck) setTimeout(() => { if (indexes.get(key) === pending) indexes.delete(key); }, 2000); }, () => indexes.delete(key));
   }
   return pending;
 }

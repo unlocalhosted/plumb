@@ -704,8 +704,11 @@ export class Session extends EventEmitter {
   private async settledRead<T>(method: string, params: object): Promise<T> {
     do {
       const local = method === 'site' || method === 'why' || method === 'edits' || method === 'classes';
-      const query = local ? [(params as { file: string }).file] : undefined;
-      if (query) await this.readableSource(query[0]!);
+      // places names its files: those, their inputs and what they depend on are checked, not the whole project (each
+      // of 75 places in one read of Twenty's people page checked all 25,072 files, every other question behind it)
+      const query = local ? [(params as { file: string }).file] : method === 'places' ? (params as { files: string[] }).files : undefined;
+      if (query && local) await this.readableSource(query[0]!);
+      const checking = performance.now();
       try { if (!this.batchRead) await this.reconcile(query); }
       catch (error) {
         const as = (params as { as?: string }).as, target = resolve(this.root, as ?? 'src/__plumb_try__.tsx');
@@ -713,7 +716,10 @@ export class Session extends EventEmitter {
         // A valid overlay can repair the sole invalid source for this read.
         // Keep the on-disk diagnostic and the retained project report unchanged.
       }
+      const asking = performance.now();
       const result = await this.request<T>(method, params);
+      // PLUMBER_TIME=1: how long the question's file check and its answer took, apart from any wait in line
+      if (process.env.PLUMBER_TIME) process.stderr.write(`time engine ${method} check ${Math.round(asking - checking)} answer ${Math.round(performance.now() - asking)} files ${query?.length ?? 'all'}\n`);
       // Events received while the worker was answering belong to this read too.
       if (this.batchRead || local || !this.native || !this.inventoryDirty && !this.events.size) return result;
     } while (true);

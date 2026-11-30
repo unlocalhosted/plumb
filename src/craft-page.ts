@@ -73,6 +73,9 @@ function track(page: Page): Flight {
   page.on('request', r => { if (mine(r)) { f.out.add(r); f.last = Date.now(); } });
   const done = (r: import('playwright').Request) => { if (f.out.delete(r)) f.last = Date.now(); };
   page.on('requestfinished', done); page.on('requestfailed', done);
+  // a stream stays open by design (server-sent events, a GraphQL subscription or incremental answer): it counts as
+  // done once its headers say so, or every wait ran its whole limit (Twenty's /metadata held 35 s a page, 2026-11-30)
+  page.on('response', r => { if (/text\/event-stream|multipart\/mixed/i.test(r.headers()['content-type'] ?? '')) done(r.request()); });
   flights.set(page, f);
   return f;
 }

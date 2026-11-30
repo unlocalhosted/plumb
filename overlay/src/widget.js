@@ -67,6 +67,22 @@ import { utility } from './craft-read.js';
 import { Scope } from './scope.js';
 import { readShadow, readMotion, readLayout, showLayout, layoutLines, layoutHost, stepColumns, columnsName, writeRecipe } from './xray-recipes.js';
 
+// One place's reading, shared by every element drawn from it (a list's rows come from one line): asked once, kept 2 s
+// so a file saved under a running page is read again, and for the whole read on a page check's page, which edits
+// nothing (Twenty's people page asked 311 batches for 139 places, 2026-11-30)
+const sites = new Map();
+function siteAt(params, batch) {
+  const key = `${params.file}:${params.line}:${params.column}`;
+  let pending = sites.get(key);
+  if (!pending) {
+    pending = request('site', params, { batch });
+    sites.set(key, pending);
+    const drop = () => { if (sites.get(key) === pending) sites.delete(key); };
+    pending.then((answer) => { if (!answer) drop(); else if (!globalThis.__plumbCheck) setTimeout(drop, 2000); }, drop);
+  }
+  return pending;
+}
+
 const tokensCss = await send(new URL('./tokens.css', import.meta.url)).then((response) => response.text()).catch((error) => {
   console.warn('[plumb] React Plumber could not load its styles, so it stays hidden. Your app is not affected; reload to try again.', error);
   return ':host { display: none !important; }'; // a failed top-level await would be the app’s uncaught error
@@ -1048,7 +1064,7 @@ class PlumbOverlay extends HTMLElement {
     // without the endpoint answers nothing, and the card simply has no text row). Blueprint mode wants the findings
     // only; the edits and text are fetched when a reading is opened.
     const marksOnly = want === 'marks';
-    const [site, edits, text] = await Promise.all([request('site', params, { batch }), marksOnly ? null : request('edits', params), marksOnly ? null : request('text', params).catch(() => null)]);
+    const [site, edits, text] = await Promise.all([siteAt(params, batch), marksOnly ? null : request('edits', params), marksOnly ? null : request('text', params).catch(() => null)]);
     if (!site) return { status: 'error', tag: location.tag, location, message: "React Plumber couldn't read this element." };
     const rendered = element?.getAttribute('class')?.trim();
     // Nothing written here, but the element has classes: they are built in code. Read them where they are written.
