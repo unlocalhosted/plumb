@@ -36,7 +36,21 @@ export const still = (page, hold) => page.evaluate((hold) => new Promise((done) 
   // A page that says it is busy is not done, however still it holds: a part marked aria-busy, a progress bar, or a
   // page that is little more than a status message ("Loading…"). (A loading screen held still for longer than the
   // hold on the owner's app, and was read as the page.)
-  const busy = () => !!document.querySelector('[aria-busy="true"], [role="progressbar"]') || (count() < 40 && !!document.querySelector('[role="status"]'));
+  // A page behind a cover is not done either: one fixed thing under the middle and all four corners of the window,
+  // holding under a tenth of the page's text, is an intro or a loader over a page already built (found by the
+  // empirical run: a portfolio's loader held its element count still for three seconds, and its "P" was read as the
+  // page). A dialog is not a cover; it is the page asking something. Eight seconds at most, so a cookie wall that
+  // never goes costs that and no more.
+  const coverEnd = Date.now() + 8000, at = [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]];
+  const covered = () => {
+    if (Date.now() > coverEnd) return false;
+    const hits = at.map(([x, y]) => document.elementFromPoint(innerWidth * x, innerHeight * y));
+    let cover = hits[0];
+    while (cover && cover !== document.body && getComputedStyle(cover).position !== 'fixed') cover = cover.parentElement;
+    if (!cover || cover === document.body || !hits.every((h) => h && cover.contains(h)) || cover.closest('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return false;
+    return (cover.textContent ?? '').trim().length * 10 < (document.body.textContent ?? '').trim().length;
+  };
+  const busy = () => !!document.querySelector('[aria-busy="true"], [role="progressbar"]') || (count() < 40 && !!document.querySelector('[role="status"]')) || covered();
   let last = count(), since = Date.now(), fresh = since; const seen = new Set([last]);
   const look = () => {
     const n = count(), now = Date.now();
