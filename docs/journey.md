@@ -8684,6 +8684,19 @@ into its own browser. Your app isn't changed.", then the findings.
   type is three typefaces in three weights. A test names faint notes and not disabled buttons.
 - **Media hooks:** the system design page's draft rows beside their 1.8:1.
 
+### 224. Faint text and stray spaces, one key each (2026-11-30)
+
+- **The itch:** the sheet now knew which text is too faint and which spaces miss the step, but only as counts.
+- **How we found it:** the next readings not yet on the page.
+- **The system behind it:** every new reading reached the terminal first and the page later.
+- **What we tried, what we chose and why:** C and S as modes of the live view, and a legend so the keys are found.
+  The first pictures showed marks drawn over the sticky header and a pill on a button's words; marks are now cut
+  off under the page's top bar while it scrolls, and pills take a spot clear of words. S first listed 633px
+  "spaces", which are column offsets; a space now ends at a quarter of the window.
+- **The fix and the proof:** on the problems page S rings the segmented controls, padded 1.5px against a 2.2px
+  step; on the system design page C shows every faint piece is in a disabled row. A test covers both keys.
+- **Media hooks:** the problems page with S on, the two segmented controls ringed.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11280,6 +11293,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   action of every screen and waits out a loading screen (entries 221, 222).
 - `plumber shape --system` says each text role's contrast against WCAG 1.4.3 and writes radius, typeface and weight
   tokens (entry 223).
+- `plumber shape --live`: C rings text too faint to read, S rings spaces off the page's step, and a legend lists the
+  keys (entry 224).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).
