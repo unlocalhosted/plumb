@@ -356,9 +356,17 @@ function jobs(palette) {
 }
 
 // the looks drawn once or twice, each folded into the nearest style of its role (section 33), said in words
-function tidy(text, STYLE) {
-  return folds(text, STYLE).map((f) => (f.why ? { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : 'differs from every style of its role in three things or more: drawn its own way, and left' }
-    : { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to) }));
+// `code`: the page's own folds with their declarations (survey.js), when the reading has them
+function tidy(text, STYLE, code = []) {
+  const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const TOKEN = { 'font-family': 'font', 'font-size': 'size', 'font-weight': 'weight', color: 'color', 'text-decoration-line': null, 'text-transform': null, 'font-style': null };
+  return folds(text, STYLE).map((f) => {
+    if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : 'differs from every style of its role in three things or more: drawn its own way, and left' };
+    // the line to write: each changed property set to the token of the style it takes, and where it is written now
+    const c = code.find((x) => x.from === f.from && x.to === f.to), name = `${slug(f.into)}${f.style ? `-${f.style + 1}` : ''}`;
+    const lines = (c?.changes ?? []).map((x) => `${x.property}: ${x.from} → ${TOKEN[x.property] ? `var(--${name}-${TOKEN[x.property]})` : x.to}${x.written ? `${x.written.from ? `, handed down from ${x.written.from}` : ''}${x.written.inline ? `, on ${x.written.from ? 'its' : 'its own'} style` : `, written by ${x.written.selector} in ${x.written.sheet}`}` : ', the browser\'s own'}`);
+    return { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to), lines, on: c?.on };
+  });
 }
 
 // The page's own design system, written as tokens (section 29). Every primitive gives one part: the roles give the
@@ -432,11 +440,11 @@ export function formatSystem(data) {
   out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);
   // A tidier sheet (section 33): every look drawn once or twice, folded into the style of its role it is nearest to
   // (the fewest of typeface, size, weight and colour to change). Then every piece is drawn with a token.
-  const folds = tidy(text, STYLE);
+  const folds = tidy(text, STYLE, data.folds ?? []);
   if (folds.length) {
     const gain = folds.reduce((n, f) => n + (f.alone ? 0 : f.pieces), 0), into = folds.filter((f) => !f.alone).length;
     out.push(`/* A tidier sheet: ${folds.length} ${folds.length === 1 ? 'look is' : 'looks are'} drawn once or twice. With the ${into} that are one or two changes from a style of their role folded into it, the tokens would draw ${held + gain} of ${all} pieces (${Math.floor((100 * (held + gain)) / all)}%).`);
-    for (const f of folds.slice(0, 10)) out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") ${f.alone ? f.alone : `into ${f.into}, by changing ${f.change}`}`);
+    for (const f of folds.slice(0, 10)) { out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") ${f.alone ? f.alone : `into ${f.into}, by changing ${f.change}`}`); for (const l of f.lines ?? []) out.push(` *       ${l}`); }
     if (folds.length > 10) out.push(` *   and ${folds.length - 10} more`);
     out.push(' * Each is a proposal: a look drawn once may be meant (an accent, a label in a corner). */');
   }

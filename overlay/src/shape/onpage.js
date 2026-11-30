@@ -87,7 +87,7 @@ const CSS = `
   /* bottom left: pages keep their own floating bars in the middle of the foot */
   .say { position: fixed; left: 20px; bottom: 20px; }
   /* in a mode the page's lines step back: the mode is the one thing on the page */
-  .layer[data-mode] :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say)) { display: none; }
+  .layer[data-mode] :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say):not(.role)) { display: none; }
   .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
@@ -114,6 +114,7 @@ class ShapeView {
   #roles = new Map(); // each piece of text's element → { role, size }, and each role → its elements
   #byRole = new Map(); #pointed = null;
   #folds = [];  // the looks drawn once or twice, and the style of their role each would take (roles.js)
+  #code = new Map(); // each piece a fold restyles → what changes in its code, and the rule that writes it now
   #eye = null;  // where the eye goes on the first screen, from the command's pixels (run.js seenAt), or none
   #moves = 0;   // scrolls, resizes and changes to the page so far: only the last of a burst reads the page again
   #count = 0;   // how many elements the page had when it was last read
@@ -149,6 +150,7 @@ class ShapeView {
     this.#roles = new Map((reading.roleEls ?? []).map((x) => [x.el, x])); this.#byRole = new Map();
     for (const x of reading.roleEls ?? []) (this.#byRole.get(x.look) ?? this.#byRole.set(x.look, []).get(x.look)).push(x.el);
     this.#folds = folds(reading.roles?.list ?? []);
+    this.#code = new Map((reading.folds ?? []).flatMap((f) => (f.els ?? []).map((el) => [el, f.changes])));
     const host = doc.createElement('div'), root = host.attachShadow({ mode: 'open' });
     host.setAttribute('data-plumber-shape', '');
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
@@ -292,7 +294,10 @@ class ShapeView {
     const kin = this.#byRole.get(hit.look) ?? [];
     for (const el of kin.slice(0, 300)) { const b = at(el); if (!b.w) continue; const e = doc.createElement('div'); e.className = 'kin'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)}`; layer.append(e); }
     const b = at(hit.el), pill = doc.createElement('span'), wide = doc.documentElement.scrollWidth;
-    pill.className = 'pl-pill role'; pill.dataset.hue = 'sky'; pill.textContent = `${hit.role} · ${Math.round(hit.size * 10) / 10}px${kin.length > 1 ? ` · ${kin.length} drawn alike` : ''}`;
+    // in the tidied page, a piece that took a style says what that is in its code: each property, the value it takes,
+    // and the rule that sets it now
+    const code = this.#phase === 'tidied' && this.#code.get(hit.el);
+    pill.className = 'pl-pill role'; pill.dataset.hue = 'sky'; pill.textContent = code?.length ? code.map((c) => `${c.property}: ${c.to}${c.written?.selector ? ` (now ${c.written.selector})` : c.written?.inline ? ' (now on its style)' : ''}`).join(' · ') : `${hit.role} · ${Math.round(hit.size * 10) / 10}px${kin.length > 1 ? ` · ${kin.length} drawn alike` : ''}`;
     pill.style.cssText = `${b.x + b.w + 10 + 160 <= wide ? `left:${px(b.x + b.w + 10)}` : `right:${px(wide - b.x + 10)}`};top:${px(b.y + Math.min(b.h, 24) / 2 - 10)};opacity:1`;
     layer.append(pill);
   }

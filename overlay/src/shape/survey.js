@@ -31,7 +31,7 @@ import { copies } from './copies.js';
 import { mend } from './mend.js';
 import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
-import { roles } from './roles.js';
+import { roles, folds } from './roles.js';
 
 const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
 const tenth = (v) => Math.round(v * 10) / 10;
@@ -199,6 +199,18 @@ export function survey(win, site, { live = false } = {}) {
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
     // the roles text plays, and headings against their levels (section 24)
     roles: { list: played.roles, order: played.order, torn, views: played.views },
+    // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
+    // the CSS property, its value now and in the style it would take, and the rule that writes it now (code.js)
+    folds: folds(played.roles).filter((f) => f.to).map((f) => {
+      const at = (look) => textRows.find(({ r }) => r.look === look), mine = at(f.from), theirs = at(f.to); if (!mine || !theirs) return null;
+      const el = found.els[mine.i].el, model = found.els[theirs.i].el, a = win.getComputedStyle(el), b = win.getComputedStyle(model);
+      const CSS = ['font-family', 'font-size', 'font-weight', 'color', 'text-decoration-line', 'text-transform', 'font-style'];
+      const p = f.from.split('|'), q = f.to.split('|');
+      // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it
+      const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < 12; e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
+      const changes = CSS.map((property, j) => (p[j] !== q[j] ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
+      return { from: f.from, to: f.to, into: f.into, style: f.style, on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(live ? { els: textRows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+    }).filter(Boolean),
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved,
