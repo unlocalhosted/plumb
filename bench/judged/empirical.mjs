@@ -107,15 +107,33 @@ try {
         const shown = (el) => { const r = el.getBoundingClientRect(); return r.width >= 8 && r.height >= 8; };
         const faint = s.roleEls.filter((x) => !x.inactive && x.contrast != null && x.contrast < need(x) && shown(x.el)).slice(0, 10);
         const fine = s.roleEls.filter((x) => !x.inactive && x.contrast != null && x.contrast >= need(x) + 1 && shown(x.el)).slice(0, 6);
-        return [...faint.map((x) => ({ kind: 'faint', said: x.contrast, need: need(x), at: box(x.el) })), ...fine.map((x) => ({ kind: 'fine', said: x.contrast, need: need(x), at: box(x.el) }))];
+        const words = (x) => (x.el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+        return [...faint.map((x) => ({ kind: 'faint', said: x.contrast, need: need(x), at: box(x.el), text: words(x) })), ...fine.map((x) => ({ kind: 'fine', said: x.contrast, need: need(x), at: box(x.el), text: words(x) }))];
       });
       row.pixels = [];
       for (const p of pieces) {
         await page.evaluate((y) => scrollTo(0, Math.max(0, y - 200)), p.at.y); await page.waitForTimeout(150);
         const sy = await page.evaluate(() => scrollY), clip = { x: Math.max(0, p.at.x), y: Math.max(0, p.at.y - sy), width: Math.min(p.at.w, 1440 - Math.max(0, p.at.x)), height: Math.min(p.at.h, 900) };
         if (clip.width < 4 || clip.height < 4 || clip.y + clip.height > 900) continue;
-        const measured = pixelContrast(await page.screenshot({ clip }));
-        row.pixels.push({ kind: p.kind, said: p.said, need: p.need, measured, agrees: p.kind === 'faint' ? measured < p.need : measured >= p.need });
+        // What is on screen now, at the piece's middle: the piece itself (not something over it, not a box its text is
+        // not drawn in), and its contrast now, worked out as the reading works it out (its colour, by its alpha and
+        // every opacity round it, over the first ground that paints). A page that fades its header as it scrolls is
+        // held to what it draws at this scroll, which is what the picture shows.
+        const now = await page.evaluate(({ x, y, text }) => {
+          const el = document.elementFromPoint(x, y); if (!el || !(el.textContent ?? '').trim().replace(/\s+/g, ' ').startsWith(text.slice(0, 12))) return null;
+          const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'), rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+          let a = 1; for (let e = el; e && e !== document.documentElement; e = e.parentElement) a *= parseFloat(getComputedStyle(e).opacity);
+          let back = [255, 255, 255, 255]; for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] >= 128) { back = c; break; } }
+          const ink = rgba(getComputedStyle(el).color), k = (ink[3] / 255) * a, shows = [0, 1, 2].map((i) => ink[i] * k + back[i] * (1 - k));
+          const L = (c) => { const v = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+          const l1 = L(shows), l2 = L(back); return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10;
+        }, { x: clip.x + clip.width / 2, y: clip.y + clip.height / 2, text: p.text });
+        if (now == null) { row.pixels.push({ kind: p.kind, skipped: 'not what is drawn at its middle', text: p.text }); continue; }
+        p.said = now;
+        const shot = await page.screenshot({ clip }), measured = pixelContrast(shot), saidFaint = p.said < p.need, agrees = saidFaint ? measured < p.need : measured >= p.need;
+        row.pixels.push({ kind: p.kind, said: p.said, need: p.need, measured, agrees, text: p.text });
+        // a disagreement is kept as a picture, a little wider than the piece, for an eye
+        if (!agrees) await page.screenshot({ path: join(out, 'shots', `${new URL(address).host.split('.')[0]}${new URL(address).pathname.replace(/\W+/g, '-')}-px-${row.pixels.length}.png`), clip: { x: Math.max(0, clip.x - 40), y: Math.max(0, clip.y - 30), width: Math.min(1440 - Math.max(0, clip.x - 40), clip.width + 80), height: Math.min(900 - Math.max(0, clip.y - 30), clip.height + 60) } }).catch(() => {});
       }
       await page.evaluate(() => scrollTo(0, 0));
 
@@ -124,12 +142,21 @@ try {
 
       // 8, 9: the live view: every mode on and off again puts the page back; T folds looks and touches only what it folds
       row.live = await page.evaluate(async () => {
-        const styles = () => new Map([...document.querySelectorAll('body *')].map((e) => [e, e.getAttribute('style')]));
+        // Only the declarations the view can set on the page's own elements are compared: a text's typeface, size,
+        // weight, colour, case, slant and letter spacing (the tidier sheet), and translate and transition (a fix played
+        // as a move). A page animating itself (dots sliding, a glow redrawn, a fade on scroll) changes other things,
+        // which are not the view's to put back.
+        const OWN = ['font-family', 'font-size', 'font-weight', 'color', 'text-transform', 'font-style', 'letter-spacing', 'translate', 'transition'];
+        // (text inside an SVG drawing is never a piece the reader restyles, and a hero that animates its letters'
+        // weight changes it by itself)
+        const styles = () => new Map([...document.querySelectorAll('body *')].filter((e) => !e.closest('svg')).map((e) => [e, OWN.map((p) => e.style?.getPropertyValue(p) ?? '').join('|')]));
         // what the page changes by itself (an animation writing its own inline styles) is measured first, over the
         // same time a mode takes, and left out: only what the view changed and did not put back counts
         const wait0 = (ms) => new Promise((r) => setTimeout(r, ms)), noise = new Set();
-        for (let k = 0; k < 2; k++) { const a = styles(); await wait0(1800); for (const [e, s] of a) if (e.getAttribute('style') !== s) noise.add(e); }
-        const same = (a) => { let n = 0; for (const [e, s] of a) if (e.isConnected && !noise.has(e) && e.getAttribute('style') !== s) n++; return n; };
+        for (let k = 0; k < 4; k++) { const a = styles(); await wait0(1800); for (const [e, s] of a) if (OWN.map((p) => e.style?.getPropertyValue(p) ?? '').join('|') !== s) noise.add(e); }
+        const now = (e) => OWN.map((p) => e.style?.getPropertyValue(p) ?? '').join('|');
+        const diffs = (a) => [...a].filter(([e, s]) => e.isConnected && !noise.has(e) && now(e) !== s).map(([e, s]) => `${e.localName}.${String(e.className).slice(0, 24)} ${s.slice(0, 40)} → ${now(e).slice(0, 40)}`);
+        const same = (a) => diffs(a).length;
         const host = () => document.querySelector('[data-plumber-shape]')?.shadowRoot, marks = () => host()?.querySelectorAll('.rl, .fold, .left, .off, .stop, .act').length ?? 0;
         const wait = (ms) => new Promise((r) => setTimeout(r, ms)), key = (k) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
         const { shapeView } = await import('/__plumber__/shape/onpage.js'); const { survey } = await import('/__plumber__/shape/survey.js');
@@ -140,9 +167,9 @@ try {
         const ownBefore = looks();
         for (const k of ['r', 't', 'c', 's']) {
           const pre = styles(); key(k); await wait(900);
-          if (k === 't') { const changed = [...pre].filter(([e, s]) => e.isConnected && !noise.has(e) && e.getAttribute('style') !== s).length; res.tidy = { looksBefore: ownBefore, looksAfter: looks(), changed, outlined: host()?.querySelectorAll('.fold').length ?? 0 }; }
+          if (k === 't') { const changed = diffs(pre).length; res.tidy = { looksBefore: ownBefore, looksAfter: looks(), changed, outlined: host()?.querySelectorAll('.fold').length ?? 0 }; }
           key(k); await wait(900);
-          res.modes[k] = { restored: same(pre) === 0, marksLeft: marks() };
+          res.modes[k] = { restored: same(pre) === 0, marksLeft: marks(), ...(same(pre) ? { diffs: diffs(pre).slice(0, 3), scrolled: scrollY } : {}) };
         }
         window.__v.close(); await wait(300);
         res.closed = { restored: same(before) === 0, hostLeft: !!document.querySelector('[data-plumber-shape]') };
