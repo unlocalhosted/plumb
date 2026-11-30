@@ -258,9 +258,19 @@ async function loadsOverlay(browser: Browser, url: string): Promise<boolean> {
  * Only plumber's own headless browser sees it; the app and its files are not touched.
  */
 async function carryOverlay(browser: Browser, root: string, base: string): Promise<() => Promise<void>> {
-  const { serve } = await import('./session/server.js');
-  // page: no discovery file is written, so a server the person runs later isn't refused, and nothing is left behind
-  const daemon = await serve({ root, overlay: true, origin: new URL(base).origin, port: 0, page: true });
+  // Kept between checks (page-server.ts): reading the whole project took about 24 s on cal.com, on every check.
+  // PLUMBER_KEEP_MS=0 keeps the old way, a server inside this check that ends with it.
+  let daemon: { info: { port: number; token: string }; close(): Promise<void> };
+  const { keepFor, keptServer } = await import('./page-server.js');
+  if (keepFor() > 0) {
+    const kept = await keptServer(root, new URL(base).origin);
+    if (kept.started) process.stderr.write(`Plumber's server stays on for ${Math.round(keepFor() / 60_000)} minutes after this check, so the next one starts at once.\n`);
+    daemon = { info: kept.server, close: async () => {} };
+  } else {
+    const { serve } = await import('./session/server.js');
+    // page: no discovery file is written, so a server the person runs later isn't refused, and nothing is left behind
+    daemon = await serve({ root, overlay: true, origin: new URL(base).origin, port: 0, page: true });
+  }
   const client = `http://127.0.0.1:${daemon.info.port}/__plumb/client.js`;
   // Before the page's first script: lift React's cap on recorded creation lines, as plumb() does where it is installed.
   // Brought in later, the overlay found a big page already drawn past 10,000 elements, and which elements lost their
