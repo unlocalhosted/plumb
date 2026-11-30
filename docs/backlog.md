@@ -205,6 +205,9 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   6. The Next host doesn't run the early script, so requests sent as the page loads aren't seen there.
   7. Not tried on real pages: an XMLHttpRequest, two components sharing a client, every state of every component on
      crafting-ui's pages, a Next app, and the test files these changes reach.
+  All seven done the same day (journey, state chapter, entry 21), with three more the checks found: a page claimed its
+  child's request, the row stayed on an outer component, and webpack's stack frames weren't read. Still open: the
+  copy controls on crafting-ui fail in the colour of success (crafting-ui's to fix, not plumber's).
 
 ### Blueprint
 

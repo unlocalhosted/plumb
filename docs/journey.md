@@ -9692,6 +9692,38 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   (answered after 3 s) isn't offered; several requests in one component share one set of chips.
 - **Media hooks:** the reviews at Loaded, Loading, Nothing yet, and Couldn't load with the coral line.
 
+### 21. The states row, fixed and tried for real before it ships (2026-11-30)
+
+- **The itch:** the owner, before the push: "please note down all the fixes you have to do and do it first before
+  pushing and do empirical testing".
+- **How we found it:** the list was written first (backlog, states row): six faults known from building it, and the
+  places it had never been tried. Then a check that uses the row as a person does: Alt held over each component with
+  states, every chip clicked with the real pointer, what the page shows read back, then Esc.
+- **The system behind it:** the row had been checked by eye on one or two components at a time, each time on the
+  component it was built for. A fault that only shows with a second component nearby, a shared client, another host
+  or an installed package could not show up that way.
+- **What we fixed:** a timer the app set while a state was held couldn't be cleared by the app; a state's look was kept
+  across code changes; a state asked for stayed asked for on any page of the tab; Esc did nothing while a state was
+  still playing; a component took every request made through a client file it shared with others; the Next host didn't
+  run the early script. Then what the check found on its first run: the page's root claimed its child's request, and
+  the row stayed on the outer component when the pointer moved into one nested inside it, so Reviews' chips played the
+  page root's request and the reviews never changed. Writing the host test also showed that the package didn't ship
+  the early script, so an installed plumber would have failed to start on Vite.
+- **The fix and the proof:** the row check (`bench/states/row-check.mjs`) on the fixture: 6 of 6 states landed and changed
+  the component, Esc restored both, and only Reviews (which vanishes on failure) is flagged. On crafting-ui, run on
+  vm-agent over 6 pages: the first run reached the font requests and wrongly failed the icon's pressed and hover states;
+  after fixing those, 12 of 12 states landed and changed the component, 5 of 5 restored, no page errors. Three flags
+  stand, all true: each copy control's failure wears the same colour as its success. The new host test
+  (`e2e/states-row-hosts.test.mjs`, plumber installed from its package) failed on Next with webpack: its stack frames
+  hold brackets, which the frame pattern stopped at. Fixed, it passes on Next 16 with Turbopack and with webpack and on
+  Vite 8. The test files the commits reach (199) ran on vm-agent: 194 passed. Of the 5 that failed, 3 wait for the dock,
+  which another session's change hid at rest while that session updates its tests; the sidecar test passed when run
+  again on a quieter box; the fifth was the webpack fault above.
+- **Also changed:** only data gets network states (JSON or text), so a font or picture fetched to draw with isn't
+  offered; a state made of flags is played and not read back; the check records whether each state changed how the
+  component looks.
+- **Media hooks:** the check's picture per chip (`bench/states/out/`, local).
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11224,6 +11256,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   and plumber marks a failure that looks like success. [Entry 19](#19-the-states-row-puts-every-state-on-the-element-2026-11-30)
 - The states row shows a component's data states (Loading, Nothing yet, Couldn't load) and says when it vanishes on a
   failure. [Entry 20](#20-the-states-row-learns-the-network-2026-11-30)
+- The states row was tried on every component with states on six crafting-ui pages and on Next 16 (Turbopack, webpack)
+  and Vite 8 from the package, and the faults that turned up were fixed. [Entry 21](#21-the-states-row-fixed-and-tried-for-real-before-it-ships-2026-11-30)
 - On an app without plumber in its dev server, the page check's own server stays on for 5 minutes, so the next
   check starts in about a second instead of about 24 s on cal.com.
   [Entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)
