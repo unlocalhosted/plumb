@@ -178,9 +178,11 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   undo, so those links are not yet checked against real runs; the engine's machines are not recorded.
 - Tests chosen by the tables (2026-11-30, sm 19; journey, state chapter, entry 15): recorded runs now name their test
   file and the overlay modules each test loaded; `sm coverage` lists the edges no test takes and `sm affected` the
-  tests a change needs. Not wired yet: `scripts/test.mjs` does not run `affected` by itself, and the map is only as
-  fresh as the last recorded run of every browser test. A change to engine code (`src/`) still means every test,
-  because the engine's loads are not recorded.
+  tests a change needs. Wired (2026-11-30): `--changed` in `scripts/test.mjs` and `scripts/test-remote.sh` drops the
+  browser files the test map (`.test-map/`, from the last recorded run of every browser file) shows a change cannot
+  reach. Open: the map covers browser files only, so CLI and host files still go by area; it is refreshed only when
+  someone runs `PLUMB_SM_TRACE=1 scripts/test-remote.sh browser`; an overlay change still picks about 40 of 46 files,
+  because almost every page loads the whole overlay.
 - Deferred from the same plan, each a task of its own: drafting tables from recorded runs (a sidecar-bound machine's
   writes are not recorded yet); reading `useReducer` and XState machines; conformance always on while developing,
   shown in the overlay; random walks through the model that drive the real app on a fixed time budget.
