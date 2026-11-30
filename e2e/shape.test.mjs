@@ -22,7 +22,7 @@
 //     view outlines the main action (34); at a larger text size it rings the headings that fall under the body, and
 //     a phone's width goes back to the window's own (36)
 //   - each screen down a page says its main action; the sheet writes the spaces, shadows and motion the code
-//     declares (37, 38); a page that says it is loading is waited for
+//     declares (37, 38); a page that says it is loading is waited for; --tokens writes it as W3C Design Tokens (43)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -338,6 +338,21 @@ test('the live view rings faint text and the spaces written off the step, and pu
   assert.ok(ring, await page.evaluate(() => document.querySelector('[data-plumber-shape]').shadowRoot.querySelector('.say')?.textContent));
   await page.keyboard.press('s'); await page.waitForTimeout(300);
   assert.equal((await marks()).left, 0);
+});
+
+test('--tokens writes the system as a W3C Design Tokens file, with roles pointing at shared tokens', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', `${url}scale`, '--tokens']);
+  assert.equal(r.code, 0, r.stderr);
+  // a format another tool reads: its $type and $value, and references in braces
+  const d = JSON.parse(r.stdout);
+  assert.deepEqual(d.font.body, { $type: 'fontFamily', $value: 'system-ui' });
+  assert.equal(d.typography.body.$type, 'typography');
+  assert.deepEqual(d.typography.body.$value.fontSize, { value: 0.875, unit: 'rem' });
+  assert.equal(d.typography.body.$value.fontFamily, '{font.body}');
+  assert.equal(d.typography['heading-2'].$value.fontWeight, '{fontWeight.600}');
+  assert.equal(d.textColor.body.$value, '{color.text}');
+  assert.deepEqual(d.color.text.$value, { colorSpace: 'srgb', components: [0.11, 0.122, 0.141], hex: '#1c1f24' });
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

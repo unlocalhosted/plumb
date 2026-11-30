@@ -10,5 +10,7 @@ export function shapeSite(browser: import('playwright').Browser, ask: Omit<Shape
 export function formatSite(site: { pages: ShapeReading[]; across: Record<string, unknown> }): string;
 /** The page's own design system, as CSS custom properties with comments. */
 export function formatSystem(reading: ShapeReading): string;
+export function formatTokens(reading: ShapeReading): string;
+export function pooled(site: { pages: ShapeReading[]; across: Record<string, unknown> }): ShapeReading | null;
 export function formatSiteSystem(site: { pages: ShapeReading[]; across: Record<string, unknown> }): string;
 export function formatShape(reading: ShapeReading): string;

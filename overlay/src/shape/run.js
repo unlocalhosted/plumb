@@ -332,7 +332,14 @@ export function formatSite(site) {
 // pages say differently (a heading level drawn two ways, shared words drawn apart) is said at the end, as departures
 // from the sheet, page by page.
 export function formatSiteSystem(site) {
-  const read = site.pages.filter((p) => p.things); if (!read.length) return '/* Nothing is drawn on any of these pages. */\n';
+  const merged = pooled(site); if (!merged) return '/* Nothing is drawn on any of these pages. */\n';
+  const read = site.pages.filter((p) => p.things), path = (a) => { try { return new URL(a).pathname; } catch { return a; } }, list = merged.roles.list;
+  return siteSheet(site, merged, read, path, list);
+}
+
+// several pages' readings pooled into one, for one sheet (section 32) or one token file (section 43)
+export function pooled(site) {
+  const read = site.pages.filter((p) => p.things); if (!read.length) return null;
   const path = (a) => { try { return new URL(a).pathname; } catch { return a; } };
   const names = new Map();
   for (const p of read) for (const r of p.roles?.list ?? []) {
@@ -356,6 +363,10 @@ export function formatSiteSystem(site) {
   const shadows = pool('shadows', (x) => x.value).sort((a, b) => a.inset - b.inset || a.lift - b.lift), motion = pool('motion', (x) => `${x.ms}|${x.ease}`).sort((a, b) => b.n - a.n);
   const foldCode = []; for (const p of read) for (const f of p.folds ?? []) if (!foldCode.some((g) => g.from === f.from && g.to === f.to)) foldCode.push({ ...f, on: `${f.on} on ${path(p.address)}` });
   const merged = { spacing, shadows, motion, folds: foldCode, things: read.reduce((n, p) => n + p.things, 0), address: `${read.length} pages of ${new URL(read[0].address).host} (${read.map((p) => path(p.address)).join(', ')})`, roles: { list }, recipe: { ...most.recipe, steps: { across: [...steps.across], down: [...steps.down] } }, misses: { sizes: [], edges: [] } };
+  return merged;
+}
+
+function siteSheet(site, merged, read, path, list) {
   let out = formatSystem(merged).replace(' * Each value is the one that role uses most on this page. */', ' * Each value is the one that role uses most over all these pages. */');
   const A = site.across, dep = [];
   if (A.scales?.length) dep.push(`their type is counted ${A.scales.length} ways (${A.scales.map((x) => `${x.scale ? (x.scale.kind === 'ratio' ? `a ${x.scale.step} ratio` : `${x.scale.step}px steps`) : 'no scale'} on ${x.pages.map(path).join(', ')}`).join('; ')})`);
@@ -366,6 +377,70 @@ export function formatSiteSystem(site) {
   for (const x of A.shared.slice(0, 6)) dep.push(`"${x.text.slice(0, 30)}" is drawn ${new Set(x.looks.map((l) => l.look)).size} ways across the pages`);
   out += dep.length ? `/* Departures from this sheet: ${dep.join('; ')}. */\n` : '/* Every page keeps this sheet: each heading level, and every piece of text the pages share, is drawn alike on each. */\n';
   return out;
+}
+
+// A colour as the W3C Design Tokens format writes one (2025.10): sRGB components from 0 to 1, its alpha, its hex. From
+// what a browser computes: #hex, rgb(), rgba(), oklab() and oklch(), the last two through Björn Ottosson's published
+// matrices from OKLab to linear sRGB.
+function srgb(c) {
+  c = (c ?? '').trim(); let r, g, b, a = 1, m;
+  const gamma = (x) => Math.min(1, Math.max(0, x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055));
+  const lab = (L, A, B) => { const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, mm = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s].map(gamma); };
+  const num = (v, whole = 1) => (v.endsWith('%') ? (parseFloat(v) / 100) * whole : parseFloat(v));
+  if ((m = /^#([0-9a-f]{3,8})$/i.exec(c))) { const h = m[1].length <= 4 ? m[1].split('').map((x) => x + x).join('') : m[1]; [r, g, b] = [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16) / 255); if (h.length === 8) a = parseInt(h.slice(6, 8), 16) / 255; }
+  else if ((m = /^rgba?\(([^)]+)\)$/.exec(c))) { const p = m[1].split(/[\s,/]+/).filter(Boolean); [r, g, b] = p.slice(0, 3).map((v) => num(v, 255) / 255); if (p[3]) a = num(p[3]); }
+  else if ((m = /^(oklab|oklch)\(([^)]+)\)$/.exec(c))) { const [main, alpha] = m[2].split('/'), p = main.trim().split(/\s+/); const L = num(p[0]); let A, B; if (m[1] === 'oklch') { const C = num(p[1], 0.4), h = (parseFloat(p[2]) * Math.PI) / 180; A = C * Math.cos(h); B = C * Math.sin(h); } else { A = num(p[1], 0.4); B = num(p[2], 0.4); } [r, g, b] = lab(L, A, B); if (alpha) a = num(alpha.trim()); }
+  else return null;
+  const hex = `#${[r, g, b].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`, round = (v) => Math.round(v * 1000) / 1000;
+  return { colorSpace: 'srgb', components: [r, g, b].map(round), ...(a < 1 ? { alpha: round(a) } : {}), hex };
+}
+
+// The page's system as a W3C Design Tokens file (section 43, format 2025.10, read on designtokens.org): the same
+// roles and names as the CSS sheet, each a token with its $type, and every role pointing at the shared tokens by
+// reference ({font.body}). Line height is a number times the size, as the format says; letter spacing a dimension.
+export function formatTokens(data) {
+  if (!data.things) return `${JSON.stringify({ $description: `Nothing is drawn at ${data.address}.` }, null, 2)}\n`;
+  const R = data.roles?.list ?? [], root = data.recipe?.root || 16, slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const dim = (pxv) => ({ value: +(pxv / root).toFixed(4), unit: 'rem' }), text = R.filter((x) => x.kind !== 'box' && x.kind !== 'picture');
+  const out = { $description: `The design system ${data.address} draws, read from the page by plumber shape. Each value is the one its role uses most.`, color: {}, font: {}, fontWeight: {}, typography: {}, textColor: {} };
+  // colours by job, as the sheet names them
+  const palette = new Map(), use = (hex, as, words = 1) => { if (!hex) return null; if (!palette.has(hex)) palette.set(hex, { key: hex, users: [], uses: [] }); palette.get(hex).uses.push({ as, words }); return palette.get(hex); };
+  const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3)].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
+  const colourOf = new Map(styles.map((s) => [s.name, use((s.l.look ?? '').split('|')[3], s.x.kind === 'link' ? 'link' : s.x.kind === 'heading' ? 'heading' : 'text', s.l.pieces)]));
+  for (const x of R.filter((r) => r.kind === 'box' && r.name !== 'Shape')) { const [, fill, edge] = (x.looks[0].look ?? '').split('|'); if (fill) use(fill.replace(/\/(\d+)%$/, (m2, v) => Math.round(Number(v) * 2.55).toString(16).padStart(2, '0')), x.name.startsWith('Button') ? 'accent' : 'surface', x.pieces); if (edge) use(edge.split(' ')[1], 'border', x.pieces); }
+  jobs(palette);
+  const job = (c) => c.name.replace(/^--color-/, '');
+  for (const [hex, c] of palette) { const v = srgb(hex); if (v) out.color[job(c)] = { $type: 'color', $value: v }; }
+  // typefaces by job, weights by number, then each role's type and colour by reference
+  const fam = (l) => (l.look ?? '').split('|')[0], bodyFam = fam(text.find((x) => x.name === 'Body')?.looks[0] ?? text[0]?.looks[0] ?? {}), headFam = fam(text.find((x) => x.kind === 'heading')?.looks[0] ?? {});
+  const families = new Map(); let others = 0;
+  for (const f of [bodyFam, headFam, ...styles.map((s) => fam(s.l))]) if (f && !families.has(f)) families.set(f, f === bodyFam ? 'body' : f === headFam ? 'heading' : /mono|code|consol|courier/i.test(f) && ![...families.values()].includes('mono') ? 'mono' : `${++others}`);
+  for (const [f, j] of families) out.font[j] = { $type: 'fontFamily', $value: f };
+  for (const s of styles) {
+    const [f, , w] = (s.l.look ?? '').split('|'), size = s.l.size ?? s.x.size, lead = s.l.leading ?? s.x.leading, track = s.l.tracking ?? s.x.tracking ?? 0;
+    out.fontWeight[w] = { $type: 'fontWeight', $value: Number(w) };
+    out.typography[s.name] = { $type: 'typography', $description: s.name === slug(s.x.name) ? s.x.name : `${s.x.name}, another style (${s.l.pieces} pieces)`,
+      $value: { fontFamily: families.has(f) ? `{font.${families.get(f)}}` : f, fontSize: dim(size), fontWeight: `{fontWeight.${w}}`, lineHeight: lead ? +(lead / size).toFixed(3) : 1.2, letterSpacing: dim(Math.abs(track) >= 0.05 ? track : 0) } };
+    const c = colourOf.get(s.name); if (c) out.textColor[s.name] = { $type: 'color', $value: `{color.${job(c)}}` };
+  }
+  // the code's spaces, corners, shadows and motion, as the sheet reads them
+  const S = data.spacing, ss = S?.scale;
+  if (S?.values?.length) { out.space = {}; const top = [...S.values].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([v]) => v).filter((v) => !ss || !ss.off.includes(v)).sort((a, b) => a - b); for (const v of top) out.space[ss?.kind === 'steps' ? String(+(v / ss.step).toFixed(2)).replace('.', '_') : String(Math.round(v))] = { $type: 'dimension', $value: dim(v) }; }
+  const RD = data.radii; if (RD && (RD.values.length || RD.round)) { out.radius = {}; RD.values.forEach(([v], k) => { out.radius[String(k + 1)] = { $type: 'dimension', $value: dim(v) }; }); if (RD.round) out.radius.full = { $type: 'dimension', $value: { value: 9999, unit: 'px' } }; }
+  const shadowOf = (v) => v.split(/,(?![^(]*\))/).map((layer) => { const colour = /^(rgba?|oklch|oklab)\([^)]*\)|^#[0-9a-f]+/i.exec(layer.trim())?.[0], n = (layer.replace(colour ?? '', '').match(/-?[\d.]+px/g) ?? []).map(parseFloat); return { color: srgb(colour) ?? srgb('#000000'), offsetX: { value: n[0] ?? 0, unit: 'px' }, offsetY: { value: n[1] ?? 0, unit: 'px' }, blur: { value: n[2] ?? 0, unit: 'px' }, spread: { value: n[3] ?? 0, unit: 'px' }, ...(/inset/.test(layer) ? { inset: true } : {}) }; });
+  const SH = data.shadows ?? []; if (SH.length) { out.shadow = {}; SH.filter((x) => !x.inset).forEach((x, k) => { out.shadow[String(k + 1)] = { $type: 'shadow', $value: shadowOf(x.value) }; }); SH.filter((x) => x.inset).forEach((x, k) => { out.shadow[`inner-${k + 1}`] = { $type: 'shadow', $value: shadowOf(x.value) }; }); }
+  const MO = data.motion ?? [];
+  if (MO.length) {
+    out.duration = {}; out.easing = {};
+    // the keywords' curves, as CSS Easing defines them
+    const KEY = { ease: [0.25, 0.1, 0.25, 1], linear: [0, 0, 1, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] };
+    for (const m of MO) out.duration[String(m.ms)] = { $type: 'duration', $value: { value: m.ms, unit: 'ms' } };
+    const eases = new Map(); for (const m of MO) eases.set(m.ease, (eases.get(m.ease) ?? 0) + m.n);
+    [...eases].sort((a, b) => b[1] - a[1]).forEach(([e], k) => { const c = KEY[e] ?? /^cubic-bezier\(([^)]+)\)$/.exec(e)?.[1].split(',').map(Number); if (c?.length === 4) out.easing[KEY[e] ? e.replace(/^ease-/, '') : String(k + 1)] = { $type: 'cubicBezier', $value: c }; });
+  }
+  for (const k of Object.keys(out)) if (out[k] && typeof out[k] === 'object' && !Object.keys(out[k]).length) delete out[k];
+  return `${JSON.stringify(out, null, 2)}\n`;
 }
 
 // a type scale in words: the step, what it is of the root size the page sets, and what each size is
