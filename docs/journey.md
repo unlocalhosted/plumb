@@ -8818,6 +8818,42 @@ into its own browser. Your app isn't changed.", then the findings.
   heading measured invisible was the page fading sections in as the check scrolled to them.
 - **Media hooks:** the bar at 780px before (cut mid-phrase) and after; the gradient test page with its two titles.
 
+### 230. Every disagreement explained, and the last ones fixed (2026-12-01)
+
+- **The itch:** the owner, again: "keep building and fixing". After entry 229 eight pieces on saved sites still read
+  differently from their pixels, and a few live-view and colour checks failed on pages that move.
+- **How we found it:** each disagreement opened one at a time: the element, its parents' styles, what sits on top of
+  it, and a crop of the screen.
+- **The system behind it:** two kinds of fault, and they had to be told apart before fixing. Some were the reader
+  trusting a number that is not what shows; the rest were the check measuring something other than the piece.
+- **What we tried, what we chose and why:**
+  - In the reader: Framer paints its links with `-webkit-text-fill-color`, which wins over `color`, so a grey link was
+    judged by a near-black colour nobody sees (iamshubhransh.com). The fill is now the ink. Words inside a `<canvas>`
+    are what it shows where canvases are not drawn, and letters with no fill, gradient, outline or shadow are words a
+    canvas effect draws over (shreyaspatil.net); neither is the page's text.
+  - In the check: it cropped the element's box, so a short label in a tall cell was a few pixels of the crop
+    (pdepablo.com); it now crops to the letters. It measured while a page faded a section in on scroll; it now waits
+    for two identical pictures. It judged gradient letters by their see-through colour; it now judges the weakest
+    stop, as the reader does. A paragraph whose links are inked unlike it is left, since one crop cannot measure two
+    inks. A page retiming its own fades was counted as the view not putting it back; the view only ever writes a
+    transition with its own spring, so a change without it is the page's. And the colour check paired a token with a
+    second reading's first look, which a page that moves can rank otherwise.
+  - The same fill reached the live view: T copied a piece's colour, which on a Framer page changes nothing that
+    shows. It now copies the fill too. On iamshubhransh.com, T folds 36 looks to 29, changes the 11 pieces it
+    outlines and no others, and every mode puts the page back.
+  - Kept as it is: kyle.so draws an easter egg in its ground colour, and the reader calls it invisible text. That is
+    right; the same sign is how a real white-on-white bug would be caught.
+- **The fix and the proof:** on the saved sites, after the reader's and the check's fixes: text said to be faint is
+  faint in the pixels on 125 of 125, text said to be fine is fine on 199 of 199 (from 124 of 127 and 205 of 210). On
+  the owner's crafting-ui, four routes: colours 160 of 160, faint 41 of 41, fine 18 of 18, every mode put back 16 of
+  16, the tidier sheet touches only what it outlines 4 of 4; the one surface passes all six checks on two routes.
+  The whole pass again on vm-agent, all 39 saved sites, with every fix in: token colours equal the browser's on 832
+  of 832; faint text 124 of 124 and fine text 199 of 199 agree with the pixels; every mode puts the page back on 156
+  of 156; the tidier sheet touches only what it outlines on 39 of 39. On one page that flips cards, the looks counted
+  before R and after T were two different pages; counted right before T, it folds 29 looks to 11, twice in a row.
+- **Media hooks:** the Framer link (grey on screen, near-black in its colour); the tall cell with its short label,
+  cropped as the element and as the letters.
+
 ## Open gaps
 
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
@@ -11455,6 +11491,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   one can see (a parked skip link, a canvas's far pages) are not judged, gradient titles are read by their gradient,
   the shape bar's line drops whole parts on a narrow window, and two pills drawn alike are a set, not the main action.
   [Entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01)
+- In the local build, letters are read by the fill that shows (Framer paints links apart from their colour), and the
+  tidy preview copies it; words inside a canvas, or with no ink at all, are not judged. On all 39 saved sites every
+  piece now reads as its pixels do, every mode puts the page back, and every token colour is the browser's.
+  [Entry 230](#230-every-disagreement-explained-and-the-last-ones-fixed-2026-12-01)
 
 ## Shipped · 2026-W48
 
