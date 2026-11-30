@@ -42,6 +42,21 @@ export const still = (page, hold) => page.evaluate((hold) => new Promise((done) 
   look();
 }), hold).catch(() => {});
 
+// What a page cannot do to its own window, lent to the live view (section 36): `__plumberWindow({ text })` sets the
+// browser's default text size, as a person can and as --text-size does; `{ width }` makes the window that wide;
+// `{}` puts both back. Through the debugging protocol, as the page check does.
+export async function lend(page) {
+  // a window Playwright sizes keeps its own size: the width goes through it; a window a person sizes (the live view's)
+  // has none, and goes through the protocol
+  const cdp = await page.context().newCDPSession(page), own = page.viewportSize();
+  await page.exposeFunction('__plumberWindow', async (ask = {}) => {
+    if (ask.text) await cdp.send('Page.setFontSizes', { fontSizes: { standard: ask.text, fixed: Math.round((ask.text * 13) / 16) } });
+    if (ask.width) { const tall = await page.evaluate(() => window.innerHeight); if (own) await page.setViewportSize({ width: ask.width, height: own.height }); else await cdp.send('Emulation.setDeviceMetricsOverride', { width: ask.width, height: tall, deviceScaleFactor: 0, mobile: false }); }
+    if (!ask.text && !ask.width) { await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } }); if (own) await page.setViewportSize(own); else await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+    return true;
+  });
+}
+
 // Where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed. `d` is a
 // reading with `shot` (and `again`, a moment later) of the first screen, and `tall` its height.
 export function seenAt(d) {
@@ -200,6 +215,7 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   await page.goto(address, { waitUntil: 'load', timeout });
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
   await still(page, wait);
+  await lend(page);
   // Where the eye goes on the first screen needs the screen's pixels, which a page cannot take of itself: the first
   // screen is taken here, twice a moment apart as the command does, and the stops are handed to the view.
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);

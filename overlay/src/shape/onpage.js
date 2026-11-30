@@ -19,7 +19,9 @@
  *                     `code`: the declaration that puts it right, and the rule that wrote it
  *  view.tidy()        the page drawn with the tidier sheet (section 34), as a preview; again, to put it back
  *  view.eye()         where the eye goes on the first screen, numbered, and the main action; again, to put it away
- *  Keys while open: → and ← step, Enter presses, T tidies, E shows the eye, Esc closes. A miss that is off the
+ *  view.larger()      the browser's text size set to 24px, headings no larger than the body ringed (section 36)
+ *  view.narrow()      the window at a phone's width, read again there (section 36); both need the command's window
+ *  Keys while open: → and ← step, Enter presses, T tidies, E shows the eye, L larger text, N a phone's width, Esc closes. A miss that is off the
  *  screen is gone to first.
  *  Pointing at any piece of text shows the role it plays (Heading 2, Body, Link) and outlines the pieces drawn alike.
  *
@@ -44,18 +46,25 @@ export const SHAPE_VIEW = {
   token: '#run',
   initial: 'off',
   states: {
-    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread', 'tidy', 'eye'] },
+    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed'] },
     // waiting for the page to come to rest: a page read while it fades in is read wrong
-    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye'] },
-    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested'] },
-    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye'] },
+    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed'] },
+    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', close: 'off' }, ignores: ['open', 'rested', 'changed'] },
+    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed'] },
     // the page drawn with the tidier sheet (section 34): every look drawn once or twice takes the style of its role
     // it is nearest to, as a preview
-    tidied:  { on: { tidy: 'shown', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread'] },
+    tidied:  { on: { tidy: 'shown', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed'] },
     // where the eye goes on the first screen, numbered, and the page's main action (section 34)
-    eyed:    { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread'] },
+    eyed:    { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed'] },
+    // the browser's own text size set larger, as a person can set it (section 36): waiting for the page to take it,
+    // then the headings that no longer read as headings ringed
+    growing: { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow'] },
+    larger:  { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed'] },
+    // the window as wide as a phone (section 36): the page read again there, its lines and misses drawn
+    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow'] },
+    narrow:  { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed'] },
   },
-  flights: { rest: { ifLeft: 'drop' } },
+  flights: { rest: { ifLeft: 'drop' }, grow: { ifLeft: 'drop' }, shrink: { ifLeft: 'drop' } },
 };
 
 const LEAST = 3; // a line fewer than three things keep is two things that happen to agree (the engine's own number)
@@ -85,9 +94,9 @@ const CSS = `
   .stop { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; display: grid; place-items: center; background: var(--pl-sky); color: var(--pl-sky-on); font: 600 12px/1 var(--pl-font-ui, system-ui); box-shadow: 0 0 0 2px var(--pl-halo); }
   .act { position: absolute; box-sizing: border-box; border: 2px solid var(--pl-mint); border-radius: 6px; box-shadow: 0 0 0 1px var(--pl-halo); }
   /* bottom left: pages keep their own floating bars in the middle of the foot */
-  .say { position: fixed; left: 20px; bottom: 20px; }
+  .say { position: fixed; left: 20px; bottom: 20px; max-width: min(520px, calc(100vw - 40px)); height: auto; min-height: 20px; padding-block: 3px; white-space: normal; line-height: 1.4; }
   /* in a mode the page's lines step back: the mode is the one thing on the page */
-  .layer[data-mode] :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say):not(.role)) { display: none; }
+  .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say):not(.role)) { display: none; }
   .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
@@ -113,8 +122,11 @@ class ShapeView {
   #seenTo = 0;  // how far down the page has been on screen: ground seen for the first time may have just been drawn
   #roles = new Map(); // each piece of text's element → { role, size }, and each role → its elements
   #byRole = new Map(); #pointed = null;
+  #last = null; // the last reading
   #folds = [];  // the looks drawn once or twice, and the style of their role each would take (roles.js)
   #code = new Map(); // each piece a fold restyles → what changes in its code, and the rule that writes it now
+  #sizes = new Map(); // each role's size as the page was opened, to tell which do not grow with the text
+  #texts = new Set(); // the words of every block of text at the window's own width, to tell what a phone loses
   #eye = null;  // where the eye goes on the first screen, from the command's pixels (run.js seenAt), or none
   #moves = 0;   // scrolls, resizes and changes to the page so far: only the last of a burst reads the page again
   #count = 0;   // how many elements the page had when it was last read
@@ -151,6 +163,8 @@ class ShapeView {
     for (const x of reading.roleEls ?? []) (this.#byRole.get(x.look) ?? this.#byRole.set(x.look, []).get(x.look)).push(x.el);
     this.#folds = folds(reading.roles?.list ?? []);
     this.#code = new Map((reading.folds ?? []).flatMap((f) => (f.els ?? []).map((el) => [el, f.changes])));
+    if (this.#phase !== 'narrowing' && this.#phase !== 'narrow') { this.#sizes = new Map((reading.roles?.list ?? []).map((r) => [r.name, r.size])); this.#texts = new Set((reading.shape?.texts ?? []).filter(Boolean)); }
+    this.#last = reading;
     const host = doc.createElement('div'), root = host.attachShadow({ mode: 'open' });
     host.setAttribute('data-plumber-shape', '');
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
@@ -234,7 +248,63 @@ class ShapeView {
     if (this.#phase === 'eyed') this.#eyed(); else this.#light();
   }
 
+  /** The page with the browser's text size set larger (24px), and the headings that stop reading as headings. Needs
+   *  the command's window, which lends `__plumberWindow` (a page cannot set its own browser's text size). */
+  async larger() { return this.#change('larger', { text: 24 }, () => this.#largerMarks()); }
+
+  /** The page at a phone's width (390), read again there. Needs the command's window, as `larger` does. */
+  async narrow() { return this.#change('narrow', { width: 390 }, () => this.#narrowMarks()); }
+
+  // Into a mode that changes the window, and back out of it: out puts the window back and the page is read again.
+  async #change(event, ask, marks) {
+    const set = this.#win.__plumberWindow, back = this.#phase === event;
+    if (!back && !set) { this.#clearModes(); this.#say(`${event === 'larger' ? 'Larger text' : 'A phone\'s width'} needs the window plumber shape --live opens`, 'butter'); return; }
+    if (!this.#send(event === 'larger' ? 'larger' : 'narrow')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    const scope = this.#scope, run = this.#run;
+    if (back) {
+      await scope.wait(set?.({}) ?? Promise.resolve());
+      if (run !== this.#run) return;
+      this.#draw(); this.#light(); return;
+    }
+    this.#layer.setAttribute('data-mode', event);
+    await scope.wait(set(ask).then(() => new Promise((done) => scope.timeout(done, 400))));
+    if (run !== this.#run) return;
+    if (!this.#send('changed')) return;
+    this.#fresh();
+    marks();
+    this.#arm();
+  }
+
+  // With larger text: the page read again, each role's size now, and the headings drawn no larger than the body
+  // ringed in coral (section 24's reading, made visible)
+  #largerMarks() {
+    const win = this.#win, doc = win.document, was = [win.scrollX, win.scrollY];
+    win.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+    let r; try { r = survey(win, win.location.host, { live: true }); } finally { win.scrollTo({ left: was[0], top: was[1], behavior: 'instant' }); }
+    const list = r.roles?.list ?? [], body = list.find((x) => x.name === 'Body');
+    const under = list.filter((x) => x.kind === 'heading' && body && x.size <= body.size * (1 + 1 / 60));
+    const stuck = list.filter((x) => x.kind !== 'box' && x.kind !== 'picture' && this.#sizes.get(x.name) && Math.abs(x.size / this.#sizes.get(x.name) - 1) < 1 / 60);
+    const names = new Set(under.map((x) => x.name)), rung = [];
+    for (const x of r.roleEls ?? []) { if (!names.has(x.role)) continue; const b = this.#box(x.el), e = doc.createElement('div'); e.className = 'left'; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; this.#layer.append(e); rung.push(b); }
+    // the first heading that no longer reads as one is brought into view, with the text it heads below it
+    const first = rung.sort((a, b) => a.y - b.y)[0], seen = first && first.y >= win.scrollY && first.y + first.h <= win.scrollY + win.innerHeight;
+    if (first && !seen) win.scrollTo({ top: Math.max(0, first.y - win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' });
+    this.#say(`Text set to 24px${under.length ? ` · ${under.map((x) => `${x.name} is ${x.size}px, ${x.size < body.size ? 'smaller than' : 'the size of'} the body at ${body.size}px`).join(' · ')}` : ' · every heading is still larger than the body'}${stuck.length ? ` · ${stuck.length} ${stuck.length === 1 ? 'role does' : 'roles do'} not grow` : ''} · L to go back`, under.length ? 'coral' : 'mint');
+  }
+
+  // At a phone's width: the page read again and drawn as on opening, its first miss lit, and what of the wide page's
+  // text is not drawn here
+  #narrowMarks() {
+    // the narrow page from its top: where the wide page was scrolled to is somewhere else once it has reflowed
+    this.#win.scrollTo({ top: 0, behavior: 'instant' });
+    this.#draw(); this.#layer.setAttribute('data-mode', 'narrow'); this.#light(); this.#layer.setAttribute('data-mode', 'narrow');
+    const now = new Set((this.#last?.shape?.texts ?? []).filter(Boolean)), gone = [...this.#texts].filter((t) => !now.has(t));
+    this.#say(`390 wide · ${this.#misses.length} ${this.#misses.length === 1 ? 'miss' : 'misses'} here${gone.length ? ` · ${gone.length} ${gone.length === 1 ? 'block' : 'blocks'} of text from the wide page not drawn` : ' · every block of text is still drawn'} · N to go back`, gone.length ? 'butter' : 'sky');
+  }
+
   close() {
+    if (['growing', 'larger', 'narrowing', 'narrow'].includes(this.#phase)) this.#win.__plumberWindow?.({});
     if (!this.#send('close')) return;
     this.#run++;
     this.#fresh();
@@ -399,6 +469,8 @@ class ShapeView {
       else if (e.key === 'Enter' && layer.getRootNode().activeElement !== hit) { e.preventDefault(); this.press(); }
       else if (e.key === 't' || e.key === 'T') { e.preventDefault(); this.tidy(); }
       else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); this.eye(); }
+      else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); this.larger(); }
+      else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); this.narrow(); }
     }, true);
   }
 
