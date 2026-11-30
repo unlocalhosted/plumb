@@ -8731,6 +8731,23 @@ into its own browser. Your app isn't changed.", then the findings.
   Blueprint both ways, closes it with Esc, and checks the dock is hidden at rest and shows with Alt held.
 - **Media hooks:** the demo app at rest (empty) and with Alt held (the dock alone).
 
+### 227. Changes as a tab, and no tip beside the dock (2026-11-30)
+
+- **The itch:** in Blueprint the changes list was a card in the top-right corner while the fix bar sat at the
+  bottom: two surfaces. The first Alt showed a tip card stacked over the dock, repeating part of its line.
+- **How we found it:** the inventory of surfaces in the one-surface brief, and a picture of the first Alt.
+- **The system behind it:** each piece placed itself; a tip was a card of its own.
+- **What we tried, what we chose and why:** the owner's "a tab for changes, a shrink control": the changes list
+  rides on the bar's top edge, folded to its count, opened by its header to the bar's width, folded again; it
+  watches the bar's size and moves with it, and its fold is a state table of its own. Making a change by hand in
+  Blueprint for a picture took the bar's fix instead (Enter went to Fix), so the tab was drawn on a page that mounts
+  the changes model under a drawn bar. The first Alt's words became the dock's own line for six seconds.
+- **The fix and the proof:** a test checks the tab sits on the bar, opens upward to most of its width and folds;
+  Blueprint's suite still passes. My mistake on the way: an edit to the widget matched only the start of a line the
+  other session had just changed and commented out its new field, which stopped the overlay loading in every app on
+  this checkout (the owner's crafting-ui included) for about ten minutes; put back at once.
+- **Media hooks:** the tab folded on the bar, and opened.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11408,6 +11425,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   colour (entry 225).
 - The overlay shows nothing at rest until Alt, and Alt+D opens the page's shape in the one bar, never beside Blueprint
   (entry 226).
+- In Blueprint, changes are a tab on the bar instead of a card in the corner; the first Alt's tip is said in the dock's
+  own line (entry 227).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).
