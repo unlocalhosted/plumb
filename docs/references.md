@@ -672,3 +672,9 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - Why: a file format design tools import, so the page's system can leave plumber.
 - What it changed: `plumber shape --tokens` writes the system in it.
 - Used in: `docs/briefs/shape-engine.md` section 43, [journey entry 225](journey.md#225-every-role-in-its-colour-and-the-system-as-a-file-other-tools-read-2026-11-30).
+
+## 2026-11-30 · Butterick's Practical Typography, point size (found by us)
+- What: [Matthew Butterick, Point size](https://practicaltypography.com/point-size.html). Read: the whole page, its web section in particular: body text of 15 to 25 pixels, and a browser's h1 drawn at about twice the body size.
+- Why: the source for the size at which text is read as running text and not as display text.
+- What it changed: a piece at 32px or more no longer counts as running text, so a page whose only long text is a large statement has main text, not a body.
+- Used in: [journey entry 228](journey.md#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30).

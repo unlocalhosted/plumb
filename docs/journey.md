@@ -8748,8 +8748,45 @@ into its own browser. Your app isn't changed.", then the findings.
   this checkout (the owner's crafting-ui included) for about ten minutes; put back at once.
 - **Media hooks:** the tab folded on the bar, and opened.
 
+### 228. Everything from the last two days, tried on real pages (2026-11-30)
+
+- **The itch:** the owner: "do an emprical testing of everything we have done". Entries 214 to 227 had each been
+  proven on a test page or two; none had been held to a bar across many real pages.
+- **How we found it:** a plan written before the run (local notes, `docs/qa/empirical-2026-11-30.md`): sixteen
+  features, each with a check that measures it and a bar it must meet. The bars were fixed before anything ran, so
+  the run could not move them.
+- **The system behind it:** each piece was proven where it was built, on the page that showed it best. That page
+  never had a sticky header that fades, an entrance animation, a thin script face or a portfolio with no paragraphs.
+- **What we tried, what we chose and why:** two runners. One reads each page and checks the reading against the
+  browser itself: every sheet parsed, every token resolved, each token colour against the colour the browser
+  computes, each faint text against the pixels of a screenshot, every key of the live view pressed and pressed again
+  with the page's own styles compared before and after. The other installs nothing new: it opens the owner's
+  crafting-ui with plumber in its dev server and tries the one surface (rest, Alt, Alt+D, Alt+B, Esc). The saved
+  sites ran on vm-agent, the owner's pages on the laptop. Five faults were the runner's own (thin text measured
+  below its ink, page animations counted as changes, a header faded by a scroll, pieces not drawn where their box is,
+  colours read during an entrance); each was fixed and shown before anything was counted.
+- **The fix and the proof:** 39 saved sites and the owner's 7 pages read. Median 5.3 s and 6.6 s. 0 broken sheets
+  or token files. Token colours equal the browser's on 249 of 249 of the owner's. Text said to be faint is faint in
+  the pixels on 35 of 35 (owner's) and 125 of 128 (saved). Every mode put the page back on 28 of 28 and 155 of 156.
+  The one surface held on 4 routes, 24 of 24 checks. The run found six faults in the product, all fixed: a mode that
+  scrolls left the page scrolled; a fold could add a look; `ready()` looped for ever when the engine stopped on the
+  project; a role's example was its first piece; the body was a subtitle, a label or a 75px statement on pages with
+  no running text; and a loader covering the window was read as the page. Running text is now a sentence of eight
+  words or more, or a piece of three lines, set below 32px, because Butterick puts body text on the web at 15 to
+  25px and a browser draws its top heading at twice that. A page with none has main text, not a body. The read now
+  waits while one fixed thing covers the middle and all four corners of the window holding little of the page's
+  text (eight seconds at most; a dialog is not a cover). After those fixes, 23 of the 24 pages that name a body show
+  a paragraph as its example (the 24th is an archive copy whose own footer is read); 10 have main text; 6 have no
+  plain text at all, a list of links or a heading and links. Each fix was read on all 39 sites again on vm-agent.
+- **Media hooks:** the report table (bar, result, met); a faint-text crop beside its pixel ratio.
+
 ## Open gaps
 
+- From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)):
+  rebuilding plumber clears its build folder, and a linked app that reads its project at that moment stops until a
+  file is saved (it happened to crafting-ui); text that is on the page but not seen (a skip link, the back of a
+  flip card) is counted as text; gradient text has no single colour to judge; the shape bar is wider than a 720px
+  window.
 - The shape engine left its first aim and is being turned back to it
   ([entry 179](#179-back-to-the-mathematics-an-edge-judged-with-no-hand-picked-pixel-2026-11-29)). Of the eleven
   mathematical instruments compared on the first day, three were built. The fourth is in the bench: the page's
@@ -11261,6 +11298,30 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - On an app without plumber in its dev server, the page check's own server stays on for 5 minutes, so the next
   check starts in about a second instead of about 24 s on cal.com.
   [Entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)
+- In the local build, the page's shape in front of you: T shows the tidier page, E where the eye goes, R every role
+  in its colour, C the faint text, S the stray spaces, L larger text, N a phone; each key puts the page back.
+  [Entries 217](#217-the-page-tidied-in-front-of-you-and-the-eye-drawn-on-it-2026-11-30),
+  [220](#220-larger-text-and-a-phone-one-key-each-2026-11-30),
+  [224](#224-faint-text-and-stray-spaces-one-key-each-2026-11-30),
+  [225](#225-every-role-in-its-colour-and-the-system-as-a-file-other-tools-read-2026-11-30)
+- In the local build, the sheet carries the code's own spaces, shadows, motion, corners and typefaces, says which
+  text is too faint to read, names the line of code behind each fold, and comes out as a design tokens file other
+  tools read (`--tokens`).
+  [Entries 219](#219-a-fold-names-its-line-of-code-2026-11-30),
+  [221](#221-the-codes-own-spaces-shadows-and-motion-2026-11-30),
+  [223](#223-contrast-corners-and-typefaces-in-the-sheet-2026-11-30),
+  [225](#225-every-role-in-its-colour-and-the-system-as-a-file-other-tools-read-2026-11-30)
+- In the local build, the main action is the button that stands out, one per screen as you scroll, and a page that
+  says it is loading is waited for, not read.
+  [Entries 218](#218-the-main-action-that-stands-out-and-a-read-that-waits-less-2026-11-30),
+  [222](#222-a-main-action-for-every-screen-and-a-loading-screen-that-is-not-the-page-2026-11-30)
+- In the local build, the overlay is one surface: nothing shows at rest, Alt brings the dock, Alt+D opens the page's
+  shape in the one bar, and Blueprint's changes ride on its bar as a tab.
+  [Entries 226](#226-one-surface-un-parked-2026-11-30),
+  [227](#227-changes-as-a-tab-and-no-tip-beside-the-dock-2026-11-30)
+- All of the above was tried on 39 saved sites and the owner's 7 pages, each against a bar written before the run;
+  every bar that can be measured was met once the six faults the run found were fixed (one holds by construction).
+  [Entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)
 
 ## Shipped · 2026-W48
 
@@ -11353,6 +11414,13 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The page check reads crafting-ui's icon gallery in 20 s instead of about 3 minutes, with the same findings, and
   other pages 10 to 15% faster: a verdict is kept between hand-offs, and icons are no longer read shape by shape.
   [Entry 212](#212-the-page-check-made-faster-where-it-waited-2026-11-29)
+- Also in the local build: `plumber shape` names the page's main action and checks it against where the eye goes
+  first. [Entry 214](#214-the-pages-main-action-against-where-the-eye-goes-2026-11-29)
+- Also in the local build: the shape reading gives one number for how many looks each view has, and `--site` writes
+  one sheet for a whole site with each page's departures from it.
+  [Entry 215](#215-two-views-one-number-each-and-one-sheet-for-a-whole-site-2026-11-29)
+- Also in the local build: the sheet proposes a tidier system, folding looks that differ by too little to be meant.
+  [Entry 216](#216-the-sheet-proposes-a-tidier-system-2026-11-29)
 
 - The site has a changelog page (react-plumber.com/changelog): every release, searchable, filterable by kind, each
   change a row that opens in place and can be linked to. The changelog it is built from was rewritten so each title
