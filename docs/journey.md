@@ -9368,6 +9368,28 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   first three, and the engine's state changes are not recorded yet.
 - **Media hooks:** the late-close finding sm reports on a hand-made run, beside a real run that conforms.
 
+### 15. Tests chosen by the tables, and the contract an agent reads first (2026-11-30)
+
+- **The itch:** a plan to "triage and implement": let the tables say which tests are worth running and which edges no
+  test takes, and let an agent see a machine's contract before it edits one.
+- **The system behind it:** the recorded runs did not say which test made them, so nothing could be said per test. A
+  change to an overlay module with no machine in it could not be tied to any test.
+- **What we chose and why:** `scripts/test.mjs` passes each test file's name to the server (`PLUMBER_SM_TEST`), which
+  stamps it on every recorded step and writes each overlay module a test's page loads, once, to `loads.jsonl`. sm reads
+  both: `sm coverage` lists the edges no test took, and `sm affected <ref>` lists the tests a change needs (sm's spec
+  section 19, its journey chapter 16). A Read hook (`.claude/hooks/sm-contract.sh`) gives an agent the contract of a
+  file's machines, and the edit hook now says what an edit changed in behaviour before any finding.
+- **The fix and the proof:** the 46 browser test files recorded on vm-agent, 161 passed and none failed: 2,074 steps,
+  all conforming (789 checks). The tests take 47 of the overlay's 251 edges; 16 machines are never driven, among them
+  the words card and the shape view, and the fix panel's undo, keep and close-while-writing are never run. On the last
+  60 commits, `sm affected` would have run 44% of the browser tests' time on average (19 of 46 files); 15 commits
+  needed none and 11 needed all. Little is saved on an overlay change, because almost every page loads the whole
+  overlay. The run caught three slips first: a shape module wrongly "reached by no test", a server change counted by
+  its source instead of its build, and a type-roles test that read the page before the app drew on the busy box; all
+  three are fixed, and that test now passes with recording on.
+- **Media hooks:** the contract an agent sees after reading `fixpanel.js`; the list of the fix panel's edges no test
+  takes.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
