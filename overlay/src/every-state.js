@@ -183,10 +183,10 @@ async function play(m, state) {
 }
 
 /** Puts the component in `state`. From its start, here and now; from anywhere else, after loading the page again. */
-export async function go(m, state, { fresh = false } = {}) {
+export async function go(m, state, { fresh = false, at = null } = {}) {
   const now = sessionStorage.getItem(KEY);
   if (!now && !fresh && (m.states.find((x) => x.state === state)?.path ?? []).length === 0) return { machine: m.machine, state, steps: [], reached: true };
-  ask({ file: m.file, machine: m.machine, state });
+  ask({ file: m.file, machine: m.machine, state, at });
   if (now || fresh) { location.reload(); return null; }
   return play(m, state);
 }
@@ -201,6 +201,13 @@ async function settle(root) {
   await new Promise((r) => setTimeout(r, 200));
   const moving = root?.getAnimations?.({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity) ?? [];
   if (moving.length) await Promise.race([Promise.all(moving.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1000))]);
+  // motion a library runs in script (springs on values, set each frame) is not in the browser's list: the component is
+  // read once nothing in it has moved for three frames, a second and a half at most
+  if (!root?.isConnected) return;
+  const pose = () => [root, ...root.querySelectorAll('*')].slice(0, 300).map((e) => { const c = getComputedStyle(e); return `${c.transform}|${c.opacity}|${e.getAttribute?.('transform') ?? ''}|${e.getAttribute?.('d')?.length ?? ''}`; }).join(';');
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  let last = pose(), still = 0;
+  for (const end = performance.now() + 1500; still < 3 && performance.now() < end;) { await frame(); const now = pose(); still = now === last ? still + 1 : 0; last = now; }
 }
 
 // ── network states: what a component looks like while its data loads, when it fails, when it comes back empty ──
@@ -318,6 +325,8 @@ async function playAgain(ready) {
   if (!want) return null;
   await install();
   await ready();
+  // a page loads again at its top: the component is brought back into view where it was, so its elements can be used
+  if (want.at) { scrollTo({ top: Math.max(0, want.at.y - innerHeight / 3), behavior: 'instant' }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }
   if (want.net) return playNet(want);
   const answer = await statesIn(want.file);
   const m = (answer?.machines ?? []).find((x) => x.machine === want.machine);

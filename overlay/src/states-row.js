@@ -260,14 +260,15 @@ export class StatesRow {
     this.#at = id; this.#draw('Playing…'); this.#escape();
     let r;
     try {
+      const a = this.#anchor()?.getBoundingClientRect();
+      const at = a ? { x: a.left + scrollX, y: a.top + scrollY, w: a.width, h: a.height } : this.#where;
       if (instant(c, this.#seen, id)) r = await this.#scope.wait(setState(c, this.#seen, id));
       else if (id.startsWith('net:')) {
-        const a = this.#anchor()?.getBoundingClientRect();
         fiberOf(c); // its component's name, kept with what is asked for: in a state where it draws nothing it is found by it
-        r = goNet({ file: c.file, name: c.name, fn: c.fn ?? null, machine: c.m?.machine ?? null, paths: c.paths }, id.slice(4), a ? { x: a.left + scrollX, y: a.top + scrollY, w: a.width, h: a.height } : this.#where);
+        r = goNet({ file: c.file, name: c.name, fn: c.fn ?? null, machine: c.m?.machine ?? null, paths: c.paths }, id.slice(4), at);
       } else {
         // from a network state, the machine's own states start from a page that loads as it is: loaded again
-        r = await this.#scope.wait(go(c.m, id.slice(2), { fresh: from.startsWith('net:') && from !== 'net:through' }));
+        r = await this.#scope.wait(go(c.m, id.slice(2), { fresh: from.startsWith('net:') && from !== 'net:through', at }));
       }
     } catch (e) { r = { state: id, reached: false, error: e }; }
     if (this.#flight !== flight) return;
