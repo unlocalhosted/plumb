@@ -9370,6 +9370,44 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   (23 of 28 s on the people page), which is where the next speed-up would come from.
 - **Media hooks:** the memory table (3.4 GB to 0.78 GB); the 22 readiness answers stacked against the read.
 
+### 215. Plumber reads what the open page needs first (2026-12-01)
+
+- **The itch:** after the memory work, a session on Twenty still read all 7,783 modules before it answered anything:
+  44 s, with a peak of 1.87 GB. The owner: "instead of going for a big startup peak can we not delegate and like pick
+  only what we need at current or like async approach to work ?"
+- **How we found it:** a bound first. Limited by its own `source` setting to the 1,332 files one page of Twenty draws
+  and imports, a session started in 10-14 s instead of 43-46 s, peaked at 752 MB instead of 2.57 GB, and settled at
+  345-358 MB instead of 774-813 MB. Its code findings for those files matched the whole app's, with four
+  `existence/dead-class` extras: a class the project uses as a selector elsewhere counts as a hook, and that search
+  had only the page's files.
+- **The system behind it:** the start-up was built to have the whole app ready, so every question could be answered
+  from it. A person, and a page check, look at one page at a time.
+- **What we built:** in the dev-server hosts and the page check's server, a session starts with an empty working set
+  (only config, the Tailwind entry and the stylesheets) and says it's ready. A question about a file outside the set
+  grows it first, by that file and everything it imports (read with the import lexer and the project's resolver).
+  The worker adds the files in place, as it would new files, and builds the set's report once after a large growth;
+  a few files more are judged file by file. Whole-app questions (the problems list, the full report) read the whole
+  app. The command line, `serve` and their reports read the whole app at start, as before.
+- **Kept honest:** the selector-hook search still reads every file; `existence/dead-var` waits for the whole app,
+  since a definition in an unread file would look missing; the kept start-up table is neither written nor used in
+  this mode, since it would answer for files the set never read.
+- **Dead ends, each found by timing the first check of a page:** growing by restarting the worker took 145 s and lost
+  questions in flight (37 findings of 50); preparing the whole set again for every few files stopped the read for
+  2-4 s each time; judging each element alone after a growth read the page in 76-96 s against 9 s. The largest was
+  hidden: thousands of dependencies the engine had just learned looked new to the next check of files, counted as
+  edits, and some restarted the worker, about 18 s, four times in one read. Newly learned dependencies are now
+  recorded quietly, as the start-up check records the whole app's.
+- **The proof:** cal.com's event setup page, a first check from a fresh start, three rounds alternating with the
+  whole-app start on a busy machine: 48-71 s (median 50) against 57-58 s, the server ready in 13-14 s against
+  35-36 s, and the same 50 findings every round. Twenty in its dev server: plumber ready 29 s after the page
+  answered, against 86 s; idle at 1.34 GB against 1.53 GB; the people page's 55 findings and the settings page's 24
+  the same (one scroll hint that varies between runs aside). Tests on vm-agent: 140 of 140 for the session, `serve`
+  and the page check; the four Vite-hosted browser files that failed fail the same with page-first off.
+- **Not better yet:** the first check of a page is slower, because the set grows while the page is read (Twenty's
+  people page 118 s against 103 s), and after two pages Twenty's dev server held 1.96 GB against 1.67 GB, not yet
+  explained. Both are in Open gaps.
+- **Media hooks:** the start-up timer, 36 s against 13 s; the working set growing as the page asks.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11384,6 +11422,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
+- **A page-first session's first check of a page is slower** (2026-12-01): its working set grows while the page is
+  read (Twenty's people page 118 s against 103 s), and after two pages the dev server held 1.96 GB against 1.67 GB,
+  not explained yet ([entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)).
+- **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
+  about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
+  on a loaded one.
 - **A read on a big page waits on round trips** (2026-11-30): Twenty's people page reads in 28 s, 23 of them waiting
   for answers, each element asking a chain of questions one after another. Fewer, bigger questions per element is
   the next step ([entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)).
@@ -11447,6 +11491,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- In a dev server, plumber reads the open page's files first and is ready in about a third of the time (Twenty:
+  29 s against 86 s), with the same findings. [Entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)
 - Plumber's server on a big app holds under 1 GB: Twenty settles at 756-792 MB instead of 3.35-3.42 GB, and its
   dev server idles at 1.45 GB with plumber in it, not 5.1 GB. [Entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)
 - Page checks on Twenty finish where they gave up: the people page in 78 s with all 921 elements read (264-280 s and

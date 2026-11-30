@@ -75,6 +75,12 @@ reserved.)
   stays on for 5 minutes between checks (journey entry 213). Still open from it: the first check still pays the
   start (about 24 s on cal.com), and the four extra views share one slow Next dev server (37 s together).
 
+- **Page-first: the first check of a page and memory after use (2026-12-01).** The working set grows while the first
+  page is read (Twenty's people page 118 s against 103 s with the whole app read at start), and after two pages
+  Twenty's dev server held 1.96 GB against 1.67 GB. Growing the set before the page's first questions (the route's
+  files, from the stamps the page already carries) would take the growth out of the read (journey entry 215).
+- **Fewer, bigger questions per element (2026-12-01).** Measured, not built: on cal.com's event setup a read asked 65
+  classes, 43 batches and 15 places questions; `places` is asked again with the whole file list every time it grows.
 - **A read on a big page waits on round trips (2026-11-30).** Twenty's people page (921 elements) now reads in 28 s,
   23 of them waiting for answers: each element asks a chain of questions one after another (where it's written, its
   reading, its classes). Fewer, bigger questions per element is the next speed-up (journey entry 214;
