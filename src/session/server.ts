@@ -386,7 +386,10 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
       const steps = (() => { try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return null; } })();
       if (!Array.isArray(steps)) return refuse(400, 'Steps are a JSON array.', 'bad-request');
       await mkdir(process.env.PLUMBER_SM_TRACE, { recursive: true });
-      await appendFile(join(process.env.PLUMBER_SM_TRACE, 'runs.jsonl'), steps.map((x) => JSON.stringify(x)).join('\n') + '\n');
+      // the test file that made the run (scripts/test.mjs sets PLUMBER_SM_TEST), so `sm affected` can pick tests by machine
+      const test = process.env.PLUMBER_SM_TEST;
+      const lines = steps.map((x) => JSON.stringify(test && x && typeof x === 'object' ? { ...x, test } : x));
+      await appendFile(join(process.env.PLUMBER_SM_TRACE, 'runs.jsonl'), lines.join('\n') + '\n');
       return { status: 204, headers, body: '' };
     }
     const client = options.client === true && isOverlayModule(method);

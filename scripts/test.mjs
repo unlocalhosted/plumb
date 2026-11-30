@@ -164,7 +164,8 @@ function run(job) {
     const out = createWriteStream(join(logs, `${name}.log`));
     let text = '';
     const child = spawn(process.execPath, [...(FLAGS[job.file] ?? []), '--test', '--test-concurrency=1', '--test-reporter=tap', job.file], {
-      cwd: root, env: { ...process.env, ...job.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
+      // a recorded run says which test file made it (sm spec 17, `sm affected`)
+      cwd: root, env: { ...process.env, ...job.env, ...(process.env.PLUMBER_SM_TRACE ? { PLUMBER_SM_TEST: job.file } : {}) }, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     });
     const seen = new Set();
     trees.set(child.pid, seen);
