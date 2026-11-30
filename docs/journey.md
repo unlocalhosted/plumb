@@ -9286,13 +9286,15 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   import graph the component analysis already resolved: 230 real questions take a median 28 ms instead of about
   845 ms, none is cut short, and 40 class names are placed in code instead of 18. `places` also checks only the files
   it names, where it checked all 25,072.
-- **Results on Twenty's pages:** the settings page's whole check takes 71 s with a complete read in 21 s (231-241 s
-  and an incomplete read this morning), 25 findings. The people page's check takes 161 s and reads 389-488 elements in
-  its 120 s, against 264-280 s and 25-28 elements; it still doesn't finish.
-- **What's left on the people page:** the read waits 87 of its 120 s with element readings in flight, while plumber's
-  server is busy for 34 s of it. Each element asks a chain of questions one after another (where it's written, its
-  reading, its classes), each a round trip of about 100 ms through Twenty's dev server. The next step is fewer,
-  bigger questions per element. In Open gaps.
+- **One more, found by checking cal.com afterwards:** readiness was also how the overlay learnt whether the host
+  stamps JSX. With the page check no longer asking, every unstamped element waited 3 s and was read the wrong way:
+  cal.com's event setup read 36 elements and found 17, against 88 and 43 on the previous build. The check knows the
+  answer (its own overlay copy never stamps, an installed plumber does) and now tells its pages; that page reads 120
+  elements and finds 52 again, as on 2026-11-29.
+- **Results on Twenty's pages:** the people page's check takes 78 s and reads all 921 elements in 28 s, with 55
+  findings, against 264-280 s and a read stopped at 120 s after 25-28 elements this morning. The settings page takes
+  63 s, its read 10.8 s (231-241 s and 99-120 s before). The reads now wait mostly on round trips to the server
+  (23 of 28 s on the people page), which is where the next speed-up would come from.
 - **Media hooks:** the memory table (3.4 GB to 0.78 GB); the 22 readiness answers stacked against the read.
 
 ### Open gaps from the 0.4.0 release work
@@ -11309,9 +11311,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
-- **Twenty's people page still doesn't finish in 120 s** (2026-11-30): each element asks a chain of questions one
-  after another, about 100 ms a round trip through Twenty's dev server; the reader waits 87 s while the server works
-  34 s. Fewer, bigger questions per element is the next step ([entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)).
+- **A read on a big page waits on round trips** (2026-11-30): Twenty's people page reads in 28 s, 23 of them waiting
+  for answers, each element asking a chain of questions one after another. Fewer, bigger questions per element is
+  the next step ([entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)).
 - **The dock asks for readiness on every page load** (2026-11-30): its answer needs the whole-app report, which held
   every other question for up to 165 s on Twenty and lifted the dev server's memory. Page checks skip it now; a
   person's own browser does not.
@@ -11374,8 +11376,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 - Plumber's server on a big app holds under 1 GB: Twenty settles at 756-792 MB instead of 3.35-3.42 GB, and its
   dev server idles at 1.45 GB with plumber in it, not 5.1 GB. [Entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)
-- Page checks on Twenty finish where they gave up: the settings page in 71 s with every element read (231-241 s and
-  an incomplete read before), and class questions are answered from the import graph, placing twice as many names.
+- Page checks on Twenty finish where they gave up: the people page in 78 s with all 921 elements read (264-280 s and
+  25-28 elements before), and class questions are answered from the import graph, placing twice as many names.
   [Entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)
 - Alt over a component shows a row of its states; a click puts the real component in that state on your own page,
   and plumber marks a failure that looks like success. [Entry 19](#19-the-states-row-puts-every-state-on-the-element-2026-11-30)
