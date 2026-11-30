@@ -190,7 +190,8 @@ export class Readiness {
   async read() {
     // a page check's headless page (craft-run.ts headlessRun): nobody sees this list, and its answer waits for the
     // whole-app report, which held up every question the check's read asked
-    if (globalThis.__plumbCheck) return;
+    // The one thing the page itself needs from it, whether the host stamps, the check says (craft-run.ts stampsKnown).
+    if (globalThis.__plumbCheck) { if (typeof globalThis.__plumbStamps === 'boolean') expectStamps(globalThis.__plumbStamps); return; }
     if (!this.#send('read')) return;
     const run = this.#run;
     // The page is the evidence for one row: whether any element carries a source stamp. The host says whether it

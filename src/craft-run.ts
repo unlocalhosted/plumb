@@ -300,6 +300,11 @@ async function carryOverlay(browser: Browser, root: string, base: string): Promi
  * readiness list, is not asked for. Its answer needs the whole-app report, and while that was built every question the
  * read asked waited behind it (33 s inside Twenty's dev server, 2026-11-30).
  */
+function stampsKnown(browser: Browser, stamps: boolean): void {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript(`globalThis.__plumbStamps = ${stamps};`); return context; };
+  browser.newPage = async (options = {}) => { const context = await browser.newContext(options), page = await context.newPage(); page.once('close', () => { context.close().catch(() => {}); }); return page; };
+}
 function headlessRun(browser: Browser): void {
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript('globalThis.__plumbCheck = true;'); return context; };
@@ -328,6 +333,10 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
       process.stderr.write('Plumber isn\'t set up in this app\'s dev server, so the check brings its own copy into its own browser. Your app isn\'t changed.\n');
       stopOwn = await timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base));
     }
+    // whether the host stamps JSX, which readiness used to tell the overlay: its own copy here never does, an installed
+    // plumber does. Untold, every unstamped element waited 3 s and was read as a stamping host's library element:
+    // cal.com's event setup read 36 elements, not 88 (2026-11-30)
+    stampsKnown(browser, !stopOwn);
     if (options.proof || options.only?.length) proofRun(browser, options.proof?.without ?? [], options.only);
     for (const route of options.routes) {
       const url = new URL(route, base).href;
