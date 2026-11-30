@@ -95,7 +95,12 @@ function mainOf(d, things, all = things) {
   const pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does) && (t.kind === 'box' || t.kind === 'picture' || /^(Link|Control)/.test(roleOf(t) ?? '')));
   const fillOf = (t) => (lookOf(t) ?? '').split('|')[1]?.replace(/\/\d+%$/, '') || null, stands = (t) => contrast(fillOf(t), d.shape.groundOf?.[t.i] ?? ground) ?? 0;
   const strong = (t) => roleOf(t) === 'Button, filled' && stands(t) >= 3, alike = (t) => all.filter((u) => strong(u) && lookOf(u) === lookOf(t)).length;
-  const filled = pressed.filter(({ t }) => strong(t) && alike(t) <= 2), act = filled.reduce((a, x) => (!a || stands(x.t) > stands(a.t) || (stands(x.t) === stands(a.t) && x.t.w * x.t.h > a.t.w * a.t.h) ? x : a), null);
+  // A button with a twin drawn alike beside it in its row is one of a set (two pills, Work and About; Download for Mac
+  // and for Windows): neither stands out from the other, so neither is the main action (found by the empirical run,
+  // where a pair of navigation pills was named the main action on two pages). Beside: rows overlapping, the gap
+  // between them under twice the button's height (ours).
+  const twin = (t) => all.some((u) => u !== t && strong(u) && lookOf(u) === lookOf(t) && u.y < t.y + t.h && t.y < u.y + u.h && Math.max(u.x - (t.x + t.w), t.x - (u.x + u.w)) < 2 * t.h);
+  const filled = pressed.filter(({ t }) => strong(t) && alike(t) <= 2 && !twin(t)), act = filled.reduce((a, x) => (!a || stands(x.t) > stands(a.t) || (stands(x.t) === stands(a.t) && x.t.w * x.t.h > a.t.w * a.t.h) ? x : a), null);
   return { act, filled, pressed };
 }
 
