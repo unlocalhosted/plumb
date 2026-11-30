@@ -192,6 +192,19 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
 - The states row's network states (2026-11-30, entry 20): Loading, Nothing yet and Couldn't load, from a script the
   Vite host puts first in the page. Not yet: the Next host (requests made on mount aren't seen there); Slow; a request
   sent after a click as a chip of its own; separate chips per request when a component asks for several.
+- Fixes before the states row is pushed (2026-11-30, the owner: "note down all the fixes you have to do and do it
+  first before pushing and do empirical testing"):
+  1. An app can't cancel a timer plumber is holding: the held timer gets the id 0, so its clearTimeout does nothing and
+     the callback runs anyway when the state is let go.
+  2. A state's look is kept across reloads, so after a code change the row can judge against how it looked before.
+  3. A state asked for stays asked for in the tab: open another page while one is held and plumber tries to play it
+     there, and the request rule keeps applying.
+  4. Esc does nothing while a state is still playing after a reload (that can take seconds), so there is no way out.
+  5. A component claims every request made through a shared client it imports (one `api.ts` for the whole app), so
+     every component would show every request's states.
+  6. The Next host doesn't run the early script, so requests sent as the page loads aren't seen there.
+  7. Not tried on real pages: an XMLHttpRequest, two components sharing a client, every state of every component on
+     crafting-ui's pages, a Next app, and the test files these changes reach.
 
 ### Blueprint
 

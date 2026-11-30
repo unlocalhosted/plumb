@@ -9,3 +9,8 @@ h1 { font-size: 28px; margin: 0 0 8px; }
 .stars { color: #c98a12; letter-spacing: 1px; }
 .who { font-size: 13px; color: #6b665c; }
 .quiet { color: #6b665c; }
+.questions { margin-top: 40px; }
+.questions h2 { font-size: 17px; margin: 0 0 12px; }
+.qa { padding: 10px 0; border-top: 1px solid #ebe9e4; }
+.qa dt { font-weight: 600; } .qa dd { margin: 4px 0 0; color: #5b5750; }
+.problem { color: #a3271a; }

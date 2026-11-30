@@ -17,6 +17,7 @@
  * held in booleans is played and not read back: `reached` says which.
  * ──────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 import { request } from './api.js';
+import { mapFrame } from './sourcemap.js';
 
 const KEY = 'plumb:states';
 // what the patches below do: the clipboard answers or refuses, a request is held, failed or answered empty, long
@@ -26,7 +27,9 @@ const control = { clipboard: 'answer', hold: false };
 // before the app; where a host could not put it first, it is loaded here (requests made before that are not seen)
 const net = () => window.__plumbNet ?? null;
 const setNet = (rule) => { const n = net(); if (n) n.rule = rule; };
-const held = [];
+const held = []; // { id, run, ms }: the app's timers waiting while a state is looked at
+const letGo = new Map(); // a held timer's id → the real timer it became when let go
+let heldId = 2 ** 30, realTimers = null;
 let installed = false;
 // a file's states, asked once a page: sm drafting a file takes a moment, and the row asks again as the pointer moves
 const asked = new Map();
@@ -45,14 +48,31 @@ export async function install() {
   // only the app's timers wait: plumber's own (served from /__plumb/) keep running, or the overlay would stop while a
   // state is held
   const ours = () => /\/__plumb\//.test(new Error().stack?.split('\n').slice(3, 4).join('') ?? '');
-  w.setTimeout = (fn, ms, ...rest) => (control.hold && ms >= 300 && typeof fn === 'function' && !ours() ? (held.push([() => fn(...rest), ms]), 0) : realTimeout(fn, ms, ...rest));
+  // a held timer keeps an id of its own, so the app can still clear it, before it runs or after it is let go
+  const realClear = w.clearTimeout.bind(w);
+  realTimers = { set: realTimeout, clear: realClear };
+  w.setTimeout = (fn, ms, ...rest) => {
+    if (!(control.hold && ms >= 300 && typeof fn === 'function' && !ours())) return realTimeout(fn, ms, ...rest);
+    const id = ++heldId;
+    held.push({ id, run: () => fn(...rest), ms });
+    return id;
+  };
+  w.clearTimeout = (id) => {
+    const i = held.findIndex((h) => h.id === id);
+    if (i >= 0) { held.splice(i, 1); return; }
+    if (letGo.has(id)) { realClear(letGo.get(id)); letGo.delete(id); return; }
+    realClear(id);
+  };
   const clip = navigator.clipboard;
   const write = (text) => (control.clipboard === 'failure' ? Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')) : Promise.resolve(text));
   try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { ...clip, writeText: write, write, readText: () => clip?.readText?.() ?? Promise.resolve('') } }); } catch { /* left as it is */ }
 }
 
 /** The timers held while a state was looked at run now, each with what was left of its delay. */
-function release() { control.hold = false; for (const [fn, ms] of held.splice(0)) setTimeout(fn, ms); }
+function release() {
+  control.hold = false;
+  for (const h of held.splice(0)) letGo.set(h.id, (realTimers?.set ?? setTimeout)(() => { letGo.delete(h.id); h.run(); }, h.ms));
+}
 
 const placeOf = (el) => (el.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? '').replace(/#.*$/, '');
 const atPlace = (p) => `[data-plumb-source^="${CSS.escape(p.file).replace(/\\\//g, '/')}:${p.line}:"]`;
@@ -161,13 +181,18 @@ async function play(m, state) {
 }
 
 /** Puts the component in `state`. From its start, here and now; from anywhere else, after loading the page again. */
-export async function go(m, state) {
+export async function go(m, state, { fresh = false } = {}) {
   const now = sessionStorage.getItem(KEY);
-  if (!now && (m.states.find((x) => x.state === state)?.path ?? []).length === 0) return { machine: m.machine, state, steps: [], reached: true };
-  if (now) { sessionStorage.setItem(KEY, JSON.stringify({ file: m.file, machine: m.machine, state })); location.reload(); return null; }
-  sessionStorage.setItem(KEY, JSON.stringify({ file: m.file, machine: m.machine, state }));
+  if (!now && !fresh && (m.states.find((x) => x.state === state)?.path ?? []).length === 0) return { machine: m.machine, state, steps: [], reached: true };
+  ask({ file: m.file, machine: m.machine, state });
+  if (now || fresh) { location.reload(); return null; }
   return play(m, state);
 }
+// what is asked for is kept for the page it was asked on: another page opened in the tab plays nothing
+const page = () => location.pathname + location.search;
+const ask = (want) => sessionStorage.setItem(KEY, JSON.stringify({ ...want, page: page() }));
+/** Nothing asked for any more, without loading the page again (the component it named is not on this page). */
+export function forget() { sessionStorage.removeItem(KEY); release(); setNet(null); control.clipboard = 'answer'; }
 
 // a moment for the page to draw, then the component's own motion into the state (a crossfade, a morph), a second at most
 async function settle(root) {
@@ -197,17 +222,52 @@ export async function requestsIn(file) {
   const n = net();
   if (!n) return null;
   const answer = await statesIn(file).catch(() => null);
-  const files = [file, ...(answer?.imports ?? [])];
+  // its own file and the files it imports that draw nothing on the page (its hooks, its client): a component it draws
+  // inside it has its own requests
+  const draws = (f) => !!document.querySelector(`[data-plumb-source^="${CSS.escape(f).replace(/\\\//g, '/')}:"]`);
+  const files = [file, ...(answer?.imports ?? []).filter((f) => !draws(f))];
   // a file as the page's scripts name it: from the project root, or from the served root when the app is served from a
   // folder of the project (its last two parts at least)
   const tails = files.flatMap((f) => { const parts = f.split('/'); return parts.slice(0, -1).map((_, i) => `/${parts.slice(i).join('/')}`).filter((t) => t.split('/').length > 2); });
-  const paths = [...new Set(n.requests.filter((r) => r.method === 'GET' && tails.some((t) => r.stack.includes(t))).map((r) => r.path))];
+  const paths = [];
+  for (const r of n.requests.filter((x) => x.method === 'GET')) {
+    r.owner ??= outermost(r.stack);
+    const src = await r.owner;
+    if (src && tails.some((t) => src.includes(t)) && !paths.includes(r.path)) paths.push(r.path);
+  }
   return paths.length ? { file, paths, name: file.split('/').pop().replace(/\.[jt]sx?$/, '') } : null;
+}
+
+// Whose request it is: the outermost frame of the app's own code in its stack (the component, or the hook it called),
+// never a file every component shares (one client that sends every request) or a library's. A bundled frame (Next's
+// chunks) is read through its source map.
+const FRAME = /\(?((?:https?|webpack-internal|file):\/\/[^\s)]+?):(\d+):(\d+)\)?\s*$/;
+const DEP = /\/node_modules\/|\/\.vite\/deps\/|\/@vite\/|\/@react-refresh|\/__plumb\//;
+const mapped = new Map();
+async function sourceOf(f) {
+  if (DEP.test(f.url)) return null;
+  let p = f.url;
+  try { p = new URL(f.url).pathname; } catch { /* as it is */ }
+  if (!p.startsWith('/_next/')) return /\.(m?[jt]sx?)$/.test(p) ? p : null; // a source file, or the page itself (the early script)
+  const key = `${f.url}:${f.line}:${f.column}`;
+  if (!mapped.has(key)) mapped.set(key, mapFrame(f.url, f.line, f.column).then((at) => at?.source ?? null, () => null));
+  const s = await mapped.get(key);
+  return s && !/node_modules/.test(s) ? s : null;
+}
+async function outermost(stack) {
+  let last = null;
+  for (const line of stack.split('\n').slice(1, 24)) {
+    const m = FRAME.exec(line.trim());
+    if (!m) continue;
+    const s = await sourceOf({ url: m[1], line: Number(m[2]), column: Number(m[3]) });
+    if (s) last = s;
+  }
+  return last;
 }
 
 /** Puts the component's requests in `mode` (hold, fail, empty, through) from the page's start: the page loads again. */
 export function goNet(c, mode, at) {
-  sessionStorage.setItem(KEY, JSON.stringify({ file: c.file, name: c.name, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at }));
+  ask({ file: c.file, name: c.name, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at });
   location.reload();
   return null;
 }
@@ -236,13 +296,19 @@ export function resume(ready) { const run = playAgain(ready); started(run); retu
 /** What resume() is playing, for the row that comes back with the page: null when nothing was asked for. */
 export const resuming = () => resumed;
 /** The state go() last asked for, until back(): { file, machine, state }. */
-export const wanted = () => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
+export const wanted = () => {
+  let want = null;
+  try { want = JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); } catch { /* none */ }
+  if (want && want.page !== page()) { forget(); return null; }
+  return want;
+};
+/** The file's contents as the session read them, short: a state's look is kept for these contents only. */
+export const versionOf = async (file) => (await statesIn(file).catch(() => null))?.hash ?? '';
 /** The machines of a file, as the session reads them. */
 export const machinesIn = async (file) => (await statesIn(file))?.machines ?? [];
 async function playAgain(ready) {
-  const raw = sessionStorage.getItem(KEY);
-  if (!raw) return null;
-  const want = JSON.parse(raw);
+  const want = wanted();
+  if (!want) return null;
   await install();
   await ready();
   if (want.net) return playNet(want);

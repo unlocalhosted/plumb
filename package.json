@@ -35,6 +35,7 @@
   "files": [
     "dist",
     "overlay/client.js",
+    "overlay/early.js",
     "overlay/src/*.js",
     "overlay/src/shape/*.js",
     "overlay/src/tokens.css",

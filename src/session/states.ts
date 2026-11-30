@@ -4,6 +4,7 @@
 // 20.1: the element that sets each step off, what it waits on, a timer, what an element needs to be there).
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 interface Sm {
   draftFile(file: string, text: string, mode: string, taken: Set<string>, sidecars?: unknown[]): Promise<{ drafts: { id: string; table: unknown; open: unknown[] }[] }>;
@@ -22,7 +23,7 @@ const load = (): Promise<Sm> => (sm ??= (async () => {
  * The states of every machine in one file of the project: its own tables first, then what sm drafts for the rest.
  * `file` is the path from the project root, `text` its contents.
  */
-export async function componentStates(root: string, file: string, text: string): Promise<{ file: string; machines: Record<string, unknown>[]; imports: string[] }> {
+export async function componentStates(root: string, file: string, text: string): Promise<{ file: string; machines: Record<string, unknown>[]; imports: string[]; hash: string }> {
   const s = await load();
   // the project's tables bound to this file
   const own: { id: string; code: string | null; canonical: unknown | null }[] = [];
@@ -57,5 +58,6 @@ export async function componentStates(root: string, file: string, text: string):
     machines.push({ ...r, drafted: t.drafted, open: t.open });
   }
   // the files it imports, for the overlay: a component's requests are the ones these files or its own asked for
-  return { file, machines, imports: [...texts.keys()] };
+  // and its contents, short: what the overlay keeps about a state holds for these contents only
+  return { file, machines, imports: [...texts.keys()], hash: createHash('sha1').update(text).digest('hex').slice(0, 12) };
 }

@@ -18,7 +18,7 @@
  * ───────────────────────────────────────────────────────── */
 import { Scope } from './scope.js';
 import { esc } from './choices.js';
-import { statesOf, requestsOf, requestsIn, go, goNet, back, resuming, wanted, machinesIn, shown, drawnBy } from './every-state.js';
+import { statesOf, requestsOf, requestsIn, go, goNet, back, forget, resuming, wanted, machinesIn, versionOf, shown, drawnBy } from './every-state.js';
 
 export const STATES_ROW_CSS = `
   .st-row { position: fixed; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 16px;
@@ -100,7 +100,7 @@ export const STATES_ROW = {
     hidden:  { on: { point: 'asking', resume: 'playing' }, ignores: ['leave', 'unmount'] },
     asking:  { flight: 'ask', on: { found: 'shown', none: 'hidden', leave: 'hidden', unmount: 'hidden' }, ignores: ['point'] }, // a newer point is asked by the same flight
     shown:   { on: { point: 'asking', leave: 'hidden', go: 'playing', unmount: 'hidden' } },
-    playing: { flight: 'play', on: { played: 'holding', reload: 'gone', lost: 'hidden', unmount: 'hidden' }, ignores: ['point', 'leave'] },
+    playing: { flight: 'play', on: { played: 'holding', reload: 'gone', lost: 'hidden', back: 'gone', unmount: 'hidden' }, ignores: ['point', 'leave'] }, // Esc while it plays: the way out is never closed
     holding: { on: { go: 'playing', back: 'gone', unmount: 'hidden' }, ignores: ['point', 'leave'] },
     gone:    { final: true, ignores: ['point', 'leave', 'unmount'] }, // the page is loading again
   },
@@ -167,9 +167,11 @@ export class StatesRow {
     return (c?.m?.root ? shown(c.m.root) : null) ?? (c ? drawnBy(c.file)[0] : null) ?? null;
   }
 
+  // the element is the shown component's own: inside it, and drawn by its file (a component nested inside it is its own)
   #inside(el) {
     const root = this.#anchor();
-    return !!root && (root === el || root.contains(el));
+    const file = (el.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? '').replace(/:\d+:\d+(#.*)?$/, '');
+    return !!root && (root === el || root.contains(el)) && file === this.#c?.file;
   }
 
   // the pointer on the component (a little round it) or on the row keeps the row; away from both for 400ms, it goes
@@ -189,13 +191,17 @@ export class StatesRow {
   async #ask(el) {
     const flight = (this.#flight = {});
     let machines = [], data = null;
-    try { [machines, data] = await this.#scope.wait(Promise.all([statesOf(el).catch(() => []), requestsOf(el).catch(() => null)])); } catch { /* nothing */ }
+    let version = '';
+    try {
+      [machines, data] = await this.#scope.wait(Promise.all([statesOf(el).catch(() => []), requestsOf(el).catch(() => null)]));
+      version = await this.#scope.wait(versionOf(machines[0]?.file ?? data?.file ?? ''));
+    } catch { /* nothing */ }
     if (this.#flight !== flight) return;
     this.#flight = null;
     const m = nearest(el, machines.filter((x) => x.states?.filter((s) => s.reachable).length >= 2));
     if (!m && !data) { if (this.#send('none')) this.#hide(); return; }
     const file = m?.file ?? data.file;
-    this.#c = { file, name: data?.name ?? m?.function ?? file.split('/').pop(), m, paths: data?.paths ?? null };
+    this.#c = { file, name: data?.name ?? m?.function ?? file.split('/').pop(), m, paths: data?.paths ?? null, version };
     this.#at = this.#start(); this.#wrong.clear();
     this.#judge();
     if (this.#send('found')) { this.#draw(); this.#watch(); }
@@ -209,7 +215,7 @@ export class StatesRow {
     if (!this.#send('go')) return;
     const flight = (this.#flight = {});
     const from = this.#at;
-    this.#at = id; this.#draw('Playing…');
+    this.#at = id; this.#draw('Playing…'); this.#escape();
     let r;
     try {
       if (id.startsWith('net:')) {
@@ -217,7 +223,7 @@ export class StatesRow {
         r = goNet({ file: c.file, name: c.name, machine: c.m?.machine ?? null, paths: c.paths }, id.slice(4), a ? { x: a.left + scrollX, y: a.top + scrollY, w: a.width, h: a.height } : this.#where);
       } else {
         // from a network state, the machine's own states start from a page that loads as it is: loaded again
-        r = from.startsWith('net:') && from !== 'net:through' ? (sessionStorage.setItem('plumb:states', JSON.stringify({ file: c.file, machine: c.m.machine, state: id.slice(2) })), location.reload(), null) : await this.#scope.wait(go(c.m, id.slice(2)));
+        r = await this.#scope.wait(go(c.m, id.slice(2), { fresh: from.startsWith('net:') && from !== 'net:through' }));
       }
     } catch (e) { r = { state: id, reached: false, error: e }; }
     if (this.#flight !== flight) return;
@@ -233,11 +239,14 @@ export class StatesRow {
     this.#where = want.at ?? null;
     const machines = want.machine ? await machinesIn(want.file).catch(() => []) : [];
     if (this.#flight !== flight) return;
+    const version = await versionOf(want.file);
+    if (this.#flight !== flight) return;
     const m = machines.find((x) => x.machine === want.machine) ?? null;
-    if (want.machine && !m) { this.#flight = null; if (this.#send('lost')) this.#hide(); return; }
-    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), m, paths: want.net?.paths ?? null };
+    // the component it named is gone from the code (or the page): nothing is asked for any more
+    if (want.machine && !m) { this.#flight = null; forget(); if (this.#send('lost')) this.#hide(); return; }
+    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), m, paths: want.net?.paths ?? null, version };
     this.#judge();
-    this.#draw('Playing…');
+    this.#draw('Playing…'); this.#escape();
     let r;
     try { r = await this.#scope.wait(resuming()); } catch (e) { r = { state: want.state, reached: false, error: e }; }
     // the data the component asked for this time, for its network chips (a machine's state was played on a page that
@@ -264,6 +273,13 @@ export class StatesRow {
     }, true);
   }
 
+  // Esc while a state plays: the page as it was, at once
+  #escape() {
+    this.#scope.listen(window, 'keydown', (e) => {
+      if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); this.#flight = null; this.#back(); }
+    }, true);
+  }
+
   #back() {
     if (!this.#send('back')) return;
     this.#draw('Putting it back…');
@@ -278,7 +294,8 @@ export class StatesRow {
     if (next) this.#go(next.id);
   }
 
-  get #seen() { return `${this.#c?.file}#${this.#c?.m?.machine ?? 'data'}`; }
+  // looks are kept for the file's contents as they are: after a change to the code, they are seen again
+  get #seen() { return `${this.#c?.file}@${this.#c?.version ?? ''}#${this.#c?.m?.machine ?? 'data'}`; }
 
   // What looks wrong in the states played in this tab, judged once each side has been seen:
   // - a failure that looks like the answer from the same element: the same colours, only the words differ. An error is

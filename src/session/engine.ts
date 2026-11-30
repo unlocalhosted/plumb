@@ -880,7 +880,7 @@ export class Session extends EventEmitter {
   }
   /** The JSX index of one tracked file, as the host built it (from the cache by hash), else from the file in one parse. */
   /** A component's states and the way into each, for the overlay's states row (docs/briefs/every-state.md). */
-  states(source: string, expected: { servedRoot?: string } = {}): Promise<SourceResolution | { file: string; machines: Record<string, unknown>[]; imports: string[] }> {
+  states(source: string, expected: { servedRoot?: string } = {}): Promise<SourceResolution | { file: string; machines: Record<string, unknown>[]; imports: string[]; hash: string }> {
     return this.serializeRead(async () => {
       // the overlay names a file as its stamp does, from the repository root: the answer names files the same way, so
       // the elements it points to are found by their stamps (an app served from a folder of its repository included)

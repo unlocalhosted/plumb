@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getJSON } from './api';
 
 export type Review = { id: number; who: string; stars: number; text: string };
 
@@ -7,10 +8,7 @@ export function useReviews() {
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    fetch('/api/reviews.json')
-      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
-      .then((list: Review[]) => setReviews(list))
-      .catch(() => setFailed(true));
+    getJSON<Review[]>('/api/reviews.json').then(setReviews, () => setFailed(true));
   }, []);
   return { reviews, failed };
 }

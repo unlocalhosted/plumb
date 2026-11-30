@@ -45,6 +45,9 @@ connect();
 export function PlumbOverlay(): ReactElement | null {
   if (process.env.NODE_ENV === 'production') return null;
   return createElement(Fragment, null,
+    // first, and not a module, so it runs as the page is read, before the app's own scripts: it notes each request with
+    // the code that asked for it, for the states row (overlay/early.js)
+    createElement('script', { src: '/__plumb/early.js' }),
     createElement('script', { type: 'module', src: '/__plumb/client.js', 'data-plumb-token': state().token,
       'data-plumb-next-dist': nextHost('distDir') }),
     createElement('script', { type: 'module', dangerouslySetInnerHTML: { __html: updates } }));

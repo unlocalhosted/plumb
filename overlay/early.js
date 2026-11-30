@@ -13,7 +13,8 @@
   const w = window;
   if (w.__plumbNet) return;
   const net = (w.__plumbNet = { requests: [], rule: null });
-  try { net.rule = JSON.parse(sessionStorage.getItem('plumb:states') ?? 'null')?.net ?? null; } catch { /* none */ }
+  // only on the page it was asked on: another page opened in the tab is left alone
+  try { const want = JSON.parse(sessionStorage.getItem('plumb:states') ?? 'null'); if (want?.page === location.pathname + location.search) net.rule = want.net ?? null; } catch { /* none */ }
   const pathOf = (u) => { try { return new URL(String(u), location.href).pathname; } catch { return String(u); } };
   const ours = (p) => p.startsWith('/__plumb/') || p.startsWith('/@') || p.startsWith('/node_modules/');
   // the rule for this request: { mode: 'hold' | 'fail' | 'empty' | 'through', paths?: [...] } (no paths: every request)
