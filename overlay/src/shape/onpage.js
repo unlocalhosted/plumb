@@ -323,7 +323,7 @@ class ShapeView {
     const off = sc.off.flatMap((v) => (S.where?.get(v) ?? []).map((w) => ({ ...w, v })));
     this.#spaceOf = new Map(off.map((w) => [w.el, `${w.property}: ${w.v}px, off the ${Math.round(sc.step * 100) / 100}px step`]));
     for (const w of off) { const b = this.#box(w.el); if ((!b.w && !b.h) || !this.#shown(w.el)) continue; const e = doc.createElement('div'); e.className = 'left'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)}`; layer.append(e); }
-    const first = off.map((w) => this.#box(w.el)).sort((a, b) => a.y - b.y)[0]; if (first && (first.y < this.#win.scrollY || first.y > this.#win.scrollY + this.#win.innerHeight)) this.#win.scrollTo({ top: Math.max(0, first.y - this.#win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' });
+    const first = off.map((w) => this.#box(w.el)).sort((a, b) => a.y - b.y)[0]; if (first && (first.y < this.#win.scrollY || first.y > this.#win.scrollY + this.#win.innerHeight)) { this.#modeScroll(); this.#win.scrollTo({ top: Math.max(0, first.y - this.#win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' }); }
     this.#say(sc.kind === 'steps' ? `Spaces in whole steps of ${Math.round(sc.step * 100) / 100}px · ${off.length ? `${off.length} written off the step (${sc.off.map((v) => `${v}px`).join(', ')})` : 'every space on the step'} · S to go back` : `Spaces step by ${Math.round(sc.step * 100) / 100} · ${off.length} off it · S to go back`, off.length ? 'coral' : 'mint');
     this.#arm();
   }
@@ -382,7 +382,7 @@ class ShapeView {
     for (const x of r.roleEls ?? []) { if (!names.has(x.role)) continue; const b = this.#box(x.el), e = doc.createElement('div'); e.className = 'left'; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; this.#layer.append(e); rung.push(b); }
     // the first heading that no longer reads as one is brought into view, with the text it heads below it
     const first = rung.sort((a, b) => a.y - b.y)[0], seen = first && first.y >= win.scrollY && first.y + first.h <= win.scrollY + win.innerHeight;
-    if (first && !seen) win.scrollTo({ top: Math.max(0, first.y - win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' });
+    if (first && !seen) { this.#modeScroll(); win.scrollTo({ top: Math.max(0, first.y - win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' }); }
     this.#say(`Text set to 24px${under.length ? ` · ${under.map((x) => `${x.name} is ${x.size}px, ${x.size < body.size ? 'smaller than' : 'the size of'} the body at ${body.size}px`).join(' · ')}` : ' · every heading is still larger than the body'}${stuck.length ? ` · ${stuck.length} ${stuck.length === 1 ? 'role does' : 'roles do'} not grow` : ''} · L to go back`, under.length ? 'coral' : 'mint');
   }
 
@@ -390,7 +390,7 @@ class ShapeView {
   // text is not drawn here
   #narrowMarks() {
     // the narrow page from its top: where the wide page was scrolled to is somewhere else once it has reflowed
-    this.#win.scrollTo({ top: 0, behavior: 'instant' });
+    this.#modeScroll(); this.#win.scrollTo({ top: 0, behavior: 'instant' });
     this.#draw(); this.#layer.setAttribute('data-mode', 'narrow'); this.#pressed('narrow'); this.#light(); this.#layer.setAttribute('data-mode', 'narrow'); this.#pressed('narrow');
     const now = new Set((this.#last?.shape?.texts ?? []).filter(Boolean)), gone = [...this.#texts].filter((t) => !now.has(t));
     this.#say(`390 wide · ${this.#misses.length} ${this.#misses.length === 1 ? 'miss' : 'misses'} here${gone.length ? ` · ${gone.length} ${gone.length === 1 ? 'block' : 'blocks'} of text from the wide page not drawn` : ' · every block of text is still drawn'} · N to go back`, gone.length ? 'butter' : 'sky');
@@ -402,6 +402,7 @@ class ShapeView {
     this.#run++;
     this.#fresh();
     this.#restore();
+    if (this.#returnTo != null) { this.#win.scrollTo({ top: this.#returnTo, behavior: 'instant' }); this.#returnTo = null; }
     this.#host?.remove(); this.#host = this.#layer = null; this.#misses = []; this.#at = 0; this.#seenTo = 0;
     this.#onClose?.();
   }
@@ -590,7 +591,12 @@ class ShapeView {
   }
 
   // what the two modes drew, taken away
+  // A mode that scrolls the page to show something remembers where the page was, and leaving the mode goes back there:
+  // Esc and a second press put everything back, the place you were reading included
+  #returnTo = null;
+  #modeScroll() { if (this.#returnTo == null) this.#returnTo = this.#win.scrollY; }
   #clearModes() {
+    if (this.#returnTo != null) { this.#win.scrollTo({ top: this.#returnTo, behavior: 'instant' }); this.#returnTo = null; }
     this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act, .rl') ?? [])]) e.remove();
     if (this.#one) { this.#one.open.replaceChildren(); this.#one.el.removeAttribute('data-open'); for (const b of this.#one.modes.values()) { b.setAttribute('aria-pressed', 'false'); b.classList.add('quiet'); } this.#rest(); }
   }
@@ -659,7 +665,7 @@ class ShapeView {
     const layer = this.#layer, doc = this.#win.document, e = this.#eye;
     layer.setAttribute('data-mode', 'eye'); this.#pressed('eye');
     if (!e?.stops?.length) { this.#say('No reading of where the eye goes on this page · E to go back', 'butter'); this.#arm(); return; }
-    this.#win.scrollTo({ top: 0, behavior: this.#calm() ? 'auto' : 'smooth' });
+    this.#modeScroll(); this.#win.scrollTo({ top: 0, behavior: this.#calm() ? 'auto' : 'smooth' });
     // Each number sits just outside its thing and never on a word: left of its first line, else right, above or
     // below, the first place clear of every block of words and every number already placed. A thing inside an
     // earlier stop's thing (the words in a button) is placed against that thing, so the two numbers do not meet.

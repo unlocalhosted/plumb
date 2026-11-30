@@ -1,0 +1,156 @@
+// The empirical test of the shape engine and its live view (docs/qa/empirical-2026-11-30.md): every page given is
+// read, and every claim the reading makes is held against something measured on the same page.
+//
+//   node bench/judged/empirical.mjs <out-dir> <address>...
+//
+// One JSON line per page goes to <out-dir>/results.jsonl, and crops of what needs an eye go to <out-dir>/shots.
+// Checks, numbered as in the plan: 1 the reading runs; 2 times; 3 the CSS sheet holds together; 4 the token file
+// holds together; 5 token colours equal the browser's; 6 faint text is faint in the pixels (and text said to be fine
+// is not); 8 the tidier sheet folds looks and touches nothing else; 9 every live mode puts the page back; 10, 11 crops
+// and words for an eye.
+import { mkdirSync, appendFileSync, readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { shapeRun, formatSystem, formatTokens, still, seenAt } from '../../overlay/src/shape/run.js';
+import { png } from '../../overlay/src/shape/png.js';
+
+const here = dirname(fileURLToPath(import.meta.url)), src = join(here, '../../overlay/src');
+const [out, ...addresses] = process.argv.slice(2);
+if (!out || !addresses.length) { console.error('usage: node bench/judged/empirical.mjs <out-dir> <address>...'); process.exit(2); }
+mkdirSync(join(out, 'shots'), { recursive: true });
+
+const lum = ([r, g, b]) => { const c = [r, g, b].map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+// 3: the CSS sheet: values that are not values, and var() that names nothing
+function sheetCheck(css) {
+  const defined = new Set([...css.matchAll(/^\s*(--[a-z0-9_-]+):/gim)].map((m) => m[1]));
+  const values = [...css.matchAll(/^\s*--[a-z0-9_-]+:\s*([^;]*);/gim)].map((m) => m[1].trim());
+  const broken = values.filter((v) => !v || /NaN|undefined|null|Infinity/.test(v));
+  const dangling = [...css.matchAll(/var\((--[a-z0-9_-]+)\)/gi)].map((m) => m[1]).filter((n) => !defined.has(n));
+  return { tokens: defined.size, broken: broken.slice(0, 5), dangling: [...new Set(dangling)].slice(0, 5) };
+}
+// 4: the token file: every leaf a token with $type and $value, every reference resolving, every colour well formed
+function tokensCheck(text) {
+  let doc; try { doc = JSON.parse(text); } catch (e) { return { parse: e.message }; }
+  const leaves = [], walk = (o, path) => { for (const [k, v] of Object.entries(o)) { if (k.startsWith('$')) continue; if (v && typeof v === 'object' && '$value' in v) leaves.push([[...path, k].join('.'), v]); else if (v && typeof v === 'object') walk(v, [...path, k]); } };
+  walk(doc, []);
+  const names = new Set(leaves.map(([n]) => n)), bad = [];
+  for (const [name, t] of leaves) {
+    if (!t.$type) bad.push(`${name}: no $type`);
+    const refs = JSON.stringify(t.$value).match(/\{[a-zA-Z0-9_.-]+\}/g) ?? [];
+    for (const r of refs) if (!names.has(r.slice(1, -1))) bad.push(`${name}: ${r} names nothing`);
+    if (t.$type === 'color' && typeof t.$value === 'object') { const c = t.$value; if (c.colorSpace !== 'srgb' || c.components?.length !== 3 || c.components.some((x) => !(x >= 0 && x <= 1)) || !/^#[0-9a-f]{6}$/.test(c.hex ?? '')) bad.push(`${name}: colour ${JSON.stringify(c)}`); }
+  }
+  return { tokens: leaves.length, bad: bad.slice(0, 5), doc };
+}
+
+// 6: the contrast the pixels show for one piece of text: its ground is the colour most of its box has; its ink, the
+// pixels farthest from that ground: the darkest half of one per cent, since a thin stroke at a small size reaches its
+// full ink only in its middle, and one stray pixel still does not decide
+function pixelContrast(buf) {
+  const im = png(buf), n = im.width * im.height, ch = im.channels, counts = new Map(), px = [];
+  for (let i = 0; i < n; i++) { const p = [im.data[i * ch], im.data[i * ch + 1], im.data[i * ch + 2]]; px.push(p); const k = p.map((v) => v >> 3).join(','); counts.set(k, (counts.get(k) ?? 0) + 1); }
+  const top = [...counts].sort((a, b) => b[1] - a[1])[0][0].split(',').map((v) => Number(v) * 8 + 4), lg = lum(top);
+  const rs = px.map((p) => ratio(lum(p), lg)).sort((a, b) => a - b);
+  return Math.round(rs[Math.min(rs.length - 1, Math.floor(rs.length * 0.995))] * 10) / 10;
+}
+
+const browser = await chromium.launch();
+try {
+  for (const address of addresses) {
+    const row = { address, at: new Date().toISOString() };
+    const t0 = Date.now();
+    try {
+      // 1, 2, 3, 4, 10, 11: the reading as the command takes it
+      const data = await shapeRun(browser, { address, wait: 1500 });
+      row.seconds = Math.round((Date.now() - t0) / 100) / 10; row.times = data.times; row.things = data.things;
+      if (!data.things) { row.empty = true; appendFileSync(join(out, 'results.jsonl'), JSON.stringify(row) + '\n'); continue; }
+      row.sheet = sheetCheck(formatSystem(data));
+      const tk = tokensCheck(formatTokens(data)); row.tokensFile = { tokens: tk.tokens, bad: tk.bad, parse: tk.parse };
+      row.action = data.eye?.action ? { what: data.eye.action.what ?? data.eye.action.named, stop: data.eye.action.stop, filled: data.eye.action.filled, box: data.eye.action.box } : null;
+      row.actionsDown = (data.actions ?? []).map((a) => a.what);
+      const R = data.roles?.list ?? [], body = R.find((r) => r.name === 'Body');
+      row.roles = R.filter((r) => r.kind !== 'box' && r.kind !== 'picture').map((r) => r.name);
+      row.body = body ? { size: body.size, example: body.looks?.[0]?.text ?? null } : null;
+      row.faintRoles = R.filter((r) => r.faint > 0).map((r) => `${r.name}:${r.faint}/${r.pieces}`);
+
+      // the live part: a window of its own, the overlay's source served to it as the command does
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, bypassCSP: true });
+      await page.route('**/__plumber__/**', (r) => { const f = join(src, decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); try { r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); } catch { r.fulfill({ status: 404, body: '' }); } });
+      await page.goto(address, { waitUntil: 'load', timeout: 60000 }); await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {}); await still(page, 1500);
+
+      // 5: each colour token against the browser's own computed colour of a piece in that role (through a canvas, as
+      // the browser itself turns oklch and the rest into sRGB)
+      row.colours = await page.evaluate(async (tokens) => {
+        const { survey } = await import('/__plumber__/shape/survey.js'); const s = survey(window, location.host, { live: true });
+        const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+        const rgb = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+        const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const out = { checked: 0, off: [] };
+        for (const x of s.roleEls) {
+          const ref = tokens.textColor?.[slug(x.role)]?.$value; if (!ref || x.look !== s.roles.list.find((r) => r.name === x.role)?.looks?.[0]?.look) continue;
+          const tok = tokens.color?.[ref.slice(7, -1)]?.$value; if (!tok) continue;
+          const want = [1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), got = rgb(getComputedStyle(x.el).color);
+          out.checked++; if (want.some((v, k) => Math.abs(v - got[k]) > 1)) out.off.push({ role: x.role, token: tok.hex, page: got });
+          if (out.checked >= 40) break;
+        }
+        return out;
+      }, tk.doc ?? {});
+
+      // 6: faint text, and text said to be fine, measured in the pixels
+      const pieces = await page.evaluate(async () => {
+        const { survey } = await import('/__plumber__/shape/survey.js'); const s = survey(window, location.host, { live: true });
+        const need = (x) => (x.size >= 24 || (x.size >= 18.66 && x.weight >= 700) ? 3 : 4.5);
+        const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; };
+        const shown = (el) => { const r = el.getBoundingClientRect(); return r.width >= 8 && r.height >= 8; };
+        const faint = s.roleEls.filter((x) => !x.inactive && x.contrast != null && x.contrast < need(x) && shown(x.el)).slice(0, 10);
+        const fine = s.roleEls.filter((x) => !x.inactive && x.contrast != null && x.contrast >= need(x) + 1 && shown(x.el)).slice(0, 6);
+        return [...faint.map((x) => ({ kind: 'faint', said: x.contrast, need: need(x), at: box(x.el) })), ...fine.map((x) => ({ kind: 'fine', said: x.contrast, need: need(x), at: box(x.el) }))];
+      });
+      row.pixels = [];
+      for (const p of pieces) {
+        await page.evaluate((y) => scrollTo(0, Math.max(0, y - 200)), p.at.y); await page.waitForTimeout(150);
+        const sy = await page.evaluate(() => scrollY), clip = { x: Math.max(0, p.at.x), y: Math.max(0, p.at.y - sy), width: Math.min(p.at.w, 1440 - Math.max(0, p.at.x)), height: Math.min(p.at.h, 900) };
+        if (clip.width < 4 || clip.height < 4 || clip.y + clip.height > 900) continue;
+        const measured = pixelContrast(await page.screenshot({ clip }));
+        row.pixels.push({ kind: p.kind, said: p.said, need: p.need, measured, agrees: p.kind === 'faint' ? measured < p.need : measured >= p.need });
+      }
+      await page.evaluate(() => scrollTo(0, 0));
+
+      // 10: the main action, cropped for an eye
+      if (row.action?.box) { const b = row.action.box; await page.screenshot({ path: join(out, 'shots', `${new URL(address).host.split('.')[0]}${new URL(address).pathname.replace(/\W+/g, '-')}-action.png`), clip: { x: Math.max(0, b.x - 60), y: Math.max(0, b.y - 40), width: Math.min(1440 - Math.max(0, b.x - 60), b.w + 120), height: Math.min(900 - Math.max(0, b.y - 40), b.h + 80) } }).catch(() => {}); }
+
+      // 8, 9: the live view: every mode on and off again puts the page back; T folds looks and touches only what it folds
+      row.live = await page.evaluate(async () => {
+        const styles = () => new Map([...document.querySelectorAll('body *')].map((e) => [e, e.getAttribute('style')]));
+        // what the page changes by itself (an animation writing its own inline styles) is measured first, over the
+        // same time a mode takes, and left out: only what the view changed and did not put back counts
+        const wait0 = (ms) => new Promise((r) => setTimeout(r, ms)), noise = new Set();
+        for (let k = 0; k < 2; k++) { const a = styles(); await wait0(1800); for (const [e, s] of a) if (e.getAttribute('style') !== s) noise.add(e); }
+        const same = (a) => { let n = 0; for (const [e, s] of a) if (e.isConnected && !noise.has(e) && e.getAttribute('style') !== s) n++; return n; };
+        const host = () => document.querySelector('[data-plumber-shape]')?.shadowRoot, marks = () => host()?.querySelectorAll('.rl, .fold, .left, .off, .stop, .act').length ?? 0;
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), key = (k) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+        const { shapeView } = await import('/__plumber__/shape/onpage.js'); const { survey } = await import('/__plumber__/shape/survey.js');
+        const before = styles(); window.__v = await shapeView(window); await window.__v.open();
+        const res = { modes: {}, noise: noise.size };
+        // looks among the roles before the tidier sheet, and after it
+        const looks = () => survey(window, location.host).roles.list.filter((r) => r.kind !== 'box' && r.kind !== 'picture').reduce((n, r) => n + r.looks.length, 0);
+        const ownBefore = looks();
+        for (const k of ['r', 't', 'c', 's']) {
+          const pre = styles(); key(k); await wait(900);
+          if (k === 't') { const changed = [...pre].filter(([e, s]) => e.isConnected && !noise.has(e) && e.getAttribute('style') !== s).length; res.tidy = { looksBefore: ownBefore, looksAfter: looks(), changed, outlined: host()?.querySelectorAll('.fold').length ?? 0 }; }
+          key(k); await wait(900);
+          res.modes[k] = { restored: same(pre) === 0, marksLeft: marks() };
+        }
+        window.__v.close(); await wait(300);
+        res.closed = { restored: same(before) === 0, hostLeft: !!document.querySelector('[data-plumber-shape]') };
+        return res;
+      }).catch((e) => ({ error: String(e).slice(0, 200) }));
+      await page.close();
+    } catch (e) { row.error = String(e?.message ?? e).slice(0, 300); }
+    appendFileSync(join(out, 'results.jsonl'), JSON.stringify(row) + '\n');
+    console.log(address, row.error ? `ERROR ${row.error.slice(0, 80)}` : `${row.seconds}s`);
+  }
+} finally { await browser.close(); }
