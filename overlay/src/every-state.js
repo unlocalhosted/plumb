@@ -21,16 +21,23 @@ import { request } from './api.js';
 const KEY = 'plumb:states';
 // what the patches below do: the clipboard answers or refuses, a request is held, failed or answered empty, long
 // timers wait. Set by a step before it uses its element, read by the patches when the app calls them
-const control = { clipboard: 'answer', net: null, hold: false };
+const control = { clipboard: 'answer', hold: false };
+// the page's requests and the rule that holds, fails or empties them live in overlay/early.js, which the dev server runs
+// before the app; where a host could not put it first, it is loaded here (requests made before that are not seen)
+const net = () => window.__plumbNet ?? null;
+const setNet = (rule) => { const n = net(); if (n) n.rule = rule; };
 const held = [];
 let installed = false;
 // a file's states, asked once a page: sm drafting a file takes a moment, and the row asks again as the pointer moves
 const asked = new Map();
 const statesIn = (file) => { if (!asked.has(file)) asked.set(file, request('states', { source: file }).catch((e) => { asked.delete(file); throw e; })); return asked.get(file); };
-let resumed = Promise.resolve(null);
+// what resume() plays after a reload, for the row: it may ask before client.js has called resume(), so it waits for it
+let started;
+const resumed = new Promise((r) => { started = r; });
 
 /** The clipboard, the network and long timers, put under plumber's hand. Once per page. */
-export function install() {
+export async function install() {
+  if (!window.__plumbNet) await import('../early.js').catch(() => {});
   if (installed) return;
   installed = true;
   const w = window;
@@ -42,16 +49,6 @@ export function install() {
   const clip = navigator.clipboard;
   const write = (text) => (control.clipboard === 'failure' ? Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')) : Promise.resolve(text));
   try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { ...clip, writeText: write, write, readText: () => clip?.readText?.() ?? Promise.resolve('') } }); } catch { /* left as it is */ }
-  const realFetch = w.fetch.bind(w);
-  w.fetch = (input, init) => {
-    const url = typeof input === 'string' ? input : input?.url ?? String(input);
-    const net = control.net;
-    if (!net || url.includes('/__plumb/')) return realFetch(input, init);
-    if (net.mode === 'fail') return Promise.resolve(new Response('{"error":"plumber failed this request"}', { status: 500, headers: { 'content-type': 'application/json' } }));
-    if (net.mode === 'hold') return new Promise(() => {});
-    if (net.mode === 'empty') return realFetch(input, init).then(async (r) => { const text = await r.text().catch(() => ''); return new Response(text.trim().startsWith('[') ? '[]' : '{}', { status: 200, headers: { 'content-type': 'application/json' } }); });
-    return realFetch(input, init);
-  };
 }
 
 /** The timers held while a state was looked at run now, each with what was left of its delay. */
@@ -115,7 +112,7 @@ async function take(step, vocabulary) {
   if (!how) throw new Error(`\`${step.event}\` is not tied to anything in the code`);
   if (how.wait) {
     if (/clipboard/.test(how.wait.await)) control.clipboard = how.wait.outcome;
-    else control.net = how.wait.outcome === 'failure' ? { mode: 'fail' } : null;
+    else setNet(how.wait.outcome === 'failure' ? { mode: 'fail' } : null);
   }
   if (!how.triggers.length && how.timer !== null) { release(); await new Promise((r) => setTimeout(r, how.timer + 150)); control.hold = true; return `let its ${how.timer} ms timer run`; }
   let t = how.triggers.find((x) => shown(x.element));
@@ -151,17 +148,13 @@ function holds(m, state) {
 
 /** Plays a machine's way into `state` on this page, from where the page is now (the start). */
 async function play(m, state) {
-  install();
+  await install();
   const s = m.states.find((x) => x.state === state);
   if (!s?.reachable) throw new Error(`\`${state}\` cannot be reached`);
   control.hold = true;
   const steps = [];
   for (const step of s.path ?? []) steps.push(await take(step, m.actions ?? []));
-  await new Promise((r) => setTimeout(r, 200));
-  // the component's own motion into the state (a crossfade, a morph) finishes before it is read, a second at most
-  const root = m.root ? shown(m.root) : null;
-  const moving = root?.getAnimations?.({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity) ?? [];
-  if (moving.length) await Promise.race([Promise.all(moving.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1000))]);
+  await settle(m.root ? shown(m.root) : null);
   const phase = !!m.states.length && typeof holds(m, m.initial) === 'boolean';
   const reached = phase ? holds(m, state) : null;
   return { machine: m.machine, state, steps, reached };
@@ -176,15 +169,70 @@ export async function go(m, state) {
   return play(m, state);
 }
 
+// a moment for the page to draw, then the component's own motion into the state (a crossfade, a morph), a second at most
+async function settle(root) {
+  await new Promise((r) => setTimeout(r, 200));
+  const moving = root?.getAnimations?.({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity) ?? [];
+  if (moving.length) await Promise.race([Promise.all(moving.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1000))]);
+}
+
+// ── network states: what a component looks like while its data loads, when it fails, when it comes back empty ──
+
+/** The component's outermost elements on the page: those its file draws that no other element of that file holds. */
+export function drawnBy(file) {
+  const all = [...document.querySelectorAll(`[data-plumb-source^="${CSS.escape(file).replace(/\\\//g, '/')}:"]`)].filter((e) => !e.closest('plumb-overlay'));
+  return all.filter((e) => !all.some((o) => o !== e && o.contains(e)) && visible(e));
+}
+
+/**
+ * The requests the component `el` is in asked for since the page started: those whose stack runs through its own file
+ * or a file it imports (a hook of its own, a client). Reads (GET) only: what a component shows comes from them.
+ */
+export async function requestsOf(el) {
+  const place = placeOf(el);
+  return place ? requestsIn(place.replace(/:\d+:\d+$/, '')) : null;
+}
+/** The same, for a component's file. */
+export async function requestsIn(file) {
+  const n = net();
+  if (!n) return null;
+  const answer = await statesIn(file).catch(() => null);
+  const files = [file, ...(answer?.imports ?? [])];
+  // a file as the page's scripts name it: from the project root, or from the served root when the app is served from a
+  // folder of the project (its last two parts at least)
+  const tails = files.flatMap((f) => { const parts = f.split('/'); return parts.slice(0, -1).map((_, i) => `/${parts.slice(i).join('/')}`).filter((t) => t.split('/').length > 2); });
+  const paths = [...new Set(n.requests.filter((r) => r.method === 'GET' && tails.some((t) => r.stack.includes(t))).map((r) => r.path))];
+  return paths.length ? { file, paths, name: file.split('/').pop().replace(/\.[jt]sx?$/, '') } : null;
+}
+
+/** Puts the component's requests in `mode` (hold, fail, empty, through) from the page's start: the page loads again. */
+export function goNet(c, mode, at) {
+  sessionStorage.setItem(KEY, JSON.stringify({ file: c.file, name: c.name, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at }));
+  location.reload();
+  return null;
+}
+
+// after the reload: the component's requests asked for and answered as the rule says (a held one only asked), then drawn
+async function playNet(want) {
+  const n = net(), paths = want.net.paths ?? [];
+  for (let i = 0; i < 100; i++) {
+    const reqs = (n?.requests ?? []).filter((r) => paths.includes(r.path));
+    if (reqs.length && (want.net.mode === 'hold' || reqs.every((r) => r.done != null))) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await settle(drawnBy(want.file)[0] ?? null);
+  return { state: want.state, net: want.net, steps: [`${want.net.mode} ${paths.join(', ')}`], reached: true, drawn: drawnBy(want.file).length };
+}
+
 /** The page as it was: the holds let go, nothing asked for after the reload. */
 export function back() {
   sessionStorage.removeItem(KEY);
-  release(); control.net = null; control.clipboard = 'answer';
+  release(); setNet(null); control.clipboard = 'answer';
   location.reload();
 }
 
 /** After a reload go() asked for: the steps it asked for, played once the page is ready. */
-export function resume(ready) { return (resumed = playAgain(ready)); }
+export function resume(ready) { const run = playAgain(ready); started(run); return run; }
 /** What resume() is playing, for the row that comes back with the page: null when nothing was asked for. */
 export const resuming = () => resumed;
 /** The state go() last asked for, until back(): { file, machine, state }. */
@@ -195,8 +243,9 @@ async function playAgain(ready) {
   const raw = sessionStorage.getItem(KEY);
   if (!raw) return null;
   const want = JSON.parse(raw);
-  install();
+  await install();
   await ready();
+  if (want.net) return playNet(want);
   const answer = await statesIn(want.file);
   const m = (answer?.machines ?? []).find((x) => x.machine === want.machine);
   return m ? play(m, want.state) : null;

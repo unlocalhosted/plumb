@@ -187,8 +187,11 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
 - The states row (2026-11-30, journey, state chapter, entry 19): Alt over a component shows its states and a click
   plays one on the person's page. Not yet: scrubbing by dragging across the row (each state but the start costs a page
   load, so a drag would reload once per chip); a judgement before both states of a pair have been played in this tab;
-  showing the row without Alt; a network state on a page that loads data; states an animation ends. A state's look is
+  showing the row without Alt; states an animation ends. A state's look is
   kept in the tab's session storage and goes stale if the code changes before it is played again.
+- The states row's network states (2026-11-30, entry 20): Loading, Nothing yet and Couldn't load, from a script the
+  Vite host puts first in the page. Not yet: the Next host (requests made on mount aren't seen there); Slow; a request
+  sent after a click as a chip of its own; separate chips per request when a component asks for several.
 
 ### Blueprint
 

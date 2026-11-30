@@ -9641,6 +9641,40 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   network state proven on a page that loads data (the one we have belongs to another project's running server).
 - **Media hooks:** the row over the copy button at Idle, then Failed with its coral line (light and dark).
 
+### 20. The states row learns the network (2026-11-30)
+
+- **The itch:** the owner named the network first ("component in different state, network, child handler, state").
+  The row from entry 19 showed only the states a component's own code switches between; a list that loads had no
+  Loading, no empty state and no failure to look at.
+- **How we found it:** sm drafts no table for the most common way data is loaded: a hook with one piece of state for
+  the answer and a flag for the failure. Asked about a fixture written that way, it returned nothing, so the row had
+  nothing to show.
+- **The system behind it:** a component's network states don't come from its code paths. They come from its request
+  being slow, failing or coming back empty, and that request goes out when the page starts, before the overlay has
+  loaded.
+- **What we tried, what we chose and why:** a small script the dev server now puts first in the page's head (Vite for
+  now) notes every request with the code that asked for it, and holds, fails or empties a request when a state asks.
+  A component's requests are the ones its own file, or a file it imports, asked for: the stack says so, with no
+  guessing. The `states` read now also returns the files a component imports, and names files the way stamps do (from
+  the repository root), so an app served from a folder of its repository works too. The row adds Loading, Nothing yet
+  and Couldn't load; a component with no table starts at Loaded. Each plays from a fresh page load, because that is
+  when the request goes out. When the component isn't drawn at all, the row keeps its place and the line goes in the
+  space it left.
+- **Dead ends:** the row asked for the replay's result before the replay had started and said it couldn't get there;
+  it now waits for the replay itself. The fixture is served from a folder, so the paths in a stack were shorter than
+  plumber's names for the same files; they're matched by their tail.
+- **The fix and the proof:** a new fixture (`fixtures/every-state-data`, a product page with reviews loaded from an
+  API). Alt over a review shows `Loaded · Loading · Nothing yet · Couldn't load`. Loading holds the request and the page
+  says "Loading reviews…". Nothing yet answers it with an empty list and the page says "No reviews yet.". Couldn't load
+  fails it, and the reviews section is simply gone: plumber marks the chip in coral and says "When its data can't load,
+  Reviews vanishes and nothing on the page says so." Esc brings the three reviews back. The copy button on crafting-ui
+  still plays all three of its states, on a dev server that has the older host (no early script), so the row works
+  there too. Checked by eye in the browser pane.
+- **Open:** the Next host doesn't put the early script first yet, so a request made on mount isn't seen there; a
+  request that only goes out after a click is held or failed by its machine's step, not offered as its own chip; Slow
+  (answered after 3 s) isn't offered; several requests in one component share one set of chips.
+- **Media hooks:** the reviews at Loaded, Loading, Nothing yet, and Couldn't load with the coral line.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11171,6 +11205,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 - Alt over a component shows a row of its states; a click puts the real component in that state on your own page,
   and plumber marks a failure that looks like success. [Entry 19](#19-the-states-row-puts-every-state-on-the-element-2026-11-30)
+- The states row shows a component's data states (Loading, Nothing yet, Couldn't load) and says when it vanishes on a
+  failure. [Entry 20](#20-the-states-row-learns-the-network-2026-11-30)
 - On an app without plumber in its dev server, the page check's own server stays on for 5 minutes, so the next
   check starts in about a second instead of about 24 s on cal.com.
   [Entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)

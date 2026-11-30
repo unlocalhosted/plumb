@@ -1,5 +1,6 @@
 import type { ModuleNode, Plugin, ViteDevServer } from 'vite';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -41,6 +42,9 @@ export function plumb({ demo, ...options }: PlumbViteOptions = {}): Plugin {
   let root: string, production = false;
   const entry = '\0plumb:demo';
   const client = fileURLToPath(new URL('../../overlay/client.js', import.meta.url));
+  // runs before the app's scripts: notes each request with the code that asked for it, and holds, fails or empties one
+  // a state asked for (overlay/early.js, the states row's network states)
+  const early = readFileSync(fileURLToPath(new URL('../../overlay/early.js', import.meta.url)), 'utf8');
   const stamping = sourceStamping(options, Boolean(demo));
   // One apply-all is one transaction against Vite's hot updates: every file it writes is held (handleHotUpdate /
   // hotUpdate return nothing for it), the page is told the whole result first (`plumb:applied` over the HMR socket,
@@ -212,7 +216,8 @@ export function plumb({ demo, ...options }: PlumbViteOptions = {}): Plugin {
       // Both tags carry vite-ignore: the plugin's middleware serves /__plumb/*, so Vite must not try to load them as
       // modules of its own (its pre-transform would log "Failed to load url" on every page load). An ignored inline
       // script has no import.meta.hot, so the listener takes its hot context from Vite's client directly.
-      return [{ tag: 'script', attrs: { type: 'module', src: '/__plumb/client.js', 'vite-ignore': true }, injectTo: 'head' },
+      return [{ tag: 'script', children: early, injectTo: 'head-prepend' },
+        { tag: 'script', attrs: { type: 'module', src: '/__plumb/client.js', 'vite-ignore': true }, injectTo: 'head' },
         { tag: 'script', attrs: { type: 'module', 'vite-ignore': true }, children: `import { createHotContext } from '/@vite/client';
 import { invalidateSourceMaps } from '/__plumb/src/sourcemap.js';
 const hot = createHotContext('/__plumb/client.js');

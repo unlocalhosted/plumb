@@ -22,7 +22,7 @@ const load = (): Promise<Sm> => (sm ??= (async () => {
  * The states of every machine in one file of the project: its own tables first, then what sm drafts for the rest.
  * `file` is the path from the project root, `text` its contents.
  */
-export async function componentStates(root: string, file: string, text: string): Promise<{ file: string; machines: Record<string, unknown>[] }> {
+export async function componentStates(root: string, file: string, text: string): Promise<{ file: string; machines: Record<string, unknown>[]; imports: string[] }> {
   const s = await load();
   // the project's tables bound to this file
   const own: { id: string; code: string | null; canonical: unknown | null }[] = [];
@@ -56,5 +56,6 @@ export async function componentStates(root: string, file: string, text: string):
     const r = await s.reach(t.canonical, file, text, read);
     machines.push({ ...r, drafted: t.drafted, open: t.open });
   }
-  return { file, machines };
+  // the files it imports, for the overlay: a component's requests are the ones these files or its own asked for
+  return { file, machines, imports: [...texts.keys()] };
 }
