@@ -44,6 +44,8 @@ export interface HandlerOptions {
   /** Additional trusted Host authorities, including port when present. */ allowedHosts?: string[];
   /** Serve the public overlay module alongside the authenticated API. */ client?: boolean;
   /** Exact browser origin allowed to use token-authenticated routes and CORS. */ origin?: string;
+  /** The source files the host has served the browser so far (Vite's module graph): what the open pages use, for a
+   * page-first session's working set (engine.ts focusOn). */ servedFiles?: () => string[];
 }
 export interface WebHandlerOptions extends HandlerOptions {
   /** Trusted socket peer from the hosting framework. Omit when using token authentication. */
@@ -64,7 +66,7 @@ function position(params: Record<string, unknown>, name: string, optional = fals
   if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1) throw new UsageError(`${name} must be a positive integer.`);
   return n;
 }
-export async function dispatch(session: Session, method: string, raw: unknown = {}, options: Pick<HandlerOptions, 'servedRoot' | 'readiness' | 'readinessProject'> = {}): Promise<unknown> {
+export async function dispatch(session: Session, method: string, raw: unknown = {}, options: Pick<HandlerOptions, 'servedRoot' | 'readiness' | 'readinessProject' | 'servedFiles'> = {}): Promise<unknown> {
   return dispatchRequest(session, method, raw, options, false);
 }
 // A write may carry an idempotency key in the Idempotency-Key header: a retry after a dropped response (the same key,
@@ -111,7 +113,7 @@ function pinOf(edit: Record<string, unknown>): { at?: { line: number; column: nu
   return { ...(object(at) ? { at: { line: Number(at.line), column: Number(at.column) } } : {}),
     ...(object(of) ? { of: { file: text(of, 'file')!, line: position(of, 'line')!, column: position(of, 'column')!, chain: chainOf(of.chain) } } : {}) };
 }
-async function dispatchRequest(session: Session, method: string, raw: unknown, options: Pick<HandlerOptions, 'servedRoot' | 'readiness' | 'readinessProject'>, json: boolean, idempotencyKey?: string): Promise<unknown> {
+async function dispatchRequest(session: Session, method: string, raw: unknown, options: Pick<HandlerOptions, 'servedRoot' | 'readiness' | 'readinessProject' | 'servedFiles'>, json: boolean, idempotencyKey?: string): Promise<unknown> {
   // the endpoint's shape first (schema.ts): a malformed request is refused with `bad-request` before any handler runs
   const params = validateRequest(method, raw);
   if (idempotencyKey !== undefined && isWriteEndpoint(method)) return idempotent(session, method, params, idempotencyKey, () => dispatchOnce(session, method, params, options, json));
@@ -122,7 +124,7 @@ async function dispatchRequest(session: Session, method: string, raw: unknown, o
 interface CensusRun { running: boolean; read: number; route: string | null; routes: number; elements: number; left: number; error: string | null }
 let censusRun: CensusRun | null = null;
 
-async function dispatchOnce(session: Session, method: string, params: Record<string, unknown>, options: Pick<HandlerOptions, 'servedRoot' | 'readiness' | 'readinessProject'>, json: boolean): Promise<unknown> {
+async function dispatchOnce(session: Session, method: string, params: Record<string, unknown>, options: Pick<HandlerOptions, 'servedRoot' | 'readiness' | 'readinessProject' | 'servedFiles'>, json: boolean): Promise<unknown> {
   // one request, one group: every write it makes is traced, under the caller's tag when it sends one
   session = tracing(session, params.trace);
   const read = <M extends ReadMethod>(method: M, args: ReadArgs<M>): Promise<unknown> =>
@@ -237,6 +239,14 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
     if (Array.isArray(body.exclude)) system.exclude = body.exclude.map(String);
     if (object(body.roles)) system.roles = body.roles as NonNullable<typeof system.roles>;
     return session.system(system);
+  }
+  // what the open page uses, before its questions: the host's served files, the module addresses the page loaded and the
+  // files its stamps name (engine.ts focusOn)
+  if (method === 'focus') {
+    const list = (key: string) => { const value = (params as Record<string, unknown>)[key]; return Array.isArray(value) ? value.map(item => String(item)) : []; };
+    const served = options.servedFiles?.() ?? [];
+    const fromUrls = list('urls').flatMap(url => { try { const path = decodeURIComponent(new URL(url).pathname); return path.startsWith('/@fs/') ? [path.slice(4)] : options.servedRoot ? [join(options.servedRoot, path)] : []; } catch { return []; } });
+    return session.focusOn([...served, ...fromUrls], list('sources'), options.servedRoot);
   }
   if (method === 'places') {
     const files = (params as { files?: unknown }).files;

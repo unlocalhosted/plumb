@@ -25,9 +25,9 @@
  *  now · sample · taken · since · tip · state · surfaces · where · anchor · subtrigger · spinning   the probe's reads
  *  probes { list }            → hand the recorded gestures in (before the run)
  * ───────────────────────────────────────────────────────── */
-import { locate } from './locate.js';
+import { locate, pageFiles } from './locate.js';
 import { PAIRS, pairIn, pairsReset, resetKeys, snapshot, otherData, hasDarkStyles, scrollers, skeletons, heightsAt, fromKey, pathKey, candidates, probesIn, sourcesIn, wantedSources } from './craft-headless.js';
-import { request } from './api.js';
+import { request, post } from './api.js';
 import { Facts, Theme, spec } from './craft.js';
 import { RULES, textCollision } from './craft-rules.js';
 import { lawsOf } from './laws.js';
@@ -227,6 +227,9 @@ async function readOnce(overlay, { timeout = 60000, quiet = 600, grey = false, s
   if (!(innerWidth > 0 && innerHeight > 0)) throw new Error('This window has no size, so nothing on the page can be measured. Bring it to the front, then read again.');
   // what the page is judged against is asked for before the read, not during it (each late arrival judges everything again)
   const t0 = performance.now();
+  // what the page uses, first: a page-first server grows its working set once, before the questions below
+  await post('focus', pageFiles()).catch(() => {});
+  performance.measure('plumb:run-focus', { start: t0 });
   await Promise.all([prepareSources(), overlay?.themeReady?.()]);
   performance.measure('plumb:run-prepare', { start: t0 });
   const blueprint = overlay?.blueprintReader;

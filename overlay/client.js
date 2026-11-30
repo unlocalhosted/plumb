@@ -1,6 +1,6 @@
 // Plumb's dev client: the overlay, plus the locate/site pair the integration tests drive directly.
-import { locate } from './src/locate.js';
-import { request } from './src/api.js';
+import { locate, pageFiles } from './src/locate.js';
+import { request, post } from './src/api.js';
 import { mountOverlay } from './src/widget.js';
 import { craftRun } from './src/craft-run.js';
 import { hostSynced, whenHydrated } from './src/hydration.js';
@@ -43,6 +43,8 @@ window.__plumb = {
 // still reading (503) or out of reach is a state the dock shows, never an uncaught error in the app
 const health = await request('health', {}).catch(error => ({ status: error.starting ? 'starting' : 'unreachable', message: error.message }));
 console.debug('[plumb] overlay connected', health);
+// what this page uses, sent once the server answers: a page-first server reads it before the page's first questions
+if (health?.status === 'ready') post('focus', pageFiles()).catch(() => {});
 
 // a state asked for before a reload (every-state.js go()) is played once the page is ready again
 resumeState(() => window.__plumb.ready()).then((r) => { if (r) window.__plumb.states.last = r; }).catch((error) => console.warn('[plumb] the state could not be played again:', error.message));

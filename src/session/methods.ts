@@ -43,6 +43,8 @@ export const methods = [
   { http: 'batch', engine: 'many', post: true, read: true, json: true },
   { http: 'page', engine: 'page', post: true, read: true },
   { http: 'places', engine: 'places', post: true, read: true },
+  // what the open page uses, sent before its questions (a page-first session grows its working set once)
+  { http: 'focus', engine: 'focusOn', post: true, read: true, rpc: false },
   { http: 'system', engine: 'system', post: true, read: true, patient: true },
   { engine: 'spacingUnit', read: true },
   { http: 'apply', engine: 'apply', post: true, traced: true, patient: true },

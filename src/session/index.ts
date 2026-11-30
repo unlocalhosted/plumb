@@ -159,6 +159,7 @@ export class Session extends EventEmitter {
   rename(...args: Parameters<Engine['rename']>) { return this.call('rename', args); }
   page(...args: Parameters<Engine['page']>) { return this.call('page', args); }
   places(...args: Parameters<Engine['places']>) { return this.call('places', args); }
+  focusOn(...args: Parameters<Engine['focusOn']>) { return this.call('focusOn', args); }
   system(...args: Parameters<Engine['system']>) { return this.call('system', args); }
   propEdit(...args: Parameters<Engine['propEdit']>) { return this.call('propEdit', args); }
   spec(...args: Parameters<Engine['spec']>) { return this.call('spec', args); }

@@ -351,7 +351,9 @@ export class Session extends EventEmitter {
     await new Promise<void>((resolveReady, rejectReady) => {
       worker.on('message', message => {
         if (message.health) this.healthSnapshot = message.health;
-        if (message.ready) { this.dependencies.clear(); for (const file of message.dependencies) this.dependencies.add(file);
+        // a page-first worker started again over a grown set reports what it reads: recorded, not counted as edits; a
+        // first start's are fingerprinted by the start-up check itself, and a dependency missing then is a change when it comes
+        if (message.ready) { this.dependencies.clear(); for (const file of message.dependencies) { if (this.focus && this.hashes.size && !this.hashes.has(file)) this.learned.add(file); this.dependencies.add(file); }
           this.patterns = message.patterns; this.patternsDirty = true; this.sourceFiles.clear(); for (const file of message.files) this.sourceFiles.add(file);
           this.configurationFiles.clear(); for (const file of message.configurationFiles) this.configurationFiles.add(file);
           this.entryGraph = new Map(message.entryGraph ?? []);
@@ -718,7 +720,7 @@ export class Session extends EventEmitter {
   /** Coordinator holds the write barrier while one reconciliation serves this read cohort. */
   batch<T>(query: string[] | undefined, run: () => Promise<T>): Promise<T> {
     return this.serialize(async () => {
-      await this.ensureFocus(query);
+      await this.ensureFocus(query, false, 'batch');
       await this.reconcile(query);
       this.batchRead = true;
       try { return await run(); } finally { this.batchRead = false; }
@@ -733,7 +735,7 @@ export class Session extends EventEmitter {
       const query = local ? [(params as { file: string }).file] : method === 'places' ? (params as { files: string[] }).files : undefined;
       if (query && local) await this.readableSource(query[0]!);
       // `partial`: the working set's report is enough (readiness reads only the theme's rows from it)
-      if (!this.batchRead) await this.ensureFocus(query, query === undefined && WHOLE_APP.has(method) && !(params as { partial?: boolean }).partial);
+      if (!this.batchRead) await this.ensureFocus(query, query === undefined && WHOLE_APP.has(method) && !(params as { partial?: boolean }).partial, method);
       const checking = performance.now();
       try { if (!this.batchRead) await this.reconcile(query); }
       catch (error) {
@@ -788,7 +790,7 @@ export class Session extends EventEmitter {
   private learned = new Set<string>();
   /** Before an answer: the files it names and everything they import join the working set, which is read again; a
    * whole-app question reads all of it from then on. */
-  private async ensureFocus(paths: readonly string[] | undefined, whole = false): Promise<void> {
+  private async ensureFocus(paths: readonly string[] | undefined, whole = false, asker = ''): Promise<void> {
     if (!this.focus) return;
     if (whole) { this.focus = undefined; await this.refocus(); return; }
     const focus = this.focus;
@@ -804,12 +806,20 @@ export class Session extends EventEmitter {
       }
     }
     const from = performance.now();
+    // Hundreds of files at once (a page's own, seeded before its questions): read the way a start reads, by a new
+    // worker over the grown set. Added in place like edits, 6,083 of Twenty's files left its dev server at 2.71 GB
+    // against 1.85 GB for the same files read at start (2026-12-01). Nothing is in flight to lose at that point.
+    if (queue.length >= 500) {
+      await this.refocus(); await this.adopt(queue);
+      if (process.env.PLUMBER_TIME) process.stderr.write(`time focus +${queue.length} files, ${focus.size} in all, ${Math.round(performance.now() - from)} ms, read anew, for ${need.length} asked by ${asker} @${(performance.now() / 1000).toFixed(1)}\n`);
+      return;
+    }
     const result = await this.request<{ dependencyDelta: string[] }>('focus', { files: [...focus], added: queue });
     for (const path of result.dependencyDelta) { if (!this.hashes.has(path)) this.learned.add(path); this.dependencies.add(path); }
     // what the grown set reads is known from here on, as start-up knows the whole app's: first seen by a read's check of
     // files, each looked new, counted as an edit, and was analysed again (4,620 files, 18 s, on cal.com's event setup)
     await this.adopt(queue);
-    if (process.env.PLUMBER_TIME) process.stderr.write(`time focus +${queue.length} files, ${focus.size} in all, ${Math.round(performance.now() - from)} ms\n`);
+    if (process.env.PLUMBER_TIME) process.stderr.write(`time focus +${queue.length} files, ${focus.size} in all, ${Math.round(performance.now() - from)} ms, for ${need.length} asked by ${asker} (${need.slice(0, 3).map(path => relative(this.root, path)).join(', ')}) @${(performance.now() / 1000).toFixed(1)}\n`);
   }
   /** Record the fingerprint of files not seen before without counting them as changed (as the start-up scan does). */
   private async adopt(paths: string[]): Promise<void> {
@@ -822,6 +832,18 @@ export class Session extends EventEmitter {
     });
   }
   private async refocus(): Promise<void> { await this.worker.terminate(); this.rejectPending(new Error('Session inputs changed.')); await this.restart(); }
+  /** What the open page uses, before its questions: the working set grows once, by these files and what they import,
+   * instead of a few files at a time as questions arrive (ten growths in one read of Twenty's people page, 34 s). */
+  focusOn(files: string[], sources: string[] = [], servedRoot?: string): Promise<{ working: number | null }> {
+    return this.serializeRead(async () => {
+      const paths = files.filter(file => isAbsolute(file)).map(file => resolve(file));
+      for (const source of sources) {
+        try { const file = await this.resolveFile(source, servedRoot, true); if (typeof file === 'string') paths.push(file); } catch { /* not one of the project's files */ }
+      }
+      await this.ensureFocus([...new Set(paths)], false, 'page');
+      return { working: this.focus?.size ?? null };
+    });
+  }
   async readQuery(method: string, args: unknown[]): Promise<string[] | undefined> {
     if (method === 'many') {
       const paths = new Set<string>();
@@ -837,6 +859,7 @@ export class Session extends EventEmitter {
       const file = await this.resolveFile(args[0] as string, expected?.servedRoot, expected?.stamp);
       return typeof file === 'string' ? [file] : [];
     }
+    if (method === 'focusOn') return []; // it grows the working set itself; nothing to check before
     if (method === 'places') {
       const files = (args[0] as string[]).map(file => this.placeFile(file));
       for (const file of files) await this.readableSource(file).catch(() => {});
@@ -914,7 +937,7 @@ export class Session extends EventEmitter {
    * a refused question does not refuse the others. */
   many(calls: ManyCall[]): Promise<ManyResult[]> {
     return this.serializeRead(async () => {
-      if (!this.batchRead) { const query = await this.readQuery('many', [calls]); await this.ensureFocus(query); await this.reconcile(query); }
+      if (!this.batchRead) { const query = await this.readQuery('many', [calls]); await this.ensureFocus(query, false, `many ${calls[0]?.method ?? ''}`); await this.reconcile(query); }
       const wasBatch = this.batchRead;
       this.batchRead = true;
       try {

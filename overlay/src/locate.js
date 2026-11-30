@@ -288,6 +288,18 @@ async function readFrames(fiber) {
 let stampsExpected = null, settle;
 const known = new Promise(resolve => { settle = resolve; });
 export function expectStamps(value) { stampsExpected = value === true; settle(); }
+// What the open page uses, for a page-first server's working set (POST focus): the module addresses the browser loaded
+// (a dev server serves each source file at its own address) and the files its stamps name. The server adds what its
+// host served (Vite's module graph), so a partial list here costs nothing.
+export function pageFiles() {
+  const urls = new Set(), sources = new Set();
+  for (const entry of performance.getEntriesByType('resource')) {
+    let url; try { url = new URL(entry.name); } catch { continue; }
+    if (url.origin === location.origin && /\.[cm]?[jt]sx?$/.test(url.pathname) && !/\/node_modules\/|\/\.vite\/|\/@vite\/|\/__plumb\//.test(url.pathname)) urls.add(url.origin + url.pathname);
+  }
+  for (const node of document.querySelectorAll(STAMPED)) { const source = parseStamp(stampOf(node))?.source; if (source) sources.add(source); }
+  return { urls: [...urls], sources: [...sources] };
+}
 export function pageStamped() {
   for (const node of document.querySelectorAll(STAMPED)) if (parseStamp(stampOf(node))) return true;
   return false;

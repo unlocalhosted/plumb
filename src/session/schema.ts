@@ -90,6 +90,7 @@ export const shapes: Record<string, Check<Record<string, unknown>>> = {
   batch: object({ calls: list(batchCall, 1, 256) }),
   page: object({ items: list(object({ stamp: str, tag: str, classes: optional(text) }), 0, 8192) }),
   places: object({ files: list(str, 0, 4096) }),
+  focus: object({ urls: optional(list(str, 0, 20000)), sources: optional(list(str, 0, 20000)) }),
   system: object({ files: optional(list(str)), census: optional(list(object({ stamp: str, tag: str }), 0, 20000)), scope: optional(oneOf('page', 'project')), route: optional(str), exclude: optional(list(str)), roles: optional(object({})), ...trace }),
   apply: object({ file: str, hash: str, edits: list(object({ id: str }), 1), ...trace }),
   // `to` may arrive blank: the engine's own words say why that is refused

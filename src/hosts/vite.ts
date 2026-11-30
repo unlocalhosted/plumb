@@ -203,6 +203,8 @@ export function plumb({ demo, ...options }: PlumbViteOptions = {}): Plugin {
       server.httpServer?.once('close', () => { if (!owned.restarting) void relinquish(); });
       server.middlewares.use(createHandler(owned.session, {
         client: true, servedRoot: server.config.root,
+        // every source file Vite has served the browser: what the open pages use (a page-first session's working set)
+        servedFiles: () => [...server.moduleGraph.fileToModulesMap.keys()],
         readinessProject: { root, rootOverride: options.root !== undefined, ...(options.config === undefined ? {} : { config: options.config }) },
         readiness: {
           host: 'vite', development: !server.config.isProduction, plugin: true, stamping: stamp,
