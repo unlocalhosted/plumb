@@ -9390,6 +9390,27 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the contract an agent sees after reading `fixpanel.js`; the list of the fix panel's edges no test
   takes.
 
+### 16. The test runner uses the map (2026-11-30)
+
+- **The itch:** "Yes, wire it": the selection from the test map was a number on paper; the runner still chose by area.
+- **What we chose and why:** `--changed` keeps its area rule and then drops the files the map (`.test-map/`) covers that
+  the change cannot reach; a file the map does not cover still runs, and when sm cannot say, the area rule stands.
+  `scripts/test-remote.sh --changed` chooses on the laptop from the commits alone and sends the file names; a recorded
+  run of the browser (and host) files becomes the new map.
+- **How we found the next gap:** the first end-to-end run, for one shape-engine commit, sent 24 files and took 18.7
+  minutes: the map knew only browser files, so all 23 host files (real Next and Vite builds, 50 to 140 s each) ran. A
+  recorded run of browser and host files made the map cover 68 files.
+- **Slips the recording caught:** in a Next app the recorder's posts were refused (403), because the Next route hands a
+  request on with no peer address; and its keepalive posts failed on the https page, because Chrome sends them outside
+  the page. Both showed as console errors and failed next-sidecar and usage under recording. The server now takes a
+  post with no socket when the Host is this machine, and the recorder uses keepalive only as the page goes. One of my
+  edits put a `//` comment into the recorder's one-line source and broke every instrumented module until it was moved.
+- **The fix and the proof:** the three files that failed under recording pass on vm-agent with it (9 of 9). Over the last
+  60 commits, each taken alone and weighted by vm-agent's own time per file: the full suite is 3,875 s of file time,
+  the area rule alone picks 58% of it, and the area rule with the map 40%: the map takes about a third off what
+  `--changed` already saved.
+- **Open:** the map covers browser and host files; CLI files still go by area. It is refreshed only by a recorded run.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
