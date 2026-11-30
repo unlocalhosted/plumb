@@ -461,6 +461,15 @@ export function formatSystem(data) {
   out.splice(out.indexOf(':root {') + 1, 0, `  /* Colours: ${many(palette.size, 'colour', 'colours')} for its text and boxes, each named by the job it does */`, ...colours, '');
   out.push(typeNote, ...textLines, ...spaceLines);
   if (boxLines.length) out.push('', '  /* Boxes */', ...boxLines);
+  // Shadows, as elevations: ordered by how far each lifts its box, named by that order; the roles drawn with each
+  // (inset shadows, a well or an inner line, are listed apart: they do not lift a box)
+  const SH = data.shadows ?? [], say = (x) => `${x.n} ${x.n === 1 ? 'box' : 'boxes'}${x.roles.length ? `: ${x.roles.map((r) => r.toLowerCase()).join(', ')}` : ''}`;
+  for (const [inset, list] of [[false, SH.filter((x) => !x.inset)], [true, SH.filter((x) => x.inset)]]) {
+    if (!list.length) continue;
+    const boxes = list.reduce((n, x) => n + x.n, 0);
+    out.push('', inset ? `  /* Inner shadows (a well, a line inside the edge): ${list.length} on ${boxes} boxes */` : `  /* Shadows, from the lowest lift to the highest: ${list.length} on ${boxes} boxes${list.length > 1 && list.length * 2 > boxes ? ', most of them used once: no set of elevations the boxes share' : ''} */`);
+    list.forEach((x, k) => out.push(`  --shadow-${inset ? 'inner-' : ''}${k + 1}: ${x.value};  /* ${inset ? '' : `lifts ${x.lift}px; `}${say(x)} */`));
+  }
   out.push('}', '');
   for (const [, c] of palette) for (let k = 0; k < out.length; k++) out[k] = out[k].split(c.key).join(c.name);
   // how much of the page these cover, and what is off them

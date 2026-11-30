@@ -211,6 +211,24 @@ export function survey(win, site, { live = false } = {}) {
       const changes = CSS.map((property, j) => (p[j] !== q[j] ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
       return { from: f.from, to: f.to, into: f.into, style: f.style, on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(live ? { els: textRows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
     }).filter(Boolean),
+    // The shadows its boxes are drawn with (section 37), as the code writes them, with how many boxes have each and
+    // the roles those boxes play. A shadow's lift is the furthest any of its layers reaches (offset down plus blur):
+    // the order a design system lists its elevations in.
+    shadows: (() => {
+      const by = new Map();
+      // only the layers that draw: a framework pads a shadow with empty, clear layers (rgba(0, 0, 0, 0) 0px 0px 0px 0px)
+      const own = (v) => v.split(/,(?![^(]*\))/).map((l) => l.trim()).filter((l) => !/^rgba\(0, 0, 0, 0\)/.test(l) && (l.match(/-?[\d.]+px/g) ?? []).some((x) => parseFloat(x) !== 0)).join(', ');
+      for (const r of boxRows) {
+        const el = got.els[r.unit].el, raw = win.getComputedStyle(el).boxShadow; if (!raw || raw === 'none') continue;
+        const v = own(raw); if (!v) continue;
+        const e = by.get(v) ?? by.set(v, { value: v, n: 0, roles: new Set() }).get(v); e.n++; const role = played.byLook.get(r.look); if (role) e.roles.add(role);
+      }
+      // each layer: what it draws (a layer with every length 0 draws nothing), and whether it is inside the box
+      const layers = (v) => v.split(/,(?![^(]*\))/).map((layer) => { const n = (layer.match(/-?[\d.]+px/g) ?? []).map(parseFloat); return { inset: /inset/.test(layer), n, drawn: n.some((x) => x !== 0) }; }).filter((l) => l.drawn);
+      const lift = (ls) => Math.max(0, ...ls.filter((l) => !l.inset).map((l) => (l.n[1] ?? 0) + (l.n[2] ?? 0)));
+      return [...by.values()].map((e) => { const ls = layers(e.value); return { value: e.value, n: e.n, roles: [...e.roles], inset: ls.length > 0 && ls.every((l) => l.inset), drawn: ls.length > 0, lift: Math.round(lift(ls) * 10) / 10 }; })
+        .filter((e) => e.drawn).sort((a, b) => a.inset - b.inset || a.lift - b.lift);
+    })(),
     // The spaces the page's code writes (section 37): every gap, padding and margin of a drawn element, in pixels,
     // with how often each is written, and the step or ratio they are counted in (the type scale's test, chance.js).
     // Sideways margins that are equal on both sides are a box centred in its parent, not a space anyone chose; a
