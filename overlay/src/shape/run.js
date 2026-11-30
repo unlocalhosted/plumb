@@ -124,7 +124,10 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   const readAt = async (width, keep = false, fontSize = null) => {
     // how long each part of a reading takes, kept with it (`times`, in ms), so a slow page says why it is slow
     const times = {}, t0 = Date.now(); let tl = t0; const lap = (name) => { const now = Date.now(); times[name] = now - tl; tl = now; };
-    const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
+    // The reader is a script the page loads from plumber; a page whose content security policy allows only its own
+    // scripts would refuse it. The page is only read, so its policy is set aside for this window (Playwright's
+    // bypassCSP); nothing the page itself does changes.
+    const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1, bypassCSP: true });
     // A person's own text size: the browser's default, which text set in rem and em follows and text set in px does
     // not. Set through the debugging protocol, as the page check does (src/craft-run.ts, larger text).
     if (fontSize) { const cdp = await page.context().newCDPSession(page); await cdp.send('Page.setFontSizes', { fontSizes: { standard: fontSize, fixed: Math.round((fontSize * 13) / 16) } }); }
@@ -228,7 +231,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 // source is served to the page under its own path, so nothing has to be set up in the app. It resolves when the
 // window is closed, with what was found when it opened.
 export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {} }) {
-  const page = await browser.newPage({ viewport: null });
+  const page = await browser.newPage({ viewport: null, bypassCSP: true });
   const src = join(here, '..');
   await page.route('**/__plumber__/**', (route) => {
     const file = join(src, decodeURIComponent(new URL(route.request().url()).pathname.split('/__plumber__/')[1] ?? ''));
