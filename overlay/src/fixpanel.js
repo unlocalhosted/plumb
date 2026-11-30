@@ -693,6 +693,8 @@ export class FixPanel {
     this.#choice.addEventListener('keydown', onKey);
   }
   get rect() { return this.#el.hidden ? null : this.#el.getBoundingClientRect(); }
+  // the bar itself, for what rides on it (the changes tab watches its size)
+  get element() { return this.#el; }
   #editor; #cleanup; #quiet = false; #tools = false; #concern = null; #menu = null; // #concern: the concern picked (null: all); #menu: the bar's list open above its line ('concern' | 'more' | null)
   // #tools: the bar's ··· is open (its tools shown inline)
   // Alt+click on words opens their editor; a cause in hand is put down first

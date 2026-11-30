@@ -21,12 +21,20 @@ import { glide, TAKEN } from './inplace.js';
 const said = (prop) => { const [k, side] = prop.split('-'); return side && !/gap/.test(prop) ? `${side} ${k}` : prop.replace('-', ' '); };
 
 export const CHANGES_CSS = `
-  .cg { position: fixed; inset-inline-end: var(--pl-space-6); inset-block-start: var(--pl-space-6); width: 300px; max-width: calc(100vw - 2 * var(--pl-space-6));
-    max-height: calc(100vh - 2 * var(--pl-space-6) - var(--pl-tag-h) - 18px); display: flex; flex-direction: column; box-sizing: border-box; pointer-events: auto;
-    animation: pl-pop 260ms var(--pl-spring-pop) both; }
+  /* A tab on the one bar (docs/briefs/one-surface.md, layer 4; owner, 2026-10-29: "a tab for changes, a shrink control
+     to go back"): it sits on the bar's top edge, joined to it, never a card of its own in a corner. Folded, it is one
+     line, its count; pressed, it opens upward to the bar's width with its rows, Discard all and Apply; pressed again,
+     it folds. Where the bar is comes from Blueprint (--cg-left, --cg-bottom, --cg-w). */
+  .cg { position: fixed; left: var(--cg-left, 50%); translate: var(--cg-x, -50%) 0; bottom: var(--cg-bottom, 126px); width: max-content; max-width: var(--cg-w, min(520px, calc(100vw - 32px)));
+    display: flex; flex-direction: column; box-sizing: border-box; pointer-events: auto; border-radius: 14px 14px 0 0 !important; box-shadow: 0 -6px 16px -10px rgb(0 0 0 / .16), 0 0 0 .5px rgb(0 0 0 / .08);
+    transition: width 260ms var(--pl-spring-pop), max-height 260ms var(--pl-spring-pop); }
   .cg[hidden] { display: none; }
-  /* the element being changed sits on the right: the sidebar opens on the left, so it never covers it */
-  .cg[data-side="start"] { inset-inline-end: auto; inset-inline-start: var(--pl-space-6); }
+  .cg:not([data-open]) :is(.rows, .foot) { display: none; }
+  .cg[data-open] { width: var(--cg-w, min(520px, calc(100vw - 32px))); max-height: min(56vh, 480px); }
+  .cg .top { cursor: pointer; user-select: none; }
+  .cg .top::after { content: ""; width: 7px; height: 7px; margin-left: auto; align-self: center; border: solid var(--pl-icon-secondary); border-width: 0 1.5px 1.5px 0; rotate: -135deg; translate: 0 2px; transition: rotate 200ms var(--pl-ease-out); }
+  .cg[data-open] .top::after { rotate: 45deg; translate: 0 -2px; }
+  @media (prefers-reduced-motion: reduce) { .cg, .cg .top::after { transition: none; } }
   .cg .top { display: flex; align-items: baseline; gap: var(--pl-space-3); padding: var(--pl-space-5) var(--pl-space-5) var(--pl-space-3); }
   .cg .top b { font: var(--pl-card-title); }
   .cg .top span { font: var(--pl-card-meta); color: var(--pl-text-secondary); }
@@ -80,9 +88,32 @@ export const CHANGES = {
   },
 };
 
+/** @machine */
+// The tab on the one bar (docs/briefs/one-surface.md, layer 4): folded to its count, or open to its rows. Its header
+// switches between them; a list that empties folds.
+export const CHANGES_TAB = {
+  id: 'changes-tab',
+  owner: 'Changes',
+  field: '#tab',
+  send: '#sendTab',
+  initial: 'folded',
+  states: {
+    folded: { on: { toggle: 'open' }, ignores: ['empty'] },
+    open:   { on: { toggle: 'folded', empty: 'folded' } },
+  },
+};
+
 export class Changes {
   #el; #items = new Map(); // element → { name, props: Map<prop, { from, to }>, why }
   #phase = CHANGES.initial; #run = 0;
+  #tab = CHANGES_TAB.initial;
+  #sendTab(event) {
+    const next = CHANGES_TAB.states[this.#tab]?.on?.[event];
+    if (next) this.#tab = next;
+    return !!next;
+  }
+  #bar = null; // the one bar: a function giving its element, from Blueprint
+  #watching = null; #watch = null; // the bar being watched for its size, and the watcher
   #send(event) {
     const next = CHANGES.states[this.#phase]?.on?.[event];
     if (next) this.#phase = next;
@@ -99,7 +130,8 @@ export class Changes {
   // onShow(shown): the sidebar appears or goes (what sits where it opens makes room, then takes it back)
   // wait() → a reason Apply must wait (another write is out), or null
   // onSettled(): Apply's answer is in (what waited for it, the clean-up's Apply, can go again)
-  constructor(root, { onAccept, onSelect, onShow, onDiscard, onPut, wait, onSettled } = {}) {
+  constructor(root, { onAccept, onSelect, onShow, onDiscard, onPut, wait, onSettled, bar } = {}) {
+    this.#bar = bar;
     this.#wait = wait;
     this.#onSettled = onSettled;
     this.#onShow = onShow;
@@ -116,6 +148,7 @@ export class Changes {
       if (row && els[0]) return this.select(els[0]);
       if (e.target.closest('.all')) return this.discardAll();
       if (e.target.closest('.ok')) return this.accept();
+      if (e.target.closest('.top')) { this.#sendTab('toggle'); this.#el.toggleAttribute('data-open', this.#tab === 'open'); this.#dock(); }
     });
   }
 
@@ -236,13 +269,23 @@ export class Changes {
     this.render();
   }
 
+  // The tab sits on the bar's top edge: its left at the bar's left plus the bar's corner, its foot on the bar's top, as
+  // wide as the bar when open. Read again on every render, since the bar grows and shrinks with what it holds.
+  #dock() {
+    const bar = this.#bar?.(); if (!bar || bar.hidden) return;
+    // the bar grows with what it holds (a cause in hand): the tab moves with it
+    if (bar !== this.#watching) { this.#watch?.disconnect(); this.#watching = bar; this.#watch = new ResizeObserver(() => { if (!this.#el.hidden) this.#dock(); }); this.#watch.observe(bar); }
+    const r = bar.getBoundingClientRect();
+    const s = this.#el.style; s.setProperty('--cg-left', `${Math.round(r.left + 22)}px`); s.setProperty('--cg-x', '0px'); s.setProperty('--cg-bottom', `${Math.round(innerHeight - r.top)}px`); s.setProperty('--cg-w', `${Math.round(r.width - 44)}px`);
+  }
   render() {
     const n = this.count;
     const waiting = !this.#busy && !!this.#wait?.(); // another write is out: Apply waits for it (it lights up again when it lands)
     const was = !this.#el.hidden;
     this.#el.hidden = !n;
     if (was !== !!n) this.#onShow?.(!!n);
-    if (!n) return;
+    if (!n) { if (this.#sendTab('empty')) this.#el.removeAttribute('data-open'); return; }
+    this.#dock();
     this.#el.setAttribute('aria-busy', String(this.#busy));
     // elements with the same changes (the rows of one list, the places of one cause) are one row: ×12
     const rows = [];
