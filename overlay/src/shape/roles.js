@@ -160,8 +160,12 @@ export function folds(list, STYLE = 3) {
       const gap = (m) => Math.abs((m.size ?? 0) - (l.size ?? 0));
       const near = styles.filter(({ l: m }) => alike(m.ground, l.ground)).map(({ l: m, k, role }) => ({ k, m, role, apart: parts(m).map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0) })).sort((a, b) => cost(a.apart) - cost(b.apart) || gap(a.m) - gap(b.m))[0];
       const base = { role: r.name, pieces: l.pieces, text: (l.text ?? '').slice(0, 24), from: l.look, main: r.looks[0].look, ground: l.ground };
+      // A look also records what is not the text's own style: whether it sits in a box of its own, how strongly it is
+      // drawn, a mark beside it (parts 7, 8, 9). A fold restyles the text, so a look that differs there cannot be
+      // reached by one; it is drawn its own way. (Found by the empirical run: a fold that left a box behind made a look
+      // more, not one fewer.)
       if (!near) out.push({ ...base, to: null, why: 'ground' });
-      else if (cost(near.apart) > 2) out.push({ ...base, to: null, why: 'far' });
+      else if (cost(near.apart) > 2 || near.apart.some((j) => j >= 7)) out.push({ ...base, to: null, why: 'far' });
       else out.push({ ...base, to: near.m.look, into: near.role, style: styles.filter((x) => x.role === near.role).findIndex((x) => x.k === near.k), why: null });
     }
   }

@@ -635,7 +635,7 @@ class ShapeView {
   #tidied() {
     const layer = this.#layer, doc = this.#win.document, undo = [], calm = this.#calm();
     layer.setAttribute('data-mode', 'tidy'); this.#pressed('tidy');
-    const PROPS = ['font-family', 'font-size', 'font-weight', 'color', 'text-transform', 'font-style', 'letter-spacing'];
+    const PROPS = ['font-family', 'font-size', 'font-weight', 'color', 'text-decoration-line', 'text-transform', 'font-style', 'letter-spacing'];
     const took = [], left = [];
     for (const f of this.#folds) {
       const els = this.#byRole.get(f.from) ?? [];
