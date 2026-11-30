@@ -21,7 +21,9 @@
  *  view.eye()         where the eye goes on the first screen, numbered, and the main action; again, to put it away
  *  view.larger()      the browser's text size set to 24px, headings no larger than the body ringed (section 36)
  *  view.narrow()      the window at a phone's width, read again there (section 36); both need the command's window
- *  Keys while open: → and ← step, Enter presses, T tidies, E shows the eye, L larger text, N a phone's width, Esc closes. A miss that is off the
+ *  view.contrast()    text under the contrast WCAG 1.4.3 asks, ringed (section 41)
+ *  view.spaces()      elements whose code writes a space off the page's spacing step, ringed (section 41)
+ *  Keys while open: → and ← step, Enter presses, T tidies, E shows the eye, C contrast, L larger text, N a phone's width, Esc closes. A miss that is off the
  *  screen is gone to first.
  *  Pointing at any piece of text shows the role it plays (Heading 2, Body, Link) and outlines the pieces drawn alike.
  *
@@ -46,23 +48,27 @@ export const SHAPE_VIEW = {
   token: '#run',
   initial: 'off',
   states: {
-    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed'] },
+    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces'] },
     // waiting for the page to come to rest: a page read while it fades in is read wrong
-    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed'] },
-    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', close: 'off' }, ignores: ['open', 'rested', 'changed'] },
-    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed'] },
+    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces'] },
+    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', close: 'off' }, ignores: ['open', 'rested', 'changed'] },
+    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces'] },
+    // the elements whose code writes a space off the page's own spacing step, ringed (section 41)
+    spaced:  { on: { spaces: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint'] },
+    // the text drawn fainter than WCAG 1.4.3 asks, ringed where it is (section 41)
+    faint:   { on: { faint: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'spaces'] },
     // the page drawn with the tidier sheet (section 34): every look drawn once or twice takes the style of its role
     // it is nearest to, as a preview
-    tidied:  { on: { tidy: 'shown', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed'] },
+    tidied:  { on: { tidy: 'shown', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces'] },
     // where the eye goes on the first screen, numbered, and the page's main action (section 34)
-    eyed:    { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed'] },
+    eyed:    { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces'] },
     // the browser's own text size set larger, as a person can set it (section 36): waiting for the page to take it,
     // then the headings that no longer read as headings ringed
-    growing: { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow'] },
-    larger:  { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed'] },
+    growing: { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces'] },
+    larger:  { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed', 'faint', 'spaces'] },
     // the window as wide as a phone (section 36): the page read again there, its lines and misses drawn
-    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow'] },
-    narrow:  { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed'] },
+    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces'] },
+    narrow:  { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed', 'faint', 'spaces'] },
   },
   flights: { rest: { ifLeft: 'drop' }, grow: { ifLeft: 'drop' }, shrink: { ifLeft: 'drop' } },
 };
@@ -89,6 +95,7 @@ const CSS = `
   .layer[data-point] .pl-pill { opacity: 1; }
   /* the tidier sheet: what took a style is outlined in the instrument hue, what is left is ringed in coral */
   .fold { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1px var(--pl-instrument), 0 0 0 2px var(--pl-halo); }
+  .off { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in oklab, var(--pl-instrument) 55%, transparent); border-radius: 4px; }
   .left { position: absolute; box-sizing: border-box; border: 1px dashed var(--pl-off); border-radius: 4px; box-shadow: 0 0 0 1px var(--pl-halo); }
   /* the eye's stops, numbered in the order the eye would jump; the main action outlined */
   .stop { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; display: grid; place-items: center; background: var(--pl-sky); color: var(--pl-sky-on); font: 600 12px/1 var(--pl-font-ui, system-ui); box-shadow: 0 0 0 2px var(--pl-halo); }
@@ -98,7 +105,8 @@ const CSS = `
   /* in a mode the page's lines step back: the mode is the one thing on the page */
   /* the keys, said once at the foot while no mode is on: what the view can do is found, not remembered */
   .keys { position: fixed; left: 20px; bottom: 20px; opacity: 1; }
-  .layer[data-mode] .keys { display: none; }
+  .layer[data-mode] ~ .hud .keys { display: none; }
+  .hud { position: absolute; left: 0; top: 0; pointer-events: none; }
   .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say):not(.role)) { display: none; }
   .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
@@ -126,6 +134,9 @@ class ShapeView {
   #roles = new Map(); // each piece of text's element → { role, size }, and each role → its elements
   #byRole = new Map(); #pointed = null;
   #last = null; // the last reading
+  #hud = null;  // the words at the foot of the window, above the marks
+  #spaceOf = new Map(); // in the spaces view: each element off the step → its property and value
+  #bar = 0;     // how tall the bar is that the page keeps at the top of the window as it scrolls (a sticky header)
   #folds = [];  // the looks drawn once or twice, and the style of their role each would take (roles.js)
   #code = new Map(); // each piece a fold restyles → what changes in its code, and the rule that writes it now
   #sizes = new Map(); // each role's size as the page was opened, to tell which do not grow with the text
@@ -171,8 +182,9 @@ class ShapeView {
     const host = doc.createElement('div'), root = host.attachShadow({ mode: 'open' });
     host.setAttribute('data-plumber-shape', '');
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
-    root.innerHTML = `<style>${this.#tokens}${LANGUAGE_CSS}${CSS}</style><div class="layer"></div>`;
-    this.#layer = root.querySelector('.layer');
+    // two layers: the marks, on the page and moving with it, and above them the words at the foot of the window
+    root.innerHTML = `<style>${this.#tokens}${LANGUAGE_CSS}${CSS}</style><div class="layer"></div><div class="hud"></div>`;
+    this.#layer = root.querySelector('.layer'); this.#hud = root.querySelector('.hud');
     if (!this.#host) this.#layer.setAttribute('data-opening', '');
     this.#solid = reading.solid ?? [];
     // A line a person sees runs between neighbours. The reading's lines are every place three or more things share,
@@ -204,10 +216,14 @@ class ShapeView {
       }
     });
     const keys = doc.createElement('span'); keys.className = 'pl-pill keys'; keys.dataset.hue = 'sky';
-    keys.textContent = ['← → misses', 'Enter fix', 'T tidy', 'E eye', ...(win.__plumberWindow ? ['L larger text', 'N phone'] : []), 'Esc close'].join(' · ');
-    this.#layer.append(keys);
+    keys.textContent = ['← → misses', 'Enter fix', 'T tidy', 'E eye', 'C contrast', 'S spaces', ...(win.__plumberWindow ? ['L larger text', 'N phone'] : []), 'Esc close'].join(' · ');
+    this.#hud.append(keys);
+    // A bar the page keeps at the top of the window (a sticky or fixed header) covers what scrolls under it, and a
+    // mark drawn there would sit on the bar's words: the marks are cut off under it while the page is scrolled.
+    this.#bar = Math.max(0, ...[...doc.querySelectorAll('body *')].filter((e) => { const s = win.getComputedStyle(e); if (s.position !== 'fixed' && s.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.top <= 2 && r.height > 0 && r.height < win.innerHeight / 3 && r.width > win.innerWidth / 2; }).map((e) => e.getBoundingClientRect().bottom));
     this.#host?.remove();
     doc.documentElement.append(host); this.#host = host;
+    this.#clip();
     this.#seenTo = Math.max(this.#seenTo, was[1] + win.innerHeight);
     this.#count = doc.querySelectorAll('body *').length;
   }
@@ -252,6 +268,34 @@ class ShapeView {
     if (!this.#send('eye')) return;
     this.#fresh(); this.#restore(); this.#clearModes();
     if (this.#phase === 'eyed') this.#eyed(); else this.#light();
+  }
+
+  /** The elements whose code writes a space off the page's spacing step, ringed, with the property on pointing. */
+  spaces() {
+    if (!this.#send('spaces')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    if (this.#phase !== 'spaced') { this.#light(); return; }
+    const layer = this.#layer, doc = this.#win.document, S = this.#last?.spacing, sc = S?.scale; layer.setAttribute('data-mode', 'spaces');
+    if (!sc) { this.#say('No spacing step that chance could not have made, so no space is off one · S to go back', 'butter'); this.#arm(); return; }
+    const off = sc.off.flatMap((v) => (S.where?.get(v) ?? []).map((w) => ({ ...w, v })));
+    this.#spaceOf = new Map(off.map((w) => [w.el, `${w.property}: ${w.v}px, off the ${Math.round(sc.step * 100) / 100}px step`]));
+    for (const w of off) { const b = this.#box(w.el); if (!b.w && !b.h) continue; const e = doc.createElement('div'); e.className = 'left'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)}`; layer.append(e); }
+    const first = off.map((w) => this.#box(w.el)).sort((a, b) => a.y - b.y)[0]; if (first && (first.y < this.#win.scrollY || first.y > this.#win.scrollY + this.#win.innerHeight)) this.#win.scrollTo({ top: Math.max(0, first.y - this.#win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' });
+    this.#say(sc.kind === 'steps' ? `Spaces in whole steps of ${Math.round(sc.step * 100) / 100}px · ${off.length ? `${off.length} written off the step (${sc.off.map((v) => `${v}px`).join(', ')})` : 'every space on the step'} · S to go back` : `Spaces step by ${Math.round(sc.step * 100) / 100} · ${off.length} off it · S to go back`, off.length ? 'coral' : 'mint');
+    this.#arm();
+  }
+
+  /** The text drawn fainter than WCAG 1.4.3 asks, ringed in coral; switched-off parts quietly. Again, to put it away. */
+  contrast() {
+    if (!this.#send('faint')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    if (this.#phase !== 'faint') { this.#light(); return; }
+    const layer = this.#layer, doc = this.#win.document; layer.setAttribute('data-mode', 'faint');
+    const need = (x) => (x.size >= 24 || (x.size >= 18.66 && x.weight >= 700) ? 3 : 4.5);
+    const under = [...this.#roles.values()].filter((x) => x.contrast != null && x.contrast < need(x)), off = under.filter((x) => x.inactive), on = under.filter((x) => !x.inactive);
+    for (const x of under) { const b = this.#box(x.el), e = doc.createElement('div'); e.className = x.inactive ? 'off' : 'left'; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(e); }
+    this.#say(on.length ? `${on.length} ${on.length === 1 ? 'piece' : 'pieces'} of text under the contrast WCAG 1.4.3 asks${off.length ? ` · ${off.length} more in parts that are switched off` : ''} · C to go back` : `All text has the contrast WCAG 1.4.3 asks${off.length ? ` · ${off.length} faint pieces are in parts that are switched off` : ''} · C to go back`, on.length ? 'coral' : 'mint');
+    this.#arm();
   }
 
   /** The page with the browser's text size set larger (24px), and the headings that stop reading as headings. Needs
@@ -373,7 +417,9 @@ class ShapeView {
     // in the tidied page, a piece that took a style says what that is in its code: each property, the value it takes,
     // and the rule that sets it now
     const code = this.#phase === 'tidied' && this.#code.get(hit.el);
-    pill.className = 'pl-pill role'; pill.dataset.hue = 'sky'; pill.textContent = code?.length ? code.map((c) => `${c.property}: ${c.to}${c.written?.selector ? ` (now ${c.written.selector})` : c.written?.inline ? ' (now on its style)' : ''}`).join(' · ') : `${hit.role} · ${Math.round(hit.size * 10) / 10}px${kin.length > 1 ? ` · ${kin.length} drawn alike` : ''}`;
+    // in the faint view, a piece says its contrast and what its size needs
+    const need = hit.size >= 24 || (hit.size >= 18.66 && hit.weight >= 700) ? 3 : 4.5, faint = this.#phase === 'faint' && hit.contrast != null;
+    pill.className = 'pl-pill role'; pill.dataset.hue = hit.spaces || (faint && hit.contrast < need && !hit.inactive) ? 'coral' : 'sky'; pill.textContent = hit.spaces ? hit.spaces : faint ? `${hit.contrast}:1 · needs ${need}:1${hit.inactive ? ' · switched off' : ''}` : code?.length ? code.map((c) => `${c.property}: ${c.to}${c.written?.selector ? ` (now ${c.written.selector})` : c.written?.inline ? ' (now on its style)' : ''}`).join(' · ') : `${hit.role} · ${Math.round(hit.size * 10) / 10}px${kin.length > 1 ? ` · ${kin.length} drawn alike` : ''}`;
     pill.style.cssText = `${b.x + b.w + 10 + 160 <= wide ? `left:${px(b.x + b.w + 10)}` : `right:${px(wide - b.x + 10)}`};top:${px(b.y + Math.min(b.h, 24) / 2 - 10)};opacity:1`;
     layer.append(pill);
   }
@@ -456,6 +502,7 @@ class ShapeView {
     // movement stops. Scrolling back over ground already read costs nothing.
     const settle = (must) => () => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && (must || this.#win.scrollY + this.#win.innerHeight > this.#seenTo + 1)) this.#reread(); }, 250); };
     scope.listen(this.#win, 'scroll', settle(false), { passive: true });
+    scope.listen(this.#win, 'scroll', () => this.#clip(), { passive: true });
     scope.listen(this.#win, 'resize', settle(true));
     // A page that was opened on while it was still loading draws the rest later. Twice a second the number of its
     // elements is looked at; when it has changed and held for one look, the page is read again. (The count is the
@@ -470,6 +517,8 @@ class ShapeView {
     // Pointing at any piece of text shows the role it plays: one pill beside it, and a quiet outline on every other
     // piece that plays the same role, so the page's system can be seen by moving the pointer (section 26).
     scope.listen(this.#win, 'pointermove', (e) => {
+      // in the spaces view, an element that writes a space off the step says which, wherever it is pointed at
+      if (this.#phase === 'spaced') { let s = e.target; while (s && s.nodeType === 1 && !this.#spaceOf.has(s)) s = s.parentElement; const said = s && this.#spaceOf.get(s); if ((said ? s : null) !== this.#pointed) this.#point(said ? { el: s, role: said, size: 0, look: null, spaces: said } : null); return; }
       let el = e.target; while (el && el.nodeType === 1 && !this.#roles.has(el)) el = el.parentElement;
       const hit = el && this.#roles.get(el);
       if ((hit?.el ?? null) !== this.#pointed) this.#point(hit ?? null);
@@ -484,13 +533,15 @@ class ShapeView {
       else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); this.eye(); }
       else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); this.larger(); }
       else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); this.narrow(); }
+      else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); this.contrast(); }
+      else if (e.key === 's' || e.key === 'S') { e.preventDefault(); this.spaces(); }
     }, true);
   }
 
   // what the two modes drew, taken away
-  #clearModes() { this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .stop, .act, .say') ?? [])]) e.remove(); }
+  #clearModes() { this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act') ?? []), ...(this.#hud?.querySelectorAll('.say') ?? [])]) e.remove(); }
   // a fixed line of words at the foot of the window, for a mode
-  #say(words, hue = 'sky') { const p = this.#win.document.createElement('span'); p.className = 'pl-pill say'; p.dataset.hue = hue; p.style.opacity = '1'; p.textContent = words; this.#layer.append(p); }
+  #say(words, hue = 'sky') { const p = this.#win.document.createElement('span'); p.className = 'pl-pill say'; p.dataset.hue = hue; p.style.opacity = '1'; p.textContent = words; this.#hud.append(p); }
   #box(el) { const r = el.getBoundingClientRect(); return { x: r.left + this.#win.scrollX, y: r.top + this.#win.scrollY, w: r.width, h: r.height }; }
 
   // The page drawn with the tidier sheet (section 34): each look drawn once or twice takes the style of its role it is
@@ -550,6 +601,9 @@ class ShapeView {
       : `Where the eye goes first · the main action ${said} is ${A.stop ? `stop ${A.stop}` : 'not in the first five'}, and pulls hardest of what can be pressed · E to go back`, A && !A.louder?.length ? 'mint' : A ? 'coral' : 'sky');
     this.#arm();
   }
+
+  // the marks cut off under the page's top bar, while the page is scrolled (at the top, the bar is the page's own)
+  #clip() { if (this.#layer) { const y = px(this.#win.scrollY + this.#bar), far = '1000000px'; this.#layer.style.clipPath = this.#bar && this.#win.scrollY > 0 ? `polygon(-${far} ${y}, ${far} ${y}, ${far} ${far}, -${far} ${far})` : ''; } }
 
   #calm() { return this.#win.matchMedia('(prefers-reduced-motion: reduce)').matches; }
   // A declaration set on the page's own element, remembered so it can be put back to the letter

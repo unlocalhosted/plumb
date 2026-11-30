@@ -193,7 +193,7 @@ export function survey(win, site, { live = false } = {}) {
     shown: got.shown.map(({ why, things, at }) => ({ why, things, at })),
     // for the overlay: every piece of text with the role it plays, so pointing at one can show its role and the rest
     // of that role (section 26)
-    ...(live ? { roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, role: played.byLook.get(r.look) ?? null, look: r.look, size: r.size })).filter((x) => x.role) } : {}),
+    ...(live ? { roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, role: played.byLook.get(r.look) ?? null, look: r.look, size: r.size, weight: r.weight, contrast: r.contrast, inactive: r.inactive })).filter((x) => x.role) } : {}),
     // for the overlay: every block of text and every picture, as boxes, so a line it draws can stop short of words
     // and is not carried across something that stands in its way
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
@@ -260,20 +260,22 @@ export function survey(win, site, { live = false } = {}) {
     // The spaces the page's code writes (section 37): every gap, padding and margin of a drawn element, in pixels,
     // with how often each is written, and the step or ratio they are counted in (the type scale's test, chance.js).
     // Sideways margins that are equal on both sides are a box centred in its parent, not a space anyone chose; a
-    // space wider than half the window is a layout, not a step. What is inside a picture of an interface is left out.
+    // space wider than a quarter of the window is a layout (a column's offset), not a step (ours: a quarter). What is inside a picture of an interface is left out.
     spacing: (() => {
-      const count = new Map(), add = (v) => { const x = Math.round(v * 100) / 100; if (x > 0.5 && x <= win.innerWidth / 2) count.set(x, (count.get(x) ?? 0) + 1); };
+      // for the overlay (`live`): which elements write each value, and in which property, so a space off the step can
+      // be pointed at
+      const count = new Map(), where = new Map(), add = (v, el, p) => { const x = Math.round(v * 100) / 100; if (x > 0.5 && x <= win.innerWidth / 4) { count.set(x, (count.get(x) ?? 0) + 1); if (live) { const w = where.get(x) ?? where.set(x, []).get(x); if (w.length < 60) w.push({ el, property: p }); } } };
       for (const el of win.document.body.querySelectorAll('*')) {
         if (got.shownIn(el)) continue;
         const s = win.getComputedStyle(el); if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
         const r = el.getBoundingClientRect(); if (r.width < 1 && r.height < 1) continue;
         const v = (p) => parseFloat(s.getPropertyValue(p)) || 0;
-        if (/flex|grid/.test(s.display)) { const rg = v('row-gap'), cg = v('column-gap'); add(rg); if (cg !== rg) add(cg); }
-        for (const p of ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-bottom']) add(v(p));
-        const ml = v('margin-left'), mr = v('margin-right'); if (Math.abs(ml - mr) > 0.5) { add(ml); add(mr); }
+        if (/flex|grid/.test(s.display)) { const rg = v('row-gap'), cg = v('column-gap'); add(rg, el, 'row-gap'); if (cg !== rg) add(cg, el, 'column-gap'); }
+        for (const p of ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-bottom']) add(v(p), el, p);
+        const ml = v('margin-left'), mr = v('margin-right'); if (Math.abs(ml - mr) > 0.5) { add(ml, el, 'margin-left'); add(mr, el, 'margin-right'); }
       }
       const values = [...count].sort((a, b) => a[0] - b[0]);
-      return { values, scale: scale(values.map(([x]) => x)) };
+      return { values, scale: scale(values.map(([x]) => x)), ...(live ? { where } : {}) };
     })(),
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),

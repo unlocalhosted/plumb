@@ -97,7 +97,7 @@ ${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch o
   // notes drawn too faint to read, and a switched-off button drawn as faint, which WCAG exempts
   '/faint': `<!doctype html><meta charset="utf-8"><title>faint</title>
 <style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} small{display:block;font-size:13px;color:#aaa;margin:0 0 16px} button{font:14px system-ui;color:#aaa;background:none;border:0;padding:0;margin:0 0 8px;display:block}</style>
-<main><h1>Shipping, without the spreadsheet</h1>${BODY.slice(0, 3).map((w) => `${para(w)}<small>Updated this week.</small>`).join('')}${['Export', 'Archive', 'Share'].map((w) => `<button disabled>${w}</button>`).join('')}</main>`,
+<main><h1>Shipping, without the spreadsheet</h1>${BODY.slice(0, 3).map((w) => `${para(w)}<small>Updated this week.</small>`).join('')}${['Export', 'Archive', 'Share'].map((w) => `<button disabled>${w}</button>`).join('')}<div style="padding:32px 40px 56px 64px;margin:0 0 72px">A box padded on the step.</div><div style="padding:80px 88px 96px 104px">Another.</div><div class="odd" style="padding:13px;margin:16px 0 0">A box padded off the page's step.</div></main>`,
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -316,6 +316,28 @@ test('text drawn under the contrast WCAG asks is said by role, and switched-off 
   assert.match(r.stdout, /Under the contrast text needs[^*]*3 of 3 pieces/);
   assert.match(r.stdout, /switched off/);
   assert.doesNotMatch(r.stdout, /Under the contrast text needs[^*]*control/i);
+});
+
+test('the live view rings faint text and the spaces written off the step, and puts them away', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch(); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.route('**/__plumber__/**', (r) => { const f = join(repo, 'overlay/src', decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); });
+  await page.goto(`${url}faint`);
+  await page.evaluate(async () => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.v = await shapeView(window); await window.v.open(); });
+  const marks = () => page.evaluate(() => { const r = document.querySelector('[data-plumber-shape]').shadowRoot; return { left: r.querySelectorAll('.left').length, off: r.querySelectorAll('.off').length }; });
+  // C: the three faint notes are ringed, the three disabled buttons are marked apart
+  await page.keyboard.press('c'); await page.waitForTimeout(500);
+  assert.deepEqual(await marks(), { left: 3, off: 3 });
+  await page.keyboard.press('c'); await page.waitForTimeout(300);
+  assert.deepEqual(await marks(), { left: 0, off: 0 });
+  // S: the box padded 13px on a page that steps by 8px is ringed
+  await page.keyboard.press('s'); await page.waitForTimeout(500);
+  const ring = await page.evaluate(() => { const r = document.querySelector('[data-plumber-shape]').shadowRoot, o = [...r.querySelectorAll('.left')].map((e) => e.getBoundingClientRect()), b = document.querySelector('.odd').getBoundingClientRect(); return o.some((x) => x.left <= b.left && x.right >= b.right && x.top <= b.top && x.bottom >= b.bottom); });
+  assert.ok(ring, await page.evaluate(() => document.querySelector('[data-plumber-shape]').shadowRoot.querySelector('.say')?.textContent));
+  await page.keyboard.press('s'); await page.waitForTimeout(300);
+  assert.equal((await marks()).left, 0);
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {
