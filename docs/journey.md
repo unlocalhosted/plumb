@@ -9584,6 +9584,43 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   toast to hover over); the network is not held or failed yet.
 - **Media hooks:** the dialog's cards (at rest, dirty, open) and the magnifier's (at rest, dragging, lingering).
 
+### 19. The states row puts every state on the element (2026-11-30)
+
+- **The itch:** the owner: "component in different state, network, child handler, state all we should pick up on
+  priority and should design an absolute magical experience". The bench driver could reach a component's states, but
+  only in a headless browser, and the result was a grid of photos nobody can edit.
+- **How we found it:** entry 18's open list: the network wasn't held or failed, handlers passed to a child weren't
+  followed, and a state that needs another first (a toast to hover over) was out of reach. A grid of photos is a report,
+  not something a person works in.
+- **The system behind it:** a person finds a component's other states by luck: they click until it fails, wait for a
+  slow network, open a dialog. Storybook asks for a story per state, which nobody keeps up. sm already knows the states
+  and the way into each, so the page can show them with nothing written.
+- **What we tried, what we chose and why:** the engine first. sm follows a handler into the child that calls it, says
+  what an element needs before it is on the page (the conditions around it in the JSX), and lists the actions that
+  write what those conditions read. The bench driver holds, fails and empties requests. Then three ways to show the
+  states, side by side on the design site (`/design/every-state`): a row beside the component, a scroll over it with a
+  tag, and plumber's name tag with arrows. The first won: every state is visible at once and the one it is in is lit.
+  The session gained a `states` read that returns a file's machines and the way into each state. A driver in the
+  overlay plays that way in the person's own tab: the click, the refused clipboard, the held request, the app's long
+  timers held while the state is looked at. Going to a state that is not the start loads the page again first, because
+  that is the one honest way back to the start. The row follows the component the X-ray (Alt) is on, sits above it,
+  and stays while the pointer is on the component or the row. Esc puts the page back.
+- **Dead ends:** the row first used the class `.sr`, which the overlay already uses for screen-reader-only text, so it
+  was squashed to 8px. Holding timers also held plumber's own, so the overlay froze while a state was held; only the
+  app's timers wait now. The first look at "Copied" was taken mid-crossfade; the driver now waits for the component's
+  own animations to finish (a second at most).
+- **The fix and the proof:** on crafting-ui's motion standards page, Alt over the copy button shows `Idle · Copied ·
+  Failed`. Clicking Copied makes the real button say "Copied" and keeps it there. Clicking Failed loads the page again,
+  and plumber brings the row back on its own over the same button with Failed lit; the button says "Blocked". The row has now
+  seen both, and Failed carries plumber's coral mark with the line "When it fails, it looks like it worked: the same
+  colour as Copied, only the words change." The button draws both words in the same blue, which is the example the
+  brief was written around. Esc put the button back and cleared the row. Checked by eye in the browser pane, in light
+  and dark.
+- **Open:** pointing needs Alt; dragging across the row to scrub isn't built, because every state but the start costs a
+  page load; the judgement is said only after both states have been played in this tab; states an animation ends; a
+  network state proven on a page that loads data (the one we have belongs to another project's running server).
+- **Media hooks:** the row over the copy button at Idle, then Failed with its coral line (light and dark).
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11112,6 +11149,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Alt over a component shows a row of its states; a click puts the real component in that state on your own page,
+  and plumber marks a failure that looks like success. [Entry 19](#19-the-states-row-puts-every-state-on-the-element-2026-11-30)
 - On an app without plumber in its dev server, the page check's own server stays on for 5 minutes, so the next
   check starts in about a second instead of about 24 s on cal.com.
   [Entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)

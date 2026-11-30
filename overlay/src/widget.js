@@ -618,7 +618,7 @@ class PlumbOverlay extends HTMLElement {
       // the page's element under the pointer: through blueprint's glass and marks, never the overlay's own panels
       // plumber's own pieces: the bar, its lists, the choice beside a fix, the dock, the pills and cards. Blueprint's bar
       // lives inside its layer, which the page is read through, so the X-ray looked through the bar to the page under it
-      ours: (e) => e.composedPath().some((n) => n.matches?.('.fx, .fx-pop, .dock, .bp-hint, .xr-note, .xr-list, .tx-toast, .rd, .rd-callout, .lay-h, .sr')),
+      ours: (e) => e.composedPath().some((n) => n.matches?.('.fx, .fx-pop, .dock, .bp-hint, .xr-note, .xr-list, .tx-toast, .rd, .rd-callout, .lay-h, .st-row')),
       // the component the X-ray is on: its states, in a row beside it (states-row.js)
       shown: (el) => this.#states?.follow(el),
       partAt: (e) => {

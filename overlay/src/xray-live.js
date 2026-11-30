@@ -777,7 +777,8 @@ export function mountXray(o) {
   // ── the drawing and the card ───────────────────────────────
   let zone = null, justDragged = false, warm = 0, pending;
   const draw = (el) => {
-    if (!el) { shadeList?.end(); linesOff(); layer.innerHTML = ''; shrink(); shown = null; zone = null; ready = false; clearTimeout(restT); return; }
+    if (!el) { shadeList?.end(); linesOff(); layer.innerHTML = ''; shrink(); shown = null; zone = null; ready = false; clearTimeout(restT); o.shown?.(null); return; }
+    o.shown?.(el); // what the X-ray is on, for whoever follows it (the states row)
     const s = box(), [name, source] = o.name(el);
     const zs = zonesOf(el), inProp = held?.prop ?? zone?.prop;
     const lit = inProp ? zs.filter((q) => q.prop !== inProp && linkedOf(inProp).includes(q.prop)) : [];

@@ -1,0 +1,301 @@
+/* ─────────────────────────────────────────────────────────
+ * STATES ROW · React Plumber overlay (docs/briefs/every-state.md, design A on /design/every-state)
+ *
+ * Point at a component and a small row of its states sits beside it, the one it is in lit. Click one (or ← →) and the
+ * real component goes there, on your page, with your data: every-state.js plays the way in. Esc puts it back.
+ *
+ *  follow(el)  the element the X-ray is on (Alt held): the row asks for the states of the component it is in, and
+ *              sits above that component, never over it. It stays while the pointer is on the component or on the row,
+ *              Alt held or not, so it can be clicked; the pointer away from both for a moment, it goes
+ *  go          a chip: the component goes to that state. From the start it is played here; from anywhere else the page
+ *              loads again and the row comes back with it, on the same component, while the steps play
+ *  holding     the component is in a state you chose: the row stays on it, whatever you point at, until Esc
+ *  words       only names at rest. The one line under the row is said only while something happens (playing) or
+ *              went wrong (couldn't get there)
+ * ───────────────────────────────────────────────────────── */
+import { Scope } from './scope.js';
+import { esc } from './choices.js';
+import { statesOf, go, back, resuming, wanted, machinesIn, shown } from './every-state.js';
+
+export const STATES_ROW_CSS = `
+  .st-row { position: fixed; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 16px;
+    background: var(--pl-bg-surface); box-shadow: var(--pl-shadow-tag); touch-action: none; user-select: none; pointer-events: auto;
+    animation: st-pop 220ms var(--pl-spring-pop); }
+  .st-row[hidden] { display: none; }
+  .st-row button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 0; border-radius: 12px;
+    background: transparent; color: var(--pl-ink-2); font: var(--pl-round-w, 600) 13px/1 var(--pl-round); white-space: nowrap; cursor: pointer;
+    transition: background 160ms, color 160ms; }
+  .st-row button:hover { color: var(--pl-ink); }
+  .st-row button:focus-visible { outline: 2px solid var(--pl-pink); outline-offset: 1px; }
+  .st-row button[aria-current="true"] { background: var(--pl-pink-block); color: var(--pl-pink-block-on); }
+  .st-row button[data-wrong] i { width: 6px; height: 6px; border-radius: 50%; background: var(--pl-coral); }
+  .st-row button[aria-current="true"][data-wrong] i { box-shadow: 0 0 0 1.5px var(--pl-pink-block-on); }
+  .st-line { position: fixed; z-index: 3; padding: 3px 8px; border-radius: 9px; background: var(--pl-bg-surface); box-shadow: var(--pl-shadow-tag);
+    font: 500 12px/16px var(--pl-sans); color: var(--pl-ink-2); max-width: min(340px, calc(100vw - 16px)); text-wrap: pretty; pointer-events: none; }
+  .st-line[hidden] { display: none; }
+  .st-line[data-wrong] { color: var(--pl-coral-block-on); background: var(--pl-coral-block); box-shadow: none; }
+  @keyframes st-pop { from { scale: .92; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .st-row { animation: none; } .st-row button { transition: none; } }
+`;
+
+// A state's name as a person says it: camelCase and snake_case split, the first letter up (notCopied → Not copied)
+const said = (state) => {
+  const w = String(state).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+// How a state looks where it shows: the colours of its words, borders and fills, and whether it draws an icon. Two states
+// that look the same differ only in their words.
+const lookOf = (el) => {
+  const seen = new Set();
+  for (const e of [el, ...el.querySelectorAll('*')]) {
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    if (!r.width || !r.height || cs.visibility === 'hidden' || Number(cs.opacity) < 0.1) continue;
+    if ([...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) seen.add(`text ${cs.color}`);
+    if (cs.borderTopStyle !== 'none' && parseFloat(cs.borderTopWidth)) seen.add(`border ${cs.borderTopColor}`);
+    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') seen.add(`fill ${cs.backgroundColor}`);
+    if (/^(svg|img)$/i.test(e.tagName)) seen.add(`icon ${e.tagName.toLowerCase()}`);
+  }
+  return [...seen].sort().join('|');
+};
+// the looks of the states played in this tab, kept across the reloads that playing asks for
+const SEEN = 'plumb:states-seen';
+const seenOf = (key) => { try { return JSON.parse(sessionStorage.getItem(SEEN) ?? '{}')[key] ?? {}; } catch { return {}; } };
+const keep = (key, state, look) => { try { const all = JSON.parse(sessionStorage.getItem(SEEN) ?? '{}'); all[key] = { ...all[key], [state]: look }; sessionStorage.setItem(SEEN, JSON.stringify(all)); } catch { /* not kept */ } };
+// the last step into a state: what it waits on decides whether the state is an answer or a failure
+const lastStep = (s) => s?.path?.at(-1) ?? null;
+const outcome = (s) => lastStep(s)?.how?.wait?.outcome ?? null;
+const triggerOf = (s) => { const t = lastStep(s)?.how?.triggers?.[0]?.element; return t ? `${t.file}:${t.line}:${t.column}` : null; };
+
+// the machine of the component the element sits in most tightly: the one whose root is nearest above it
+const nearest = (el, machines) => {
+  let best = null, depth = Infinity;
+  for (const m of machines) {
+    const root = m.root ? shown(m.root) : null;
+    if (!root) continue;
+    let d = 0; for (let n = el; n && n !== root; n = n.parentElement) d++;
+    const inside = root.contains(el) ? d : root === el ? 0 : 1000;
+    if (inside < depth) { depth = inside; best = m; }
+  }
+  return best ?? machines[0] ?? null;
+};
+
+// One phase. hidden → asking (the states of the component pointed at) → shown → playing → holding, Esc → gone (the page
+// loads again). `point` is the X-ray on another component, `leave` the pointer gone from it and from the row; while a
+// state is held the row stays where it is, whatever is pointed at. `gone` lasts until the page has loaded again.
+/** @machine */
+export const STATES_ROW = {
+  id: 'states-row',
+  owner: 'StatesRow',
+  field: '#phase',
+  token: '#flight',
+  initial: 'hidden',
+  cancel: ['unmount'],
+  states: {
+    hidden:  { on: { point: 'asking', resume: 'playing' }, ignores: ['leave', 'unmount'] },
+    asking:  { flight: 'ask', on: { found: 'shown', none: 'hidden', leave: 'hidden', unmount: 'hidden' }, ignores: ['point'] }, // a newer point is asked by the same flight
+    shown:   { on: { point: 'asking', leave: 'hidden', go: 'playing', unmount: 'hidden' } },
+    playing: { flight: 'play', on: { played: 'holding', reload: 'gone', lost: 'hidden', unmount: 'hidden' }, ignores: ['point', 'leave'] },
+    holding: { on: { go: 'playing', back: 'gone', unmount: 'hidden' }, ignores: ['point', 'leave'] },
+    gone:    { final: true, ignores: ['point', 'leave', 'unmount'] }, // the page is loading again
+  },
+  flights: {
+    ask: { ifLeft: 'drop' },
+    play: { ifLeft: 'drop' },
+  },
+  promises: {
+    asked: { settles: ['asking'], why: 'a component pointed at either shows its states or shows nothing; the row never waits for good' },
+    played: { settles: ['playing'], why: 'a chip clicked always ends with the component in that state, or the row saying it could not get there' },
+  },
+};
+
+export class StatesRow {
+  #phase = STATES_ROW.initial;
+  #flight = null; // the ask or the play out: {} per run
+  #scope = new Scope(); // what the phase started (listeners, the hide timer, the frame that places the row)
+  #row; #line;
+  #el = null; // the element pointed at
+  #m = null; // the machine on show
+  #at = null; // the state it is in
+  #wrong = new Set(); // states it could not be put in
+  #problems = new Map(); // state → what is wrong with how it looks, in words
+  #away = 0; // when the pointer left the component and the row, else 0
+
+  #send(event) {
+    const next = STATES_ROW.states[this.#phase]?.on?.[event];
+    if (next) { this.#phase = next; this.#scope.end(); this.#scope = new Scope(); }
+    return !!next;
+  }
+
+  constructor(root) {
+    this.#row = Object.assign(document.createElement('div'), { className: 'st-row', hidden: true });
+    this.#row.setAttribute('role', 'toolbar');
+    this.#line = Object.assign(document.createElement('div'), { className: 'st-line', hidden: true });
+    this.#line.setAttribute('role', 'status');
+    root.append(this.#row, this.#line);
+    this.#row.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.#go(b.dataset.state); });
+    this.#row.addEventListener('keydown', (e) => this.#key(e));
+    const want = wanted();
+    if (want && this.#send('resume')) this.#comeBack(want);
+  }
+
+  get phase() { return this.#phase; }
+
+  /** The element the X-ray is on, or null. */
+  follow(el) {
+    if (!el) return; // the X-ray let go (Alt up): the row stays while the pointer is on it or its component
+    this.#el = el;
+    if (this.#phase === 'shown' && this.#inside(el)) return;
+    if (!this.#send('point')) { if (this.#phase === 'asking') this.#ask(el); return; }
+    this.#ask(el);
+  }
+
+  destroy() { this.#flight = null; this.#send('unmount'); this.#scope.end(); this.#row.remove(); this.#line.remove(); }
+
+  #inside(el) {
+    const root = this.#m?.root ? shown(this.#m.root) : null;
+    return !!root && (root === el || root.contains(el));
+  }
+
+  // the pointer on the component (a little round it) or on the row keeps the row; away from both for 400ms, it goes
+  #watch() {
+    const near = (r, x, y, m) => x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m;
+    this.#away = 0;
+    this.#scope.listen(window, 'pointermove', (e) => {
+      const root = this.#m?.root ? shown(this.#m.root) : this.#el;
+      const on = near(this.#row.getBoundingClientRect(), e.clientX, e.clientY, 4) || (root && near(root.getBoundingClientRect(), e.clientX, e.clientY, 12));
+      if (on) { this.#away = 0; return; }
+      if (this.#away) return;
+      const at = (this.#away = performance.now());
+      this.#scope.timeout(() => { if (this.#away === at && this.#send('leave')) { this.#flight = null; this.#hide(); } }, 400);
+    }, { capture: true, passive: true });
+  }
+
+  async #ask(el) {
+    const flight = (this.#flight = {});
+    let machines = [];
+    try { machines = await this.#scope.wait(statesOf(el)); } catch { machines = []; }
+    if (this.#flight !== flight) return;
+    this.#flight = null;
+    const m = nearest(el, machines.filter((x) => x.states?.filter((s) => s.reachable).length >= 2));
+    if (!m) { if (this.#send('none')) this.#hide(); return; }
+    this.#m = m; this.#at = m.initial; this.#wrong.clear();
+    this.#judge();
+    if (this.#send('found')) { this.#draw(); this.#watch(); }
+  }
+
+  async #go(state) {
+    if (!this.#m || state === this.#at) return;
+    if (!this.#send('go')) return;
+    const flight = (this.#flight = {}), m = this.#m;
+    this.#at = state; this.#draw('Playing…');
+    let r;
+    try { r = await this.#scope.wait(go(m, state)); } catch (e) { r = { state, reached: false, error: e }; }
+    if (this.#flight !== flight) return;
+    this.#flight = null;
+    if (r === null) { this.#send('reload'); this.#draw('Playing…'); return; } // the page loads again; the row comes back with it
+    this.#landed(r);
+  }
+
+  // after the page loaded again for a state: the row on the same component while its steps play
+  async #comeBack(want) {
+    const flight = (this.#flight = {});
+    this.#at = want.state;
+    const machines = await machinesIn(want.file).catch(() => []);
+    if (this.#flight !== flight) return;
+    this.#m = machines.find((x) => x.machine === want.machine) ?? null;
+    this.#judge();
+    if (!this.#m) { this.#flight = null; if (this.#send('lost')) this.#hide(); return; }
+    this.#draw('Playing…');
+    let r;
+    try { r = await this.#scope.wait(resuming()); } catch (e) { r = { state: want.state, reached: false, error: e }; }
+    if (this.#flight !== flight) return;
+    this.#flight = null;
+    this.#landed(r ?? { state: want.state, reached: false });
+  }
+
+  #landed(r) {
+    if (!this.#send('played')) return;
+    const missed = r.reached === false || r.steps?.some((s) => s && s.done === false);
+    if (missed) this.#wrong.add(r.state); else this.#wrong.delete(r.state);
+    const root = this.#m?.root ? shown(this.#m.root) : null;
+    if (root && !missed) keep(this.#seen, r.state, lookOf(root));
+    this.#judge();
+    this.#draw(missed ? `Couldn’t put it in ${said(r.state)}` : this.#problems.get(r.state) ?? null);
+    this.#scope.listen(window, 'keydown', (e) => {
+      if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); this.#back(); }
+      else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && this.#row.matches(':hover')) this.#key(e);
+    }, true);
+  }
+
+  #back() {
+    if (!this.#send('back')) return;
+    this.#draw('Putting it back…');
+    back();
+  }
+
+  #key(e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const list = this.#list(), i = list.findIndex((s) => s.state === this.#at);
+    const next = list[i + (e.key === 'ArrowRight' ? 1 : -1)];
+    e.preventDefault(); e.stopPropagation();
+    if (next) this.#go(next.state);
+  }
+
+  // the start first, then each state by how far in it is (the fewest steps first), as the table lists them otherwise
+  get #seen() { return `${this.#m?.file}#${this.#m?.machine}`; }
+
+  // A failure that looks like the answer from the same element: the same colours, only the words differ. An error is to
+  // be seen at a glance, not read for (NN/g's error-message guidelines: visible and distinct). Judged from the looks of
+  // the states played in this tab, so it is said once both have been seen.
+  #judge() {
+    this.#problems.clear();
+    const looks = seenOf(this.#seen), states = this.#m?.states ?? [];
+    for (const bad of states.filter((s) => outcome(s) === 'failure' && looks[s.state])) {
+      const good = states.find((s) => outcome(s) === 'answer' && triggerOf(s) === triggerOf(bad) && looks[s.state] === looks[bad.state]);
+      if (good) this.#problems.set(bad.state, `When it fails, it looks like it worked: the same colour as ${said(good.state)}, only the words change.`);
+    }
+  }
+
+  #list() {
+    const all = (this.#m?.states ?? []).filter((s) => s.reachable);
+    const steps = (s) => (s.state === this.#m.initial ? -1 : (s.path ?? []).length);
+    return all.map((s, i) => [s, i]).sort((a, b) => steps(a[0]) - steps(b[0]) || a[1] - b[1]).map(([s]) => s);
+  }
+
+  #flagged(state) { return this.#wrong.has(state) || this.#problems.has(state); }
+
+  #hide() { this.#row.hidden = true; this.#line.hidden = true; this.#m = null; }
+
+  #draw(line = null) {
+    const busy = this.#phase === 'playing' || this.#phase === 'gone';
+    this.#row.setAttribute('aria-label', `States of ${this.#m?.function ?? 'this component'}`);
+    this.#row.toggleAttribute('aria-busy', busy);
+    this.#row.innerHTML = this.#list().map((s) => `<button type="button" data-state="${esc(s.state)}" aria-current="${s.state === this.#at}"${this.#flagged(s.state) ? ` data-wrong title="${esc(this.#problems.get(s.state) ?? `Couldn’t put it in ${said(s.state)}`)}"` : ''}>${this.#flagged(s.state) ? '<i aria-hidden="true"></i>' : ''}${esc(said(s.state))}</button>`).join('');
+    this.#row.hidden = false;
+    this.#line.textContent = line ?? '';
+    this.#line.hidden = !line;
+    this.#line.toggleAttribute('data-wrong', !!line && !busy);
+    this.#place();
+    // the component moves as it changes state and as the page scrolls: the row goes with it, once a frame at most
+    const again = () => this.#scope.frame(() => this.#place());
+    this.#scope.listen(window, 'scroll', again, { capture: true, passive: true });
+    this.#scope.listen(window, 'resize', again);
+  }
+
+  // above the component, at its left edge, never over it; below it when there is no room above
+  #place() {
+    const root = this.#m?.root ? shown(this.#m.root) : null;
+    const r = (root ?? this.#el)?.getBoundingClientRect();
+    if (!r) return;
+    const w = this.#row.offsetWidth, h = this.#row.offsetHeight, gap = 8;
+    const x = Math.max(8, Math.min(r.left, innerWidth - w - 8));
+    const above = r.top - h - gap >= 8;
+    const y = above ? r.top - h - gap : Math.min(r.bottom + gap, innerHeight - h - 8);
+    this.#row.style.left = `${x}px`; this.#row.style.top = `${y}px`;
+    if (!this.#line.hidden) {
+      const lh = this.#line.offsetHeight;
+      this.#line.style.left = `${Math.max(8, Math.min(x, innerWidth - this.#line.offsetWidth - 8))}px`;
+      this.#line.style.top = `${above ? y - lh - 4 : y + h + 4}px`;
+    }
+  }
+}

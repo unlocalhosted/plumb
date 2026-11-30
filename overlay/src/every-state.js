@@ -24,6 +24,10 @@ const KEY = 'plumb:states';
 const control = { clipboard: 'answer', net: null, hold: false };
 const held = [];
 let installed = false;
+// a file's states, asked once a page: sm drafting a file takes a moment, and the row asks again as the pointer moves
+const asked = new Map();
+const statesIn = (file) => { if (!asked.has(file)) asked.set(file, request('states', { source: file }).catch((e) => { asked.delete(file); throw e; })); return asked.get(file); };
+let resumed = Promise.resolve(null);
 
 /** The clipboard, the network and long timers, put under plumber's hand. Once per page. */
 export function install() {
@@ -31,7 +35,10 @@ export function install() {
   installed = true;
   const w = window;
   const realTimeout = w.setTimeout.bind(w);
-  w.setTimeout = (fn, ms, ...rest) => (control.hold && ms >= 300 && typeof fn === 'function' ? (held.push([() => fn(...rest), ms]), 0) : realTimeout(fn, ms, ...rest));
+  // only the app's timers wait: plumber's own (served from /__plumb/) keep running, or the overlay would stop while a
+  // state is held
+  const ours = () => /\/__plumb\//.test(new Error().stack?.split('\n').slice(3, 4).join('') ?? '');
+  w.setTimeout = (fn, ms, ...rest) => (control.hold && ms >= 300 && typeof fn === 'function' && !ours() ? (held.push([() => fn(...rest), ms]), 0) : realTimeout(fn, ms, ...rest));
   const clip = navigator.clipboard;
   const write = (text) => (control.clipboard === 'failure' ? Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')) : Promise.resolve(text));
   try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { ...clip, writeText: write, write, readText: () => clip?.readText?.() ?? Promise.resolve('') } }); } catch { /* left as it is */ }
@@ -53,14 +60,14 @@ function release() { control.hold = false; for (const [fn, ms] of held.splice(0)
 const placeOf = (el) => (el.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? '').replace(/#.*$/, '');
 const atPlace = (p) => `[data-plumb-source^="${CSS.escape(p.file).replace(/\\\//g, '/')}:${p.line}:"]`;
 const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-const shown = (place) => [...document.querySelectorAll(atPlace(place))].find(visible) ?? null;
+export const shown = (place) => [...document.querySelectorAll(atPlace(place))].find(visible) ?? null;
 
 /** The machines of the component an element is in: those whose component draws it (its root holds it). */
 export async function statesOf(el) {
   const place = placeOf(el);
   if (!place) return [];
   const file = place.replace(/:\d+:\d+$/, '');
-  const answer = await request('states', { source: file });
+  const answer = await statesIn(file);
   const machines = answer?.machines ?? [];
   return machines.filter((m) => {
     if (m.error) return false;
@@ -151,6 +158,10 @@ async function play(m, state) {
   const steps = [];
   for (const step of s.path ?? []) steps.push(await take(step, m.actions ?? []));
   await new Promise((r) => setTimeout(r, 200));
+  // the component's own motion into the state (a crossfade, a morph) finishes before it is read, a second at most
+  const root = m.root ? shown(m.root) : null;
+  const moving = root?.getAnimations?.({ subtree: true }).filter((a) => a.playState === 'running' && a.effect?.getTiming?.().iterations !== Infinity) ?? [];
+  if (moving.length) await Promise.race([Promise.all(moving.map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1000))]);
   const phase = !!m.states.length && typeof holds(m, m.initial) === 'boolean';
   const reached = phase ? holds(m, state) : null;
   return { machine: m.machine, state, steps, reached };
@@ -173,13 +184,20 @@ export function back() {
 }
 
 /** After a reload go() asked for: the steps it asked for, played once the page is ready. */
-export async function resume(ready) {
+export function resume(ready) { return (resumed = playAgain(ready)); }
+/** What resume() is playing, for the row that comes back with the page: null when nothing was asked for. */
+export const resuming = () => resumed;
+/** The state go() last asked for, until back(): { file, machine, state }. */
+export const wanted = () => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
+/** The machines of a file, as the session reads them. */
+export const machinesIn = async (file) => (await statesIn(file))?.machines ?? [];
+async function playAgain(ready) {
   const raw = sessionStorage.getItem(KEY);
   if (!raw) return null;
   const want = JSON.parse(raw);
   install();
   await ready();
-  const answer = await request('states', { source: want.file });
+  const answer = await statesIn(want.file);
   const m = (answer?.machines ?? []).find((x) => x.machine === want.machine);
   return m ? play(m, want.state) : null;
 }
