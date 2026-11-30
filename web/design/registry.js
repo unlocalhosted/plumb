@@ -62,6 +62,8 @@ export const GROUPS = [
       lede: 'Plumber opens your page under conditions nobody looked at and finds what does not hold up. How should you see that? Three ways, each live on the same invoices screen: a dial in the bar, a sheet of small pages, and a mark on the element.' },
     { id: 'in-use', hue: 'pink', toy: 'button', name: 'A button in use', says: 'Press plumber’s own buttons and see, frame by frame, what goes wrong and how to fix it.', ready: true,
       lede: 'A button is judged while it is used, not only at rest. Press one of plumber’s own buttons: when you let go, its filmstrip opens under it, with what went wrong and the fix.' },
+    { id: 'every-state', hue: 'lilac', toy: 'switch', name: 'Every state: three ways', says: 'Point at a component and move it through each state it can be in, live. Three prototypes.', ready: true,
+      lede: 'A component has more looks than the one you see: copied, refused, loading, empty, failed. plumber knows them and the way into each. How should you get to them? Three ways, each live on the same share card.' },
   ], 'Ideas tried side by side before one was chosen, kept as the record.'],
 ];
 export const PARTS = GROUPS.flatMap(([, parts]) => parts);

@@ -45,6 +45,7 @@ const LOAD = {
   surfaces: () => import('./parts/surfaces.js'),
   price: () => import('./parts/price.js'),
   'in-use': () => import('./parts/in-use.js'),
+  'every-state': () => import('./parts/every-state.js'),
 };
 
 export function Part({ id, css }) {
