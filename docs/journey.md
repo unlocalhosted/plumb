@@ -9139,6 +9139,13 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   was 11 to 17 on 8 cores throughout, so the totals are only good for comparing with each other.
 - **What it costs:** the kept server holds the project's analysis in memory while it waits: 2.4 GB on cal.com, for up
   to 5 minutes after the last check.
+- **Twenty, asked about by the owner ("why aren't you including twenty"):** it loads plumber in its own dev server,
+  so this fix doesn't touch it, and the earlier speed pass didn't help it either: the people page took 264 to 267 s on
+  the old build and 265 to 280 s on the new. Its time goes elsewhere. The people page's read reaches its 120 s limit
+  every run and reads a different number of elements each time (241, 163, 958, 890); the settings page reads 46
+  elements in 93 to 114 s while plumber's own work in that read is under a second, and 20 s go before the read to
+  asking where elements are written. A guess, not checked: the overlay's questions wait in line behind the server's
+  whole-app work. In Open gaps.
 - **Media hooks:** the start-up timer across four checks in a row (23 s, then 0.6, 1.1, 0.01).
 
 ### Open gaps from the 0.4.0 release work
@@ -11017,6 +11024,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   `generator/shots/generate-craftingattention.png` (local).
 
 ## Open gaps
+
+- **Twenty's page reads wait on something that isn't plumber's own work** (2026-11-30): the people page never
+  settles within 120 s and reads a different number of elements each run; the settings page idles 90 s. Not diagnosed
+  ([entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)).
 - **Wrong notes on a real app.** Of 38 wrong findings on crafting-ui, 30 are fixed (entries 143 and 144), 2 were my misjudgement, 6 remain. On algorecall 22 of 153 read were wrong; all 22 are fixed (entries 147 and 149) ([entry 145](#145-scoring-every-check-on-algorecall-2026-11-26), [entry 147](#147-drawings-are-not-the-page-2026-11-26)). [Entry 141](#141-scoring-every-check-on-crafting-ui-2026-11-26), [entry 143](#143-fixing-four-causes-of-wrong-notes-2026-11-26), [entry 144](#144-the-last-five-kinds-of-wrong-note-2026-11-26)
 - **The footer's count is a recording.** It has to be recorded again (`node web/scripts/findings.mjs`, with the dev server up) whenever the homepage changes, and nothing enforces that yet. It was read at 1280px, in light, at rest ([entry](#87-the-footer-is-a-demo-on-our-own-faults-2026-11-22)).
 - **The release checks live outside the repo.** The width sweep, the drawing check and the script that plays the footer are one session's temporary files, so the next deploy starts without them.
