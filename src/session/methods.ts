@@ -30,6 +30,8 @@ export const methods = [
   { http: 'resolve', engine: 'resolveSource', read: true, json: true, rpc: false },
   // the JSX index of one file (every opening and creator call the build saw), for the overlay's usage answers
   { http: 'index', engine: 'sourceIndex', read: true, json: true, rpc: false },
+  // a component's states and the way into each, from sm (docs/briefs/every-state.md), for the overlay's states row
+  { http: 'states', engine: 'states', read: true, json: true, rpc: false },
   { http: 'edits', engine: 'edits', read: true, json: true },
   { http: 'text', engine: 'text', read: true, json: true },
   { http: 'text-at', engine: 'textAt', read: true, json: true },

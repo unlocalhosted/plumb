@@ -5,6 +5,7 @@ import { mountOverlay } from './src/widget.js';
 import { craftRun } from './src/craft-run.js';
 import { hostSynced, whenHydrated } from './src/hydration.js';
 import { readBreaks, showBreakIt, hideBreakIt, toggleBreakIt } from './src/breakit.js';
+import { statesOf, go as goToState, back as backFromState, resume as resumeState } from './src/every-state.js';
 
 window.__plumb = {
   locate,
@@ -18,6 +19,8 @@ window.__plumb = {
   craft: options => craftRun(window.__plumb.overlay, options),
   // Break the screen on purpose (Alt+S): longer words, and what breaks under them.
   breakIt: { read: readBreaks, show: showBreakIt, hide: hideBreakIt, toggle: toggleBreakIt },
+  // Every state of a component (docs/briefs/every-state.md): its machines, a state played in this page, and back.
+  states: { of: statesOf, go: goToState, back: backFromState },
   // Resolves once Plumb has finished its first read of the project (the dev server never waits for it) and the page is
   // one that can be read: React has hydrated it, and on Next the host's client has had its first sync (a reload on a
   // changed bundle hash restarts the overlay with the page). Both bounded, so a page without React still resolves.
@@ -38,3 +41,6 @@ window.__plumb = {
 // still reading (503) or out of reach is a state the dock shows, never an uncaught error in the app
 const health = await request('health', {}).catch(error => ({ status: error.starting ? 'starting' : 'unreachable', message: error.message }));
 console.debug('[plumb] overlay connected', health);
+
+// a state asked for before a reload (every-state.js go()) is played once the page is ready again
+resumeState(() => window.__plumb.ready()).then((r) => { if (r) window.__plumb.states.last = r; }).catch((error) => console.warn('[plumb] the state could not be played again:', error.message));

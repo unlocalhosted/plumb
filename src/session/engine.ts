@@ -745,8 +745,8 @@ export class Session extends EventEmitter {
       }
       return [...paths];
     }
-    if (method === 'resolveSource' || method === 'sourceIndex') {
-      const expected = (method === 'sourceIndex' ? args[1] : args[3]) as { servedRoot?: string; stamp?: boolean } | undefined;
+    if (method === 'resolveSource' || method === 'sourceIndex' || method === 'states') {
+      const expected = (method === 'resolveSource' ? args[3] : args[1]) as { servedRoot?: string; stamp?: boolean } | undefined;
       const file = await this.resolveFile(args[0] as string, expected?.servedRoot, expected?.stamp);
       return typeof file === 'string' ? [file] : [];
     }
@@ -879,6 +879,17 @@ export class Session extends EventEmitter {
     });
   }
   /** The JSX index of one tracked file, as the host built it (from the cache by hash), else from the file in one parse. */
+  /** A component's states and the way into each, for the overlay's states row (docs/briefs/every-state.md). */
+  states(source: string, expected: { servedRoot?: string } = {}): Promise<SourceResolution | { file: string; machines: Record<string, unknown>[] }> {
+    return this.serializeRead(async () => {
+      const classified = await this.resolveFile(source, expected.servedRoot);
+      if (typeof classified !== 'string') return classified;
+      const inside = relative(this.root, classified).replaceAll('\\', '/');
+      const { componentStates } = await import('./states.js');
+      return componentStates(this.root, inside, await readFile(classified, 'utf8'));
+    });
+  }
+
   sourceIndex(source: string, expected: { servedRoot?: string } = {}): Promise<SourceResolution | { file: string; hash: string; rows: IndexRow[] }> {
     return this.serializeRead(async () => {
       const classified = await this.resolveFile(source, expected.servedRoot);

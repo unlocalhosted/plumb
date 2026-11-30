@@ -165,6 +165,7 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
   }
   if (method === 'resolve') return read('resolveSource', [...resolveArgs(params)]);
   if (method === 'index') return read('sourceIndex', [text(params, 'source')!, { ...(options.servedRoot === undefined ? {} : { servedRoot: options.servedRoot }) }]);
+  if (method === 'states') return read('states', [text(params, 'source')!, { ...(options.servedRoot === undefined ? {} : { servedRoot: options.servedRoot }) }]);
   if (method === 'text') return read('text', [text(params, 'file')!, position(params, 'line')!, position(params, 'column')!]);
   if (method === 'text-at') return read('textAt', [text(params, 'file')!, position(params, 'line')!, position(params, 'column')!, text(params, 'text')!, text(params, 'owners', true)]);
   if (method === 'edits') return read('edits', [text(params, 'file')!, position(params, 'line')!, position(params, 'column', true)]);

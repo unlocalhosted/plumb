@@ -1,0 +1,185 @@
+/* ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ * EVERY STATE · React Plumber overlay (docs/briefs/every-state.md)
+ *
+ * Every state a component can be in, played in the person's own page. sm reads the states and the way into each from
+ * the code (the session's `states`, from @unlocalhosted/sm); this plays that way here: the element used as a hand would
+ * (a click, a press and hold, a pointer over it, typing), the clipboard made to answer or refuse, a request held, failed
+ * or answered empty, the app's long timers held while the state is looked at. Nothing is faked on the page: the
+ * component itself goes there.
+ *
+ *  statesOf(el)          the machines of the component `el` is in, each with its states and the steps into each
+ *  go(machine, state)    puts the component in that state: from the start, the steps are played here; from anywhere
+ *                        else the page is loaded again and the steps played after it (the one honest way back)
+ *  back()                the page as it was: holds let go, the page loaded again
+ *  resume()              after a reload asked by go(), plays the steps it asked for
+ *
+ * A component's state is read back from React itself where it is a word (a phase): the hook that holds it. A state
+ * held in booleans is played and not read back: `reached` says which.
+ * ──────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+import { request } from './api.js';
+
+const KEY = 'plumb:states';
+// what the patches below do: the clipboard answers or refuses, a request is held, failed or answered empty, long
+// timers wait. Set by a step before it uses its element, read by the patches when the app calls them
+const control = { clipboard: 'answer', net: null, hold: false };
+const held = [];
+let installed = false;
+
+/** The clipboard, the network and long timers, put under plumber's hand. Once per page. */
+export function install() {
+  if (installed) return;
+  installed = true;
+  const w = window;
+  const realTimeout = w.setTimeout.bind(w);
+  w.setTimeout = (fn, ms, ...rest) => (control.hold && ms >= 300 && typeof fn === 'function' ? (held.push([() => fn(...rest), ms]), 0) : realTimeout(fn, ms, ...rest));
+  const clip = navigator.clipboard;
+  const write = (text) => (control.clipboard === 'failure' ? Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')) : Promise.resolve(text));
+  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { ...clip, writeText: write, write, readText: () => clip?.readText?.() ?? Promise.resolve('') } }); } catch { /* left as it is */ }
+  const realFetch = w.fetch.bind(w);
+  w.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input?.url ?? String(input);
+    const net = control.net;
+    if (!net || url.includes('/__plumb/')) return realFetch(input, init);
+    if (net.mode === 'fail') return Promise.resolve(new Response('{"error":"plumber failed this request"}', { status: 500, headers: { 'content-type': 'application/json' } }));
+    if (net.mode === 'hold') return new Promise(() => {});
+    if (net.mode === 'empty') return realFetch(input, init).then(async (r) => { const text = await r.text().catch(() => ''); return new Response(text.trim().startsWith('[') ? '[]' : '{}', { status: 200, headers: { 'content-type': 'application/json' } }); });
+    return realFetch(input, init);
+  };
+}
+
+/** The timers held while a state was looked at run now, each with what was left of its delay. */
+function release() { control.hold = false; for (const [fn, ms] of held.splice(0)) setTimeout(fn, ms); }
+
+const placeOf = (el) => (el.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? '').replace(/#.*$/, '');
+const atPlace = (p) => `[data-plumb-source^="${CSS.escape(p.file).replace(/\\\//g, '/')}:${p.line}:"]`;
+const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+const shown = (place) => [...document.querySelectorAll(atPlace(place))].find(visible) ?? null;
+
+/** The machines of the component an element is in: those whose component draws it (its root holds it). */
+export async function statesOf(el) {
+  const place = placeOf(el);
+  if (!place) return [];
+  const file = place.replace(/:\d+:\d+$/, '');
+  const answer = await request('states', { source: file });
+  const machines = answer?.machines ?? [];
+  return machines.filter((m) => {
+    if (m.error) return false;
+    const roots = m.root ? [...document.querySelectorAll(atPlace(m.root))] : [];
+    const triggers = m.states.flatMap((s) => s.path ?? []).flatMap((st) => st.how?.triggers ?? []).flatMap((t) => [...document.querySelectorAll(atPlace(t.element))]);
+    return [...roots, ...triggers].some((r) => r === el || r.contains(el) || el.contains(r));
+  });
+}
+
+// ── using an element the way a hand would ──
+function centre(el) { const r = el.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; }
+function pointer(el, type, extra = {}) {
+  const at = centre(el);
+  const init = { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, ...at, ...extra };
+  el.dispatchEvent(new PointerEvent(type, init));
+  const mouse = { pointerdown: 'mousedown', pointerup: 'mouseup', pointerover: 'mouseover', pointerout: 'mouseout', pointermove: 'mousemove' }[type];
+  if (mouse) el.dispatchEvent(new MouseEvent(mouse, init));
+}
+async function use(el, attribute) {
+  el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  await new Promise((r) => requestAnimationFrame(r));
+  const a = attribute;
+  if (a === 'onClick') el.click();
+  else if (/^on(Pointer|Mouse)Down$|^onTouchStart$/.test(a)) pointer(el, 'pointerdown');
+  else if (/^on(Pointer|Mouse)Move$/.test(a)) pointer(el, 'pointermove', { clientX: centre(el).clientX + 30 });
+  else if (/^on(Pointer|Mouse)Up$|^onPointerCancel$|^onLostPointerCapture$/.test(a)) pointer(el, 'pointerup');
+  else if (/^on(Pointer|Mouse)(Enter|Over)$/.test(a)) pointer(el, 'pointerover', { relatedTarget: document.body });
+  else if (/^on(Pointer|Mouse)(Leave|Out)$/.test(a)) pointer(el, 'pointerout', { relatedTarget: document.body });
+  else if (a === 'onFocus') el.focus();
+  else if (a === 'onBlur') { el.focus(); el.blur(); }
+  else if (a === 'onKeyDown') el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  else if (/^on(Change|Input|BeforeInput)$/.test(a)) {
+    // typing: the value set the way the browser sets it, so React sees an input event with a new value
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, `${el.value ?? ''} x`);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  } else if (/^on(Transition|Animation)End$/.test(a)) { release(); await new Promise((r) => setTimeout(r, 800)); control.hold = true; return; }
+  else throw new Error(`${a} is not played yet`);
+  await new Promise((r) => setTimeout(r, 120));
+}
+
+/** One step: its await's outcome set up, its element (the one on the page now) used, or its timer let run. */
+async function take(step, vocabulary) {
+  const how = step.how;
+  if (!how) throw new Error(`\`${step.event}\` is not tied to anything in the code`);
+  if (how.wait) {
+    if (/clipboard/.test(how.wait.await)) control.clipboard = how.wait.outcome;
+    else control.net = how.wait.outcome === 'failure' ? { mode: 'fail' } : null;
+  }
+  if (!how.triggers.length && how.timer !== null) { release(); await new Promise((r) => setTimeout(r, how.timer + 150)); control.hold = true; return `let its ${how.timer} ms timer run`; }
+  let t = how.triggers.find((x) => shown(x.element));
+  // not on the page: an action of the component that writes what the element's conditions read, first
+  if (!t) {
+    const reads = new Set(how.triggers.flatMap((x) => (x.needs ?? []).flatMap((n) => n.reads)));
+    for (const action of vocabulary.filter((a) => !reads.size || a.writes.some((w) => reads.has(w))).slice(0, 8)) {
+      const at = action.triggers.find((x) => shown(x.element));
+      if (!at) continue;
+      await use(shown(at.element), at.attribute);
+      t = how.triggers.find((x) => shown(x.element));
+      if (t) break;
+    }
+  }
+  if (!t) throw new Error(`none of the elements that set off \`${how.handler}\` is on the page`);
+  await use(shown(t.element), t.attribute);
+  return `${t.attribute.replace(/^on/, '').toLowerCase()} <${t.tag}>`;
+}
+
+/** The value a component's hook holds, read from React: for a phase, whether one of its hooks holds `state`. */
+function holds(m, state) {
+  const el = m.root ? shown(m.root) : null;
+  if (!el) return null;
+  const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+  for (let f = key ? el[key] : null; f; f = f.return) {
+    if (typeof f.type !== 'function' || (f.type.displayName ?? f.type.name) !== m.function) continue;
+    // a node's fiber may be the copy from before the last render (its alternate holds the current one): both are read
+    for (const g of [f, f.alternate].filter(Boolean)) for (let h = g.memoizedState; h; h = h.next) if (h.memoizedState === state) return true;
+    return false;
+  }
+  return null;
+}
+
+/** Plays a machine's way into `state` on this page, from where the page is now (the start). */
+async function play(m, state) {
+  install();
+  const s = m.states.find((x) => x.state === state);
+  if (!s?.reachable) throw new Error(`\`${state}\` cannot be reached`);
+  control.hold = true;
+  const steps = [];
+  for (const step of s.path ?? []) steps.push(await take(step, m.actions ?? []));
+  await new Promise((r) => setTimeout(r, 200));
+  const phase = !!m.states.length && typeof holds(m, m.initial) === 'boolean';
+  const reached = phase ? holds(m, state) : null;
+  return { machine: m.machine, state, steps, reached };
+}
+
+/** Puts the component in `state`. From its start, here and now; from anywhere else, after loading the page again. */
+export async function go(m, state) {
+  const now = sessionStorage.getItem(KEY);
+  if (!now && (m.states.find((x) => x.state === state)?.path ?? []).length === 0) return { machine: m.machine, state, steps: [], reached: true };
+  if (now) { sessionStorage.setItem(KEY, JSON.stringify({ file: m.file, machine: m.machine, state })); location.reload(); return null; }
+  sessionStorage.setItem(KEY, JSON.stringify({ file: m.file, machine: m.machine, state }));
+  return play(m, state);
+}
+
+/** The page as it was: the holds let go, nothing asked for after the reload. */
+export function back() {
+  sessionStorage.removeItem(KEY);
+  release(); control.net = null; control.clipboard = 'answer';
+  location.reload();
+}
+
+/** After a reload go() asked for: the steps it asked for, played once the page is ready. */
+export async function resume(ready) {
+  const raw = sessionStorage.getItem(KEY);
+  if (!raw) return null;
+  const want = JSON.parse(raw);
+  install();
+  await ready();
+  const answer = await request('states', { source: want.file });
+  const m = (answer?.machines ?? []).find((x) => x.machine === want.machine);
+  return m ? play(m, want.state) : null;
+}

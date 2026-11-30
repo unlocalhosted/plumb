@@ -123,6 +123,7 @@ export class Session extends EventEmitter {
   async projectSystem(): Promise<import('../project-page/system.js').SystemData> { return systemOf(await this.report()); }
   resolveSource(...args: Parameters<Engine['resolveSource']>) { return this.call('resolveSource', args); }
   sourceIndex(...args: Parameters<Engine['sourceIndex']>) { return this.call('sourceIndex', args); }
+  states(...args: Parameters<Engine['states']>) { return this.call('states', args); }
   site(...args: Parameters<Engine['site']>) { return this.call('site', args); }
   many(...args: Parameters<Engine['many']>) { return this.call('many', args); }
   text(...args: Parameters<Engine['text']>) { return this.call('text', args); }
