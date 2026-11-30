@@ -203,6 +203,9 @@ test('--system writes the roles as CSS custom properties, in rem of the page roo
   assert.match(r.stdout, /--heading-2-color: var\(--color-[a-z0-9-]+\);/);
   // and a colour is named by its job: the text most words are set in is the text colour
   assert.ok(r.stdout.includes('--body-color: var(--color-text);'), r.stdout);
+  // typefaces by their job and weights by number, which every role points at
+  assert.ok(r.stdout.includes('--font-body: "system-ui";') && r.stdout.includes('--body-font: var(--font-body);'), r.stdout);
+  assert.match(r.stdout, /--heading-2-weight: var\(--weight-600\);/);
   assert.match(r.stdout, /^:root \{$/m);
 });
 

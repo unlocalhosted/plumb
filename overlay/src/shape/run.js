@@ -438,13 +438,22 @@ export function formatSystem(data) {
   // titles that are links, a menu): it earns a token of its own, named as the role's second, third style. Fewer
   // than three is a look that drifted, and is proposed as a fold below. (Three is ours: the fewest that make a run.)
   const STYLE = 3;
+  // The typefaces and weights the roles share (section 40). A typeface is named by its job: the body's, the
+  // headings' (when it is another), one whose name says it is monospaced, then the rest by number. A weight is named
+  // by its number. Every role points at one.
+  const fam = (l) => (l.look ?? '').split('|')[0], styleLooks = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3)]);
+  const bodyFam = fam(text.find((x) => x.name === 'Body')?.looks[0] ?? text[0]?.looks[0] ?? {}), headFam = fam(text.find((x) => x.kind === 'heading')?.looks[0] ?? {});
+  const families = new Map(); let others = 0;
+  for (const f of [bodyFam, headFam, ...styleLooks.map(fam)]) if (f && !families.has(f)) families.set(f, f === bodyFam ? 'body' : f === headFam ? 'heading' : /mono|code|consol|courier/i.test(f) && ![...families.values()].includes('mono') ? 'mono' : `${++others}`);
+  const weights = [...new Set(styleLooks.map((l) => (l.look ?? '').split('|')[2]).filter(Boolean))].sort((a, b) => a - b);
+  const typeTokens = [`  /* Typefaces, by their job, and the ${weights.length} weights its text is set in */`, ...[...families].map(([f, job]) => `  --font-${job}: "${f}";`), ...weights.map((w) => `  --weight-${w}: ${w};`), ''];
   for (const x of text) {
     const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= STYLE)];
     styles.forEach((l, k) => {
       const [family, , weight, ink] = (l.look ?? '').split('|'), s = `${slug(x.name)}${k ? `-${k + 1}` : ''}`, size = l.size ?? x.size;
       const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '', lead = l.leading ?? x.leading, track = l.tracking ?? x.tracking ?? 0;
       const note = k ? `; ${x.name}'s style ${k + 1}: ${unlike(x.looks[0].look, l.look)}, ${l.pieces} pieces` : x.looks.length > styles.length ? `; ${x.looks.length - styles.length} other ${x.looks.length - styles.length === 1 ? 'look' : 'looks'} too` : '';
-      textLines.push(`  --${s}-font: "${family}";`, `  --${s}-size: ${rem(size)};  /* ${px(size)}${steps}${note} */`, `  --${s}-weight: ${weight};`);
+      textLines.push(`  --${s}-font: ${families.has(family) ? `var(--font-${families.get(family)})` : `"${family}"`};`, `  --${s}-size: ${rem(size)};  /* ${px(size)}${steps}${note} */`, `  --${s}-weight: ${weights.includes(weight) ? `var(--weight-${weight})` : weight};`);
       // line height as a ratio of the size, letter spacing in em: both follow the size wherever the role is used
       if (lead) textLines.push(`  --${s}-line-height: ${+(lead / size).toFixed(3)};  /* ${px(lead)} */`);
       if (Math.abs(track) >= 0.05) textLines.push(`  --${s}-letter-spacing: ${+(track / size).toFixed(3)}em;  /* ${px(track)} */`);
@@ -499,7 +508,7 @@ export function formatSystem(data) {
   if (picLines.length) boxLines.push('', '  /* Pictures */', ...picLines);
   const colours = [...palette].map(([hex, c]) => `  ${c.name}: ${hex};  /* ${[...new Set(c.users)].join(', ')} */`);
   out.splice(out.indexOf(':root {') + 1, 0, `  /* Colours: ${many(palette.size, 'colour', 'colours')} for its text and boxes, each named by the job it does */`, ...colours, '');
-  out.push(typeNote, ...textLines, ...spaceLines);
+  out.push(...typeTokens, typeNote, ...textLines, ...spaceLines);
   out.push(...radiusLines);
   if (boxLines.length) out.push('', '  /* Boxes */', ...boxLines);
   // Shadows, as elevations: ordered by how far each lifts its box, named by that order; the roles drawn with each
