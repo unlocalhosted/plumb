@@ -20,6 +20,8 @@ const root = resolve(opt('--root', '.'));
 const out = resolve(opt('--out', 'bench/states/out'));
 const pagesFile = opt('--pages', null);
 const budgetArg = opt('--budget', null);
+const networkPages = opt('--network-pages', null);
+const network = networkPages !== null || (() => { const i = args.indexOf('--network'); if (i >= 0) { args.splice(i, 1); return true; } return false; })();
 const MAX = Number(opt('--max-pages', '400'));
 const sm = join(fileURLToPath(new URL('../../../sm/src/bin.mjs', import.meta.url)));
 const pages = pagesFile ? JSON.parse(await readFile(pagesFile, 'utf8')).pages : ['/'];
@@ -115,19 +117,56 @@ function findPage(index, plan) {
 }
 
 let held = null;   // where the pointer is pressed and held, between a press and its release
+// what the page's own requests do (fetch and XHR, not the dev server's modules): let through, or failed, for a machine
+// step that waits on one (spec 20.2), and held, failed or answered empty for the network pass
+let net = { mode: 'through', only: null };
+let vocabulary = [];   // the current machine's actions (sm reach): what a driver can take to make an element appear
+const visibleTrigger = async (page, triggers) => {
+  for (const cand of triggers) {
+    const l = page.locator(stamp(cand.element)).first();
+    if (await l.count() && await l.isVisible().catch(() => false)) return { t: cand, el: l };
+  }
+  return null;
+};
+/**
+ * When none of a step's elements is on the page, what they need (the JSX conditions around them, spec 20.1) is made
+ * true by one of the component's actions that writes what a condition reads: a toast must be shown to be hovered. Two
+ * actions deep; each said in the steps.
+ */
+async function prepare(page, how, depth = 0) {
+  const reads = new Set(how.triggers.flatMap((t) => (t.needs ?? []).flatMap((n) => n.reads)));
+  if (depth > 1) return null;
+  // no condition around it (a list always drawn, empty until something is added): the component's actions in turn,
+  // each one only if its element is there, until one makes it show
+  const candidates = reads.size ? vocabulary.filter((a) => a.writes.some((w) => reads.has(w))) : vocabulary.slice(0, 8);
+  for (const action of candidates) {
+    let hit = await visibleTrigger(page, action.triggers);
+    const before = [];
+    if (!hit) { const s = await prepare(page, { triggers: action.triggers }, depth + 1); if (!s) continue; before.push(...s); hit = await visibleTrigger(page, action.triggers); if (!hit) continue; }
+    const said = await use(page, hit.t, hit.el, { handler: action.handler, wait: null });
+    await page.waitForTimeout(200);
+    if (await visibleTrigger(page, how.triggers)) return [...before, `${said} (so that ${reads.size ? [...reads].join(', ') + ' lets it appear' : 'it appears'})`];
+  }
+  return null;
+}
 /** One step of a path, in the page: its outcome set up, its element used, its timer run out. */
 async function take(page, step) {
   const how = step.how;
   if (how.wait && /clipboard/.test(how.wait.await)) await page.evaluate((o) => { window.__states.clipboard = o; }, how.wait.outcome);
+  // a step that waits on the network: its answer lets the request through, its failure fails it
+  net = how.wait && /fetch|axios|request|api|load|get|post|query/i.test(how.wait.await) && !/clipboard/.test(how.wait.await) ? { mode: how.wait.outcome === 'failure' ? 'fail' : 'through', only: null } : { mode: 'through', only: null };
   if (how.timer !== null && !how.triggers.length) { await page.evaluate(() => window.__states.release()); await page.waitForTimeout(how.timer + 150); await page.evaluate(() => { window.__states.hold = true; }); return `let its ${how.timer} ms timer run`; }
   // of the elements that call the handler, the first that is on the page in this state (a dialog's backdrop is there
   // only while it is open)
-  let t = null, el = null;
-  for (const cand of how.triggers) {
-    const l = page.locator(stamp(cand.element)).first();
-    if (await l.count() && await l.isVisible().catch(() => false)) { t = cand; el = l; break; }
-  }
-  if (!t) throw new Error(`none of the elements that set off \`${how.handler}\` is on the page in this state (${how.triggers.map((x) => `${x.element.file}:${x.element.line}`).join(', ')})`);
+  let hit = await visibleTrigger(page, how.triggers);
+  let first = [];
+  if (!hit) { first = await prepare(page, how) ?? []; hit = first.length ? await visibleTrigger(page, how.triggers) : null; }
+  if (!hit) throw new Error(`none of the elements that set off \`${how.handler}\` is on the page in this state (${how.triggers.map((x) => `${x.element.file}:${x.element.line}`).join(', ')})`);
+  const said = await use(page, hit.t, hit.el, how);
+  return [...first, said].join(' → ');
+}
+/** One element used the way its attribute says: the pointer pressed, moved, let go, over, off; a key; typing. */
+async function use(page, t, el, how) {
   await el.scrollIntoViewIfNeeded({ timeout: 5000 });
   const attr = t.attribute;
   const mid = async () => { const b = await el.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
@@ -147,13 +186,31 @@ async function take(page, step) {
   else return `cannot use ${attr} yet`;
   await page.waitForTimeout(250);
   const what = how.wait ? `${how.wait.outcome === 'failure' ? 'fails' : 'answers'}: ${how.wait.await}` : '';
-  return `${attr.replace(/^on/, '').toLowerCase()} <${t.tag}> (${t.element.file}:${t.element.line})${what ? `; ${what}` : ''}`;
+  return `${attr.replace(/^on/, '').toLowerCase()} <${t.tag}> (${t.element.file}:${t.element.line}${t.via ? `, ${t.via}` : ''})${what ? `; ${what}` : ''}`;
 }
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLUMBER_CHROMIUM || undefined });
 const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 await context.addInitScript(PREP);
 const page = await context.newPage();
+// the page's own requests, under the driver's hand: through, failed, held, or answered empty
+const pending = [];
+await context.route((u) => !files.has(decodeURIComponent(new URL(u).pathname).replace(/^\//, '')), async (route) => {
+  const type = route.request().resourceType();
+  const mine = type === 'fetch' || type === 'xhr';
+  const target = net.only ? route.request().url().split('?')[0] === net.only : true;
+  if (!mine || !target || net.mode === 'through') return route.fallback();
+  if (net.mode === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"plumber failed this request"}' });
+  if (net.mode === 'hold') { pending.push(route); return; }
+  if (net.mode === 'empty') {
+    const original = await route.fetch().catch(() => null);
+    const ct = original?.headers()['content-type'] ?? 'application/json';
+    const text = original && /json/.test(ct) ? await original.text().catch(() => '') : '';
+    const body = /json/.test(ct) ? (text.trim().startsWith('[') ? '[]' : '{}') : '';
+    return route.fulfill({ status: 200, contentType: ct, body });
+  }
+  return route.fallback();
+});
 await context.route((u) => files.has(decodeURIComponent(new URL(u).pathname).replace(/^\//, '')), async (route) => {
   // a fetch the dev server drops is let through as it is: that module goes unrecorded, the run goes on
   const response = await route.fetch().catch(() => null);
@@ -232,6 +289,7 @@ async function capture(page, plan, row, used) {
 
 for (const plan of plans) {
   if (plan.error) { report.push({ machine: plan.machine, error: plan.error }); continue; }
+  vocabulary = plan.actions ?? [];
   const where = findPage(index, plan);
   const entry = { machine: plan.machine, component: `${plan.function}()`, file: plan.file, page: where, states: [], moves: [] };
   report.push(entry);
@@ -293,10 +351,86 @@ for (const plan of plans) {
       : `no action the table knows led here from a state the app reached (${tried} tried${tried >= BUDGET ? ', the budget' : ''})` });
   }
 }
+// The network pass (spec 20.2): each request a page makes, held (loading), failed (a 500) and answered empty, against
+// the page as it loads; what changed is found by the stamped elements, photographed and judged.
+const fingerprint = (page) => page.evaluate(() => {
+  const out = {}, at = {};
+  for (const e of document.querySelectorAll('[data-plumb-source]')) {
+    const r = e.getBoundingClientRect();
+    const key = e.getAttribute('data-plumb-source').replace(/#.*$/, '');
+    if (out[key]) continue;
+    out[key] = r.width && r.height ? `${Math.round(r.width)}x${Math.round(r.height)} ${(e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)}` : 'hidden';
+    if (r.width && r.height) at[key] = { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height };
+  }
+  return { out, at };
+});
+const NOISE = /\/@vite|\/@react-refresh|\/__plumb|\/node_modules\/|hot-update|\/@fs\/|\.(css|js|mjs|tsx?|jsx)(\?|$)/;
+if (network) {
+  const where = new Set([...(networkPages ? networkPages.split(',') : []), ...report.map((e) => e.page).filter(Boolean)]);
+  for (const p of where) {
+    const seen = new Set();
+    const onRequest = (r) => { if ((r.resourceType() === 'fetch' || r.resourceType() === 'xhr') && !NOISE.test(r.url())) seen.add(r.url().split('?')[0]); };
+    net = { mode: 'through', only: null };
+    page.on('request', onRequest);
+    await fresh(page, p); await page.waitForTimeout(1500);
+    const { out: normal, at: normalAt } = await fingerprint(page);
+    page.off('request', onRequest);
+    for (const u of [...seen].sort()) {
+      const entry = { network: u.replace(url, ''), page: p, variants: [] };
+      report.push(entry);
+      for (const mode of ['hold', 'fail', 'empty']) {
+        net = { mode, only: u };
+        await fresh(page, p); await page.waitForTimeout(1500);
+        const { out: now } = await fingerprint(page);
+        const changed = Object.keys({ ...normal, ...now }).filter((k) => normal[k] !== now[k]).sort();
+        const v = { mode, label: { hold: 'Loading (held)', fail: "Couldn't load (500)", empty: 'Nothing (empty answer)' }[mode], changed: [...new Set(changed.map((k) => k.replace(/:\d+:\d+$/, '')))] };
+        v.detail = changed.slice(0, 4).map((k) => [k, normal[k] ?? '(not there)', now[k] ?? '(not there)']);
+        entry.variants.push(v);
+        // what to look at: an element that shows now and changed; else one that went (hidden or gone), seen through its
+        // nearest container that still shows, which is where the hole is
+        let firstShown = changed.find((k) => now[k] && now[k] !== 'hidden');
+        if (!firstShown) {
+          const gone = changed.find((k) => normal[k] && normal[k] !== 'hidden');
+          if (gone) firstShown = await page.evaluate((key) => {
+            let e = document.querySelector(`[data-plumb-source^="${key}"]`);
+            for (; e; e = e.parentElement) { const r = e.getBoundingClientRect(); const src = e.getAttribute('data-plumb-source'); if (src && r.width > 20 && r.height > 20) return src.replace(/#.*$/, ''); }
+            return null;
+          }, gone);
+        }
+        // gone altogether: the place it had in the normal load, photographed now, shows the hole
+        const goneKey = changed.find((k) => normalAt[k] && (now[k] === undefined || now[k] === 'hidden'));
+        if (goneKey) v.gone = goneKey;
+        if (!firstShown && goneKey) {
+          const b = normalAt[goneKey];
+          await page.evaluate((y) => scrollTo(0, Math.max(0, y - 40)), b.y);
+          const sy = await page.evaluate(() => scrollY);
+          v.shot = `net-${entry.network.replace(/[^a-z0-9]+/gi, '-')}--${mode}.png`;
+          await page.screenshot({ path: join(out, v.shot), clip: { x: Math.max(0, b.x - 24), y: Math.max(0, b.y - sy - 24), width: Math.min(1232, b.width + 48), height: Math.min(860, b.height + 48) } });
+        }
+        if (firstShown) {
+          const el = page.locator(`[data-plumb-source^="${firstShown}"]`).first();
+          const box = await el.boundingBox({ timeout: 3000 }).catch(() => null);
+          if (box) { v.shot = `net-${entry.network.replace(/[^a-z0-9]+/gi, '-')}--${mode}.png`; await page.screenshot({ path: join(out, v.shot), clip: { x: Math.max(0, box.x - 32), y: Math.max(0, box.y - 32), width: Math.min(1200, box.width + 64), height: Math.min(900, box.height + 64) } }); }
+          const judged = await page.evaluate((scope) => window.__plumb.craft({ timeout: 8000, scope }), `[data-plumb-source^="${firstShown}"]`).catch((e) => ({ error: String(e.message) }));
+          v.findings = (judged.findings ?? []).filter((f) => f.file && f.line).map((f) => ({ rule: f.rule, title: f.title, because: f.because, at: `${f.file}:${f.line}` }));
+        }
+        for (const r of pending.splice(0)) await r.abort().catch(() => {});
+      }
+      // a part of the page that is there when the request answers, and gone when it fails: no message, nothing in its
+      // place. A failure a person meets as a hole is a state nobody designed (NN/g: an error is to be shown, said and
+      // recoverable; an empty space says none of it)
+      const failed = entry.variants.find((v) => v.mode === 'fail');
+      if (failed?.gone) entry.compared = [{ rule: 'states/vanishes-on-failure', title: `When ${entry.network} fails, the part drawn at ${failed.gone} (${normalAt[failed.gone] ? `${Math.round(normalAt[failed.gone].width)}×${Math.round(normalAt[failed.gone].height)}` : 'its place'}) is not on the page, and nothing on the page says so.`, because: 'A failure a person meets as something missing tells them nothing: not what went wrong, not what to do.' }];
+    }
+  }
+  net = { mode: 'through', only: null };
+}
+
 // States compared (spec 20): a failure the model knows (its step is the await's failure, `catch`) that looks the same
 // as the answer from the same element. An error is to be seen as an error at a glance, not read for: NN/g's error-message
 // guidelines ask for it to be visible and distinct, starting with not wearing the success's colour.
 for (const e of report) {
+  if (e.network) continue;
   e.compared = [];
   for (const bad of (e.states ?? []).filter((r) => r.outcome === 'failure' && r.look?.length)) {
     for (const good of e.states.filter((r) => r.outcome === 'answer' && r.trigger === bad.trigger && r.look?.length)) {
@@ -311,6 +445,12 @@ for (const e of report) {
 await browser.close();
 await writeFile(join(out, 'states.json'), JSON.stringify(report, null, 1));
 for (const e of report) {
+  if (e.network) {
+    console.log(`\nnetwork ${e.network} · ${e.page}`);
+    for (const c of e.compared ?? []) console.log(`  ✗ ${c.title}`);
+    for (const v of e.variants) console.log(`  ${v.label.padEnd(24)} ${v.changed.length ? `changes ${v.changed.join(', ')}` : 'nothing on the page changes'}${v.shot ? ` | ${(v.findings ?? []).length} findings` : ''}`);
+    continue;
+  }
   console.log(`\n${e.machine} · ${e.component ?? ''} · ${e.page ?? e.error ?? ''}`);
   for (const c of e.compared ?? []) console.log(`  ✗ ${c.title}`);
   for (const r of e.states ?? []) console.log(`  ${r.state.padEnd(12)} ${r.notReached ? `not reached: ${r.notReached}` : `${r.steps.join(' → ') || 'the start'} | "${r.text}" | ${(r.findings ?? []).length} findings${r.note ? ` (${r.note})` : ""}${r.judgeError ? ` (judge: ${r.judgeError})` : ''}`}`);
@@ -318,7 +458,8 @@ for (const e of report) {
 
 // The report: one card per component, its states side by side, each with the way in, the photo and what plumber said.
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const cards = report.map((e) => `<section><h2>${esc(e.component ?? e.machine)} <small>${esc(e.file ?? '')} · ${esc(e.page ?? e.error ?? '')}</small></h2>
+const netCard = (e) => `<section><h2>A request: ${esc(e.network)} <small>${esc(e.page)}</small></h2>${(e.compared ?? []).map((c) => `<p class="bad">${esc(c.title)} <small>${esc(c.because)}</small></p>`).join('')}<div class="row">${e.variants.map((v) => `<figure>${v.shot ? `<img src="${esc(v.shot)}">` : '<div class="none"></div>'}<figcaption><b>${esc(v.label)}</b><span>${esc(v.changed.length ? `changes ${v.changed.join(', ')}` : 'nothing on the page changes')}</span>${(v.findings ?? []).slice(0, 4).map((f) => `<i>${esc(f.title)}</i>`).join('')}</figcaption></figure>`).join('')}</div></section>`;
+const cards = report.map((e) => e.network ? netCard(e) : `<section><h2>${esc(e.component ?? e.machine)} <small>${esc(e.file ?? '')} · ${esc(e.page ?? e.error ?? '')}</small></h2>
 ${(e.compared ?? []).map((c) => `<p class="bad">${esc(c.title)} <small>${esc(c.because)}</small></p>`).join('')}
 <div class="row">${(e.states ?? []).map((r) => `<figure>${r.shot ? `<img src="${esc(r.shot)}">` : '<div class="none"></div>'}
 <figcaption><b>${esc(r.state)}</b><span>${esc(r.notReached ? `not reached: ${r.notReached}` : r.steps.join(' → ') || 'where it starts')}</span>
