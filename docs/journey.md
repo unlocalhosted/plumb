@@ -8711,6 +8711,26 @@ into its own browser. Your app isn't changed.", then the findings.
   follows its references; all 43 saved sites read.
 - **Media hooks:** the problems page with R on and its legend.
 
+### 226. One surface, un-parked (2026-11-30)
+
+- **The itch:** the owner's direction of 2026-10-29, parked until bugs were fixed: never more than one panel, the
+  bottom bar is the one surface, nothing on the page at rest until Alt. Un-parked today ("Un-park it").
+- **How we found it:** reading what was there: the one bar for Blueprint had been built on 2026-11-04, so its place
+  and look were settled; the shape view still drew its own caption, legend and key line at the bottom left, and the
+  dock sat on every page at rest.
+- **The system behind it:** each surface placed itself and kept its own state; a new feature added a surface.
+- **What we tried, what we chose and why:** no new prototypes of where the bar goes (decided on 2026-11-04). Layer 1:
+  the shape view's words became the one bar, with each mode an Action and its key, the mode that is on in pink. The
+  first roles view had given out hues in turn (Heading 2 came out coral, which means only "wrong"); hues now say what
+  a role is. Layer 2: Alt+D opens it in the installed overlay, never beside Blueprint; the dock, the setup callout and
+  tips step aside. The first try broke the overlay in the owner's crafting-ui: the dev server served no subfolder of
+  the overlay, so the widget's new import failed; the folder is now served, and the view is fetched only when asked
+  for, so a server still running the old plugin keeps a working overlay. Layer 3: the ready dock is out of sight
+  until Alt.
+- **The fix and the proof:** a test on a real Vite dev server opens the shape view with Alt+D, swaps it with
+  Blueprint both ways, closes it with Esc, and checks the dock is hidden at rest and shows with Alt held.
+- **Media hooks:** the demo app at rest (empty) and with Alt held (the dock alone).
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11350,6 +11370,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   keys (entry 224).
 - `plumber shape --tokens` writes the page's system as a W3C Design Tokens file; `--live` R shows every role in its
   colour (entry 225).
+- The overlay shows nothing at rest until Alt, and Alt+D opens the page's shape in the one bar, never beside Blueprint
+  (entry 226).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).

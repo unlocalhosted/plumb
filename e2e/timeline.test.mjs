@@ -57,6 +57,17 @@ async function browser(t) {
   t.after(() => launched.close()); return launched;
 }
 const overlay = (page) => page.locator('plumb-overlay');
+// Nothing of plumber is on the page at rest (docs/briefs/one-surface.md, layer 3): Alt brings the dock, pointing at
+// it brings its tools, and an open History keeps it there once Alt is let go
+// (a reload after a write makes a new dock that never saw an Alt already held, so Alt is pressed until it answers)
+const openHistory = async (page) => {
+  const answered = () => page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot.querySelector('.dock')?.dataset.state === 'select', null, { timeout: 5000 }).then(() => true, () => false);
+  // a write's reload lands on its own time: wait for the page and the overlay to be back, and the dock to hold still
+  await page.waitForLoadState('load'); await page.waitForFunction(() => window.__plumb?.overlay, null, { timeout: 60000 }); await page.evaluate(() => window.__plumb.ready());
+  await page.waitForFunction(() => new Promise((done) => { const d = document.querySelector('plumb-overlay')?.shadowRoot.querySelector('.dock'); setTimeout(() => done(!!d && d.isConnected && document.querySelector('plumb-overlay')?.shadowRoot.querySelector('.dock') === d), 800); }), null, { timeout: 30000 });
+  for (let k = 0; k < 3; k++) { await page.keyboard.down('Alt'); if (await answered()) break; await page.keyboard.up('Alt'); }
+  await overlay(page).locator('.dock').hover(); await overlay(page).locator('.dock .history').click(); await page.keyboard.up('Alt');
+};
 // an outline sits 4px outside its element, all round
 const around = async (page, marks, selectors) => {
   const boxes = await page.evaluate((sels) => sels.flatMap((sel) => [...document.querySelectorAll(sel)].map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })), selectors);
@@ -104,14 +115,14 @@ test('the timeline shows each change as a tick in its step, and undoes one chang
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot.querySelector('.dock')?.dataset.state === 'ready', null, { timeout: 60000 });
 
   // empty before anything is written
-  await overlay(page).locator('.dock').hover(); await overlay(page).locator('.dock .history').click();
+  await openHistory(page);
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot?.querySelector('.tt .tt-say'));
   assert.equal((await strip(page)).say, 'Nothing changed yet. What you write shows up here.');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot?.querySelector('.tt')?.hidden);
 
   await app.swaps([[4, 'gap-2', 'gap-3'], [5, 'p-[13px]', 'p-3'], [6, 'mt-[10px]', 'mt-2.5']], { group: 'spacing-1', meta: { step: 'Spacing', laws: [{ id: 'proximity', name: 'Law of proximity' }] } });
-  await overlay(page).locator('.dock').hover(); await overlay(page).locator('.dock .history').click();
+  await openHistory(page);
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot?.querySelectorAll('.tt .tt-tick[data-i]').length === 3);
   let s = await strip(page);
   assert.deepEqual(s.steps, [{ name: 'Spacing', ticks: ['live', 'live', 'live'] }]);
@@ -176,7 +187,7 @@ test('a list row outlines every row it draws, far down the page comes into view,
   await app.swaps([[1, 'm-[3px]', 'm-1', OTHER.indexOf('<div') + 1]], { meta: { step: 'Other' } }, 'src/Other.jsx');
   const row = LIST.split('\n')[5];
   await app.swaps([[6, 'py-[7px]', 'py-2', row.indexOf('<li') + 1]], { meta: { step: 'Rows' } });
-  await overlay(page).locator('.dock').hover(); await overlay(page).locator('.dock .history').click();
+  await openHistory(page);
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot?.querySelectorAll('.tt .tt-tick[data-i]').length === 2);
   await page.waitForTimeout(900); // the page scrolls to the rows
   let s = await strip(page);
@@ -201,7 +212,7 @@ test('the playhead in the past shows the page as it was there, writes nothing, p
   const now = await look();
   assert.deepEqual([now.a.pad, now.b.pad, now.c.mt], ['24px', '12px', '16px']);
 
-  await overlay(page).locator('.dock').hover(); await overlay(page).locator('.dock .history').click();
+  await openHistory(page);
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot?.querySelectorAll('.tt .tt-tick[data-i]').length === 3);
   await page.keyboard.press('ArrowLeft');
   // the past fills in once the class compile lands (the strip never waits for it)

@@ -121,6 +121,12 @@ const css = `
     max-width: 0; min-width: 0; padding-inline: 0; margin-inline-start: calc(-1 * var(--pl-space-3)); border: 0; opacity: 0; overflow: hidden; pointer-events: none; }
   .dock > button { transition: opacity 160ms var(--pl-ease-out); }
   :host([data-blueprint]) .dock, :host([data-shape]) .dock { display: none; }
+  /* Nothing on the page at rest (docs/briefs/one-surface.md, layer 3; owner, 2026-10-29): while plumber is ready, or
+     reading in the background, the dock is out of sight. It comes for Alt held (select), while starting, stopped,
+     failed or reconnecting, when it has just come back, and while one of its tools is open or it has keyboard focus.
+     The setup callout comes with it, on Alt, never as a toast of its own. */
+  .dock:is([data-state="ready"], [data-state="reading"]):not(:focus-within):not(:has(button[aria-pressed="true"])) { opacity: 0; transform: translateY(4px); pointer-events: none; }
+  :host(:not([data-armed])) .rd-callout { visibility: hidden; }
   @media (prefers-reduced-motion: reduce) { .dock > button { transition: none; } }
   /* one owner of the screen (F3-05, timeline 10): the setup callout steps aside for Blueprint (a callout that arrives
      after Blueprint is on too), and while a card is open no tip shows: the card is what to work in */

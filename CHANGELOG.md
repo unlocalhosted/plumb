@@ -25,6 +25,11 @@
   step, shadows, motion, corner radii and typefaces as tokens, says each text role's contrast against WCAG 1.4.3, and the reading names the main action of each screen down the page. A page is
   read as soon as it stops drawing, and not while it says it is loading.
 
+- **Nothing on your page at rest.** Plumber's mark is out of sight until you hold Alt, while it starts, when it
+  stops, or while one of its tools is open. **Alt + D** opens the page's shape in the bar at the bottom: the lines
+  it keeps, its roles, its tidier system, faint text and stray spaces, one key each. It and Blueprint never show at
+  once, and while either is open nothing else of Plumber is on the page.
+
 ## 0.8.0 · 2026-11-28
 
 - **The page check reads your page in more conditions.** Besides the main read, it now reads the page at four window

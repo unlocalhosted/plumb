@@ -1,7 +1,8 @@
 // @tier browser
 // The page's shape in the installed overlay (docs/briefs/one-surface.md, layer 2): Alt+D opens it in the one bar,
 // the dock steps aside, Blueprint and the shape view are never on together, and Esc closes it and brings the dock
-// back. Real Vite with the plugin, real Chromium, the overlay's demo app.
+// back. At rest nothing of plumber shows until Alt is held (layer 3). Real Vite with the plugin, real Chromium, the
+// overlay's demo app.
 import assert from 'node:assert/strict';
 import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -51,4 +52,12 @@ test('Alt+D opens the page\'s shape in the one bar, never beside Blueprint, and 
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[data-plumber-shape]'), null, { timeout: 10000 });
   assert.deepEqual(await state(), { bar: false, aside: false, dock: true, blueprint: false });
+  // Nothing at rest (layer 3): the ready dock is out of sight until Alt is held, and comes back for it
+  const seen = () => page.evaluate(() => { const d = window.__plumb.overlay.shadowRoot.querySelector('.dock'); return Number(getComputedStyle(d).opacity) > 0.5; });
+  await page.waitForFunction(() => Number(getComputedStyle(window.__plumb.overlay.shadowRoot.querySelector('.dock')).opacity) < 0.5, null, { timeout: 10000 });
+  assert.equal(await seen(), false);
+  await page.keyboard.down('Alt');
+  await page.waitForFunction(() => Number(getComputedStyle(window.__plumb.overlay.shadowRoot.querySelector('.dock')).opacity) > 0.5, null, { timeout: 10000 });
+  assert.equal(await seen(), true);
+  await page.keyboard.up('Alt');
 });
