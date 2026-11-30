@@ -9954,6 +9954,47 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   playing them once; two components of the same name are not found when one draws nothing.
 - **Media hooks:** the row on open with Failed already marked; a drag along the row on the copy button.
 
+### 23. Slow data and checked flag states (2026-12-01)
+
+- **The itch:** the owner asked whether the plan's fourth step, plumber playing states in your own tab, was finished
+  end to end. It wasn't. The plan names five data states and the row had four: Slow was missing. And a state made of
+  flags (a button that is pressed and hovered) was played but never checked, so a press that never landed still looked
+  like a success. The owner: "Yes, finish them".
+- **How we found it:** reading the plan's step against the code. The driver said so itself: "A state held in booleans
+  is played and not read back".
+- **The system behind it:** the row could check a state only by finding the one value that names it (`'copied'`). A
+  state made of two flags has no such value. The plan's answer was to rewrite the app's code as it is served so that
+  every write is recorded (sm's recorder). That means changing three hosts' build hooks and adding work to every file
+  with state.
+- **What we chose and why:** sm's drafted table already says what each flag holds in each state (`down: true, over:
+  false`). So plumber reads the component's hooks at the start, after each step and at the end, and looks for one hook
+  per flag that held the table's value in every reading. The app's code is served as it is. React keeps two copies of a
+  component and the element may point at the older one, so the value is read from the hook's queue, which both copies
+  share. Two dead ends: reading the element's copy missed Down on the first run, and a flag could borrow another flag's
+  hook until each flag had to have its own. One real effect turned up: the person's own pointer, just moved from the
+  button to the row, leaves the button a frame late. So the first reading waits two frames, and a start that still
+  doesn't match the table is left out, and the steps decide.
+  Slow sends the component's requests 3 s late from the page's start, for `fetch` and `XMLHttpRequest` alike. It shows
+  the component one second into the wait, when a person starts to wonder. When the answer lands, it measures how far
+  what's below the component moved. It is replayed each time, never shown in place, since it is a wait and then an
+  answer. Two new marks: an answer that pushes the page ("what's below Reviews jumps 284 px as it lands"), and a wait
+  that uses the same words as an empty answer.
+- **The fix and the proof:** on the data fixture, with a new two-flag Save button beside Reviews (fetch) and Questions
+  (XMLHttpRequest), the row check reads 11 of 11 chips landed and none missed, 9 of 9 shown in place the same as
+  played (Slow is replayed each time, by design), Esc in place on all three, no page errors. Reviews on Slow is
+  marked: Questions, below it, moves 284 px when the reviews land; Questions on Slow says "Answered after 3.0 s.
+  Nothing on the page moved." With the button's press swallowed before React sees it, Down over is marked "Couldn't
+  put it in Down over"; before this change it was offered as reached. On crafting-ui (vm-agent, four pages), the frosted
+  icon's Down, Over and Down over are now checked as they're played, on both pages that draw it: 10 of 10 chips
+  landed, 10 of 10 the same shown in place, Esc in place on all four, no page errors. That run found one of the
+  templates page's two components, because the other hadn't been drawn yet; that page alone found both, 5 of 5
+  landed. The host test, with Slow added, passes on Next 16 (Turbopack, webpack) and Vite 8 (vm-agent, 3 of 3).
+- **Open:** a flag held by a hook inside another hook the component calls is only as good as its values (two booleans
+  that always move together can't be told apart); Slow's 3 s and 1 s are fixed; sm's recorder in the served code isn't
+  built, and state kept outside React (a store, a class) would need it.
+- **Media hooks:** Reviews on Slow on the fixture: "Loading reviews…" a second in, then the reviews landing and
+  Questions pushed down, with the jump marked on the row.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11506,6 +11547,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   and Vite 8 from the package, and the faults that turned up were fixed. [Entry 21](#21-the-states-row-fixed-and-tried-for-real-before-it-ships-2026-11-30)
 - The states row switches a component's state in place, with no reload: click, drag along the row, Esc; and it marks a
   state's problem as soon as it opens. [Entry 22](#22-states-shown-in-place-no-reload-scrub-judged-on-open-2026-11-30)
+- The states row has Slow: the component a second into a 3 s wait, then how far the page below moved when the answer
+  landed. A state made of flags (pressed and hovered) is checked after it's played, so a press that never landed is
+  marked. [Entry 23](#23-slow-data-and-checked-flag-states-2026-12-01)
 - On an app without plumber in its dev server, the page check's own server stays on for 5 minutes, so the next
   check starts in about a second instead of about 24 s on cal.com.
   [Entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)
