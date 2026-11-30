@@ -193,10 +193,10 @@ try {
         const res = { modes: {}, noise: noise.size };
         // looks among the roles before the tidier sheet, and after it
         const looks = () => survey(window, location.host).roles.list.filter((r) => r.kind !== 'box' && r.kind !== 'picture').reduce((n, r) => n + r.looks.length, 0);
-        const ownBefore = looks();
         for (const k of ['r', 't', 'c', 's']) {
-          const pre = styles(); key(k); await wait(900);
-          if (k === 't') { const changed = diffs(pre).length; res.tidy = { looksBefore: ownBefore, looksAfter: looks(), changed, outlined: host()?.querySelectorAll('.fold').length ?? 0, ...(changed ? { what: diffs(pre).slice(0, 6) } : {}) }; }
+          // (looks are counted right before T, so a page that moves between modes is compared with itself)
+          const pre = styles(), justBefore = k === 't' ? looks() : 0; key(k); await wait(900);
+          if (k === 't') { const changed = diffs(pre).length; res.tidy = { looksBefore: justBefore, looksAfter: looks(), changed, outlined: host()?.querySelectorAll('.fold').length ?? 0, ...(changed ? { what: diffs(pre).slice(0, 6) } : {}) }; }
           key(k); await wait(900);
           res.modes[k] = { restored: same(pre) === 0, marksLeft: marks(), ...(same(pre) ? { diffs: diffs(pre).slice(0, 3), scrolled: scrollY } : {}) };
         }
