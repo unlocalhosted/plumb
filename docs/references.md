@@ -666,3 +666,9 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - Why: the source for the contrast each text role needs, and for leaving inactive parts and logotypes out.
 - What it changed: each role in the token sheet says its contrast; roles under 4.5:1 (3:1 when large) are named.
 - Used in: `docs/briefs/shape-engine.md` section 39, [journey entry 223](journey.md#223-contrast-corners-and-typefaces-in-the-sheet-2026-11-30).
+
+## 2026-11-30 · W3C Design Tokens Format Module 2025.10 (found by us)
+- What: [designtokens.org, Format Module 2025.10](https://www.designtokens.org/TR/2025.10/format/). Read: the examples for colour, dimension, duration, cubicBezier, shadow and typography, and the shadow and typography property notes.
+- Why: a file format design tools import, so the page's system can leave plumber.
+- What it changed: `plumber shape --tokens` writes the system in it.
+- Used in: `docs/briefs/shape-engine.md` section 43, [journey entry 225](journey.md#225-every-role-in-its-colour-and-the-system-as-a-file-other-tools-read-2026-11-30).

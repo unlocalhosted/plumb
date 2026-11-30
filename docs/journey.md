@@ -8697,6 +8697,20 @@ into its own browser. Your app isn't changed.", then the findings.
   step; on the system design page C shows every faint piece is in a disabled row. A test covers both keys.
 - **Media hooks:** the problems page with S on, the two segmented controls ringed.
 
+### 225. Every role in its colour, and the system as a file other tools read (2026-11-30)
+
+- **The itch:** the system could be read in a terminal, but not seen at once on the page or taken into a design tool.
+- **How we found it:** the next readings not yet on the page, and the W3C Design Tokens format other tools import.
+- **The system behind it:** the token sheet was CSS only, and the page showed one role at a time under the pointer.
+- **What we tried, what we chose and why:** R outlines every role in its own hue with a legend; the first legend's
+  chips piled on each other and outlines showed for pieces scrolled out of a row, both fixed before showing.
+  `--tokens` follows the format's 2025.10 report, read first-hand, with colours converted from oklch by Ottosson's
+  matrices and checked on known values. A sweep over 43 saved sites found one that refused the reader under its
+  content security policy, now read with the policy set aside.
+- **The fix and the proof:** the problems page in six colours by role; a test reads the token file as JSON and
+  follows its references; all 43 saved sites read.
+- **Media hooks:** the problems page with R on and its legend.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11295,6 +11309,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   tokens (entry 223).
 - `plumber shape --live`: C rings text too faint to read, S rings spaces off the page's step, and a legend lists the
   keys (entry 224).
+- `plumber shape --tokens` writes the page's system as a W3C Design Tokens file; `--live` R shows every role in its
+  colour (entry 225).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).
