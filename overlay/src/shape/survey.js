@@ -211,6 +211,24 @@ export function survey(win, site, { live = false } = {}) {
       const changes = CSS.map((property, j) => (p[j] !== q[j] ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
       return { from: f.from, to: f.to, into: f.into, style: f.style, on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(live ? { els: textRows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
     }).filter(Boolean),
+    // The spaces the page's code writes (section 37): every gap, padding and margin of a drawn element, in pixels,
+    // with how often each is written, and the step or ratio they are counted in (the type scale's test, chance.js).
+    // Sideways margins that are equal on both sides are a box centred in its parent, not a space anyone chose; a
+    // space wider than half the window is a layout, not a step. What is inside a picture of an interface is left out.
+    spacing: (() => {
+      const count = new Map(), add = (v) => { const x = Math.round(v * 100) / 100; if (x > 0.5 && x <= win.innerWidth / 2) count.set(x, (count.get(x) ?? 0) + 1); };
+      for (const el of win.document.body.querySelectorAll('*')) {
+        if (got.shownIn(el)) continue;
+        const s = win.getComputedStyle(el); if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
+        const r = el.getBoundingClientRect(); if (r.width < 1 && r.height < 1) continue;
+        const v = (p) => parseFloat(s.getPropertyValue(p)) || 0;
+        if (/flex|grid/.test(s.display)) { const rg = v('row-gap'), cg = v('column-gap'); add(rg); if (cg !== rg) add(cg); }
+        for (const p of ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-bottom']) add(v(p));
+        const ml = v('margin-left'), mr = v('margin-right'); if (Math.abs(ml - mr) > 0.5) { add(ml); add(mr); }
+      }
+      const values = [...count].sort((a, b) => a[0] - b[0]);
+      return { values, scale: scale(values.map(([x]) => x)) };
+    })(),
     // how busy the page is: the bits it takes to write it down with its own recipe (section 21.24)
     busy: busy(sidesAll, linesAll, { x: rawSteps('x'), y: rawSteps('y') }, found.rows.filter((r) => r.look && r.role !== 'part').map((r) => ({ look: `${r.kind}|${r.look}`, unit: r.unit })), copyOf),
     looks: { things: looks.things, told: looks.told, bits: looks.bits, sets: looks.sets.map((s) => ({ things: s.members.length, kind: found.rows[s.members[0]].kind, drawn: found.rows[s.members[0]].words, boxed: found.rows[s.members[0]].scope !== 'ground', does: s.does.map(([r, l]) => [r, l.length, found.rows[l[0]].text]), bits: s.bits, saved: s.saved,

@@ -426,8 +426,20 @@ export function formatSystem(data) {
   const steps = new Map(); for (const [way, list] of [['across', r.steps?.across ?? []], ['down', r.steps?.down ?? []]]) for (const [v, n] of list) { const k = tenthOf(v), e = steps.get(k) ?? steps.set(k, { v: k, across: 0, down: 0 }).get(k); e[way] += n; }
   // the spaces it repeats most, at most a dozen, in order of size
   const sp = [...steps.values()].sort((a, b) => b.across + b.down - a.across - a.down).slice(0, 12).sort((a, b) => a.v - b.v);
-  // The spaces are as the eye measures them, from the letters and not from the boxes, so they are not the values in
-  // the code (a line's own leading sits inside them). They are said, and not written as tokens.
+  // The spaces the code writes, as tokens (section 37): the values written most, each named by how many of the page's
+  // spacing steps it is (as a step scale names them), in rem. A value off the step is said, not tokened.
+  const S = data.spacing, ss = S?.scale;
+  if (S?.values?.length) {
+    const top = [...S.values].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([v]) => v).sort((a, b) => a - b), all = S.values.reduce((n, [, c]) => n + c, 0);
+    const on = (v) => !ss || !ss.off.includes(Math.round(v * 100) / 100);
+    const name = (v) => (ss?.kind === 'steps' ? `--space-${+(v / ss.step).toFixed(2)}`.replace('.', '_') : `--space-${Math.round(v)}`);
+    const held = S.values.filter(([v]) => top.includes(v) && on(v)).reduce((n, [, c]) => n + c, 0);
+    spaceLines.push('', `  /* Spaces, as the code writes them (gaps, paddings, margins). ${ss ? (ss.kind === 'steps' ? `Most are whole numbers of ${tenthOf(ss.step)}px, and each is named by how many` : `They step by a ratio of ${tenthOf(ss.step)}`) : 'No step that chance could not have made, so each is named by its size'}. These ${top.filter(on).length} are ${Math.round((100 * held) / all)}% of the ${all} written. */`);
+    for (const v of top.filter(on)) spaceLines.push(`  ${name(v)}: ${rem(v)};  /* ${px(v)}, written ${S.values.find(([x]) => x === v)[1]} times */`);
+    const off = top.filter((v) => !on(v)); if (off.length) spaceLines.push(`  /* Off the step: ${off.map((v) => px(v)).join(', ')}. */`);
+  }
+  // The spaces as the eye measures them, from the letters and not from the boxes, are not the values in the code (a
+  // line's own leading sits inside them). They are said, and not written as tokens.
   if (sp.length) {
     spaceLines.push('', `  /* Spaces it repeats between neighbours, as the eye measures them from the letters (not the values in the code)${r.unit ? `; between boxes and pictures it counts in ${r.unit.unit}s` : ''}:`);
     spaceLines.push(`     ${sp.map((e) => `${px(e.v)} (${[e.across && `${e.across} across`, e.down && `${e.down} down`].filter(Boolean).join(', ')})`).join(', ')} */`);
