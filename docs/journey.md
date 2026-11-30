@@ -9406,6 +9406,15 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Not better yet:** the first check of a page is slower, because the set grows while the page is read (Twenty's
   people page 118 s against 103 s), and after two pages Twenty's dev server held 1.96 GB against 1.67 GB, not yet
   explained. Both are in Open gaps.
+- **Grown once, from what the page uses (same day):** the set grew ten times during one check of Twenty's people page,
+  because plumber finds elements from the deepest up and their wrappers arrive later. The overlay now sends what the
+  page uses before its questions (the module addresses it loaded, the files its stamps name), and the Vite host adds
+  every source file it has served. One growth: 6,083 of Twenty's 7,783 files. Added in place like edits, that left
+  the dev server at 2.71 GB; a growth of 500 files or more now starts the worker again over the set, the way a start
+  reads, and the dev server holds 1.57 GB after the check against 1.87 GB with the whole app read at start. The
+  first check is still slower (117 s against 95 s): that page needs 78% of the app, so reading it costs what reading
+  everything does, now after the page opens instead of before it. cal.com's first check is level (49-54 s against
+  50 s).
 - **Media hooks:** the start-up timer, 36 s against 13 s; the working set growing as the page asks.
 
 ### Open gaps from the 0.4.0 release work
@@ -11463,9 +11472,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
-- **A page-first session's first check of a page is slower** (2026-12-01): its working set grows while the page is
-  read (Twenty's people page 118 s against 103 s), and after two pages the dev server held 1.96 GB against 1.67 GB,
-  not explained yet ([entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)).
+- **A page-first session's first check of a page is slower where the page needs most of the app** (2026-12-01):
+  Twenty's people page needs 78% of it, so its first check is 117 s against 95 s; the reading moved from the dev
+  server's start to the page's first visit. Reading the rest in the background after start-up, page questions first,
+  would close it ([entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)).
 - **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
