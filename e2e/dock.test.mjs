@@ -139,12 +139,13 @@ test('every gesture is one ? away, and each mode says what to do the first time 
   await sheet.waitFor();
   await overlay.getByRole('button', { name: 'Keyboard shortcuts' }).click();
   await sheet.waitFor({ state: 'hidden' });
-  // the first Alt says how inspecting goes on; the second says nothing
+  // the first Alt says how inspecting goes on, in the dock's own line and never as a card beside it (one surface,
+  // docs/briefs/one-surface.md, layer 5); the second says nothing
   const hint = overlay.locator('.tip:not([hidden])');
-  await page.keyboard.down('Alt'); await page.keyboard.up('Alt');
-  await hint.filter({ hasText: /double-click text to edit it/ }).waitFor();
-  await page.mouse.click(600, 300); // any click takes it away
-  await hint.waitFor({ state: 'hidden' });
+  await page.keyboard.down('Alt');
+  await overlay.locator('.dock .say').filter({ hasText: /double-click text to edit it/ }).waitFor();
+  assert.equal(await hint.count(), 0, 'no tip card beside the dock');
+  await page.keyboard.up('Alt');
   // Blueprint says no tip: its bar shows each key on the action it presses (docs/design/one-bar.md)
   await page.keyboard.press('Alt+B');
   await overlay.locator('.fx .bar').waitFor({ timeout: 20000 });
@@ -155,8 +156,9 @@ test('every gesture is one ? away, and each mode says what to do the first time 
   await page.reload();
   await page.waitForFunction(() => window.__plumb?.overlay);
   await page.evaluate(() => window.__plumb.ready());
-  await page.keyboard.down('Alt'); await page.keyboard.up('Alt');
-  await page.waitForTimeout(500);
-  assert.equal(await overlay.locator('.tip:not([hidden])').count(), 0, 'the hint is said once');
+  await page.keyboard.down('Alt'); await page.waitForTimeout(500);
+  assert.doesNotMatch(await overlay.locator('.dock .say').textContent(), /double-click text to edit it/, 'the words are said once');
+  assert.equal(await overlay.locator('.tip:not([hidden])').count(), 0, 'no tip card');
+  await page.keyboard.up('Alt');
   assert.deepEqual(errors, []);
 });
