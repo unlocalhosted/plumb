@@ -165,7 +165,8 @@ class ShapeView {
   #eye = null;  // where the eye goes on the first screen, from the command's pixels (run.js seenAt), or none
   #moves = 0;   // scrolls, resizes and changes to the page so far: only the last of a burst reads the page again
   #count = 0;   // how many elements the page had when it was last read
-  constructor(win, tokensCss, eye = null) { this.#win = win; this.#tokens = tokensCss; this.#eye = eye; }
+  #onClose = null; // who opened the view, told when it closes (the overlay brings its dock back)
+  constructor(win, tokensCss, eye = null, onClose = null) { this.#win = win; this.#tokens = tokensCss; this.#eye = eye; this.#onClose = onClose; }
 
   /** Read the page and draw it, once it has come to rest. Resolves with what was found, as plain data. */
   async open() {
@@ -402,6 +403,7 @@ class ShapeView {
     this.#fresh();
     this.#restore();
     this.#host?.remove(); this.#host = this.#layer = null; this.#misses = []; this.#at = 0; this.#seenTo = 0;
+    this.#onClose?.();
   }
 
   // The page has drawn more than was read: a list that shows its rows as they come into view, a window made
@@ -598,7 +600,8 @@ class ShapeView {
     const el = doc.createElement('div'); el.className = 'bar'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'The page\'s shape');
     el.innerHTML = '<div class="open"></div><div class="line"><span class="status"><i class="dot" aria-hidden="true"></i><span class="head" aria-live="polite"></span></span><span class="modes"></span></div>';
     const modes = new Map(), wrap = el.querySelector('.modes');
-    const MODES = [['roles', 'Roles', 'R'], ['tidy', 'Tidy', 'T'], ['eye', 'Eye', 'E'], ['contrast', 'Contrast', 'C'], ['spaces', 'Spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'Larger', 'L'], ['narrow', 'Phone', 'N']] : [])];
+    // Eye needs the screen's pixels, which only the command takes (shape --live); without them it is not offered
+    const MODES = [['roles', 'Roles', 'R'], ['tidy', 'Tidy', 'T'], ...(this.#eye ? [['eye', 'Eye', 'E']] : []), ['contrast', 'Contrast', 'C'], ['spaces', 'Spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'Larger', 'L'], ['narrow', 'Phone', 'N']] : [])];
     for (const [id, label, key] of MODES) {
       const b = doc.createElement('button'); b.type = 'button'; b.className = 'pl-act quiet'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-keyshortcuts', key);
       b.innerHTML = `<span>${label}</span><kbd aria-hidden="true">${key}</kbd>`; b.title = label; b.dataset.mode = id; wrap.append(b); modes.set(id, b);
@@ -610,7 +613,7 @@ class ShapeView {
     return bar;
   }
   // the bar's line at rest: what the reading found, and how to walk it
-  #rest() { if (!this.#one) return; const n = this.#misses.length; this.#one.head.textContent = `${this.#lines} lines kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'}, ← → to walk them` : 'nothing misses them'}`; this.#one.dot.dataset.hue = n ? 'coral' : 'mint'; }
+  #rest() { if (!this.#one) return; const n = this.#misses.length; this.#one.head.textContent = `${this.#lines} ${this.#lines === 1 ? 'line' : 'lines'} kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'}, ← → to walk them` : 'nothing misses them'}`; this.#one.dot.dataset.hue = n ? 'coral' : 'mint'; }
   // the mode that is on is the bar's one pink Action (pink is what is current); the rest stay quiet
   #pressed(id) { const b = this.#one?.modes.get(id); if (b) { b.setAttribute('aria-pressed', 'true'); b.classList.remove('quiet'); } }
   // a fixed line of words at the foot of the window, for a mode
@@ -720,7 +723,10 @@ class ShapeView {
 }
 
 /** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
-export async function shapeView(win = window, { tokensCss, eye = null } = {}) {
+/** The view, for a caller that already has the overlay's tokens (the installed overlay): nothing to wait for. */
+export function shapeViewWith(win, { tokensCss, eye = null, onClose = null }) { return new ShapeView(win, tokensCss, eye, onClose); }
+
+export async function shapeView(win = window, { tokensCss, eye = null, onClose = null } = {}) {
   const tokens = tokensCss ?? await win.fetch(new URL('../tokens.css', import.meta.url)).then((r) => r.text());
-  return new ShapeView(win, tokens, eye);
+  return new ShapeView(win, tokens, eye, onClose);
 }

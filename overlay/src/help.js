@@ -37,6 +37,12 @@ const KEYS = [
     ['K', 'Keep as is'],
     ['Space', 'Hold to use the page'],
   ]],
+  ['The page’s shape', [
+    ['Alt + D', 'Turn on or off: the lines it keeps and what misses them'],
+    ['R  T  E', 'Its roles, its tidier system, where the eye goes'],
+    ['C  S', 'Text too faint to read, spaces off its step'],
+    ['←  →', 'Previous or next miss'],
+  ]],
 ];
 
 const HINTS = {

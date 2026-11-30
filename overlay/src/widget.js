@@ -48,6 +48,7 @@ import { groundIsDark } from './geometry.js';
 import { Blueprint, BLUEPRINT_CSS } from './blueprint.js';
 import { Readiness, READY_CSS } from './readiness.js';
 import { TextEditor, TEXT_EDIT_CSS } from './text-edit.js';
+import { StatesRow, STATES_ROW_CSS } from './states-row.js';
 import { Help, HELP_CSS, HELP_ICON } from './help.js';
 import { History, HISTORY_CSS, HISTORY_ICON } from './history.js';
 import { Craft } from './craft.js';
@@ -119,11 +120,11 @@ const css = `
   :host(:not([data-blueprint])) .dock:not(:hover):not(:focus-within):not(:has(button[aria-pressed="true"])) > button:not(.retry) {
     max-width: 0; min-width: 0; padding-inline: 0; margin-inline-start: calc(-1 * var(--pl-space-3)); border: 0; opacity: 0; overflow: hidden; pointer-events: none; }
   .dock > button { transition: opacity 160ms var(--pl-ease-out); }
-  :host([data-blueprint]) .dock { display: none; }
+  :host([data-blueprint]) .dock, :host([data-shape]) .dock { display: none; }
   @media (prefers-reduced-motion: reduce) { .dock > button { transition: none; } }
   /* one owner of the screen (F3-05, timeline 10): the setup callout steps aside for Blueprint (a callout that arrives
      after Blueprint is on too), and while a card is open no tip shows: the card is what to work in */
-  :host([data-blueprint]) .rd-callout, :host([data-card]) .tip { visibility: hidden; }
+  :host([data-blueprint]) .rd-callout, :host([data-card]) .tip, :host([data-shape]) .rd-callout, :host([data-shape]) .tip { visibility: hidden; }
   :host([data-side="start"]) .pl .card { transform-origin: 0 100%; }
   .dock { position: fixed; inset-inline-end: var(--pl-space-6); inset-block-end: var(--pl-space-6); pointer-events: auto;
           display: flex; align-items: center; gap: var(--pl-space-3); height: var(--pl-tag-h); padding-inline: var(--pl-space-4) var(--pl-space-1);
@@ -335,7 +336,7 @@ class PlumbOverlay extends HTMLElement {
     // connected again after a move (a page that re-parents <html>'s children): the root it already has is drawn afresh;
     // attachShadow a second time throws (docs/invariants/overlay.md #5)
     this.#root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
-    this.#root.innerHTML = `<style>${tokensCss}${LANGUAGE_CSS}${GLYPH_CSS}${CHOICES_CSS}${css}${BLUEPRINT_CSS}${READY_CSS}${TEXT_EDIT_CSS}${HELP_CSS}${HISTORY_CSS}</style>
+    this.#root.innerHTML = `<style>${tokensCss}${LANGUAGE_CSS}${GLYPH_CSS}${CHOICES_CSS}${css}${BLUEPRINT_CSS}${READY_CSS}${TEXT_EDIT_CSS}${STATES_ROW_CSS}${HELP_CSS}${HISTORY_CSS}</style>
       <i class="tick" data-c="tl" hidden></i><i class="tick" data-c="tr" hidden></i><i class="tick" data-c="bl" hidden></i><i class="tick" data-c="br" hidden></i>
       <div class="tag" hidden aria-hidden="true"></div>
       <div class="dock" role="toolbar" aria-label="React Plumber" data-state="starting" data-enter>
@@ -361,10 +362,11 @@ class PlumbOverlay extends HTMLElement {
     this.#$('.bp-toggle').addEventListener('click', () => this.#toggleBlueprint());
     // What this setup costs the person, and its fixes (docs/briefs/readiness.md); shares the punch list's place above the dock.
     // Every gesture, and a word the first time each mode is used.
-    this.#help = new Help(this.#root, { button: this.#$('.dock .help'), avoid: () => [this.#blueprint?.panelRect?.(), ...(this.#history?.occluders() ?? [])].filter(Boolean), quiet: () => this.hasAttribute('data-card') || this.hasAttribute('data-blueprint'), opened: () => this.claim('help') }); // no tip over Blueprint's bar: Alt+B holds Alt, and the bar shows its own keys
+    this.#help = new Help(this.#root, { button: this.#$('.dock .help'), avoid: () => [this.#blueprint?.panelRect?.(), ...(this.#history?.occluders() ?? [])].filter(Boolean), quiet: () => this.hasAttribute('data-card') || this.hasAttribute('data-blueprint') || this.hasAttribute('data-shape'), opened: () => this.claim('help') }); // no tip over Blueprint's bar: Alt+B holds Alt, and the bar shows its own keys
     // Every write, undoable: a toast after each one, and the recent ones from the dock.
     this.#history = new History(this.#root, { button: this.#$('.dock .history'), host: { opened: () => this.claim('history'), announce: text => this.#announce(text), changed: () => this.#dock() } });
     // Words on the page, edited like a CMS: double-click, type, Enter (docs/briefs/text-editing.md).
+    this.#states = new StatesRow(this.#root);
     this.#text = new TextEditor(this.#root, { editing: (on, rect) => { if (on) { this.claim('task'); this.#help.hint('words'); } this.#blueprint?.editing(on, rect); }, wrote: (result, text) => this.#history.wrote(result, text), heard: () => this.#history.resumed, announce: text => this.#announce(text), changed: () => this.#dock(),
       inBlueprint: () => !!this.#blueprint?.active, blueprint: () => setTimeout(() => this.#blueprint?.enter({ instant: true }), 120) });
     this.#ready = new Readiness(this.#root, { dock: this.#$('.dock'), onOpen: () => this.changed?.() });
@@ -457,6 +459,7 @@ class PlumbOverlay extends HTMLElement {
     this.#blueprint?.destroy();
     this.#ready?.destroy();
     this.#text?.destroy();
+    this.#states?.destroy();
     this.#history?.destroy();
     this.#disarm();
     removeEventListener('keydown', this.#onKeyDown, true);
@@ -615,7 +618,9 @@ class PlumbOverlay extends HTMLElement {
       // the page's element under the pointer: through blueprint's glass and marks, never the overlay's own panels
       // plumber's own pieces: the bar, its lists, the choice beside a fix, the dock, the pills and cards. Blueprint's bar
       // lives inside its layer, which the page is read through, so the X-ray looked through the bar to the page under it
-      ours: (e) => e.composedPath().some((n) => n.matches?.('.fx, .fx-pop, .dock, .bp-hint, .xr-note, .xr-list, .tx-toast, .rd, .rd-callout, .lay-h')),
+      ours: (e) => e.composedPath().some((n) => n.matches?.('.fx, .fx-pop, .dock, .bp-hint, .xr-note, .xr-list, .tx-toast, .rd, .rd-callout, .lay-h, .sr')),
+      // the component the X-ray is on: its states, in a row beside it (states-row.js)
+      shown: (el) => this.#states?.follow(el),
       partAt: (e) => {
         const first = e.composedPath()[0];
         if (e.composedPath().includes(self) && !first?.closest?.('.glass, .bp')) return null;
@@ -690,6 +695,25 @@ class PlumbOverlay extends HTMLElement {
     if (this.#xrayResults?.length) { this.#xray.showResults(this.#xrayResults); this.#xrayResults = null; }
   }
   // Alt+B: the whole page; while one element is read (an Alt+click), the reading widens to the page
+  // The shape view (shape/onpage.js), opened in this window. The view keeps its own state; the widget only holds it and
+  // steps the dock aside while it is open. A second Alt+D while it is opening closes it.
+  // The view's code is fetched the first time it is asked for, so an app whose dev server serves only the overlay's
+  // own folder still gets a working overlay; only the view would be missing there.
+  #shape = null;
+  async #toggleShape() {
+    if (this.#shape) { this.#closeShape(); return; }
+    const era = this.#era;
+    let made; try { made = await import('./shape/onpage.js'); } catch { made = null; }
+    if (era !== this.#era || this.#shape) return;
+    if (!made) { this.#announce('The page’s shape needs plumber’s dev server restarted after this update.'); return; }
+    if (this.#blueprint?.active) this.#toggleBlueprint();
+    this.claim('shape'); // one owner of the screen: the other panels close and the X-ray goes
+    const view = made.shapeViewWith(window, { tokensCss, onClose: () => { if (this.#shape === view) { this.#shape = null; this.removeAttribute('data-shape'); } } });
+    this.#shape = view; this.setAttribute('data-shape', '');
+    view.open();
+  }
+  #closeShape() { const view = this.#shape; if (!view) return; this.#shape = null; this.removeAttribute('data-shape'); view.close(); }
+
   #wholePage() {
     if (!this.#blueprint?.scope) return this.#toggleBlueprint();
     this.#ready?.dismiss();
@@ -1097,7 +1121,7 @@ class PlumbOverlay extends HTMLElement {
   }
 
   // ── armed: Alt held ──────────────────────────────────────
-  #text = null; #help = null; #history = null;
+  #text = null; #help = null; #history = null; #states = null;
   #onKeyDown = event => {
     if (this.#text?.editing) return; // the words being edited take the keys: Enter saves, Esc cancels
     // a field of the overlay's own (a new token's name, why a cause is kept, a note for your agent) takes its keys:
@@ -1116,7 +1140,10 @@ class PlumbOverlay extends HTMLElement {
     // Alt+B: the whole view as its blueprint, every drift drawn where it lives
     // Alt+B: blueprint, with the X-ray of the element under the pointer in place of the heat (owner, 2026-11-13); its
     // list of causes, the fix bar and the clean-up are as they were. The X-ray comes and goes with it (#blueprintState)
-    if (event.altKey && event.code === 'KeyB' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#wholePage(); return; }
+    if (event.altKey && event.code === 'KeyB' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#closeShape(); this.#wholePage(); return; }
+    // Alt+D: the page's shape (docs/briefs/one-surface.md, layer 2): its lines, its roles, its system, in the one bar.
+    // Never on with Blueprint: each closes the other, and the dock steps aside for either.
+    if (event.altKey && event.code === 'KeyD' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#toggleShape(); return; }
     // an open list is on top of the card: its Esc and Enter reach neither the pin nor Sync
     if (this.#xray?.listing && (event.key === 'Enter' || event.key === 'Escape')) {
       event.preventDefault(); event.stopImmediatePropagation(); this.#xray.listKey(event.key); return;
