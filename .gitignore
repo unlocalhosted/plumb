@@ -87,3 +87,4 @@ docs/films/*-draft/
 /PRODUCT.md
 /.impeccable/
 /.state/models/
+.test-map/

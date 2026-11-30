@@ -7,7 +7,10 @@
 #   PLUMB_TEST_LANE=name scripts/test-remote.sh    a folder of its own (default: the branch's name)
 #   PLUMB_SM_TRACE=1 scripts/test-remote.sh …   also send sm (../sm, its last commit), record every step the overlay's
 #                                               machines take, and bring the runs back to .test-logs-remote/sm-runs/
-#                                               for `npm run sm -- conform .test-logs-remote/sm-runs/runs.jsonl`
+#                                               for `npm run sm -- conform .test-logs-remote/sm-runs/runs.jsonl`; a
+#                                               recorded run of every browser file becomes the test map (.test-map/)
+#   scripts/test-remote.sh --changed main  only the files the commits since main can reach, chosen here (by area,
+#                                          then by the test map) from the commits alone, since only commits are sent
 #
 # Each branch runs in its own folder on the box (projects/ci/<lane>/plumb): two sessions sharing one folder replaced
 # each other's checkout in the middle of a run (2026-11-13).
@@ -24,6 +27,27 @@ ssh_="ssh -o RemoteCommand=none -o RequestTTY=no -o BatchMode=yes $host"
 root=$(git rev-parse --show-toplevel)
 sha=$(git rev-parse HEAD)
 [ -z "$(git status --porcelain --untracked-files=no)" ] || echo "Note: uncommitted changes are not sent; running $sha."
+
+# --changed: choose the files here, where the test map is, and send their names; the budget options go along
+if printf '%s\n' "$@" | grep -qx -- '--changed'; then
+  picked=$(node "$root/scripts/test.mjs" "$@" --committed --files) || exit $?
+  printf '%s\n' "$picked" | grep -v -e '^e2e/' -e '^# all$' || true
+  opts=""; take=""
+  for a in "$@"; do
+    if [ -n "$take" ]; then [ "$take" = keep ] && opts="$opts $a"; take=""; continue; fi
+    case "$a" in --changed) take=drop ;; --cores|--memory|--timeout) opts="$opts $a"; take=keep ;; --serial) opts="$opts $a" ;; esac
+  done
+  if printf '%s\n' "$picked" | grep -qx '# all'; then
+    # shellcheck disable=SC2086
+    set -- $opts
+  else
+    files=$(printf '%s\n' "$picked" | grep '^e2e/' | sort -u | tr '\n' ' ')
+    [ -n "$files" ] || { echo "No test can see this change: nothing runs on $host."; exit 0; }
+    echo "Sending $(printf '%s\n' $files | wc -l | tr -d ' ') files to $host."
+    # shellcheck disable=SC2086
+    set -- $opts $files
+  fi
+fi
 
 bundle=$(mktemp -t plumb-bundle.XXXXXX)
 trap 'rm -f "$bundle"' EXIT
@@ -87,6 +111,21 @@ fetched=""
 for try in 1 2 3 4 5 6; do scp -q -r -o BatchMode=yes -o ConnectTimeout=20 "$host:$dir/test.log" "$host:$dir/mem.log" "$host:$dir/.test-logs" "$root/.test-logs-remote/" 2>/dev/null && fetched=1 && break; sleep 10; done
 [ -n "$fetched" ] || { echo "The run exited $code on $host but its logs could not be fetched. Read them there: $dir/test.log"; exit 2; }
 [ -z "$trace" ] || scp -q -r -o BatchMode=yes -o ConnectTimeout=20 "$host:$dir/sm-runs" "$root/.test-logs-remote/" 2>/dev/null || echo "No steps were recorded (sm-runs is missing on $host)."
+# a recorded run of every browser file (no file names, the browser tier in it) is the new test map (sm spec 19.2)
+if [ -n "$trace" ] && [ -f "$root/.test-logs-remote/sm-runs/loads.jsonl" ]; then
+  whole=1; tiers=""; take=""
+  for a in "$@"; do
+    if [ -n "$take" ]; then take=""; continue; fi
+    case "$a" in --cores|--memory|--timeout) take=1 ;; --*) ;; cli|browser|host|alone) tiers="$tiers $a" ;; *) whole="" ;; esac
+  done
+  case " $tiers " in *" browser "*|"  ") ;; *) whole="" ;; esac
+  if [ -n "$whole" ]; then
+    rm -rf "$root/.test-map" && mkdir -p "$root/.test-map"
+    cp "$root/.test-logs-remote/sm-runs/runs.jsonl" "$root/.test-logs-remote/sm-runs/loads.jsonl" "$root/.test-map/"
+    printf '{"commit":"%s","date":"%s","words":"%s"}\n' "$(git rev-parse --short "$sha")" "$(date +%Y-%m-%d)" "$*" > "$root/.test-map/meta.json"
+    echo "The test map is now this run's (.test-map/)."
+  fi
+fi
 sed -n '/ runs in /,$p' "$root/.test-logs-remote/test.log"
 echo "Peak memory: $(sed -E 's/.*used_mb=([0-9]+).*/\1/' "$root/.test-logs-remote/mem.log" | sort -n | tail -1) MB. Logs: .test-logs-remote/"
 exit "$code"

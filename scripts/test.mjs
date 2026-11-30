@@ -8,14 +8,16 @@
 //   node scripts/test.mjs --timeout 10    minutes before a file is killed (default 6)
 //   node scripts/test.mjs --serial        one file at a time, as before
 //   node scripts/test.mjs --list          print each file's tier and stop
-//   node scripts/test.mjs --changed main  only what the change since `main` can reach (by area; see `affected`)
+//   node scripts/test.mjs --changed main  only what the change since `main` can reach (by area, then by the test map)
+//   node scripts/test.mjs --files         print the chosen files' paths and stop (scripts/test-remote.sh uses it)
+//   node scripts/test.mjs --committed     with --changed: the commits only, not what is uncommitted here
 //   node scripts/test.mjs --here          on a Mac, allow more than two browser files (the laptop is not where they run)
 //
 // Each file has a cost tier, read from its own source: the cores and the memory a file of that tier was measured
 // to use. Files run side by side while both budgets hold; `alone` files run after the rest, one at a time. A file's
 // whole process tree is killed when it ends or times out, so no browser or dev server outlives its test.
 import { readdir, readFile, mkdir, rm, writeFile } from 'node:fs/promises';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
 import { availableParallelism, freemem, loadavg, platform, totalmem } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -73,13 +75,42 @@ const changedAt = args.indexOf('--changed');
 const changedRef = changedAt >= 0 ? args.splice(changedAt, 2)[1] ?? 'main' : undefined;
 function affected(ref) {
   const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
-  const files = [...new Set([...git('diff', '--name-only', `${ref}...HEAD`), ...git('diff', '--name-only', 'HEAD'), ...git('ls-files', '--others', '--exclude-standard')])];
+  // --committed: the commits only (scripts/test-remote.sh sends commits; what is uncommitted here is not in its run)
+  // a range (`A..B`) is those commits alone, as --committed
+  const range = ref.includes('..'), only = range || flag('--committed');
+  const files = [...new Set([...git('diff', '--name-only', range ? ref : `${ref}...HEAD`), ...(only ? [] : [...git('diff', '--name-only', 'HEAD'), ...git('ls-files', '--others', '--exclude-standard')])])];
   const quiet = (f) => /^(docs|bench|\.claude)\//.test(f) || /\.(md|mdx|txt|png|jpe?g|mp4|webm|svg)$/.test(f) && !f.startsWith('overlay/src/');
   const tests = files.filter((f) => /^e2e\/[^/]+\.test\.mjs$/.test(f)), rest = files.filter((f) => !quiet(f) && !tests.includes(f));
   if (!rest.length) return { why: tests.length ? `${tests.length} changed test files, nothing else` : 'nothing a test can reach (docs, benches)', files: tests, tiers: [] };
   if (rest.every((f) => f.startsWith('overlay/'))) return { why: 'the overlay changed: the files that open a page', files: tests, tiers: ['browser', 'host'] };
   return { why: `${rest.length} changed files reach the engine: everything`, all: true };
 }
+/**
+ * What the test map says about the change since `ref`: the test files it covers that the change cannot reach (`skip`),
+ * or null with no map, no sm, or nothing sm can decide. sm is read from PLUMBER_SM (default: ../sm beside the repo).
+ */
+function byMap(ref) {
+  const dir = process.env.PLUMB_TEST_MAP ?? join(root, '.test-map');
+  const sm = join(process.env.PLUMBER_SM ?? join(root, '..', 'sm'), 'src', 'bin.mjs');
+  const files = ['runs.jsonl', 'loads.jsonl'].map((f) => join(dir, f));
+  if (!existsSync(sm) || !files.every(existsSync)) { console.log(`No test map (${dir}) or no sm: the area rule alone.`); return null; }
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+  // a new file is in no recorded run and in no diff sm reads: sm cannot say what reaches it
+  const only = ref.includes('..') || flag('--committed');
+  const fresh = only ? [] : git('ls-files', '--others', '--exclude-standard').filter((f) => !/^(docs|bench|\.claude)\//.test(f) && !/\.(md|mdx|txt|png|jpe?g|mp4|webm|svg)$/.test(f));
+  if (fresh.length) { console.log(`The test map is not used: ${fresh.length} new untracked files (${fresh.slice(0, 3).join(', ')}${fresh.length > 3 ? ', …' : ''}).`); return null; }
+  const base = ref.includes('..') ? ref : flag('--committed') ? `${git('merge-base', ref, 'HEAD')[0] ?? ref}..HEAD` : git('merge-base', ref, 'HEAD')[0] ?? ref;
+  let out;
+  try { out = JSON.parse(execFileSync(process.execPath, [sm, 'affected', base, ...files, '--no-log'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })); }
+  catch (err) { console.log(`sm affected failed (${String(err.message).split('\n')[0]}): the area rule alone.`); return null; }
+  let when = 'no date';
+  try { const meta = JSON.parse(execFileSync('cat', [join(dir, 'meta.json')], { encoding: 'utf8' })); when = `recorded at ${meta.commit} on ${meta.date}`; } catch { /* a map without its note still answers */ }
+  if (out.all) return { when, why: `it cannot say what reaches ${out.unknown.slice(0, 3).join(', ')}${out.unknown.length > 3 ? ', …' : ''}, so the area rule stands` };
+  const keep = new Set(out.tests);
+  const skip = new Set(out.covered.filter((t) => !keep.has(t)));
+  return { when, skip, why: `${keep.size} of the ${out.covered.length} files it covers reach the change${out.machines.length ? ` (machines ${out.machines.join(', ')})` : ''}; ${skip.size} are left out` };
+}
+
 // a flag with a number (`--cores 6`), or the same from the environment (`PLUMB_TEST_CORES=6`)
 function numberOf(name, env) {
   const at = args.indexOf(name);
@@ -100,13 +131,22 @@ const every = (await readdir(join(root, 'e2e'))).filter((f) => f.endsWith('.test
 let jobs = await Promise.all(every.map(async (file) => ({ file, label: file, tier: await tierOf(file), env: { PLUMBER_WATCH: '1', PLUMBER_POLLING: '0' } })));
 const reach = changedRef ? affected(changedRef) : undefined;
 if (reach) console.log(`Changed since ${changedRef}: ${reach.why}.`);
+// The test map (sm spec 19.2): which test files reached which files, from the last recorded run of every browser test
+// (.test-map/, kept by scripts/test-remote.sh). Of the files the area rule chose, those the map covers and the change
+// does not reach are dropped; a file the map does not cover still runs. When sm cannot say (a changed file no recorded
+// test loaded, a new untracked file), the area rule stands as it was.
+const mapped = changedRef && reach && (reach.all || reach.tiers.length) && !flag('--no-map') ? byMap(changedRef) : null;
+if (mapped) console.log(`The test map (${mapped.when}): ${mapped.why}.`);
 const whole = !tiers.length && !names.length && (!reach || reach.all);
 if (tiers.length) jobs = jobs.filter((j) => tiers.includes(j.tier));
 if (names.length) jobs = jobs.filter((j) => names.some((n) => j.file.includes(n)));
 if (reach && !reach.all) jobs = jobs.filter((j) => reach.files.includes(j.file) || reach.tiers.includes(j.tier));
+if (mapped?.skip) jobs = jobs.filter((j) => !mapped.skip.has(j.file));
 if (reach && !jobs.length) { console.log('No test can see this change.'); process.exit(0); }
 if (whole) jobs.push(...EXTRA.map((e) => ({ ...e, tier: 'alone' })));
 
+// `# all`: the whole suite, its extra runs included; a caller passes no file names then (scripts/test-remote.sh)
+if (flag('--files')) { if (whole && !mapped?.skip) console.log('# all'); for (const j of jobs) console.log(j.file); process.exit(0); }
 if (flag('--list')) {
   for (const j of jobs) console.log(`${j.tier.padEnd(8)}${j.label}`);
   const count = (t) => jobs.filter((j) => j.tier === t).length;
