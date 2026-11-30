@@ -176,6 +176,14 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   drop the line the next time that file is touched.
 - Recorded runs (journey, state chapter, entry 14): no test run reaches Changes' Apply or the fix panel's write and
   undo, so those links are not yet checked against real runs; the engine's machines are not recorded.
+- Tests chosen by the tables (2026-11-30, sm 19; journey, state chapter, entry 15): recorded runs now name their test
+  file and the overlay modules each test loaded; `sm coverage` lists the edges no test takes and `sm affected` the
+  tests a change needs. Not wired yet: `scripts/test.mjs` does not run `affected` by itself, and the map is only as
+  fresh as the last recorded run of every browser test. A change to engine code (`src/`) still means every test,
+  because the engine's loads are not recorded.
+- Deferred from the same plan, each a task of its own: drafting tables from recorded runs (a sidecar-bound machine's
+  writes are not recorded yet); reading `useReducer` and XState machines; conformance always on while developing,
+  shown in the overlay; random walks through the model that drive the real app on a fixed time budget.
 
 ### Blueprint
 
