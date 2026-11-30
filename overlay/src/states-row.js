@@ -7,8 +7,12 @@
  *  follow(el)  the element the X-ray is on (Alt held): the row asks for the states of the component it is in, and
  *              sits above that component, never over it. It stays while the pointer is on the component or on the row,
  *              Alt held or not, so it can be clicked; the pointer away from both for a moment, it goes
- *  go          a chip: the component goes to that state. From the start it is played here; from anywhere else the page
- *              loads again and the row comes back with it, on the same component, while the steps play
+ *  go          a chip: the component goes to that state. In place and at once where its values are known (a state
+ *              held as one named value, or one played before: its values were kept); else played, here from the start,
+ *              or after loading the page again, the row coming back with it while the steps play
+ *  scrub       press on the row and drag across it: each state shown in place passes under the pointer, as it is passed
+ *  looking     when the row opens, each state that can be shown in place is shown for a moment and how it looks read,
+ *              then the component put back: plumber's marks are on the row before anything is clicked
  *  holding     the component is in a state you chose: the row stays on it, whatever you point at, until Esc
  *  network     a component whose files asked for data (overlay/early.js notes every request and the code that asked)
  *              also gets Loading, Nothing yet and Couldn't load: its requests held, answered empty or failed from the
@@ -18,7 +22,7 @@
  * ───────────────────────────────────────────────────────── */
 import { Scope } from './scope.js';
 import { esc } from './choices.js';
-import { statesOf, requestsOf, requestsIn, go, goNet, back, forget, resuming, wanted, machinesIn, versionOf, shown, drawnBy } from './every-state.js';
+import { statesOf, requestsOf, requestsIn, go, goNet, back, forget, resuming, wanted, machinesIn, versionOf, shown, drawnBy, instant, setState, snapshot, learn, learned, lookAll, restore, fiberOf } from './every-state.js';
 
 export const STATES_ROW_CSS = `
   .st-row { position: fixed; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 16px;
@@ -98,17 +102,20 @@ export const STATES_ROW = {
   cancel: ['unmount'],
   states: {
     hidden:  { on: { point: 'asking', resume: 'playing' }, ignores: ['leave', 'unmount'] },
-    asking:  { flight: 'ask', on: { found: 'shown', none: 'hidden', leave: 'hidden', unmount: 'hidden' }, ignores: ['point'] }, // a newer point is asked by the same flight
+    asking:  { flight: 'ask', on: { found: 'looking', none: 'hidden', leave: 'hidden', unmount: 'hidden' }, ignores: ['point'] }, // a newer point is asked by the same flight
+    looking: { flight: 'look', on: { looked: 'shown', point: 'asking', leave: 'hidden', unmount: 'hidden' }, ignores: ['go'] }, // its states shown in turn and read; the component is always put back
     shown:   { on: { point: 'asking', leave: 'hidden', go: 'playing', unmount: 'hidden' } },
     playing: { flight: 'play', on: { played: 'holding', reload: 'gone', lost: 'hidden', back: 'gone', unmount: 'hidden' }, ignores: ['point', 'leave'] }, // Esc while it plays: the way out is never closed
-    holding: { on: { go: 'playing', back: 'gone', unmount: 'hidden' }, ignores: ['point', 'leave'] },
+    holding: { on: { go: 'playing', back: 'gone', restored: 'shown', unmount: 'hidden' }, ignores: ['point', 'leave'] }, // Esc: in place when nothing was loaded again for it
     gone:    { final: true, ignores: ['point', 'leave', 'unmount'] }, // the page is loading again
   },
   flights: {
     ask: { ifLeft: 'drop' },
+    look: { ifLeft: 'drop' },
     play: { ifLeft: 'drop' },
   },
   promises: {
+    looked: { settles: ['looking'], why: 'the row opens whether or not every state could be looked at' },
     asked: { settles: ['asking'], why: 'a component pointed at either shows its states or shows nothing; the row never waits for good' },
     played: { settles: ['playing'], why: 'a chip clicked always ends with the component in that state, or the row saying it could not get there' },
   },
@@ -129,6 +136,8 @@ export class StatesRow {
   #wrong = new Set(); // chips it could not be put in
   #problems = new Map(); // chip → what is wrong with it, in words
   #away = 0; // when the pointer left the component and the row, else 0
+  #want = null; // the chip under a scrubbing pointer, played once the one before it has landed
+  #press = null; // a press on the row: { id, x }, until it lets go
 
   #send(event) {
     const next = STATES_ROW.states[this.#phase]?.on?.[event];
@@ -143,6 +152,19 @@ export class StatesRow {
     this.#line.setAttribute('role', 'status');
     root.append(this.#row, this.#line);
     this.#row.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.#go(b.dataset.chip); });
+    // scrub: pressed and dragged along the row, each state that can be shown in place follows the pointer
+    // the row takes the pointer only once it has moved a few pixels pressed: a click stays the chip's
+    this.#row.addEventListener('pointerdown', (e) => { if (e.button === 0) this.#press = { id: e.pointerId, x: e.clientX }; });
+    this.#row.addEventListener('pointerup', () => { this.#press = null; });
+    this.#row.addEventListener('pointercancel', () => { this.#press = null; });
+    this.#row.addEventListener('pointermove', (e) => {
+      if (this.#press?.id === e.pointerId && !this.#row.hasPointerCapture(e.pointerId) && Math.abs(e.clientX - this.#press.x) > 3) this.#row.setPointerCapture(e.pointerId);
+      if (!this.#row.hasPointerCapture(e.pointerId) || !this.#c) return;
+      const b = [...this.#row.querySelectorAll('button')].find((x) => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
+      if (!b || !instant(this.#c, this.#seen, b.dataset.chip)) return;
+      this.#want = b.dataset.chip;
+      if (this.#phase === 'shown' || this.#phase === 'holding') this.#go(this.#want);
+    });
     this.#row.addEventListener('keydown', (e) => this.#key(e));
     const want = wanted();
     if (want && this.#send('resume')) this.#comeBack(want);
@@ -154,7 +176,7 @@ export class StatesRow {
   follow(el) {
     if (!el) return; // the X-ray let go (Alt up): the row stays while the pointer is on it or its component
     this.#el = el;
-    if (this.#phase === 'shown' && this.#inside(el)) return;
+    if ((this.#phase === 'shown' || this.#phase === 'looking') && this.#inside(el)) return; // the X-ray drawn again over the same component
     if (!this.#send('point')) { if (this.#phase === 'asking') this.#ask(el); return; }
     this.#ask(el);
   }
@@ -203,8 +225,28 @@ export class StatesRow {
     const file = m?.file ?? data.file;
     this.#c = { file, name: data?.name ?? m?.function ?? file.split('/').pop(), m, paths: data?.paths ?? null, version };
     this.#at = this.#start(); this.#wrong.clear();
+    // the page is at its start: its values kept, for Esc and for scrubbing back to it
+    const root = this.#anchor();
+    if (!wanted()) { learn(this.#seen, this.#at, snapshot(this.#c)); if (root) keep(this.#seen, this.#at, lookOf(root)); }
     this.#judge();
-    if (this.#send('found')) { this.#draw(); this.#watch(); }
+    if (this.#send('found')) this.#lookAround();
+  }
+
+  // each state that can be shown in place and has not been seen yet: shown for a moment, how it looks read, then put back
+  async #lookAround() {
+    const c = this.#c, seen = seenOf(this.#seen);
+    const chips = this.#chips().map((x) => x.id).filter((id) => id !== this.#at && !seen[id] && instant(c, this.#seen, id));
+    const flight = (this.#flight = {});
+    if (chips.length) {
+      this.#draw('Looking at each state…');
+      const looks = await this.#scope.wait(lookAll(c, this.#seen, chips, lookOf).catch(() => ({})));
+      if (this.#flight !== flight) return;
+      for (const [id, look] of Object.entries(looks)) keep(this.#seen, id, look);
+      this.#judge();
+    }
+    if (this.#flight !== flight) return;
+    this.#flight = null;
+    if (this.#send('looked')) { this.#draw(); this.#watch(); }
   }
 
   #start() { return this.#c?.m ? `m:${this.#c.m.initial}` : 'net:through'; }
@@ -218,9 +260,11 @@ export class StatesRow {
     this.#at = id; this.#draw('Playing…'); this.#escape();
     let r;
     try {
-      if (id.startsWith('net:')) {
+      if (instant(c, this.#seen, id)) r = await this.#scope.wait(setState(c, this.#seen, id));
+      else if (id.startsWith('net:')) {
         const a = this.#anchor()?.getBoundingClientRect();
-        r = goNet({ file: c.file, name: c.name, machine: c.m?.machine ?? null, paths: c.paths }, id.slice(4), a ? { x: a.left + scrollX, y: a.top + scrollY, w: a.width, h: a.height } : this.#where);
+        fiberOf(c); // its component's name, kept with what is asked for: in a state where it draws nothing it is found by it
+        r = goNet({ file: c.file, name: c.name, fn: c.fn ?? null, machine: c.m?.machine ?? null, paths: c.paths }, id.slice(4), a ? { x: a.left + scrollX, y: a.top + scrollY, w: a.width, h: a.height } : this.#where);
       } else {
         // from a network state, the machine's own states start from a page that loads as it is: loaded again
         r = await this.#scope.wait(go(c.m, id.slice(2), { fresh: from.startsWith('net:') && from !== 'net:through' }));
@@ -230,6 +274,8 @@ export class StatesRow {
     this.#flight = null;
     if (r === null) { this.#send('reload'); this.#draw('Playing…'); return; } // the page loads again; the row comes back with it
     this.#landed({ ...r, chip: id });
+    // a scrub that moved on while this one played: the chip under the pointer now
+    if (this.#want && this.#want !== this.#at && instant(c, this.#seen, this.#want)) { const next = this.#want; this.#scope.frame(() => this.#go(next)); }
   }
 
   // after the page loaded again for a state: the row on the same component while its steps play
@@ -244,7 +290,7 @@ export class StatesRow {
     const m = machines.find((x) => x.machine === want.machine) ?? null;
     // the component it named is gone from the code (or the page): nothing is asked for any more
     if (want.machine && !m) { this.#flight = null; forget(); if (this.#send('lost')) this.#hide(); return; }
-    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), m, paths: want.net?.paths ?? null, version };
+    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), fn: want.fn ?? null, m, paths: want.net?.paths ?? null, version };
     this.#judge();
     this.#draw('Playing…'); this.#escape();
     let r;
@@ -265,6 +311,8 @@ export class StatesRow {
     if (missed) this.#wrong.add(chip); else this.#wrong.delete(chip);
     const root = this.#anchor();
     if (!missed) keep(this.#seen, chip, root ? lookOf(root) : 'gone');
+    // played the honest way: its values kept, so it is shown in place from now on
+    if (!missed && !r.instant) learn(this.#seen, chip, snapshot(this.#c)); // drawn or not: found by its name when it draws nothing
     this.#judge();
     this.#draw(missed ? `Couldn’t put it in ${this.#nameOf(chip)}` : this.#problems.get(chip) ?? null);
     this.#scope.listen(window, 'keydown', (e) => {
@@ -281,6 +329,14 @@ export class StatesRow {
   }
 
   #back() {
+    // nothing loaded again for it: the start's values set back in place, the row stays
+    const start = learned(this.#seen)[this.#start()];
+    if (this.#phase === 'holding' && !wanted() && start && this.#send('restored')) {
+      this.#want = null;
+      const flight = (this.#flight = {});
+      this.#scope.wait(restore(this.#c, start)).then(() => { if (this.#flight !== flight) return; this.#flight = null; this.#at = this.#start(); this.#draw(); this.#watch(); });
+      return;
+    }
     if (!this.#send('back')) return;
     this.#draw('Putting it back…');
     back();

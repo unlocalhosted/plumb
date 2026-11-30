@@ -274,7 +274,7 @@ async function outermost(stack) {
 
 /** Puts the component's requests in `mode` (hold, fail, empty, through) from the page's start: the page loads again. */
 export function goNet(c, mode, at) {
-  ask({ file: c.file, name: c.name, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at });
+  ask({ file: c.file, name: c.name, fn: c.fn ?? null, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at });
   location.reload();
   return null;
 }
@@ -322,4 +322,158 @@ async function playAgain(ready) {
   const answer = await statesIn(want.file);
   const m = (answer?.machines ?? []).find((x) => x.machine === want.machine);
   return m ? play(m, want.state) : null;
+}
+
+// ── instant: a state set in place, the way the component's own setters set it ──
+//
+// A component's state is its hooks' values. Set them with the hook's own setter (what the app's \`setState\` calls) and
+// React draws the state in a frame, with no reload and no steps played. A reducer's hook is set through React's dev
+// hooks for React DevTools instead, since its setter takes an action, not a value. Two ways to know the values of a state:
+//  - a state held as one named value (`'copied'`): the hook that holds one of the machine's state names is set to it,
+//    from the first time
+//  - any other (flags, a list loaded or not): the values recorded the first time the state was played the honest way
+//    (learn), kept for the file's contents as they are
+// What a state's click would also have started (a timer, a request) is not started: the state is shown and held.
+const LEARNED = 'plumb:states-learned';
+const SKIP = '\u0000skip'; // a value that can't be kept across a reload (a function, an element): left as it is
+const rdt = () => [...(window.__REACT_DEVTOOLS_GLOBAL_HOOK__?.renderers?.values?.() ?? [])].find((r) => typeof r.overrideHookState === 'function') ?? null;
+// a fiber and its other copy: the one drawn last is the one on the page
+const latest = (f) => (!f?.alternate ? f : (f.actualStartTime ?? 0) >= (f.alternate.actualStartTime ?? 0) ? f : f.alternate);
+const component = (f) => { for (; f; f = f._debugOwner ?? f.return) if (typeof f.type === 'function' || typeof f.type?.render === 'function') return f; return null; };
+const nameOf = (f) => f?.type?.displayName ?? f?.type?.name ?? f?.type?.render?.name ?? null;
+
+/** The component's fiber on the page now: the machine's function above its root, else the component that drew its file's outermost element. */
+export function fiberOf(c) {
+  const el = (c.m?.root ? shown(c.m.root) : null) ?? drawnBy(c.file)[0];
+  const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  let f = k ? el[k] : null;
+  if (!f) return byName(c.m?.function ?? c.fn ?? c.name); // it draws nothing in this state: found in React's tree by its name
+  if (c.m?.function) { for (; f; f = f.return) if (nameOf(f) === c.m.function) return latest(f); return null; }
+  const found = latest(component(f?._debugOwner ?? f?.return));
+  if (found && !c.fn) c.fn = nameOf(found); // its name, for when it draws nothing
+  return found;
+}
+// a component that draws nothing has no element to start from: React's tree is walked from its root for the one name
+function byName(name) {
+  if (!name) return null;
+  const any = [...document.querySelectorAll('[data-plumb-source]')].find((e) => !e.closest('plumb-overlay'));
+  const k = any && Object.keys(any).find((x) => x.startsWith('__reactFiber$'));
+  let f = k ? any[k] : null;
+  while (f?.return) f = f.return;
+  const found = [];
+  for (let stack = f ? [f.stateNode?.current ?? f] : [], n = 0; stack.length && n < 50000; n++) {
+    const g = stack.pop();
+    if (nameOf(g) === name && (typeof g.type === 'function' || typeof g.type?.render === 'function')) found.push(g);
+    if (g.sibling) stack.push(g.sibling);
+    if (g.child) stack.push(g.child);
+  }
+  return found.length === 1 ? latest(found[0]) : null; // two of the same name: which one is not known
+}
+const hooksOf = (f) => { const out = []; let i = 0; for (let h = f?.memoizedState; h && i < 200; h = h.next, i++) if (h.queue) out.push([i, h.memoizedState]); return out; };
+// one change to a component at a time: a look around, a state shown, the start put back each wait for the one before
+let turn = Promise.resolve();
+const inTurn = (run) => { const next = turn.then(run, run); turn = next.catch(() => {}); return next; };
+const keepable = (v) => { if (v === undefined) return true; if (typeof v === 'function') return false; try { return JSON.stringify(v) !== undefined && !(v instanceof Node); } catch { return false; } };
+const same = (a, b) => a === b || (a !== SKIP && b !== SKIP && JSON.stringify(a) === JSON.stringify(b));
+// one hook set to a value: its own setter for useState; React DevTools' override for a reducer
+function setHook(f, i, v) {
+  let h = f?.memoizedState;
+  for (let j = 0; h && j < i; j++) h = h.next;
+  if (!h?.queue) return false;
+  const plain = /basicStateReducer/.test(h.queue.lastRenderedReducer?.name ?? '');
+  if (plain && typeof h.queue.dispatch === 'function') { h.queue.dispatch(typeof v === 'function' ? () => v : v); return true; }
+  const r = rdt();
+  if (!r) return false;
+  r.overrideHookState(f, i, [], v);
+  return true;
+}
+
+/** The values of the component's state hooks now: { at: [[index, value]…] }. */
+export function snapshot(c) {
+  const f = fiberOf(c);
+  return f ? { name: nameOf(f), at: hooksOf(f).map(([i, v]) => [i, keepable(v) ? v : SKIP]) } : null;
+}
+const store = () => { try { return JSON.parse(sessionStorage.getItem(LEARNED) ?? '{}'); } catch { return {}; } };
+/** Keeps a state's values, for this file's contents. */
+export function learn(key, chip, snap) {
+  if (!snap) return;
+  const all = store();
+  all[key] = { ...all[key], [chip]: snap };
+  try { sessionStorage.setItem(LEARNED, JSON.stringify(all)); } catch { /* not kept */ }
+}
+export const learned = (key) => store()[key] ?? {};
+
+// the hook that holds the machine's phase: the one whose value is one of its state names
+function phaseHook(c) {
+  if (!c.m) return null;
+  const names = new Set(c.m.states.map((s) => s.state));
+  return hooksOf(fiberOf(c)).find(([, v]) => typeof v === 'string' && names.has(v))?.[0] ?? null;
+}
+
+/** Can `chip` be shown in place: its values known, or a phase's name to set. */
+export function instant(c, key, chip) {
+  // the bench's switch (bench/states/row-check.mjs): every state played the honest way, to compare with shown in place
+  if (sessionStorage.getItem('plumb:states-mode') === 'played') return false;
+  if (!fiberOf(c)) return false;
+  const known = learned(key)[chip];
+  if (known) return known.name === nameOf(fiberOf(c)) && hooksOf(fiberOf(c)).length === known.at.length;
+  return chip.startsWith('m:') && phaseHook(c) != null;
+}
+
+/** Shows `chip` in place: its hooks set, the app's long timers held, the component's own motion let finish. */
+export function setState(c, key, chip) { return inTurn(() => showState(c, key, chip)); }
+async function showState(c, key, chip) {
+  await install();
+  const f = fiberOf(c);
+  if (!f) throw new Error('the component is not on the page');
+  const known = learned(key)[chip];
+  const want = known ? known.at : [[phaseHook(c), chip.slice(2)]];
+  control.hold = true;
+  const now = new Map(hooksOf(f));
+  for (const [i, v] of want) if (v !== SKIP && i != null && !same(now.get(i), v)) setHook(f, i, v);
+  await settle(fiberOf(c) ? (c.m?.root ? shown(c.m.root) : null) ?? drawnBy(c.file)[0] : null);
+  return { state: chip, steps: ['set in place'], reached: true, instant: true };
+}
+
+/**
+ * Each of `chips` shown in place for a moment and how it looks read with `look(root)`, then the component put back as
+ * it was. Always put back, whatever the caller does meanwhile; the timers a state started while it was shown are let
+ * go of, not run: they belong to states that are no longer there.
+ */
+export function lookAll(c, key, chips, look) { return inTurn(() => lookAround(c, key, chips, look)); }
+async function lookAround(c, key, chips, look) {
+  await install();
+  const f = fiberOf(c);
+  if (!f) return {};
+  const start = new Map(hooksOf(f)), out = {};
+  const wasHeld = control.hold;
+  control.hold = true;
+  try {
+    for (const chip of chips) {
+      if (!instant(c, key, chip)) continue;
+      await showState(c, key, chip);
+      const root = (c.m?.root ? shown(c.m.root) : null) ?? drawnBy(c.file)[0];
+      out[chip] = root ? look(root) : 'gone';
+    }
+  } finally {
+    const g = fiberOf(c), now = new Map(hooksOf(g));
+    for (const [i, v] of start) if (now.has(i) && now.get(i) !== v) setHook(g, i, v);
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    held.splice(0);
+    control.hold = wasHeld;
+  }
+  return out;
+}
+
+/** The component back to `snap` (its start), in place. */
+export function restore(c, snap) { return inTurn(() => putBack(c, snap)); }
+async function putBack(c, snap) {
+  const f = fiberOf(c);
+  if (!f || !snap) return false;
+  const now = new Map(hooksOf(f));
+  for (const [i, v] of snap.at) if (v !== SKIP && !same(now.get(i), v)) setHook(f, i, v);
+  // the timers the shown state started belong to it: let go of, not run
+  held.splice(0); control.hold = false;
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+  return true;
 }

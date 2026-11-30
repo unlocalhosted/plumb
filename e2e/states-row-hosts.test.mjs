@@ -3,7 +3,7 @@
 // and Couldn't load, on the person's own page; Esc puts the data back. The request goes out before the overlay has
 // loaded, so this is the early script's job on each host: noting the request with the code that asked for it, and
 // holding or failing it from the page's start. On Next with Turbopack the code that asked is a bundled chunk, read
-// through its source map.
+// through its source map. A state played once is shown in place after that, with no reload.
 // @tier host
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -68,6 +68,11 @@ async function playNotes(t, name, bundler) {
   await play('Couldn’t load', "Couldn't load the notes.");
   await play('Nothing yet', 'No notes yet.');
   assert.equal(await line.isHidden(), true, 'a component that says its failure is not flagged');
+  // played once, a state is shown in place from then on: its values were kept, the page is not loaded again
+  await page.evaluate(() => { window.__stillHere = true; });
+  await play('Loading', 'Loading notes…');
+  await play('Couldn’t load', "Couldn't load the notes.");
+  assert.equal(await page.evaluate(() => window.__stillHere), true, `the page was loaded again on ${name} ${bundler ?? ''}`);
   await page.keyboard.press('Escape');
   await page.waitForLoadState('load');
   await ready();
