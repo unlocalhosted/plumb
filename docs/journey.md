@@ -9068,6 +9068,38 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   (about 37 s together). Both are in the backlog.
 - **Media hooks:** the icon gallery's timer before and after (179 s, 20 s); the 50 hand-offs as a strip.
 
+### 213. The page check's server stays on between checks (2026-11-30)
+
+- **The itch:** after the speed pass, a check of one cal.com page still spent about 24 s before it opened the page.
+  The owner: "keep going, fix the calcom server start too".
+- **How we found it:** the start-up timer (`PLUMBER_TIME=1`) put nearly all of it in the server's start. The profiler
+  (`PLUMBER_PROFILE=1`) split that up: about 5.6 s working out which component owns what, 6.4 s collecting and parsing
+  the sources, 6 s searching the project's files, the rest stylesheets and the class check. The same 23 s came back on
+  a second run with nothing changed.
+- **The system behind it:** cal.com doesn't load plumber in its dev server, so each check starts plumber's own server
+  inside itself and ends it with the check. That server reads the whole project before it answers anything. The
+  one-off command keeps its collection and component work on disk, but the server skips both caches: it keeps that
+  work in memory, file by file, ready to redo one file when it changes, and those pieces hold live functions that can't
+  be written to disk. Every check paid the full start.
+- **What we chose and why:** we didn't rewrite the engine to save its pieces to disk. The server now outlives the
+  check. It runs as its own process, watches the project's files so what it knows stays current, and leaves by
+  itself after 5 minutes with no check (`PLUMBER_KEEP_MS`; `0` keeps the old way). The next check finds it through
+  `.plumber/cache/page-server.json`, a file of its own, so a `plumber serve` the person starts later isn't refused.
+  One server per project: a check for another build of plumber or another app address replaces it.
+- **Dead ends:** two bugs showed up on the first runs. The check asked "are you there?" with a HEAD request, and the
+  server answers HEAD with 405, so every check thought the server was dead and started another. Then, on the busy
+  machine, `localhost` sometimes answered slower than the check's 2 s, the check switched to `127.0.0.1`, and the
+  server, which answers one address, was replaced again. The check now probes with GET and reuses the server's own
+  loopback name when it serves the same port.
+- **The fix and the proof:** cal.com's event setup page on vm-agent, the same build with the server kept and not kept.
+  Not kept: start-up 29, 31 and 29 s, checks of 106 and 108 s (a third was cut short when the browser page was killed
+  for memory). Kept: the first check started it (23 s, 92 s in all), then three checks found it in 0.6, 1.1 and
+  0.01 s and took 66, 72 and 63 s, with 50, 50 and 52 findings (the fresh checks found 50 and 52). The machine's load
+  was 11 to 17 on 8 cores throughout, so the totals are only good for comparing with each other.
+- **What it costs:** the kept server holds the project's analysis in memory while it waits: 2.4 GB on cal.com, for up
+  to 5 minutes after the last check.
+- **Media hooks:** the start-up timer across four checks in a row (23 s, then 0.6, 1.1, 0.01).
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -10999,6 +11031,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The 152 checks from Chrome's guides are on main, with their tests, after a full suite run; a blocking-script false hit that every Next app would have seen is fixed on the way ([entry](#the-checks-from-chromes-guides-go-to-main-2026-11-14)).
 - **React Plumber 0.5.0 is released on GitHub** (tag `v0.5.0`, 2026-11-14): Alt+B X-ray with a readable card that waits for you to stop, a change lands in the class that is showing, resize by edges, repeated parts change every copy, big pages stay smooth. Proof: the full suite on vm-agent, 1061 passed; the 3 files that failed under load passed alone (14 of 14). The warm start that reached main the same day is held for 0.6.0, so GitHub's main stops at the tested commit. npm publish is the owner's step.
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
+## Shipped · 2026-W49
+
+- On an app without plumber in its dev server, the page check's own server stays on for 5 minutes, so the next
+  check starts in about a second instead of about 24 s on cal.com.
+  [Entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)
+
 ## Shipped · 2026-W48
 
 - For anyone changing plumber: a run of the overlay can be recorded and checked against its state tables
