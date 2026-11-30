@@ -21,6 +21,10 @@ if (dir && test) {
     if (!rel || rel.startsWith('node_modules/') || rel.includes('/node_modules/') || rel.startsWith('.git/') || seen.has(rel)) return;
     seen.add(rel);
     try { mkdirSync(dir, { recursive: true }); appendFileSync(out, JSON.stringify({ file: rel, test }) + '\n'); } catch { /* a hint for test selection, never a failure */ }
+    // tests run the build: a file of dist/ is the src/ file tsc made it from (rootDir src, outDir dist), and a change to
+    // that source reaches every test that loaded it
+    const built = /^dist\/(.+)\.js$/.exec(rel);
+    if (built) for (const ext of ['.ts', '.tsx', '.mts']) { const src = join(root, 'src', built[1] + ext); if (fs.existsSync(src)) { note(src); break; } }
   };
   const pathOf = (p) => { try { return typeof p === 'string' ? resolve(p) : p instanceof URL ? fileURLToPath(p) : null; } catch { return null; } };
   registerHooks({ load(url, context, next) { if (url.startsWith('file:')) note(fileURLToPath(url)); return next(url, context); } });
