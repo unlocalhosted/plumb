@@ -105,12 +105,15 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const files = await phase('files', [root, config.value], () => projectSourceFiles(root, config.value, runtime?.inventory));
   profileDuration('phase:source-files', performance.now() - filesStart);
   if (input && !files.includes(input.file)) files.push(input.file);
+  // a page-first session reads its working set, not the whole app (runtime focus); stylesheets are always read
+  const focus = input ? undefined : runtime?.focus?.();
+  const scoped = focus ? files.filter(file => file.endsWith('.css') || focus.has(file)) : files;
   const componentCacheStart = performance.now();
-  const previousComponents = input || runtime ? undefined : cachedComponents(root, files, config.value, !!options.suggestImitation);
+  const previousComponents = input || runtime ? undefined : cachedComponents(root, scoped, config.value, !!options.suggestImitation);
   const componentCacheMs = performance.now() - componentCacheStart;
   const programs = previousComponents || runtime ? undefined : new Map<string, SourceProgram>();
   profileProgress('phase:parse');
-  const collected = await phase('collect', [files, config.value.classHelpers, input], () => collectClasses(files.filter(file => input?.file === file ? input.lang === 'tsx' : /\.[jt]sx?$/.test(file)), config.value.classHelpers,
+  const collected = await phase('collect', [scoped, config.value.classHelpers, input], () => collectClasses(scoped.filter(file => input?.file === file ? input.lang === 'tsx' : /\.[jt]sx?$/.test(file)), config.value.classHelpers,
     input ? new Map([[input.file, input.text]]) : undefined, input?.file, programs, input || runtime ? undefined : root));
   if (input) {
     collected.sites = collected.sites.filter(site => site.file === input.file);
@@ -124,9 +127,9 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const modules = await phase('modules', [root, collected.modules], () => collectModules(root, collected.modules, !!input || !!runtime));
   profileProgress('phase:stylesheet-graph');
   // stylesheets a script reads by path (a token file put on the page at runtime) count like imported ones
-  const named = input ? [] : namedStylesheets(root, files);
+  const named = input ? [] : namedStylesheets(root, scoped);
   const cssImports = [...modules.imports, ...named.filter(item => !modules.imports.some(other => other.resolved === item.resolved))];
-  const graph = await phase('graph', [project.tailwind.entry, files, cssImports, input], () => collectStylesheets(project.tailwind.entry, files, cssImports,
+  const graph = await phase('graph', [project.tailwind.entry, scoped, cssImports, input], () => collectStylesheets(project.tailwind.entry, scoped, cssImports,
     input?.lang === 'css' ? new Map([[input.file, input.text]]) : undefined));
   const moduleCss = new Set<string>();
   function reachedCss(file: string): void {
@@ -182,7 +185,7 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   }
   // Imported helpers on a proven className path are authored styling inputs too.
   // Other import-graph files outside source globs still only prove existence.
-  const sourceFiles = new Set(input ? [input.file] : [...files, ...collected.computedClassFiles ?? []]);
+  const sourceFiles = new Set(input ? [input.file] : [...scoped, ...collected.computedClassFiles ?? []]);
   const inlineDeclarations = collected.styles.declarations.filter(d => sourceFiles.has(d.site.file));
   const declarations: Declaration[] = [];
   if (judging) for (const part of [sites.map(site => site.declarations), [css.declarations], [collected.styles.declarations]]) for (const [i, ds] of part.entries()) {
@@ -232,7 +235,8 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   for (const candidate of lowered.candidates.values()) for (const match of cssCode(candidate.css ?? '').matchAll(/(?:@property\s+|[;{]\s*)(--tw-[\w-]+)(?=\s*[:{])/g)) defined.add(match[1]!);
   const variablesStart = performance.now();
   profileProgress('rule:existence/dead-var');
-  findings.push(...await judge('deadVariables', [declarations, defined, record.theme], () => deadVariables(declarations, defined, record.theme)));
+  // a variable defined in a file the working set hasn't read would look undefined: said once the whole app is read
+  if (!focus) findings.push(...await judge('deadVariables', [declarations, defined, record.theme], () => deadVariables(declarations, defined, record.theme)));
   profileDuration('rule:existence/dead-var', performance.now() - variablesStart);
   profileProgress('rule:provenance');
   // the files that count as the project's own when a value reads a definition: all of them, also when one file is judged
@@ -249,8 +253,8 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   await pause();
   const ownershipStart = performance.now();
   profileProgress('phase:components');
-  const components = previousComponents ?? sync('components', [root, files, config.value, input], () => discoverComponents(root,
-    files.filter(file => input?.file !== file || input.lang === 'tsx'), config.value,
+  const components = previousComponents ?? sync('components', [root, scoped, config.value, input], () => discoverComponents(root,
+    scoped.filter(file => input?.file !== file || input.lang === 'tsx'), config.value,
     input?.lang === 'tsx' ? new Map([[input.file, input.text]]) : undefined, !!options.suggestImitation, programs, !!input || !!runtime));
   programs?.clear();
   profileDuration('phase:components', performance.now() - ownershipStart + componentCacheMs);

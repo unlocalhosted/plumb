@@ -18,7 +18,7 @@ import type { HandlerOptions } from '../session/server.js';
  * lookup again: one round trip to a server that does nothing but answer.
  */
 export function handler(options: SessionOptions, token: string) {
-  const session = Session.create(options);
+  const session = Session.create({ pageFirst: true, ...options }); // a dev server: read what the open page needs first
   const common: HandlerOptions = {
     token, client: true, servedRoot: process.cwd(),
     readinessProject: { root: options.root ?? process.cwd(), rootOverride: options.root !== undefined, ...(options.config === undefined ? {} : { config: options.config }) },

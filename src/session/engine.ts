@@ -1,3 +1,5 @@
+import { importSpecifiers } from '../collect/import-lexer.js';
+import { tracked as trackedResolver } from '../collect/resolved.js';
 import { threadLimits } from '../native-memory.js';
 import { getHeapStatistics } from 'node:v8';
 import { resolverCount } from '../collect/resolved.js';
@@ -82,7 +84,7 @@ import type { DarkPairs } from '../onboarding/dark-pairs.js';
 import type { PlanParams, RecipeContext } from '../recipes/service.js';
 export type { TextRun, TextResult } from './text.js';
 
-export interface SessionOptions extends CheckOptions { watch?: boolean; pollInterval?: number; polling?: boolean; /** false: do not keep the reading table for the next start */ keep?: boolean; /** ms of quiet before it is written (default 5000) */ keepAfter?: number;
+export interface SessionOptions extends CheckOptions { watch?: boolean; pollInterval?: number; polling?: boolean; /** false: do not keep the reading table for the next start */ keep?: boolean; /** true: read only what the questions asked need, the rest when a whole-app question comes (engine.ts focus); the hosts and the page check's server set it. PLUMBER_PAGE_FIRST=1 or 0 overrides */ pageFirst?: boolean; /** ms of quiet before it is written (default 5000) */ keepAfter?: number;
   /** Maximum wait before read execution, in milliseconds (default 5000). */
   readQueueMs?: number
 }
@@ -316,7 +318,7 @@ export class Session extends EventEmitter {
   private events = new Set<string>();
   private inventoryDirty = false;
   private patternFiles = new Set<string>();
-  private constructor(private options: SessionOptions) { super(); this.root = resolve(options.root ?? process.cwd()); }
+  private constructor(private options: SessionOptions) { super(); this.root = resolve(options.root ?? process.cwd()); this.focus = (environment('PAGE_FIRST') ?? (options.pageFirst ? '1' : '0')) === '1' ? new Set() : undefined; }
   static async create(options: SessionOptions = {}): Promise<Session> {
     if (options.watch === undefined && environment('WATCH') === '0') options = { ...options, watch: false };
     const session = new Session(options);
@@ -344,7 +346,7 @@ export class Session extends EventEmitter {
   private async start(): Promise<void> {
     if (this.closed) throw new UsageError('Session is closed. Start a new session.');
     const inventory = this.directories.size ? this.retainedFiles() : undefined;
-    const worker = this.worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: { ...this.options, root: this.root, inventory }, resourceLimits: threadLimits() });
+    const worker = this.worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: { ...this.options, root: this.root, inventory, ...(this.focus ? { focus: [...this.focus] } : {}) }, resourceLimits: threadLimits() });
     this.lost = undefined;
     await new Promise<void>((resolveReady, rejectReady) => {
       worker.on('message', message => {
@@ -368,7 +370,7 @@ export class Session extends EventEmitter {
           if (JSON.stringify(this.inputPatterns) !== JSON.stringify(message.analysis.inputPatterns)) {
             this.inputPatterns = message.analysis.inputPatterns; this.selectAnalysisInputs();
           }
-          for (const path of message.analysis.dependencies) this.dependencies.add(path);
+          for (const path of message.analysis.dependencies) { if (!this.dependencies.has(path) && !this.hashes.has(path)) this.learned.add(path); this.dependencies.add(path); }
         }
         if (message.judged) this.lastStats = { ...(this.lastStats as object ?? {}), judged: message.judged };
         // an error whose message is empty is still an error, never an answer of nothing
@@ -503,16 +505,20 @@ export class Session extends EventEmitter {
     // Dependency closures are query inputs, not startup inventory. Expanding
     // and transferring every file's closure duplicates large shared graphs.
     // Ask the analysis worker for only the paths this reconciliation needs.
+    const t0 = performance.now();
     const queryPaths = local ? await this.request<string[]>('queryDependencies', { files: query }) : [];
+    const t1 = performance.now();
     const paths = new Set(local ? [...query, ...this.inputs, ...(this.options.config ? [resolve(this.root, this.options.config)] :
       configurationNames(this.root).map(name => resolve(this.root, name))), statePath(this.root, 'ledger.jsonl'),
       ...this.analysisInputs, ...queryPaths] :
       [...this.events, ...query ?? [], ...this.hashes.keys(), ...this.dependencies, ...this.inputs, ...this.patternFiles]);
+    if (process.env.PLUMBER_TIME) process.stderr.write(`time scan ${local ? 'named' : 'all'} paths ${paths.size} (query ${query?.length ?? 0}, inputs ${this.inputs.length}, analysis inputs ${this.analysisInputs.size})\n`);
     if (!local) this.events.clear();
     if (initial || full || !local && this.inventoryDirty) {
       for (const path of await this.inventory()) paths.add(path);
       this.inventoryDirty = false;
     }
+    const t2 = performance.now();
     if (local) {
       // Check only target membership. Do not acknowledge directory changes that
       // a later full report still needs to enumerate. Events are never evidence.
@@ -523,7 +529,12 @@ export class Session extends EventEmitter {
       await this.retainLocations(paths);
       for (const path of this.directories.keys()) await this.scanDirectory(path, paths);
     }
-    const changed: string[] = [];
+    // dependencies the analysis reported since the last check, never seen here: recorded, not counted as changed, as the
+    // start-up check records the whole app's (a page-first session learns them as its set grows; each looked like an
+    // edit, and a dependency outside the source restarted the analysis, about 18 s, four times in one read of cal.com)
+    if (this.learned.size) { const learned = [...this.learned].filter(path => !this.hashes.has(path)); this.learned.clear(); await this.adopt(learned); }
+    const t3 = performance.now();
+    const changed: string[] = []; let reread = 0;
     // Full reports reconcile the inventory; targeted reads always stat their
     // known analysis inputs, equally with native, polling or disabled watchers.
     // a bounded number of files at a time: all 25,072 of Twenty's at once held every file's buffer and text together
@@ -539,7 +550,7 @@ export class Session extends EventEmitter {
         if (info.isFile()) {
           const stamp = `${info.mtimeMs}:${info.ctimeMs}:${info.ino}:${info.size}`;
           if (previousStamp === stamp && old !== undefined) hash = old;
-          else { const text = await readFile(path, 'utf8'); hash = sourceHash(text); if (/\.[cm]?[jt]sx?$/.test(path)) this.sourceTexts.set(path, text); }
+          else { reread++; const text = await readFile(path, 'utf8'); hash = sourceHash(text); if (/\.[cm]?[jt]sx?$/.test(path)) this.sourceTexts.set(path, text); }
           this.stamps.set(path, stamp);
         } else this.stamps.delete(path);
       } catch (error) {
@@ -551,6 +562,7 @@ export class Session extends EventEmitter {
       if (hash === undefined) { this.hashes.delete(path); this.sourceTexts.delete(path); this.patternFiles.delete(path); } else this.hashes.set(path, hash);
       if (hash !== old) changed.push(path);
     });
+    if (process.env.PLUMBER_TIME && performance.now() - t0 > 1000) process.stderr.write(`time scan slow ${local ? 'named' : 'all'}: dependencies ${Math.round(t1 - t0)} ms, listing ${Math.round(t2 - t1)} ms, folders ${Math.round(t3 - t2)} ms, files ${Math.round(performance.now() - t3)} ms (${reread} of ${paths.size} read again)\n`);
     if (!local) this.selectAnalysisInputs();
     if (initial) return [];
     if (!changed.length) { if (this.failure) throw this.failure; return []; }
@@ -563,9 +575,14 @@ export class Session extends EventEmitter {
     };
     const broad = changed.some(path => !isLedgerPath(path) && (this.configurationFiles.has(path) || rechoose(path) ||!/\.(?:[jt]sx?|css)$/.test(path) || !this.sourceFiles.has(path) && !this.dependencies.has(path) || !this.hashes.has(path)));
     try {
-      if (broad || this.failure) { await this.worker.terminate(); this.rejectPending(new Error('Session inputs changed.')); await this.restart(); }
+      if (broad || this.failure) {
+        if (process.env.PLUMBER_TIME) process.stderr.write(`time restart for ${changed.length} changed: ${changed.slice(0, 4).map(p => relative(this.root, p) + (this.hashes.has(p) ? '' : ' (gone)') + (this.sourceFiles.has(p) ? ' source' : this.dependencies.has(p) ? ' dependency' : ' unknown')).join(', ')}\n`);
+        await this.worker.terminate(); this.rejectPending(new Error('Session inputs changed.')); await this.restart();
+      }
       else {
+        const refreshing = performance.now();
         const result = await this.request<{ dependencyDelta: string[] }>('refresh', { paths: changed });
+        if (process.env.PLUMBER_TIME) process.stderr.write(`time refresh ${changed.length} changed (${changed.slice(0, 2).map(p => relative(this.root, p)).join(', ')}) ${Math.round(performance.now() - refreshing)} ms\n`);
         for (const path of result.dependencyDelta) this.dependencies.add(path);
         this.lastStats = result;
       }
@@ -701,6 +718,7 @@ export class Session extends EventEmitter {
   /** Coordinator holds the write barrier while one reconciliation serves this read cohort. */
   batch<T>(query: string[] | undefined, run: () => Promise<T>): Promise<T> {
     return this.serialize(async () => {
+      await this.ensureFocus(query);
       await this.reconcile(query);
       this.batchRead = true;
       try { return await run(); } finally { this.batchRead = false; }
@@ -714,6 +732,8 @@ export class Session extends EventEmitter {
       // of 75 places in one read of Twenty's people page checked all 25,072 files, every other question behind it)
       const query = local ? [(params as { file: string }).file] : method === 'places' ? (params as { files: string[] }).files : undefined;
       if (query && local) await this.readableSource(query[0]!);
+      // `partial`: the working set's report is enough (readiness reads only the theme's rows from it)
+      if (!this.batchRead) await this.ensureFocus(query, query === undefined && WHOLE_APP.has(method) && !(params as { partial?: boolean }).partial);
       const checking = performance.now();
       try { if (!this.batchRead) await this.reconcile(query); }
       catch (error) {
@@ -730,7 +750,7 @@ export class Session extends EventEmitter {
       if (this.batchRead || local || !this.native || !this.inventoryDirty && !this.events.size) return result;
     } while (true);
   }
-  report(options: Pick<CheckOptions, 'ledger' | 'base' | 'changed' | 'strictLedger' | 'verbose'> = {}): Promise<Report> { return this.read('report', options); }
+  report(options: Pick<CheckOptions, 'ledger' | 'base' | 'changed' | 'strictLedger' | 'verbose'> & { partial?: boolean } = {}): Promise<Report> { return this.read('report', options); }
   private async resolveFile(source: string, servedRoot?: string, stamped = false): Promise<string | SourceResolution> {
     const candidates = sourcePaths(this.root, source, servedRoot, stamped);
     // Fall back only when the served file is absent. Invalid or untracked
@@ -756,6 +776,52 @@ export class Session extends EventEmitter {
     return file;
   }
   /** Validate before reconciliation; untrusted source spellings cannot add disk snapshots. */
+  /**
+   * A page-first session's working set (runtime.ts focus): the source files the analysis reads, grown by the questions
+   * asked. Undefined is the whole app. Reading the whole app before answering anything took 44 s and peaked at 1.87 GB on
+   * Twenty, where one page reads 1,332 of 7,783 modules (2026-11-30). On where a person looks at pages (the dev-server
+   * hosts, the page check's server); the command line and its reports read the whole app as before.
+   */
+  private focus: Set<string> | undefined;
+  private focusResolver: ReturnType<typeof trackedResolver> | undefined;
+  /** Dependencies the analysis reported that no check has fingerprinted yet (scanOnce adopts them quietly). */
+  private learned = new Set<string>();
+  /** Before an answer: the files it names and everything they import join the working set, which is read again; a
+   * whole-app question reads all of it from then on. */
+  private async ensureFocus(paths: readonly string[] | undefined, whole = false): Promise<void> {
+    if (!this.focus) return;
+    if (whole) { this.focus = undefined; await this.refocus(); return; }
+    const focus = this.focus;
+    const need = (paths ?? []).filter(path => /\.[cm]?[jt]sx?$/.test(path) && this.sourceFiles.has(path) && !focus.has(path));
+    if (!need.length) return;
+    const resolver = this.focusResolver ??= trackedResolver({ tsconfig: 'auto', extensions: ['.tsx', '.ts', '.jsx', '.js', '.mts', '.mjs', '.cts', '.cjs'], extensionAlias: { '.js': ['.ts', '.tsx', '.js'] }, conditionNames: ['import', 'node', 'default'] });
+    const queue = [...need]; for (const path of need) focus.add(path);
+    for (let i = 0; i < queue.length; i++) {
+      let text: string; try { text = await readFile(queue[i]!, 'utf8'); } catch { continue; }
+      for (const specifier of importSpecifiers(text)) {
+        let target: string | undefined; try { target = resolver.resolveFileSync(queue[i]!, specifier).path; } catch { continue; }
+        if (target && this.sourceFiles.has(target) && !focus.has(target)) { focus.add(target); queue.push(target); }
+      }
+    }
+    const from = performance.now();
+    const result = await this.request<{ dependencyDelta: string[] }>('focus', { files: [...focus], added: queue });
+    for (const path of result.dependencyDelta) { if (!this.hashes.has(path)) this.learned.add(path); this.dependencies.add(path); }
+    // what the grown set reads is known from here on, as start-up knows the whole app's: first seen by a read's check of
+    // files, each looked new, counted as an edit, and was analysed again (4,620 files, 18 s, on cal.com's event setup)
+    await this.adopt(queue);
+    if (process.env.PLUMBER_TIME) process.stderr.write(`time focus +${queue.length} files, ${focus.size} in all, ${Math.round(performance.now() - from)} ms\n`);
+  }
+  /** Record the fingerprint of files not seen before without counting them as changed (as the start-up scan does). */
+  private async adopt(paths: string[]): Promise<void> {
+    await eachAtMost(paths.filter(path => !this.hashes.has(path)), 64, async path => {
+      try {
+        const info = await stat(path); if (!info.isFile()) return;
+        const text = await readFile(path, 'utf8');
+        this.stamps.set(path, `${info.mtimeMs}:${info.ctimeMs}:${info.ino}:${info.size}`); this.hashes.set(path, sourceHash(text));
+      } catch { /* a file that can't be read is left to the next check, which reports it */ }
+    });
+  }
+  private async refocus(): Promise<void> { await this.worker.terminate(); this.rejectPending(new Error('Session inputs changed.')); await this.restart(); }
   async readQuery(method: string, args: unknown[]): Promise<string[] | undefined> {
     if (method === 'many') {
       const paths = new Set<string>();
@@ -848,7 +914,7 @@ export class Session extends EventEmitter {
    * a refused question does not refuse the others. */
   many(calls: ManyCall[]): Promise<ManyResult[]> {
     return this.serializeRead(async () => {
-      if (!this.batchRead) await this.reconcile(await this.readQuery('many', [calls]));
+      if (!this.batchRead) { const query = await this.readQuery('many', [calls]); await this.ensureFocus(query); await this.reconcile(query); }
       const wasBatch = this.batchRead;
       this.batchRead = true;
       try {
@@ -2328,6 +2394,7 @@ export class Session extends EventEmitter {
   private warm: { receipt: 'none' | 'valid' | 'changed' | 'damaged'; checkMs: number; table?: string; changed?: { files: number; directories: number; imports: number; sample: string[] };
     /** true or false once the fresh table has landed; null when a change came before it could be compared */ matched?: boolean | null } | undefined;
   private async checkKept(): Promise<void> {
+    if (this.focus) return; // a page-first start answers in seconds; a kept table from a whole-app run is not its own
     if (this.options.keep === false || environment('KEEP') === '0') return;
     const start = performance.now(), directory = this.keptDirectory();
     const done = async (warm: NonNullable<Session['warm']>) => { this.warm = { ...warm, checkMs: Math.round(performance.now() - start) }; this.emit('kept', this.warm); if (warm.receipt !== 'valid') await this.warmLine(); };
@@ -2367,7 +2434,8 @@ export class Session extends EventEmitter {
     await appendFile(join(dirname(this.keptDirectory()), 'warm.jsonl'), JSON.stringify({ at: new Date().toISOString(), build: buildId(), ...said }) + '\n').catch(() => {});
   }
   private keepLater(changed = false): void {
-    if (this.closed || this.options.keep === false || environment('KEEP') === '0') return;
+    // a working set is not the app: its table would answer the next start for files it never read
+    if (this.closed || this.focus || this.options.keep === false || environment('KEEP') === '0') return;
     // a change before the fresh table landed: there is nothing left to compare the kept one with
     if (changed && this.warm?.receipt === 'valid' && this.warm.matched === undefined) { this.warm.matched = null; void this.warmLine(); }
     if (this.keepTimer) clearTimeout(this.keepTimer);
@@ -2490,3 +2558,6 @@ async function eachAtMost<T>(items: T[], limit: number, run: (item: T) => Promis
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) await run(items[next++]!); }));
 }
+
+/** Questions about the whole app: answering them reads the whole app (a page-first session's working set is let go). */
+const WHOLE_APP = new Set(['report', 'why']);

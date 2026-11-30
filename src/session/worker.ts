@@ -42,6 +42,7 @@ import { isAbsolute, relative, sep } from 'node:path';
 
 const options = workerData as CheckOptions;
 const state = new WarmState(options.root!, workerData.inventory as string[] | undefined);
+if (Array.isArray(workerData.focus)) state.focusFiles = new Set(workerData.focus as string[]);
 let raw: Report | undefined;
 /** What the session keeps of the whole-app report once it has let go of its rows (`release`): decisions, spacing,
  * stylesheets and timing, with no declarations or findings, and the files those rows came from. */
@@ -362,7 +363,9 @@ async function localReport(file: string, page: string[] = []): Promise<Report> {
   index(view, file);
   return view;
 }
-const sourceFiles = () => [...new Set([...state.collection.slices.keys(), ...known().stylesheets.filter(sheet => sheet.reached.some(reach => reach.kind === 'source')).map(sheet => sheet.file)])];
+// the project's source files, all of them, also when only a working set is read: the engine asks which are the
+// project's own (a file outside the set is still yours, read when a question needs it)
+const sourceFiles = () => [...new Set([...state.shared<string[]>('files') ?? [], ...state.collection.slices.keys(), ...known().stylesheets.filter(sheet => sheet.reached.some(reach => reach.kind === 'source')).map(sheet => sheet.file)])];
 /** The files every query over `files` reads, as one set (state.queryDependenciesOf), never a list per file. */
 function queryInputs(files: Iterable<string> = []) {
   return { inputPatterns: [...state.inputPatterns], inputs: [...new Set([...state.configurationFiles, ...state.compilerFiles, ...known().stylesheets.map(s => s.file), ...customPropertyFiles(), ...known().decisions.map(d => d.source.file), ...known().decisionInventory?.map(d => d.source.file) ?? []])],
@@ -417,6 +420,23 @@ function release(): void {
 async function dispatch(method: string, params: Record<string, unknown>): Promise<unknown> {
   if (method === 'queryDependencies') return [...state.queryDependenciesOf(params.files as string[])];
   if (method === 'inventory') { state.inventory = params.files as string[]; return null; }
+  // A page-first session's working set grew (engine.ts ensureFocus): the added files are collected and what depends on
+  // them updated, as a change to them would be, instead of a new start reading every file of the set again
+  if (method === 'focus') {
+    const added = (params.added as string[]).filter(file => !state.focusFiles?.has(file));
+    state.focusFiles = new Set(params.files as string[]);
+    const affected = added.length ? await update(added) : [];
+    // A few files more (the code that uses a component, which no import walk from the page reaches) are collected and
+    // judged file by file; the shared products catch up in the background build. Preparing the whole set again for
+    // them stopped a read twice, 2-4 s each, and dropped every reading cached so far.
+    if (added.length && added.length < 50) { sharedDirty = false; }
+    // A page's first files, hundreds of them: the set's report is built now, once, so the page's questions read it as
+    // they read the whole app's (judged one file at a time instead, each with the page's other files, cal.com's event
+    // setup took 76-96 s to read against 9 s)
+    else if (added.length) await current();
+    buildLater();
+    return { revision, dependencyDelta: [...state.queryDependenciesOf(affected)] };
+  }
   if (method === 'refresh') {
     performance.clearMeasures();
     const affected = await update(params.paths as string[]);

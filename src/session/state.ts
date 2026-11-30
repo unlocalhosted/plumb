@@ -32,6 +32,9 @@ export class WarmState implements AnalysisRuntime {
   judgement = new JudgementState();
   /** set while the session's start-up runs the analysis: read what the app shares, judge nothing (runtime.ts) */
   prepareOnly = false;
+  /** The working set of a page-first session (runtime.ts focus): undefined reads the whole app. */
+  focusFiles: ReadonlySet<string> | undefined;
+  focus(): ReadonlySet<string> | undefined { return this.focusFiles; }
   private configRead: unknown;
   readonly localJudgements = new Map<string, JudgementState>();
   /** Lets go of what only the whole-app judgement keeps: its caches, every site's expanded declarations and the merged

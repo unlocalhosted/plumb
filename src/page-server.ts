@@ -101,7 +101,7 @@ export async function keptServer(root: string, origin: string, waitMs = 300_000)
 export async function runKeptServer(root: string, origin: string): Promise<void> {
   process.stderr.write(`${new Date().toISOString()} page server ${process.pid} starting for ${origin}\n`);
   const { serve } = await import('./session/server.js');
-  const daemon = await serve({ root, overlay: true, origin, port: 0, page: true });
+  const daemon = await serve({ root, overlay: true, origin, port: 0, page: true, pageFirst: true });
   let last = Date.now();
   daemon.server.on('request', () => { last = Date.now(); });
   const info: KeptServer = { pid: process.pid, port: daemon.info.port, token: daemon.info.token, root, origin, build: buildId() };

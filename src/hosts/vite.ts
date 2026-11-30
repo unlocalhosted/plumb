@@ -169,7 +169,7 @@ export function plumb({ demo, ...options }: PlumbViteOptions = {}): Plugin {
     configureServer(server) {
       hotServer = server;
       const root = options.root === undefined ? server.config.root : resolve(server.config.root, options.root);
-      const effective = { ...options, root };
+      const effective = { pageFirst: true, ...options, root }; // a dev server: read what the open page needs first
       if (options.config !== undefined) effective.config = resolve(root, options.config);
       const id = JSON.stringify(Object.entries(effective).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)));
       let entry = registry.get(id);

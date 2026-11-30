@@ -130,7 +130,7 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
   if (method === 'readiness' || method === 'readiness/fix') return dispatchReadiness({
     root: session.root, ...(session.config === undefined ? {} : { config: session.config }),
     ...(options.readinessProject?.rootOverride ? { rootOverride: true } : {}),
-    ...(options.readiness === undefined ? {} : { runtime: options.readiness }), report: () => session.report(),
+    ...(options.readiness === undefined ? {} : { runtime: options.readiness }), report: () => session.report({ partial: true }), // the theme's rows: a page-first session's working set is enough
     ...(params.stamps === '0' || params.stamps === '1' ? { observed: { stamps: params.stamps === '1' } } : {}),
     sourceEvidence: async () => (await session.health()).outsideSource ?? [],
   }, method, params);

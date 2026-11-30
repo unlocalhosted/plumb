@@ -13,6 +13,9 @@ export interface AnalysisRuntime {
   /** The project's own source files when fewer are being judged (a single file): where a definition lives decides how
    * a value that reads it is judged, and a definition in another of the project's files is still the project's. */
   projectFiles?(): ReadonlySet<string> | undefined;
+  /** The working set of a page-first session: only these source files are collected and analysed (stylesheets always
+   * are); a question about another file grows it first (engine.ts ensureFocus). Undefined reads the whole app. */
+  focus?(): ReadonlySet<string> | undefined;
   /** A declaration from another file that is judged with the ones being judged, because it decides how they are judged
    * (a stylesheet reading a variable the judged file defines). */
   alsoJudged?(declaration: Declaration): boolean;

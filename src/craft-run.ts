@@ -269,7 +269,7 @@ async function carryOverlay(browser: Browser, root: string, base: string): Promi
   } else {
     const { serve } = await import('./session/server.js');
     // page: no discovery file is written, so a server the person runs later isn't refused, and nothing is left behind
-    daemon = await serve({ root, overlay: true, origin: new URL(base).origin, port: 0, page: true });
+    daemon = await serve({ root, overlay: true, origin: new URL(base).origin, port: 0, page: true, pageFirst: true });
   }
   const client = `http://127.0.0.1:${daemon.info.port}/__plumb/client.js`;
   // Before the page's first script: lift React's cap on recorded creation lines, as plumb() does where it is installed.
