@@ -247,7 +247,8 @@ export async function requestsIn(file) {
 // Whose request it is: the outermost frame of the app's own code in its stack (the component, or the hook it called),
 // never a file every component shares (one client that sends every request) or a library's. A bundled frame (Next's
 // chunks) is read through its source map.
-const FRAME = /\(?((?:https?|webpack-internal|file):\/\/[^\s)]+?):(\d+):(\d+)\)?\s*$/;
+// an address may hold brackets of its own (webpack's `webpack-internal:///(app-pages-browser)/./app/x.jsx`)
+const FRAME = /((?:https?|webpack-internal|file):\/\/\S+?):(\d+):(\d+)\)?\s*$/;
 const DEP = /\/node_modules\/|\/\.vite\/deps\/|\/@vite\/|\/@react-refresh|\/__plumb\//;
 const mapped = new Map();
 async function sourceOf(f) {
