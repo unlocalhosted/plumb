@@ -375,7 +375,7 @@ class ShapeView {
     const win = this.#win, doc = win.document, was = [win.scrollX, win.scrollY];
     win.scrollTo({ left: 0, top: 0, behavior: 'instant' });
     let r; try { r = survey(win, win.location.host, { live: true }); } finally { win.scrollTo({ left: was[0], top: was[1], behavior: 'instant' }); }
-    const list = r.roles?.list ?? [], body = list.find((x) => x.name === 'Body');
+    const list = r.roles?.list ?? [], body = list.find((x) => /^(Body|Main text)$/.test(x.name));
     const under = list.filter((x) => x.kind === 'heading' && body && x.size <= body.size * (1 + 1 / 60));
     const stuck = list.filter((x) => x.kind !== 'box' && x.kind !== 'picture' && this.#sizes.get(x.name) && Math.abs(x.size / this.#sizes.get(x.name) - 1) < 1 / 60);
     const names = new Set(under.map((x) => x.name)), rung = [];

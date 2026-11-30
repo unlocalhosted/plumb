@@ -23,6 +23,9 @@
 //     byLook  Map look → role name, so another reading can say what role a thing plays
 
 const LINKS = new Set(['page', 'jump', 'leaves']);
+// Running text: a piece that wraps to a second line, or one long enough to be a sentence (eight words; ours), so a
+// page of short one-line paragraphs still has a body and a page of titles and labels does not
+const SENTENCE = 8;
 // WCAG 2.2, 1.4.3 Contrast (Minimum), read on W3C's Understanding page: text at least 4.5:1, large-scale text 3:1,
 // large meaning 18 point or 14 point bold (24px, or 18.67px at weight 700). Text in an inactive part (disabled, inert)
 // is exempt, as WCAG says. Logotypes are exempt too; the reading cannot tell one, so a wordmark is said with the rest.
@@ -70,19 +73,23 @@ export function roles(texts, boxes = [], pictures = []) {
   const most = (list, key) => { const c = new Map(); for (const x of list) c.set(key(x), (c.get(key(x)) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
   const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
   const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)), ground: most(list, (t) => t.ground),
-    words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + ((t.lines ?? 1) > 1 ? t.words ?? 0 : 0), 0),
+    words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + ((t.lines ?? 1) > 1 || (t.words ?? 0) >= SENTENCE ? t.words ?? 0 : 0), 0),
     contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), needs: needs(list[0]) }));
-  // The body is the text a person reads: of the plain looks, the one carrying the most words in pieces that run to
-  // more than one line. A page with no such text has its body in the plain look carrying the most words at all.
+  // The body is the text a person reads: of the plain looks, the one carrying the most words of running text (pieces
+  // that wrap, or are sentences). A page with none has no body; its main text is the plain look with the most words.
   const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
   const named = sets.map((s) => {
     const kind = s.role === 'heading' ? 'heading' : LINKS.has(s.role) ? 'link' : s.role === 'control' ? 'control' : 'text';
-    const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body ? 'Body' : body && s.size > body.size ? 'Text larger than body' : body && s.size < body.size ? 'Text smaller than body' : 'Text the size of body';
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.find((t) => (t.lines ?? 1) > 1) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive };
+    // A page with no text that runs to a second line has no body, as a designer would say of it: its plain look with
+    // the most words is its main text, and other text is said against that (found by the empirical run: on portfolio
+    // pages of short lines the body was a subtitle)
+    const B = reads.length ? 'body' : 'main text';
+    const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body ? (reads.length ? 'Body' : 'Main text') : body && s.size > body.size ? `Text larger than ${B}` : body && s.size < body.size ? `Text smaller than ${B}` : `Text the size of ${B}`;
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.find((t) => (t.lines ?? 1) > 1 || (t.words ?? 0) >= SENTENCE) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
-  const rank = (r) => (r.kind === 'heading' ? r.level : r.name === 'Body' ? 10 : r.kind === 'text' ? 11 : r.kind === 'link' ? 12 : 13);
+  const rank = (r) => (r.kind === 'heading' ? r.level : /^(Body|Main text)$/.test(r.name) ? 10 : r.kind === 'text' ? 11 : r.kind === 'link' ? 12 : 13);
   const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive })) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
@@ -91,7 +98,7 @@ export function roles(texts, boxes = [], pictures = []) {
   for (const [look, list] of boxLooks) { const name = boxName({ look, field: most(list, (b) => !!b.field), chosen: most(list, (b) => !!b.chosen), choice: most(list, (b) => !!b.choice), role: most(list, (b) => b.role), inner: most(list, (b) => Math.min(b.inner, 2)) }); (boxRoles.get(name) ?? boxRoles.set(name, []).get(name)).push({ look, pieces: list.length, words: list[0].words }); }
   for (const [name, list] of boxRoles) { list.sort((a, b) => b.pieces - a.pieces); out.push({ name, kind: 'box', level: 0, size: 0, weight: 0, pieces: list.reduce((n, x) => n + x.pieces, 0), words: 0, drawn: list[0].words, looks: list.map((x) => ({ look: x.look, pieces: x.pieces, words: x.words })) }); }
   // the pictures, by size: one look is one size (to the pixel) and shape
-  const bodySize = named.find((r) => r.name === 'Body')?.size ?? 16, picLooks = new Map();
+  const bodySize = named.find((r) => /^(Body|Main text)$/.test(r.name))?.size ?? 16, picLooks = new Map();
   for (const p of pictures) { const look = `pic|${Math.round(p.w)}x${Math.round(p.h)}|${p.round ? 'round' : ''}`; (picLooks.get(look) ?? picLooks.set(look, []).get(look)).push(p); }
   const picRoles = new Map();
   for (const [look, list] of picLooks) { const p = list[0], name = pictureName(p, bodySize); (picRoles.get(name) ?? picRoles.set(name, []).get(name)).push({ look, pieces: list.length, w: Math.round(p.w), h: Math.round(p.h), words: `${Math.round(p.w)} by ${Math.round(p.h)}px${p.round ? ', round' : ''}` }); }
