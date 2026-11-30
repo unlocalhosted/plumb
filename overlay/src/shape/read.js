@@ -235,6 +235,8 @@ export function pieces(win, site, seen) {
       if (scrolls(st.overflowX)) inX = true;
       if (scrolls(st.overflowY)) inY = true;
       if (/^inset\(50%/.test(st.clipPath)) return true;
+      // words inside a canvas are what it shows where canvases are not drawn: never on screen here
+      if (e.localName === 'canvas') return true;
       if (st.overflow === 'visible' && st.clipPath === 'none') continue;
       const r = e.getBoundingClientRect(); if (r.width < 3 || r.height < 3) return true;
       if ((cuts(st.overflowX) && (right <= r.left || box.left >= r.right)) || (cuts(st.overflowY) && (bottom <= r.top || box.top >= r.bottom))) return true;
@@ -263,6 +265,11 @@ export function pieces(win, site, seen) {
     // gradient's colours, not their colour: read from it, its stops in order (found by the empirical run, where such a
     // title was said to be invisible)
     const stops = painted(el, st), family = st.fontFamily.split(',')[0].replace(/["']/g, '').trim();
+    // The letters show their fill, which a page can set apart from their colour (Framer paints its links so): the
+    // fill is the ink. Letters with no fill, gradient, outline or shadow are not drawn at all; the words are there for
+    // something else to draw (a canvas effect over them), and are not the page's text.
+    const fill = colour(st.webkitTextFillColor || st.color);
+    if (!stops.length && fill[3] === 0 && !(parseFloat(st.webkitTextStrokeWidth) > 0) && st.textShadow === 'none') continue;
     // how strongly it is drawn: links at half strength beside labels at full are not drawn alike
     let strength = 1; for (let e = el; e && e !== doc.body; e = e.parentElement) strength *= parseFloat(win.getComputedStyle(e).opacity);
     // how far the letters stand off what is behind them (the usual contrast ratio). Only ever used to order pieces.
@@ -273,7 +280,7 @@ export function pieces(win, site, seen) {
     // everything round them (a row faded to half is half as dark)
     // Gradient letters are judged at their weakest stop, where a reader meets them at their faintest (ours)
     const ratio = (ci) => { const a = (ci[3] / 255) * strength, shows = [0, 1, 2].map((k) => ci[k] * a + back[k] * (1 - a)), l1 = lum(shows), l2 = lum(back); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
-    const inks = stops.length ? stops : [colour(st.color)], weakest = inks.reduce((w, c) => (ratio(c) < ratio(w) ? c : w));
+    const inks = stops.length ? stops : [fill], weakest = inks.reduce((w, c) => (ratio(c) < ratio(w) ? c : w));
     const contrast = Math.round(ratio(weakest) * 10) / 10;
     // a mark that travels with it: an icon inside the link or the block, or something the page adds before or after
     // the words (an arrow). Marked and unmarked text are not drawn alike either.
