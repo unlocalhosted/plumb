@@ -208,15 +208,32 @@ export function pieces(win, site, seen) {
     }
     return false;
   };
-  // words kept for a screen reader and cut away from the eye: something round them is clipped down to a dot
-  const unseen = (el) => {
+  // Words no one can see are not the page's text (found by the empirical run, where they were judged for contrast):
+  // words kept for a screen reader, clipped down to a dot; words a part cuts away because they lie wholly outside it
+  // (the far pages of a wide canvas); and words placed where no scrolling reaches, above or left of the page, or past
+  // its edge when the page does not scroll that way (a skip link parked above the window until it is focused). A
+  // part that scrolls keeps its words: they can be scrolled to.
+  const cuts = (v) => v === 'hidden' || v === 'clip', scrolls = (v) => v === 'auto' || v === 'scroll';
+  // the page does not scroll that way when the root cuts it and the body does not scroll instead
+  const html = win.getComputedStyle(doc.documentElement), body = win.getComputedStyle(doc.body);
+  const shut = (a) => (html[a] === 'visible' ? cuts(body[a]) : cuts(html[a]) && !scrolls(body[a])), shutX = shut('overflowX'), shutY = shut('overflowY');
+  const unseen = (el, box) => {
+    const right = box.left + box.width, bottom = box.top + box.height; let fixed = false, inX = false, inY = false;
     for (let e = el; e && e !== doc.body; e = e.parentElement) {
       const st = win.getComputedStyle(e);
+      if (st.position === 'fixed') fixed = true;
+      if (scrolls(st.overflowX)) inX = true;
+      if (scrolls(st.overflowY)) inY = true;
       if (/^inset\(50%/.test(st.clipPath)) return true;
       if (st.overflow === 'visible' && st.clipPath === 'none') continue;
       const r = e.getBoundingClientRect(); if (r.width < 3 || r.height < 3) return true;
+      if ((cuts(st.overflowX) && (right <= r.left || box.left >= r.right)) || (cuts(st.overflowY) && (bottom <= r.top || box.top >= r.bottom))) return true;
     }
-    return false;
+    // where scrolling can take the window: a fixed part stays in the window; the rest is on the page
+    // (a part that scrolls inside it can bring its words anywhere, so only words in no such part are held to the edges)
+    const dx = fixed ? 0 : win.scrollX, dy = fixed ? 0 : win.scrollY;
+    const wide = fixed || shutX ? win.innerWidth : doc.documentElement.scrollWidth, tall = fixed || shutY ? win.innerHeight : doc.documentElement.scrollHeight;
+    return (!inX && (right + dx <= 0 || box.left + dx >= wide)) || (!inY && (bottom + dy <= 0 || box.top + dy >= tall));
   };
   // drawn through a blend with what is behind: the colour the page asks for is not the colour that shows
   const mixed = new Map(), blended = (el) => {
@@ -228,7 +245,7 @@ export function pieces(win, site, seen) {
     const parts = []; let text = '';
     for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) { const r = doc.createRange(); r.selectNodeContents(n); parts.push(r); text += ` ${n.nodeValue.trim()}`; }
     if (!parts.length || !/[\p{L}\p{N}]/u.test(text) || el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
-    const box = inkBox(parts); if (box.width < 3 || box.height < 3 || unseen(el) || blended(el)) continue;
+    const box = inkBox(parts); if (box.width < 3 || box.height < 3 || unseen(el, box) || blended(el)) continue;
     const st = win.getComputedStyle(el), [role, carrier] = roleOf(el), under = lined(el);
     // a carrier with a fill or an outline of its own is a button: its letters are not compared with bare text
     const cs = carrier && win.getComputedStyle(carrier), boxed = cs && (colour(cs.backgroundColor)[3] >= 128 || parseFloat(cs.borderTopWidth) > 0);
