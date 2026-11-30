@@ -372,6 +372,13 @@ export function pooled(site) {
 function siteSheet(site, merged, read, path, list) {
   let out = formatSystem(merged).replace(' * Each value is the one that role uses most on this page. */', ' * Each value is the one that role uses most over all these pages. */');
   const A = site.across, dep = [];
+  // the spacing step each page counts in (section 37): a page counting in another step, or in none, departs
+  const stepOf = (p) => { const sc = p.spacing?.scale; return sc ? `${sc.kind === 'steps' ? `${tenthOf(sc.step)}px steps` : `a ratio of ${tenthOf(sc.step)}`}` : 'no step'; };
+  const byStep = new Map(); for (const p of read) (byStep.get(stepOf(p)) ?? byStep.set(stepOf(p), []).get(stepOf(p))).push(path(p.address));
+  if (byStep.size > 1) dep.push(`their spaces are counted ${byStep.size} ways (${[...byStep].sort((a, b) => b[1].length - a[1].length).map(([w, ps]) => `${w} on ${ps.join(', ')}`).join('; ')})`);
+  // and a page whose root size differs: every rem on it means something else
+  const roots = new Map(); for (const p of read) { const r = p.recipe?.root ?? 16; (roots.get(r) ?? roots.set(r, []).get(r)).push(path(p.address)); }
+  if (roots.size > 1) dep.push(`their root size differs (${[...roots].map(([r, ps]) => `${r}px on ${ps.join(', ')}`).join('; ')}), so a rem is not the same length on each`);
   if (A.scales?.length) dep.push(`their type is counted ${A.scales.length} ways (${A.scales.map((x) => `${x.scale ? (x.scale.kind === 'ratio' ? `a ${x.scale.step} ratio` : `${x.scale.step}px steps`) : 'no scale'} on ${x.pages.map(path).join(', ')}`).join('; ')})`);
   for (const r of A.roles) for (const w of r.ways.slice(1)) dep.push(`${r.name} is ${w.size}px${w.weight >= 600 ? ' bold' : ''} on ${w.pages.map(path).join(', ')}, where the sheet has ${r.ways[0].size}px`);
   // the sheet's own heading levels out of order: a level drawn smaller than the one below it

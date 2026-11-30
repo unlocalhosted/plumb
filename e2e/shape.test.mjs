@@ -355,6 +355,15 @@ test('--tokens writes the system as a W3C Design Tokens file, with roles pointin
   assert.deepEqual(d.color.text.$value, { colorSpace: 'srgb', components: [0.11, 0.122, 0.141], hex: '#1c1f24' });
 });
 
+test('the site sheet names pages whose root size differs, since a rem is not the same length on each', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', url, 'site-a', 'scale', '--system']);
+  assert.equal(r.code, 0, r.stderr);
+  // the departure names each root with its page (the words round it are not held)
+  const dep = r.stdout.split('\n').find((l) => l.includes('Departures')) ?? '';
+  assert.match(dep, /16px on \/site-a/); assert.match(dep, /17\.6px on \/scale/);
+});
+
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {
   const url = await serve(t);
   const r = await shape(['--url', `${url}empty`]);
