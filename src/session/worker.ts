@@ -435,7 +435,13 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
     const location = jsxLocation(file, text, line, column);
     if (!location) throw new UsageError('Source position does not identify an authored JSX element.');
     computed.configure(state.shared<LoadedConfig>('config')?.value.classHelpers);
-    const trace = computed.trace(file, location.start);
+    // the files it imports come from the resolved import graph; listing them by parsing each one again cost most of
+    // every question on a large app (state.importClosure)
+    // its listing hit the import-hops limit, and a limited trace answers nothing: 159 of 230 questions on Twenty's
+    // people page came back empty; from the graph, none did and 40 names were placed instead of 18 (2026-11-30)
+    const trace = computed.trace(file, location.start, { imports: false });
+    let closure: Set<string> | undefined;
+    const imports = () => closure ??= new Set(state.importClosure(file));
     const tokens = [...new Set((params.classes as string).split(/\s+/).filter(Boolean))];
     const byToken = (sites: Site[]) => group(sites, s => s.text);
     const result: Omit<ClassesResult, 'revision'> = { file, line, column, classes: [], unattributed: [], limited: trace.limited ? tokens : [], limits: trace.limits };
@@ -449,8 +455,9 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
       let sites = direct.get(token) ?? [];
       if (!sites.length) sites = (fallback.get(token) ?? []).filter(site => site.file === file);
       if (!sites.length) {
-        const imported = trace.imports.flatMap(path => authoredClasses(path).get(token) ?? []);
-        sites = [...new Map([...fallback.get(token) ?? [], ...imported].filter(site => trace.imports.includes(site.file)).map(site => [classSiteKey(site), site])).values()];
+        const reached = imports();
+        const imported = [...reached].flatMap(path => authoredClasses(path).get(token) ?? []);
+        sites = [...new Map([...fallback.get(token) ?? [], ...imported].filter(site => reached.has(site.file)).map(site => [classSiteKey(site), site])).values()];
       }
       if (!sites.length) { result.unattributed.push(token); continue; }
       const candidates: ClassesResult['classes'][number]['sites'] = [];

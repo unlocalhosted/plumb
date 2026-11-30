@@ -290,7 +290,7 @@ export class ComputedClasses {
     };
     walk(fn.body);
   }
-  trace(file: string, start?: number): { sites: Site[]; imports: string[]; limited: boolean; limits: ClassTraceLimit[] } {
+  trace(file: string, start?: number, { imports: listImports = true }: { imports?: boolean } = {}): { sites: Site[]; imports: string[]; limited: boolean; limits: ClassTraceLimit[] } {
     // Complete the bounded evaluation; elapsed time must never alter evidence.
     this.steps = 0; this.limits.clear();
     this.importDepths = new Map([[file, 0]]);
@@ -307,7 +307,7 @@ export class ComputedClasses {
         seen.add(next.file); imports.push(next.file); visit(next, depth + 1);
       }
     };
-    if (source && start !== undefined) visit(source, 1);
+    if (source && start !== undefined && listImports) visit(source, 1);
     return { sites: [...sites.values()], imports, limited: this.limited, limits: [...this.limits].sort() };
   }
   /** Distinguish literal spelling from collector usage aliases with equal text. */

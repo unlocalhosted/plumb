@@ -356,6 +356,21 @@ export class WarmState implements AnalysisRuntime {
       for (const target of this.dependencyEdges.get(source) ?? []) if (!queued.has(target) && queue.length < 20_000) { queued.add(target); queue.push(target); }
     }
   }
+  /** The files `file` imports, directly or through others, at most `hops` imports away, from the edges the component
+   * graph already resolved (no parsing). A classes question used to parse this whole closure again to list it: on
+   * Twenty's people page that was 37 of 51 s for 60 questions (2026-11-30). */
+  importClosure(file: string, hops = 6): string[] {
+    const depth = new Map([[file, 0]]), queue = [file], out: string[] = [];
+    for (let i = 0; i < queue.length; i++) {
+      const source = queue[i]!, at = depth.get(source)!;
+      if (at >= hops) continue;
+      if (!this.dependencyEdges.has(source)) this.readEdges(source);
+      // only through collected files: they are the ones with authored classes, and a library's file has no edges yet,
+      // so reaching one meant parsing it in full right then
+      for (const target of this.dependencyEdges.get(source) ?? []) if (!depth.has(target) && this.collection.slices.has(target)) { depth.set(target, at + 1); queue.push(target); out.push(target); }
+    }
+    return out;
+  }
   /** One file's import edges, recorded with its consumers; false when it cannot be read. */
   private readEdges(source: string): boolean {
     let text = this.collection.programs.get(source)?.text; if (text === undefined) try { text = readFileSync(source, 'utf8'); } catch { return false; }
