@@ -448,7 +448,7 @@ export function formatSystem(data) {
       // line height as a ratio of the size, letter spacing in em: both follow the size wherever the role is used
       if (lead) textLines.push(`  --${s}-line-height: ${+(lead / size).toFixed(3)};  /* ${px(lead)} */`);
       if (Math.abs(track) >= 0.05) textLines.push(`  --${s}-letter-spacing: ${+(track / size).toFixed(3)}em;  /* ${px(track)} */`);
-      textLines.push(`  --${s}-color: ${colourOf(ink, s, x.kind === 'link' ? 'link' : x.kind === 'heading' ? 'heading' : 'text', k ? l.pieces : x.words)};`);
+      textLines.push(`  --${s}-color: ${colourOf(ink, s, x.kind === 'link' ? 'link' : x.kind === 'heading' ? 'heading' : 'text', k ? l.pieces : x.words)};${l.contrast ? `  /* ${l.contrast}:1 on its ground${l.inactive ? ', in parts that are switched off' : l.contrast < l.needs ? `, under the ${l.needs}:1 text this size needs` : ''} */` : ''}`);
     });
   }
   // spaces
@@ -514,6 +514,9 @@ export function formatSystem(data) {
   }
   out.push('}', '');
   for (const [, c] of palette) for (let k = 0; k < out.length; k++) out[k] = out[k].split(c.key).join(c.name);
+  // text drawn fainter than WCAG 1.4.3 asks, role by role
+  const faint = text.filter((x) => x.faint > 0);
+  if (faint.length) out.push(`/* Under the contrast text needs (WCAG 2.2, 1.4.3: 4.5:1, or 3:1 at 24px or 18.67px bold): ${faint.map((x) => `${x.name.toLowerCase()}, ${x.faint} of ${x.pieces} pieces`).join('; ')}. A wordmark is exempt; the reading cannot tell one. */`);
   // how much of the page these cover, and what is off them
   const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || l.pieces >= STYLE ? l.pieces ?? 0 : 0), 0), 0);
   out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);

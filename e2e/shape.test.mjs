@@ -94,6 +94,10 @@ ${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch o
   '/loading': `<!doctype html><meta charset="utf-8"><title>loading</title><body style="margin:0;font:16px/24px system-ui">
 <div role="status" id="wait">Loading…</div>
 <script>setTimeout(() => { document.getElementById('wait').remove(); document.body.insertAdjacentHTML('beforeend', '<main style="max-width:680px;margin:48px auto;padding:0 24px"><h1>Shipping, without the spreadsheet</h1>${BODY.map((w) => `<p>${w}</p>`).join('')}</main>'); }, 2500);</script></body>`,
+  // notes drawn too faint to read, and a switched-off button drawn as faint, which WCAG exempts
+  '/faint': `<!doctype html><meta charset="utf-8"><title>faint</title>
+<style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} small{display:block;font-size:13px;color:#aaa;margin:0 0 16px} button{font:14px system-ui;color:#aaa;background:none;border:0;padding:0;margin:0 0 8px;display:block}</style>
+<main><h1>Shipping, without the spreadsheet</h1>${BODY.slice(0, 3).map((w) => `${para(w)}<small>Updated this week.</small>`).join('')}${['Export', 'Archive', 'Share'].map((w) => `<button disabled>${w}</button>`).join('')}</main>`,
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -299,6 +303,16 @@ test('a page that says it is still loading is waited for, not read as the page',
   const r = await run('node', [cli, 'shape', '--url', `${url}loading`, '--json'], { cwd: repo, env: process.env, timeout: 150000 });
   const d = JSON.parse(r.stdout);
   assert.ok(d.roles.list.some((x) => x.name === 'Heading 1'), JSON.stringify(d.roles.list.map((x) => x.name)));
+});
+
+test('text drawn under the contrast WCAG asks is said by role, and switched-off parts are not counted', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', `${url}faint`, '--system']);
+  assert.equal(r.code, 0, r.stderr);
+  // the three notes, #aaa on white, are 2.3:1 where 13px text needs 4.5:1; the buttons are as faint and disabled
+  assert.match(r.stdout, /Under the contrast text needs[^*]*3 of 3 pieces/);
+  assert.match(r.stdout, /switched off/);
+  assert.doesNotMatch(r.stdout, /Under the contrast text needs[^*]*control/i);
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

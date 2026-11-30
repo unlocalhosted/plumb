@@ -248,7 +248,10 @@ export function pieces(win, site, seen) {
     let back = [255, 255, 255, 255];
     for (let e = el; e; e = e.parentElement) { const c = colour(win.getComputedStyle(e).backgroundColor); if (c[3] >= 128) { back = c; break; } }
     const lum = (c) => { const [r, g, b2] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b2; };
-    const l1 = lum(colour(st.color)), l2 = lum(back), contrast = Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10;
+    // the letters as they show: their colour laid over what is behind them by their own alpha and the opacity of
+    // everything round them (a row faded to half is half as dark)
+    const ci = colour(st.color), a = (ci[3] / 255) * strength, shows = [0, 1, 2].map((k) => ci[k] * a + back[k] * (1 - a));
+    const l1 = lum(shows), l2 = lum(back), contrast = Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10;
     // What the page's markup says the text is: a heading, at a level (section 24). Only plain text is a heading here:
     // a link inside a heading does what a link does, and its level is still kept.
     const hd = el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]'), level = hd ? Number(hd.getAttribute('aria-level')) || Number(hd.localName.slice(1)) || 2 : 0;
@@ -256,7 +259,7 @@ export function pieces(win, site, seen) {
     // and how many lines it runs to, from its letters' height: kept beside the look, not in it, so looks compare as before
     const fs = parseFloat(st.fontSize) || 16, leading = st.lineHeight === 'normal' ? fs * 1.2 : parseFloat(st.lineHeight) || fs * 1.2, tracking = st.letterSpacing === 'normal' ? 0 : parseFloat(st.letterSpacing) || 0;
     const lines = Math.max(1, Math.round(box.height / leading));
-    rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, leading, tracking, lines, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast, ground: hex(back),
+    rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, leading, tracking, lines, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast, ground: hex(back), inactive: !!el.closest('[disabled], [aria-disabled="true"], [inert]'),
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
