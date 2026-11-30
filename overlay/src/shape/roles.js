@@ -26,6 +26,11 @@ const LINKS = new Set(['page', 'jump', 'leaves']);
 // Running text: a piece that wraps to a second line, or one long enough to be a sentence (eight words; ours), so a
 // page of short one-line paragraphs still has a body and a page of titles and labels does not
 const SENTENCE = 8;
+// Running text is read at reading size. Butterick's Practical Typography (point size): body text on the web is 15 to
+// 25px. A browser draws its top heading at 2em, 32px; text that large or larger is display text, however many words
+// it has (found by the empirical run: a ten-word statement at 75px was named the body)
+const DISPLAY = 32;
+const runs = (t) => t.size < DISPLAY && ((t.lines ?? 1) > 1 || (t.words ?? 0) >= SENTENCE);
 // WCAG 2.2, 1.4.3 Contrast (Minimum), read on W3C's Understanding page: text at least 4.5:1, large-scale text 3:1,
 // large meaning 18 point or 14 point bold (24px, or 18.67px at weight 700). Text in an inactive part (disabled, inert)
 // is exempt, as WCAG says. Logotypes are exempt too; the reading cannot tell one, so a wordmark is said with the rest.
@@ -73,7 +78,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const most = (list, key) => { const c = new Map(); for (const x of list) c.set(key(x), (c.get(key(x)) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
   const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
   const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)), ground: most(list, (t) => t.ground),
-    words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + ((t.lines ?? 1) > 1 || (t.words ?? 0) >= SENTENCE ? t.words ?? 0 : 0), 0),
+    words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + (runs(t) ? t.words ?? 0 : 0), 0),
     contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), needs: needs(list[0]) }));
   // The body is the text a person reads: of the plain looks, the one carrying the most words of running text (pieces
   // that wrap, or are sentences). A page with none has no body; its main text is the plain look with the most words.
@@ -85,7 +90,7 @@ export function roles(texts, boxes = [], pictures = []) {
     // pages of short lines the body was a subtitle)
     const B = reads.length ? 'body' : 'main text';
     const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body ? (reads.length ? 'Body' : 'Main text') : body && s.size > body.size ? `Text larger than ${B}` : body && s.size < body.size ? `Text smaller than ${B}` : `Text the size of ${B}`;
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.find((t) => (t.lines ?? 1) > 1 || (t.words ?? 0) >= SENTENCE) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive };
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
