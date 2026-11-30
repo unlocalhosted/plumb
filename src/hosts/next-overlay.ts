@@ -1,3 +1,4 @@
+import '../native-memory.js';
 import { createElement, Fragment } from 'react';
 import type { ReactElement } from 'react';
 import { state } from './next-state.js';

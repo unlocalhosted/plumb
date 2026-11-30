@@ -1,3 +1,4 @@
+import './native-memory.js';
 // The kept page server's own process, started by page-server.ts keptServer: node page-server-main.js <root> <origin>
 import { runKeptServer } from './page-server.js';
 

@@ -1,3 +1,5 @@
+import '../native-memory.js';
+import { threadLimits } from '../native-memory.js';
 import { migrationNotice } from '../paths.js';
 import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
@@ -50,7 +52,7 @@ export class Session extends EventEmitter {
   }
   /** Start a coordinator thread. Its messages count only while it is the Session's current thread. */
   private start(): Extract<Life, { kind: 'starting' }> {
-    const worker = new Worker(new URL('./coordinator.js', import.meta.url), { workerData: { ...this.options, root: this.root } });
+    const worker = new Worker(new URL('./coordinator.js', import.meta.url), { workerData: { ...this.options, root: this.root }, resourceLimits: threadLimits() });
     const current = () => (this.life.kind === 'starting' || this.life.kind === 'ready') && this.life.worker === worker;
     const ready = new Promise<void>((done, reject) => {
       worker.on('message', message => {

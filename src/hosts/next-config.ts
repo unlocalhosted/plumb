@@ -1,3 +1,4 @@
+import '../native-memory.js';
 import type { NextConfig } from 'next';
 import { fileURLToPath } from 'node:url';
 import { writeNextHost } from './next-host.js';

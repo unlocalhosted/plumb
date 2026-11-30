@@ -1,3 +1,4 @@
+import '../native-memory.js';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Session } from './engine.js';
 import { errorMessage, UsageError } from '../errors.js';

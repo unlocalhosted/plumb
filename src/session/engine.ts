@@ -1,3 +1,6 @@
+import { threadLimits } from '../native-memory.js';
+import { getHeapStatistics } from 'node:v8';
+import { resolverCount } from '../collect/resolved.js';
 import { environment, stateDirectory, statePath, configurationNames, isLedgerPath, cacheDirectory, ignoreCache, buildId } from '../paths.js';
 import { resolutionsChanged } from '../collect/resolved.js';
 import { importSignature } from '../collect/entries.js';
@@ -341,7 +344,7 @@ export class Session extends EventEmitter {
   private async start(): Promise<void> {
     if (this.closed) throw new UsageError('Session is closed. Start a new session.');
     const inventory = this.directories.size ? this.retainedFiles() : undefined;
-    const worker = this.worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: { ...this.options, root: this.root, inventory } });
+    const worker = this.worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: { ...this.options, root: this.root, inventory }, resourceLimits: threadLimits() });
     this.lost = undefined;
     await new Promise<void>((resolveReady, rejectReady) => {
       worker.on('message', message => {
@@ -489,7 +492,12 @@ export class Session extends EventEmitter {
       this.patternsDirty = false;
     }
   }
+  /** A scan's texts are kept only while it runs (it compares the import lines of what changed); kept across scans,
+   * every module the first scan read stayed in memory: 107 million characters on Twenty (2026-11-30). */
   private async scan(initial = false, query?: string[], full = false): Promise<string[]> {
+    try { return await this.scanOnce(initial, query, full); } finally { this.sourceTexts.clear(); }
+  }
+  private async scanOnce(initial = false, query?: string[], full = false): Promise<string[]> {
     if (this.closed) return [];
     const local = query !== undefined && !initial && !full;
     // Dependency closures are query inputs, not startup inventory. Expanding
@@ -518,7 +526,8 @@ export class Session extends EventEmitter {
     const changed: string[] = [];
     // Full reports reconcile the inventory; targeted reads always stat their
     // known analysis inputs, equally with native, polling or disabled watchers.
-    await Promise.all([...paths].map(async path => {
+    // a bounded number of files at a time: all 25,072 of Twenty's at once held every file's buffer and text together
+    await eachAtMost([...paths], 64, async path => {
       const old = this.hashes.get(path), previousStamp = this.stamps.get(path);
       let hash: string | undefined;
       try {
@@ -541,7 +550,7 @@ export class Session extends EventEmitter {
       }
       if (hash === undefined) { this.hashes.delete(path); this.sourceTexts.delete(path); this.patternFiles.delete(path); } else this.hashes.set(path, hash);
       if (hash !== old) changed.push(path);
-    }));
+    });
     if (!local) this.selectAnalysisInputs();
     if (initial) return [];
     if (!changed.length) { if (this.failure) throw this.failure; return []; }
@@ -2411,7 +2420,8 @@ export class Session extends EventEmitter {
     });
   }
   health() {
-    return Promise.resolve({ ...this.healthSnapshot, ...(this.kept ? { kept: this.kept } : {}), ...(this.warm ? { warm: (({ table: _table, ...said }) => said)(this.warm) } : {}), work: { ...this.healthSnapshot.work, reconciliations: this.reconciliations, recipeIndexes: this.recipeIndexes }, status: this.failure ? 'invalid' : 'ready', root: this.root,
+    if (environment('MEMORY') !== undefined) (globalThis as { gc?: () => void }).gc?.(); // with --expose-gc, the live floor
+    return Promise.resolve({ ...this.healthSnapshot, ...(this.kept ? { kept: this.kept } : {}), ...(this.warm ? { warm: (({ table: _table, ...said }) => said)(this.warm) } : {}), work: { ...this.healthSnapshot.work, reconciliations: this.reconciliations, recipeIndexes: this.recipeIndexes }, ...(environment('MEMORY') !== undefined ? { engineMemory: process.memoryUsage(), engineV8: (({ total_physical_size, malloced_memory, peak_malloced_memory, external_memory }) => ({ total_physical_size, malloced_memory, peak_malloced_memory, external_memory }))(getHeapStatistics()), engineHeld: { resolvers: resolverCount(environment('MEMORY_CLEAR') === '1'), sourceTexts: [...this.sourceTexts.values()].reduce((n, t) => n + t.length, 0), hashes: this.hashes.size, stamps: this.stamps.size, dependencies: this.dependencies.size } } : {}), status: this.failure ? 'invalid' : 'ready', root: this.root,
       ...(this.outsideSources.size ? { outsideSource: [...this.outsideSources].filter(file => !this.sourceFiles.has(file)) } : {}),
       revision: this.revision, pid: process.pid, rss: process.memoryUsage().rss,
       ...(this.failure ? { diagnostic: this.failure.message, needs: this.failure instanceof UsageError ? 'edit' : 'retry',
@@ -2462,3 +2472,9 @@ export class Session extends EventEmitter {
   }
 }
 export const createSession = Session.create;
+
+/** `run` over every item, at most `limit` at once. */
+async function eachAtMost<T>(items: T[], limit: number, run: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => { while (next < items.length) await run(items[next++]!); }));
+}

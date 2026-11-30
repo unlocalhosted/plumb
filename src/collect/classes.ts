@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { profileProgress } from '../profile.js';
 import { unreadable } from '../diagnostics.js';
 import type { Finding } from '../report.js';
-import { parseSync, rawTransferSupported, visitorKeys } from 'oxc-parser';
+import { parseSync, visitorKeys } from 'oxc-parser';
 import { intern } from './strings.js';
 import type { Node, Program } from 'oxc-parser';
 import type { ResolverFactory } from 'oxc-resolver';
@@ -48,7 +48,9 @@ type LazyBinding = () => Binding | null;
 type Scope = Map<string, Binding | LazyBinding | null>;
 // The installed oxc runtime supports this experimental option; its .d.ts omits it.
 // Fall back to JSON transfer on platforms that cannot allocate raw-transfer buffers.
-const parserOptions = { preserveParens: false, experimentalRawTransfer: rawTransferSupported() };
+// No raw transfer: its buffers are reused and keep every page they ever touched, about 1.8 GB on Twenty (a session
+// held 3.35-3.42 GB with it, 1.57-1.60 GB without, sampled for a minute after start-up; start-up 37 s against 42 s)
+const parserOptions = { preserveParens: false };
 const typeOnlyKeys = new Set(['typeAnnotation', 'typeParameters', 'typeArguments', 'returnType', 'superTypeArguments', 'implements']);
 
 function children(node: Node): Node[] {

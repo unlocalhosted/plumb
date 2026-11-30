@@ -476,14 +476,19 @@ export function createHandler(session: Session | Promise<Session>, options: Hand
     const protocol = 'encrypted' in request.socket && request.socket.encrypted ? 'https:' : 'http:';
     try { url = new URL(request.url ?? '/', protocol + '//127.0.0.1'); url.protocol = protocol; }
     catch { response.writeHead(400); response.end(JSON.stringify({ error: 'Request URL must be valid.', code: 'bad-request' })); return; }
+    const arrived = performance.now();
     void route({ url, method: request.method ?? 'GET', peerAddress: request.socket.remoteAddress,
       header: name => { const value = request.headers[name]; return typeof value === 'string' ? value : undefined; }, body: request,
     }).then(result => {
       if (!result) { if (next) next(); else { response.writeHead(404); response.end(); } return; }
       response.writeHead(result.status, result.headers); response.end(result.body);
+      // PLUMBER_TIME=1: each question's time in this server, from its arrival to its answer (how a page's wait splits
+      // between the server and everything before it: the browser's queue, the host's own middleware)
+      if (timing) process.stderr.write(`time serve ${url.pathname.replace(/^.*\/__plumb\//, '')} ${Math.round(performance.now() - arrived)} @${(arrived / 1000).toFixed(1)}\n`);
     });
   };
 }
+const timing = !!process.env.PLUMBER_TIME;
 
 /** Web Request/Response adapter for App Router and other Fetch-compatible hosts. */
 export function createWebHandler(session: Session | Promise<Session>, options: WebHandlerOptions = {}): (request: Request) => Promise<Response> {

@@ -1,3 +1,4 @@
+import '../native-memory.js';
 import { state } from './next-state.js';
 import { nextHost } from './next-host.js';
 import type { SessionOptions } from '../session/index.js';

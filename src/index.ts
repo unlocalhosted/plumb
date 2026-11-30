@@ -1,3 +1,4 @@
+import './native-memory.js';
 import type { AnalysisRuntime } from './session/runtime.js';
 import { stat } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';

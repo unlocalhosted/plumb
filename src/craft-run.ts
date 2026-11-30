@@ -295,6 +295,17 @@ async function carryOverlay(browser: Browser, root: string, base: string): Promi
  * A proof run (docs/briefs/new-check.md §6a): every page this run opens is judged without the named checks, and the
  * errors checks throw are kept (overlay/src/craft.js reads globalThis.__plumbProof).
  */
+/**
+ * Every page this run opens says it is a page check's (globalThis.__plumbCheck): what only a person sees, the dock's
+ * readiness list, is not asked for. Its answer needs the whole-app report, and while that was built every question the
+ * read asked waited behind it (33 s inside Twenty's dev server, 2026-11-30).
+ */
+function headlessRun(browser: Browser): void {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript('globalThis.__plumbCheck = true;'); return context; };
+  browser.newPage = async (options = {}) => { const context = await browser.newContext(options), page = await context.newPage(); page.once('close', () => { context.close().catch(() => {}); }); return page; };
+}
+
 function proofRun(browser: Browser, without: string[], only: string[] = []): void {
   const script = `globalThis.__plumbProof = { without: ${JSON.stringify(without)}, only: ${JSON.stringify(only)}, thrown: [] };`;
   const newContext = browser.newContext.bind(browser);
@@ -317,6 +328,7 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
       stopOwn = await timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base));
     }
     if (options.proof || options.only?.length) proofRun(browser, options.proof?.without ?? [], options.only);
+    headlessRun(browser);
     for (const route of options.routes) {
       const url = new URL(route, base).href;
       // motion on: a page loaded with reduced motion hides every animation from every rule

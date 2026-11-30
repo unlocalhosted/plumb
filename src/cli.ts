@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import './native-memory.js';
 import { onboardingPage } from './flags.js';
 import { printWith, runnable, runnerOf } from './runner.js';
 import { migrationNotice, statePath } from './paths.js';

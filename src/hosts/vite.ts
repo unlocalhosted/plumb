@@ -1,3 +1,4 @@
+import '../native-memory.js';
 import type { ModuleNode, Plugin, ViteDevServer } from 'vite';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';

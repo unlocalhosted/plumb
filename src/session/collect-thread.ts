@@ -1,3 +1,4 @@
+import '../native-memory.js';
 import { parentPort, workerData } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { collectClasses } from '../collect/classes.js';

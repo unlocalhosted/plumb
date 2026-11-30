@@ -1,8 +1,6 @@
+import { importSpecifiers } from './collect/import-lexer.js';
 import { readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { parseSync } from 'oxc-parser';
-import { moduleImports } from './collect/modules.js';
-import type { ModuleImport } from './collect/modules.js';
 import { projectModules } from './session/modules.js';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { appTailwindEntry } from './collect/entries.js';
@@ -149,9 +147,9 @@ function defaultSelection(root: string, files: string[]): string[] {
   for (let index = 0; index < queue.length; index++) {
     const file = queue[index]!, text = read(file);
     if (text === undefined) continue;
-    let edges: ModuleImport[];
-    try { edges = moduleImports(parseSync(file, text).module, text); } catch { continue; }
-    for (const edge of edges) {
+    // its import paths only, read without a parse (collect/import-lexer.ts: parsing all of Twenty for this alone lifted
+    // the process by 1.85 GB)
+    for (const edge of importSpecifiers(text).map(specifier => ({ specifier }))) {
       const target = resolveModule(file, edge.specifier)?.path ?? (edge.specifier.startsWith('.') ? resolve(dirname(file), edge.specifier) : undefined);
       if (target === undefined || !hidden.has(target) || reached.has(target)) continue;
       reached.add(target);

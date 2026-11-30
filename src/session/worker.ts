@@ -1,3 +1,7 @@
+import '../native-memory.js';
+import { memorySteps } from '../profile.js';
+import { resolverCount } from '../collect/resolved.js';
+import { getHeapStatistics, serialize } from 'node:v8';
 import { isLedgerPath } from '../paths.js';
 import { resolutions } from '../collect/resolved.js';
 import { environment } from '../paths.js';
@@ -552,7 +556,7 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
     // what every import resolved to goes with it, for the receipt
     return { done: true, ...stats, packMs: Math.round(job.worked), longestMs: Math.round(job.longest), slices: job.slices, ms: Math.round(performance.now() - job.started), resolutions: resolutions() };
   }
-  if (method === 'health') return { status: 'ready', root: options.root, revision, pid: process.pid, rss: process.memoryUsage().rss, caches: state.caches, work: { fullReports, fullIndexes, localAnalyses }, wholeApp: raw && !dirty ? 'ready' : building ? 'building' : 'when asked', ...(environment('PROFILE') === '1' ? { profile: performance.getEntriesByType('measure').map(p => [p.name, p.duration]) } : {}) };
+  if (method === 'health') return { status: 'ready', root: options.root, revision, pid: process.pid, rss: process.memoryUsage().rss, caches: state.caches, work: { fullReports, fullIndexes, localAnalyses }, wholeApp: raw && !dirty ? 'ready' : building ? 'building' : 'when asked', ...(environment('MEMORY') ? { memory: memorySizes() } : {}), ...(environment('PROFILE') === '1' ? { profile: performance.getEntriesByType('measure').map(p => [p.name, p.duration]) } : {}) };
   if (method === 'try') {
     await quiet();
     const result = (await analyze({ ...options, ...(params.verbose === undefined ? {} : { verbose: params.verbose as boolean }), ledger: false }, { text: params.code as string, ...(params.lang ? { lang: params.lang as 'tsx' | 'css' } : {}), ...(params.as ? { as: params.as as string } : {}) }, state)).report;
@@ -567,6 +571,31 @@ function enqueue<T>(run: () => Promise<T>): Promise<T> {
   const next = queue.then(run);
   queue = next.then(() => undefined, () => undefined);
   return next;
+}
+/** PLUMBER_MEMORY=1 only (in health): what the analysis thread keeps, by field, as the bytes each would take serialized (an
+ * estimate of its share, not its exact heap size); fields holding functions are measured an entry or a field down. */
+function memorySizes(): object {
+  const size = (value: unknown, depth = 0): number | string => {
+    try { return serialize(value).length; }
+    catch {
+      if (depth > 2 || value === null || typeof value !== 'object') return 0;
+      let total = 0;
+      const parts = value instanceof Map ? [...value.values()] : value instanceof Set ? [...value] : Array.isArray(value) ? value : Object.values(value);
+      for (const part of parts) { const n = size(part, depth + 1); if (typeof n === 'number') total += n; }
+      return total;
+    }
+  };
+  (globalThis as { gc?: () => void }).gc?.(); // with --expose-gc, what is measured is what is live
+  const resolvers = resolverCount(environment('MEMORY_CLEAR') === '1');
+  const use = process.memoryUsage();
+  const v8s = getHeapStatistics();
+  const out: Record<string, unknown> = { v8: { physical: v8s.total_physical_size, malloced: v8s.malloced_memory, peakMalloced: v8s.peak_malloced_memory, external: v8s.external_memory }, steps: memorySteps, resolvers, heap: use.heapUsed, heapTotal: use.heapTotal, external: use.external, arrayBuffers: use.arrayBuffers };
+  if (environment('MEMORY') === 'fields') for (const [key, value] of Object.entries(state)) {
+    if (value && typeof value === 'object' && ['collection', 'judgement', 'componentMemory', 'compiler'].includes(key)) {
+      for (const [inner, part] of Object.entries(value)) out[`${key}.${inner}`] = size(part);
+    } else out[key] = size(value);
+  }
+  return out;
 }
 parentPort!.on('message', ({ id, method, params }) => {
   waiting++;

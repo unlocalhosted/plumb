@@ -1,3 +1,4 @@
+import { threadLimits } from '../native-memory.js';
 import { profileDuration } from '../profile.js';
 import { environment } from '../paths.js';
 import { parseSync } from 'oxc-parser';
@@ -179,14 +180,15 @@ type Collected = { value: Awaited<ReturnType<typeof collectClasses>>; specifiers
  * function in the config) keep the one thread. */
 const THREADS_FROM = 400;
 function collectOnThreads(files: string[], config: PlumbConfig): { get(file: string): Promise<Collected | undefined>; stop(): void } | undefined {
-  const count = Math.min(4, Math.max(0, availableParallelism() - 2));
+  // two at most: with four, Twenty's start-up peaked at 3.1 GB against 2.7 GB with none, and started no faster (2026-11-30)
+  const count = Math.min(2, Math.max(0, availableParallelism() - 2));
   if (files.length < THREADS_FROM || count < 2 || environment('COLLECT_THREADS') === '0') return undefined;
   try { structuredClone(config.classHelpers ?? []); } catch { return undefined; }
   const waiting = new Map<string, { promise: Promise<Collected | undefined>; resolve: (value: Collected | undefined) => void }>();
   for (const file of files) { let resolve!: (value: Collected | undefined) => void; const promise = new Promise<Collected | undefined>(r => { resolve = r; }); waiting.set(file, { promise, resolve }); }
   const workers = Array.from({ length: count }, (_, i) => {
     const share = files.filter((_, at) => at % count === i);
-    const worker = new Worker(new URL('./collect-thread.js', import.meta.url), { workerData: { files: share, classHelpers: config.classHelpers ?? [] } });
+    const worker = new Worker(new URL('./collect-thread.js', import.meta.url), { workerData: { files: share, classHelpers: config.classHelpers ?? [] }, resourceLimits: threadLimits() });
     // an answer that doesn't come (an error, a thread that stopped) is collected here instead
     worker.on('message', (message: { file: string; value?: Collected['value']; specifiers?: string[]; error?: string }) => waiting.get(message.file)?.resolve(message.value ? { value: message.value, specifiers: message.specifiers } : undefined));
     const settle = () => { for (const file of share) waiting.get(file)?.resolve(undefined); };

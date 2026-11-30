@@ -188,6 +188,9 @@ export class Readiness {
 
   // Read (or re-read) the engine's account. Called when the server becomes ready and after a fix lands.
   async read() {
+    // a page check's headless page (craft-run.ts headlessRun): nobody sees this list, and its answer waits for the
+    // whole-app report, which held up every question the check's read asked
+    if (globalThis.__plumbCheck) return;
     if (!this.#send('read')) return;
     const run = this.#run;
     // The page is the evidence for one row: whether any element carries a source stamp. The host says whether it

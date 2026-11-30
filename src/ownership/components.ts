@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { profileProgress } from '../profile.js';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { parseSync, rawTransferSupported, visitorKeys } from 'oxc-parser';
+import { parseSync, visitorKeys } from 'oxc-parser';
 import type { Node, Program } from 'oxc-parser';
 import type { ResolverFactory } from 'oxc-resolver';
 import { tracked } from '../collect/resolved.js';
@@ -81,7 +81,9 @@ export interface ComponentGraph {
   fingerprintClasses: Map<ComponentIdentity, string[]>;
   sourceTokens: Map<string, { classes: Set<string>; variables: Set<string> }>;
 }
-const parserOptions = { preserveParens: false, experimentalRawTransfer: rawTransferSupported() };
+// No raw transfer: its buffers are reused and keep every page they ever touched, about 1.8 GB on Twenty (a session
+// held 3.35-3.42 GB with it, 1.57-1.60 GB without, sampled for a minute after start-up; start-up 37 s against 42 s)
+const parserOptions = { preserveParens: false };
 const typeEdges = new Set(['typeAnnotation', 'typeParameters', 'typeArguments', 'returnType', 'superTypeArguments', 'implements']);
 function children(node: Node, types = false): Node[] {
   const result: Node[] = [], record = node as unknown as Record<string, unknown>;

@@ -10,8 +10,16 @@ import { intern } from './strings.js';
 const tables = new Map<string, Map<string, string | null>>();
 
 /** A resolver whose answers are remembered. Use it wherever the analysis resolves an import. */
+/** Every resolver made, held weakly: PLUMBER_MEMORY counts them (each keeps its own native cache of the disk). */
+const made = new Set<WeakRef<ResolverFactory>>();
+export function resolverCount(clear = false): number {
+  let alive = 0;
+  for (const ref of made) { const r = ref.deref(); if (!r) { made.delete(ref); continue; } alive++; if (clear) r.clearCache(); }
+  return alive;
+}
 export function tracked(options: NapiResolveOptions): ResolverFactory {
   const resolver = new ResolverFactory(options), kind = JSON.stringify(options);
+  made.add(new WeakRef(resolver));
   let table = tables.get(kind);
   if (!table) tables.set(kind, table = new Map());
   const answers = table, ask = resolver.resolveFileSync.bind(resolver);
