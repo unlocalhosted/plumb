@@ -9411,6 +9411,24 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   `--changed` already saved.
 - **Open:** the map covers browser and host files; CLI files still go by area. It is refreshed only by a recorded run.
 
+### 17. Every state of a component, driven and judged (2026-11-30)
+
+- **The itch:** "Yes, every state": the first triaged direction. sm knows each state a component can reach; plumber
+  judges what a person sees. Drive the real app into every state and judge each one.
+- **What we chose and why:** `bench/states/run.mjs` takes `sm reach` (sm's spec 20: each state's path, and per step
+  the element whose handler makes it, the await it waits on and whether its answer or its failure leads on, a timer),
+  crawls the app once to find each component's page by its stamp, and for each state: a fresh page, the clipboard set
+  to answer or refuse, the element used, the app's long timers held so the state stays, a photo, and plumber's craft
+  engine scoped to the component. Then the states are compared.
+- **What it found:** judged one at a time, each state of crafting-ui's copy buttons looked fine. Side by side, all ten
+  draw their failure ("Clipboard blocked") in the same blue as their success ("Copied"): when the copy fails, it looks
+  like it worked. Only the model knows which state is the failure, so this is the check only plumber with sm can make.
+- **The fix and the proof:** 10 components driven through all 30 of their states on a copy of crafting-ui, each
+  photographed and judged; the report (local: the app is private) puts each component's states side by side with the
+  finding above them. Not reached, with sm's reason: a handler passed to a child component, and states a draft has no
+  edge into. Boolean machines (drags, dialogs) are not driven yet; the network is not yet held or failed.
+- **Media hooks:** the copy button's three states side by side under "When it fails, it looks like it worked".
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card

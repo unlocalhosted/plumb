@@ -88,3 +88,4 @@ docs/films/*-draft/
 /.impeccable/
 /.state/models/
 .test-map/
+bench/states/out/
