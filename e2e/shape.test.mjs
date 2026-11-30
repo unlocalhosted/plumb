@@ -19,7 +19,8 @@
 //   - the main action is the labelled filled button the first screen draws once; a field, a toggle switched on and a
 //     button with no words are roles of their own (27, 30)
 //   - the live view's tidy preview restyles a one-off look like its role and puts the page back exactly, and its eye
-//     view outlines the main action (34)
+//     view outlines the main action (34); at a larger text size it rings the headings that fall under the body, and
+//     a phone's width goes back to the window's own (36)
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -239,6 +240,32 @@ test('the live view tidies a one-off look into its role and puts it back exactly
   const drawn = await act.evaluate(() => { const r = document.querySelector('[data-plumber-shape]').shadowRoot, o = r.querySelector('.act')?.getBoundingClientRect(), b = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Start a route').getBoundingClientRect(); return { stops: r.querySelectorAll('.stop').length, around: !!o && o.left < b.left && o.right > b.right && o.top < b.top && o.bottom > b.bottom }; });
   assert.ok(drawn.stops >= 3, JSON.stringify(drawn));
   assert.ok(drawn.around, JSON.stringify(drawn));
+});
+
+test('the live view rings headings that fall under the body at a larger text size, and shows a phone width, then puts both back', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const { chromium } = await import('playwright');
+  const { lend } = await import(join(repo, 'overlay/src/shape/run.js'));
+  const browser = await chromium.launch(); t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.route('**/__plumber__/**', (r) => { const f = join(repo, 'overlay/src', decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); });
+  await page.goto(`${url}rem`); await lend(page);
+  await page.evaluate(async () => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.v = await shapeView(window); await window.v.open(); });
+  const state = () => page.evaluate(() => { const r = document.querySelector('[data-plumber-shape]').shadowRoot; const rings = [...r.querySelectorAll('.left')].map((e) => e.getBoundingClientRect()); const h2 = [...document.querySelectorAll('h2')].map((e) => e.getBoundingClientRect());
+    return { rings: rings.length, round: rings.every((o) => h2.some((b) => o.left <= b.left && o.right >= b.right && o.top <= b.top && o.bottom >= b.bottom)), body: getComputedStyle(document.querySelector('p')).fontSize, wide: innerWidth }; });
+  const rest = await state();
+  // L: the section headings, set in pixels, are no larger than the body set in rem, and only they are ringed
+  await page.keyboard.press('l'); await page.waitForTimeout(1500);
+  const big = await state();
+  assert.ok(big.rings >= 1 && big.round, JSON.stringify(big));
+  assert.notEqual(big.body, rest.body);
+  await page.keyboard.press('l'); await page.waitForTimeout(1200);
+  assert.deepEqual(await state(), rest);
+  // N: the window is as wide as a phone, and back
+  await page.keyboard.press('n'); await page.waitForTimeout(1500);
+  assert.equal((await state()).wide, 390);
+  await page.keyboard.press('n'); await page.waitForTimeout(1200);
+  assert.equal((await state()).wide, 1440);
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

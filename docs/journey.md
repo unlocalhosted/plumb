@@ -8615,6 +8615,34 @@ into its own browser. Your app isn't changed.", then the findings.
   where it took 10.5, with the same things read. The home page still takes 9 seconds: it draws for eight.
 - **Media hooks:** the "Get in Touch" page before and after.
 
+### 219. A fold names its line of code (2026-11-30)
+
+- **The itch:** the tidier sheet said what to change in words ("into style 2, by changing the typeface"). A person
+  fixing it has to find where that is written.
+- **How we found it:** "write the fix, not advice", the owner's standing rule for checks.
+- **The system behind it:** the code search of section 23 was built for moves only.
+- **What we tried, what we chose and why:** each changed property is asked of the page's rules, and an inherited
+  value is followed up to the element that sets it. The value to write is the sheet's token for the style.
+- **The fix and the proof:** on the problems page the wordmark's typeface comes from `.font-heading` and its weight
+  from `.font-semibold`; a label's colour is handed down from a `<div>` by `.text-foreground`. In the live view,
+  pointing at a restyled piece says the same.
+- **Media hooks:** the wordmark with its pill in tidy mode.
+
+### 220. Larger text and a phone, one key each (2026-11-30)
+
+- **The itch:** the two most telling readings, a heading that stops reading as one at a larger text size and what a
+  phone loses, were lines in a report.
+- **How we found it:** they were the next readings not yet on the page.
+- **The system behind it:** a page cannot change its own browser's text size or window, so the live view had no
+  way to show them.
+- **What we tried, what we chose and why:** the command lends the page one function that does both through the
+  browser's debugging protocol. L rings the headings no larger than the body; N reads the page at 390 wide. The
+  first pictures showed rings off screen, a phone width drawn over the wide page and a caption on the page's own
+  controls; each was fixed before showing.
+- **The fix and the proof:** on the system design page L rings "Canonical" and "Tier A (hot)", each now smaller
+  than the sentence under it. A test checks the rings and that both keys put the page back.
+- **Media hooks:** the system design page with L on, the ringed heading above its larger sentence.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11136,6 +11164,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - `plumber shape --live`: T shows the page drawn with its tidier system, E numbers where the eye goes and outlines
   the main action; the main action is now the button that stands out most from what is behind it (entries 217, 218).
 - `plumber shape` reads a page 2 to 3.5 seconds sooner on pages that have finished drawing (entry 218).
+- `plumber shape --live`: L shows the page with larger text and rings headings that stop reading as headings; N
+  shows it at a phone's width; each proposed fold names the rule to change (entries 219, 220).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).

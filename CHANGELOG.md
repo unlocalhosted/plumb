@@ -17,7 +17,9 @@
   their job, each style a role is drawn in, and the looks drawn once or twice proposed as folds. Over several routes
   it writes one sheet for the site and names the pages that depart from it. The reading also finds the page's main
   action (the labelled button that stands out most) and says whether the eye goes to it. In `--live`, T shows the
-  page drawn with its tidier system and E numbers where the eye goes. A page is read as soon as it stops drawing.
+  page drawn with its tidier system and E numbers where the eye goes; L shows it with larger text and rings the
+  headings that stop reading as headings, and N at a phone's width. Each proposed fold names the rule that sets the
+  value now and the token to write. A page is read as soon as it stops drawing.
 
 ## 0.8.0 · 2026-11-28
 
