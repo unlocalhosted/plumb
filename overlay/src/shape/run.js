@@ -462,6 +462,19 @@ export function formatSystem(data) {
   out.push(typeNote, ...textLines, ...spaceLines);
   if (boxLines.length) out.push('', '  /* Boxes */', ...boxLines);
   // Shadows, as elevations: ordered by how far each lifts its box, named by that order; the roles drawn with each
+  // Motion: the durations and the curves the page moves with, each a token, and the pairs written most said with
+  // what they move (section 37)
+  const MO = data.motion ?? [];
+  if (MO.length) {
+    const durs = new Map(), eases = new Map(); for (const m of MO) { durs.set(m.ms, (durs.get(m.ms) ?? 0) + m.n); eases.set(m.ease, (eases.get(m.ease) ?? 0) + m.n); }
+    const all = MO.reduce((n, m) => n + m.n, 0), D = [...durs].sort((a, b) => a[0] - b[0]), E = [...eases].sort((a, b) => b[1] - a[1]);
+    out.push('', `  /* Motion: ${all} transitions and animations, in ${D.length} ${D.length === 1 ? 'duration' : 'durations'} and ${E.length} ${E.length === 1 ? 'curve' : 'curves'} */`);
+    const times = (n) => (n === 1 ? 'once' : `${n} times`);
+    D.forEach(([v, n]) => out.push(`  --duration-${v}: ${v}ms;  /* written ${times(n)} */`));
+    const easeName = (e, k) => ({ ease: 'ease', linear: 'linear', 'ease-in': 'in', 'ease-out': 'out', 'ease-in-out': 'in-out' }[e] ?? `${k + 1}`);
+    E.forEach(([e, n], k) => out.push(`  --ease-${easeName(e, k)}: ${e};  /* written ${times(n)} */`));
+    out.push(`  /* Most written: ${MO.slice(0, 4).map((m) => `${m.ms}ms ${m.ease.length > 24 ? m.ease.slice(0, 24) + '…' : m.ease} on ${m.what.join(', ')} (${m.n})`).join('; ')} */`);
+  }
   // (inset shadows, a well or an inner line, are listed apart: they do not lift a box)
   const SH = data.shadows ?? [], say = (x) => `${x.n} ${x.n === 1 ? 'box' : 'boxes'}${x.roles.length ? `: ${x.roles.map((r) => r.toLowerCase()).join(', ')}` : ''}`;
   for (const [inset, list] of [[false, SH.filter((x) => !x.inset)], [true, SH.filter((x) => x.inset)]]) {

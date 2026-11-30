@@ -229,6 +229,21 @@ export function survey(win, site, { live = false } = {}) {
       return [...by.values()].map((e) => { const ls = layers(e.value); return { value: e.value, n: e.n, roles: [...e.roles], inset: ls.length > 0 && ls.every((l) => l.inset), drawn: ls.length > 0, lift: Math.round(lift(ls) * 10) / 10 }; })
         .filter((e) => e.drawn).sort((a, b) => a.inset - b.inset || a.lift - b.lift);
     })(),
+    // How the page moves (section 37): every transition and animation its elements declare, as pairs of how long and
+    // which curve, with how often each pair is written and what it moves. Read from the computed styles, so a
+    // framework's utility classes count as what they set.
+    motion: (() => {
+      const pairs = new Map(), ms = (t) => (t.endsWith('ms') ? parseFloat(t) : parseFloat(t) * 1000);
+      const add = (d, ease, what) => { const t = ms(d); if (!(t > 0)) return; const k = `${Math.round(t)}|${ease}`; const e = pairs.get(k) ?? pairs.set(k, { ms: Math.round(t), ease, n: 0, what: new Map() }).get(k); e.n++; e.what.set(what, (e.what.get(what) ?? 0) + 1); };
+      const list = (v) => v.split(/,(?![^(]*\))/).map((x) => x.trim());
+      for (const el of win.document.body.querySelectorAll('*')) {
+        if (got.shownIn(el)) continue;
+        const s = win.getComputedStyle(el);
+        if (s.transitionDuration && s.transitionDuration !== '0s') { const d = list(s.transitionDuration), e = list(s.transitionTimingFunction), p = list(s.transitionProperty); d.forEach((x, k) => add(x, e[k % e.length], p[k % p.length])); }
+        if (s.animationName && s.animationName !== 'none') { const d = list(s.animationDuration), e = list(s.animationTimingFunction), n = list(s.animationName); d.forEach((x, k) => add(x, e[k % e.length], `@${n[k % n.length]}`)); }
+      }
+      return [...pairs.values()].map((e) => ({ ms: e.ms, ease: e.ease, n: e.n, what: [...e.what].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([w]) => w) })).sort((a, b) => b.n - a.n);
+    })(),
     // The spaces the page's code writes (section 37): every gap, padding and margin of a drawn element, in pixels,
     // with how often each is written, and the step or ratio they are counted in (the type scale's test, chance.js).
     // Sideways margins that are equal on both sides are a box centred in its parent, not a space anyone chose; a
