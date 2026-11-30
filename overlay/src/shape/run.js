@@ -21,6 +21,7 @@ import { slip } from './chance.js';
 import { pull, stops, shares } from './pull.js';
 import { png } from './png.js';
 import { folds, contrast } from './roles.js';
+import { scale } from './chance.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
@@ -326,7 +327,13 @@ export function formatSiteSystem(site) {
   const byScale = new Map(); for (const p of read) { const k = p.recipe?.scale ? `${p.recipe.scale.kind}|${p.recipe.scale.step}|${p.recipe.root}` : 'none'; (byScale.get(k) ?? byScale.set(k, []).get(k)).push(p); }
   const most = [...byScale.values()].sort((a, b) => b.length - a.length)[0][0];
   const steps = { across: new Map(), down: new Map() }; for (const p of read) for (const way of ['across', 'down']) for (const [v, n] of p.recipe?.steps?.[way] ?? []) steps[way].set(v, (steps[way].get(v) ?? 0) + n);
-  const merged = { things: read.reduce((n, p) => n + p.things, 0), address: `${read.length} pages of ${new URL(read[0].address).host} (${read.map((p) => path(p.address)).join(', ')})`, roles: { list }, recipe: { ...most.recipe, steps: { across: [...steps.across], down: [...steps.down] } }, misses: { sizes: [], edges: [] } };
+  // the code's own values, pooled: spaces and their step, shadows, motion, and each fold's declarations
+  const pool = (key, of) => { const m = new Map(); for (const p of read) for (const x of p[key] ?? []) { const k = of(x), e = m.get(k); if (e) { e.n += x.n ?? 0; for (const r of x.roles ?? []) if (!e.roles.includes(r)) e.roles.push(r); for (const w of x.what ?? []) if (!e.what.includes(w)) e.what.push(w); } else m.set(k, { ...x, roles: [...(x.roles ?? [])], what: [...(x.what ?? [])] }); } return [...m.values()]; };
+  const spaces = new Map(); for (const p of read) for (const [v, n] of p.spacing?.values ?? []) spaces.set(v, (spaces.get(v) ?? 0) + n);
+  const spacing = { values: [...spaces].sort((a, b) => a[0] - b[0]) }; spacing.scale = scale(spacing.values.map(([v]) => v));
+  const shadows = pool('shadows', (x) => x.value).sort((a, b) => a.inset - b.inset || a.lift - b.lift), motion = pool('motion', (x) => `${x.ms}|${x.ease}`).sort((a, b) => b.n - a.n);
+  const foldCode = []; for (const p of read) for (const f of p.folds ?? []) if (!foldCode.some((g) => g.from === f.from && g.to === f.to)) foldCode.push({ ...f, on: `${f.on} on ${path(p.address)}` });
+  const merged = { spacing, shadows, motion, folds: foldCode, things: read.reduce((n, p) => n + p.things, 0), address: `${read.length} pages of ${new URL(read[0].address).host} (${read.map((p) => path(p.address)).join(', ')})`, roles: { list }, recipe: { ...most.recipe, steps: { across: [...steps.across], down: [...steps.down] } }, misses: { sizes: [], edges: [] } };
   let out = formatSystem(merged).replace(' * Each value is the one that role uses most on this page. */', ' * Each value is the one that role uses most over all these pages. */');
   const A = site.across, dep = [];
   if (A.scales?.length) dep.push(`their type is counted ${A.scales.length} ways (${A.scales.map((x) => `${x.scale ? (x.scale.kind === 'ratio' ? `a ${x.scale.step} ratio` : `${x.scale.step}px steps`) : 'no scale'} on ${x.pages.map(path).join(', ')}`).join('; ')})`);
