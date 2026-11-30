@@ -97,7 +97,7 @@ try {
           // letters painted with a gradient show its stops, not their colour: the token must be one of the stops
           let painted = []; const st = getComputedStyle(x.el);
           if (rgb(st.webkitTextFillColor || st.color) && /transparent|rgba\(0, 0, 0, 0\)/.test(st.webkitTextFillColor)) for (let e = x.el, k = 0; e && k < 4 && !painted.length; e = e.parentElement, k++) { const s2 = getComputedStyle(e); if (/text/.test(`${s2.backgroundClip} ${s2.webkitBackgroundClip}`) && /gradient\(/.test(s2.backgroundImage)) painted = (s2.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(rgb); }
-          const want = [1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), shows = painted.length ? painted : [rgb(st.color)], got = shows.find((g) => want.every((v, k) => Math.abs(v - g[k]) <= 1)) ?? shows[0];
+          const want = [1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), shows = painted.length ? painted : [rgb(st.webkitTextFillColor || st.color)], got = shows.find((g) => want.every((v, k) => Math.abs(v - g[k]) <= 1)) ?? shows[0];
           out.checked++; if (want.some((v, k) => Math.abs(v - got[k]) > 1)) out.off.push({ role: x.role, token: tok.hex, page: got, look: x.look.split('|').slice(0, 4).join(','), text: (x.el.textContent ?? '').trim().slice(0, 30), tag: x.el.localName });
           if (out.checked >= 40) break;
         }
@@ -108,7 +108,13 @@ try {
       const pieces = await page.evaluate(async () => {
         const { survey } = await import('/__plumber__/shape/survey.js'); const s = survey(window, location.host, { live: true });
         const need = (x) => (x.size >= 24 || (x.size >= 18.66 && x.weight >= 700) ? 3 : 4.5);
-        const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; };
+        // the letters' own box, not the element's: a short label in a tall cell is a few pixels of a large crop
+        const box = (el) => {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+          for (const n of el.childNodes) { if (n.nodeType !== 3 || !n.nodeValue.trim()) continue; const r = document.createRange(); r.selectNodeContents(n); for (const q of r.getClientRects()) { if (!q.width) continue; x0 = Math.min(x0, q.left); y0 = Math.min(y0, q.top); x1 = Math.max(x1, q.right); y1 = Math.max(y1, q.bottom); } }
+          const r = x1 > x0 ? { left: x0, top: y0, width: x1 - x0, height: y1 - y0 } : el.getBoundingClientRect();
+          return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
+        };
         const shown = (el) => { const r = el.getBoundingClientRect(); return r.width >= 8 && r.height >= 8; };
         const faint = s.roleEls.filter((x) => !x.inactive && x.contrast != null && x.contrast < need(x) && shown(x.el)).slice(0, 10);
         const fine = s.roleEls.filter((x) => !x.inactive && x.contrast != null && x.contrast >= need(x) + 1 && shown(x.el)).slice(0, 6);
@@ -124,18 +130,31 @@ try {
         // not drawn in), and its contrast now, worked out as the reading works it out (its colour, by its alpha and
         // every opacity round it, over the first ground that paints). A page that fades its header as it scrolls is
         // held to what it draws at this scroll, which is what the picture shows.
-        const now = await page.evaluate(({ x, y, text }) => {
+        // A page that fades a section in as it scrolls into view is measured once it has finished: its contrast now is
+        // looked at until two looks a quarter second apart agree (two seconds at most). A piece whose words inside
+        // are inked unlike it (darker links in a paragraph) cannot be measured as one ink from one picture, and is left.
+        const look = () => page.evaluate(({ x, y, text }) => {
           const el = document.elementFromPoint(x, y); if (!el || !(el.textContent ?? '').trim().replace(/\s+/g, ' ').startsWith(text.slice(0, 12))) return null;
+          const fillOf = (e) => { const s = getComputedStyle(e); return s.webkitTextFillColor || s.color; };
+          if ([...el.querySelectorAll('*')].some((c) => [...c.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()) && fillOf(c) !== fillOf(el))) return 'mixed';
           const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'), rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
           let a = 1; for (let e = el; e && e !== document.documentElement; e = e.parentElement) a *= parseFloat(getComputedStyle(e).opacity);
           let back = [255, 255, 255, 255]; for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] >= 128) { back = c; break; } }
-          const ink = rgba(getComputedStyle(el).color), k = (ink[3] / 255) * a, shows = [0, 1, 2].map((i) => ink[i] * k + back[i] * (1 - k));
           const L = (c) => { const v = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-          const l1 = L(shows), l2 = L(back); return Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10;
+          const ratio = (ink) => { const k = (ink[3] / 255) * a, shows = [0, 1, 2].map((i) => ink[i] * k + back[i] * (1 - k)), l1 = L(shows), l2 = L(back); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+          // letters painted with a gradient show its stops: judged at the weakest, as the reading judges them
+          let inks = [rgba(fillOf(el))];
+          if (inks[0][3] === 0) for (let e = el, n = 0; e && n < 4; e = e.parentElement, n++) { const s2 = getComputedStyle(e); if (/text/.test(`${s2.backgroundClip} ${s2.webkitBackgroundClip}`) && /gradient\(/.test(s2.backgroundImage)) { inks = (s2.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(rgba).filter((c) => c[3] > 0); break; } }
+          return Math.round(Math.min(...inks.map(ratio)) * 10) / 10;
         }, { x: clip.x + clip.width / 2, y: clip.y + clip.height / 2, text: p.text });
+        let now = await look(); for (let k = 0, was; k < 8 && now !== was; k++) { was = now; await page.waitForTimeout(250); now = await look(); }
         if (now == null) { row.pixels.push({ kind: p.kind, skipped: 'not what is drawn at its middle', text: p.text }); continue; }
+        if (now === 'mixed') { row.pixels.push({ kind: p.kind, skipped: 'words inside it inked unlike it', text: p.text }); continue; }
         p.said = now;
-        const shot = await page.screenshot({ clip }), measured = pixelContrast(shot), saidFaint = p.said < p.need, agrees = saidFaint ? measured < p.need : measured >= p.need;
+        // and once its picture holds still: two pictures a quarter second apart the same (two seconds at most)
+        let shot = await page.screenshot({ clip });
+        for (let k = 0; k < 8; k++) { await page.waitForTimeout(250); const again = await page.screenshot({ clip }); if (again.equals(shot)) break; shot = again; }
+        const measured = pixelContrast(shot), saidFaint = p.said < p.need, agrees = saidFaint ? measured < p.need : measured >= p.need;
         row.pixels.push({ kind: p.kind, said: p.said, need: p.need, measured, agrees, text: p.text });
         // a disagreement is kept as a picture, a little wider than the piece, for an eye
         if (!agrees) await page.screenshot({ path: join(out, 'shots', `${new URL(address).host.split('.')[0]}${new URL(address).pathname.replace(/\W+/g, '-')}-px-${row.pixels.length}.png`), clip: { x: Math.max(0, clip.x - 40), y: Math.max(0, clip.y - 30), width: Math.min(1440 - Math.max(0, clip.x - 40), clip.width + 80), height: Math.min(900 - Math.max(0, clip.y - 30), clip.height + 60) } }).catch(() => {});
