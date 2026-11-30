@@ -473,6 +473,17 @@ export function formatSystem(data) {
     spaceLines.push('', `  /* Spaces it repeats between neighbours, as the eye measures them from the letters (not the values in the code)${r.unit ? `; between boxes and pictures it counts in ${r.unit.unit}s` : ''}:`);
     spaceLines.push(`     ${sp.map((e) => `${px(e.v)} (${[e.across && `${e.across} across`, e.down && `${e.down} down`].filter(Boolean).join(', ')})`).join(', ')} */`);
   }
+  // Corners as a scale (section 39): the radii the code draws boxes and pictures with, numbered from the smallest, in
+  // rem, and round ends as one token; a box role points at the one it uses
+  const RD = data.radii, rs = RD?.scale, radiusName = (v) => `--radius-${RD.values.findIndex(([x]) => x === v) + 1}`;
+  const radiusLines = [];
+  if (RD && (RD.values.length || RD.round)) {
+    const all = RD.values.reduce((n, [, c]) => n + c, 0);
+    radiusLines.push('', `  /* Corners: ${all + RD.round} drawn rounded, ${RD.values.length} ${RD.values.length === 1 ? 'radius' : 'radii'}${rs ? (rs.kind === 'steps' ? `, whole numbers of ${tenthOf(rs.step)}px but ${rs.off.length}` : `, each about ${tenthOf(rs.step)} times the one below`) : ', no step that chance could not have made'}${RD.round ? `, and ${RD.round} with round ends` : ''} */`);
+    for (const [v, n] of RD.values) radiusLines.push(`  ${radiusName(v)}: ${rem(v)};  /* ${px(v)}, ${n === 1 ? 'once' : `${n} times`}${rs?.off.includes(v) ? ', off the step' : ''} */`);
+    if (RD.round) radiusLines.push(`  --radius-full: 9999px;  /* round ends, ${RD.round === 1 ? 'once' : `${RD.round} times`} */`);
+  }
+  const radiusToken = (c) => (!RD ? null : c > 999 ? (RD.round ? 'var(--radius-full)' : null) : RD.values.some(([v]) => Math.abs(v - c) < 0.5) ? `var(${radiusName(RD.values.find(([v]) => Math.abs(v - c) < 0.5)[0])})` : null);
   // boxes
   const boxes = R.filter((x) => x.kind === 'box' && x.name !== 'Shape');
   const boxLines = [];
@@ -480,7 +491,7 @@ export function formatSystem(data) {
     const [, fill, edge, corner] = (x.looks[0].look ?? '').split('|'), s = slug(x.name);
     if (fill) boxLines.push(`  --${s}-fill: ${colourOf(fill.replace(/\/(\d+)%$/, (m, a) => `${Math.round(Number(a) * 2.55).toString(16).padStart(2, '0')}`), s, x.name.startsWith('Button') ? 'accent' : 'surface', x.pieces)};`);
     if (edge) { const [w, c] = edge.split(' '); boxLines.push(`  --${s}-border: ${w} solid ${colourOf(c, `${s}-border`, 'border', x.pieces)};`); }
-    if (corner !== undefined && corner !== '') boxLines.push(`  --${s}-radius: ${Number(corner) > 999 ? '9999px' : `${corner}px`};${Number(corner) > 999 ? '  /* round ends */' : ''}`);
+    if (corner !== undefined && corner !== '') { const c = Number(corner), tok = radiusToken(c, x); boxLines.push(`  --${s}-radius: ${tok ?? (c > 999 ? '9999px' : `${corner}px`)};${c > 999 ? '  /* round ends */' : ''}`); }
   }
   jobs(palette);
   // pictures: the size each picture role is drawn at most
@@ -489,6 +500,7 @@ export function formatSystem(data) {
   const colours = [...palette].map(([hex, c]) => `  ${c.name}: ${hex};  /* ${[...new Set(c.users)].join(', ')} */`);
   out.splice(out.indexOf(':root {') + 1, 0, `  /* Colours: ${many(palette.size, 'colour', 'colours')} for its text and boxes, each named by the job it does */`, ...colours, '');
   out.push(typeNote, ...textLines, ...spaceLines);
+  out.push(...radiusLines);
   if (boxLines.length) out.push('', '  /* Boxes */', ...boxLines);
   // Shadows, as elevations: ordered by how far each lifts its box, named by that order; the roles drawn with each
   // Motion: the durations and the curves the page moves with, each a token, and the pairs written most said with

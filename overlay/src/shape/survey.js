@@ -229,6 +229,19 @@ export function survey(win, site, { live = false } = {}) {
       return [...by.values()].map((e) => { const ls = layers(e.value); return { value: e.value, n: e.n, roles: [...e.roles], inset: ls.length > 0 && ls.every((l) => l.inset), drawn: ls.length > 0, lift: Math.round(lift(ls) * 10) / 10 }; })
         .filter((e) => e.drawn).sort((a, b) => a.inset - b.inset || a.lift - b.lift);
     })(),
+    // The corners its boxes and pictures are drawn with (section 39): every radius, counted, with round ends (a radius
+    // of at least half the short side) apart, and the step the rest are counted in
+    radii: (() => {
+      const count = new Map(); let round = 0;
+      for (const [i, u] of got.units.entries()) {
+        if ((u.kind !== 'box' && u.kind !== 'picture') || u.turned) continue;
+        const el = got.els[i].el, r = parseFloat(win.getComputedStyle(el).borderTopLeftRadius) || 0; if (r <= 0.5) continue;
+        if (r >= Math.min(u.w, u.h) / 2 - 0.5) { round++; continue; }
+        const x = Math.round(r * 100) / 100; count.set(x, (count.get(x) ?? 0) + 1);
+      }
+      const values = [...count].sort((a, b) => a[0] - b[0]);
+      return { values, round, scale: scale(values.map(([x]) => x)) };
+    })(),
     // How the page moves (section 37): every transition and animation its elements declare, as pairs of how long and
     // which curve, with how often each pair is written and what it moves. Read from the computed styles, so a
     // framework's utility classes count as what they set.
