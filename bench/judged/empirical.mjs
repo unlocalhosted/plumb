@@ -94,7 +94,10 @@ try {
         for (const x of s.roleEls) {
           const ref = tokens.textColor?.[slug(x.role)]?.$value; if (!ref || x.look !== s.roles.list.find((r) => r.name === x.role)?.looks?.[0]?.look) continue;
           const tok = tokens.color?.[ref.slice(7, -1)]?.$value; if (!tok) continue;
-          const want = [1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), got = rgb(getComputedStyle(x.el).color);
+          // letters painted with a gradient show its stops, not their colour: the token must be one of the stops
+          let painted = []; const st = getComputedStyle(x.el);
+          if (rgb(st.webkitTextFillColor || st.color) && /transparent|rgba\(0, 0, 0, 0\)/.test(st.webkitTextFillColor)) for (let e = x.el, k = 0; e && k < 4 && !painted.length; e = e.parentElement, k++) { const s2 = getComputedStyle(e); if (/text/.test(`${s2.backgroundClip} ${s2.webkitBackgroundClip}`) && /gradient\(/.test(s2.backgroundImage)) painted = (s2.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(rgb); }
+          const want = [1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), shows = painted.length ? painted : [rgb(st.color)], got = shows.find((g) => want.every((v, k) => Math.abs(v - g[k]) <= 1)) ?? shows[0];
           out.checked++; if (want.some((v, k) => Math.abs(v - got[k]) > 1)) out.off.push({ role: x.role, token: tok.hex, page: got, look: x.look.split('|').slice(0, 4).join(','), text: (x.el.textContent ?? '').trim().slice(0, 30), tag: x.el.localName });
           if (out.checked >= 40) break;
         }
