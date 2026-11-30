@@ -91,7 +91,8 @@ function affected(ref) {
  */
 function byMap(ref) {
   const dir = process.env.PLUMB_TEST_MAP ?? join(root, '.test-map');
-  const sm = join(process.env.PLUMBER_SM ?? join(root, '..', 'sm'), 'src', 'bin.mjs');
+  // sm: PLUMBER_SM, else plumber's own dependency, else the checkout beside the repo
+  const sm = [process.env.PLUMBER_SM, join(root, 'node_modules', '@unlocalhosted', 'sm'), join(root, '..', 'sm')].filter(Boolean).map((d) => join(d, 'src', 'bin.mjs')).find(existsSync) ?? join(root, '..', 'sm', 'src', 'bin.mjs');
   const files = ['runs.jsonl', 'loads.jsonl'].map((f) => join(dir, f));
   if (!existsSync(sm) || !files.every(existsSync)) { console.log(`No test map (${dir}) or no sm: the area rule alone.`); return null; }
   const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);

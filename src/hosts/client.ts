@@ -45,14 +45,21 @@ async function loaded(file: string): Promise<void> {
 }
 
 // PLUMBER_SM_TRACE=<folder>: every step the overlay's machines take is recorded and posted back (sm spec 17), to be
-// checked against their tables with `sm conform <folder>/*.jsonl`. For plumber's own tests and development only: sm is
-// read from PLUMBER_SM (default: ../sm beside this repository), and a file it cannot read is served as it is.
+// checked against their tables with `sm conform <folder>/*.jsonl`. For plumber's own tests and development only. sm is
+// plumber's dependency (@unlocalhosted/sm); PLUMBER_SM names another copy (a checkout being worked on), and the checkout
+// beside this repository is used when neither is there. A file sm cannot read is served as it is.
 let instrument: ((file: string, text: string, options: { endpoint: string }) => Promise<{ text: string }>) | null | undefined;
 async function recorded(module: string, code: string): Promise<string> {
   if (instrument === undefined) {
-    const sm = process.env.PLUMBER_SM ?? new URL('../../../sm', import.meta.url).pathname;
-    try { instrument = (await import(pathToFileURL(join(sm, 'src', 'trace.mjs')).href)).instrument; }
-    catch (err) { instrument = null; console.warn(`[plumber] PLUMBER_SM_TRACE is set, but sm could not be loaded from ${sm}: ${String(err)}`); }
+    const from = [
+      ...(process.env.PLUMBER_SM ? [pathToFileURL(join(process.env.PLUMBER_SM, 'src', 'trace.mjs')).href] : []),
+      '@unlocalhosted/sm/src/trace.mjs',
+      pathToFileURL(join(new URL('../../../sm', import.meta.url).pathname, 'src', 'trace.mjs')).href,
+    ];
+    for (const at of from) {
+      try { instrument = (await import(at)).instrument; break; } catch { /* the next place */ }
+    }
+    if (!instrument) { instrument = null; console.warn(`[plumber] PLUMBER_SM_TRACE is set, but sm could not be loaded (${from.join(', ')})`); }
   }
   if (!instrument) return code;
   try { return (await instrument('overlay/' + module, code, { endpoint: '/__plumb/sm-trace' })).text; } catch { return code; }
