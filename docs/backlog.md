@@ -208,6 +208,10 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   All seven done the same day (journey, state chapter, entry 21), with three more the checks found: a page claimed its
   child's request, the row stayed on an outer component, and webpack's stack frames weren't read. Still open: the
   copy controls on crafting-ui fail in the colour of success (crafting-ui's to fix, not plumber's).
+- States shown in place (2026-11-30, entry 22): set through the component's own hook setters; a state that isn't one
+  named value is played once and its values kept. Not yet: a click's side effects (a timer, a request) are not started
+  when a state is shown in place; flag and data states are only judged on opening once they have been played in the
+  tab; two components of the same name can't be told apart when one draws nothing.
 
 ### Blueprint
 

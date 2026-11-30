@@ -9761,6 +9761,40 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   component looks.
 - **Media hooks:** the check's picture per chip (`bench/states/out/`, local).
 
+### 22. States shown in place: no reload, scrub, judged on open (2026-11-30)
+
+- **The itch:** every state but the start loaded the page again first, 3 to 5 seconds a click on crafting-ui. That ruled
+  out the scrub the design was built around, and plumber could only flag a state after someone had clicked through it.
+  The owner agreed to make switching instant ("okay").
+- **How we found it:** timing the row on crafting-ui, and the design brief's own promise ("see what plumber thinks,
+  before you ask") that the row couldn't keep.
+- **The system behind it:** the only way back to a component's start was a fresh page, so every state was reached by
+  replaying its steps from there.
+- **What we tried, what we chose and why:** first React's DevTools override, which plumber's Break it already uses. It
+  worked once and then wrote to the stale copy of the component (React keeps two), so Failed never showed and the
+  button couldn't be put back. The hook's own setter, the one the app's `setState` calls, has no such problem and needs
+  no DevTools at all; the override is kept for reducers only. A state held as one named value is set from the first
+  time. Any other state is played the honest way once and its hook values kept, so it comes back in place after that; a
+  component that draws nothing in a state is found by its name in React's tree. The row then does three new things:
+  chips switch in place, a drag along the row switches as it passes each chip, and on opening it shows each state for
+  a moment, reads it, and puts the component back, so the marks are up before anyone clicks. Dead ends on the way: the
+  look-around ran twice at once (the X-ray's redraws restarted the row) and took a shown state for the start; a drag
+  grabbed the pointer on every press, so clicks went to the row and not the chip.
+- **The fix and the proof:** on crafting-ui's copy button, the row opens in about 0.1 s and in 0.6 s has shown Copied
+  and Blocked and put the button back, with Failed marked. A click on Failed, a drag to Copied, and Esc all happen with
+  no reload, and the app's timers run normally again after Esc. The row check now plays every state the honest way,
+  then shows each in place and compares: on the fixture, 6 of 6 states shown in place without a reload, each the same
+  as played in look and words. On crafting-ui (vm-agent, four pages, five components) the first comparison found the frosted icon's
+  states looked different in place: its springs run in script, which the browser's animation list doesn't hold, so it
+  was read mid-spring; and after a reload the icon sat below the fold with nothing to press. Fixed, it reads 12 of 12
+  states shown in place with no reload, every one the same as played, Esc in place on all five, no page errors; the
+  three copy controls are marked before a click. The host test passes on Next 16 (Turbopack, webpack) and Vite 8, a
+  played state then shown in place with no reload.
+- **Open:** a state that needs a click's side effect (a timer it starts, a request it sends) is shown without it;
+  states are judged before a click only once they can be shown in place, so a fresh tab learns flag and data states by
+  playing them once; two components of the same name are not found when one draws nothing.
+- **Media hooks:** the row on open with Failed already marked; a drag along the row on the copy button.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11295,6 +11329,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   failure. [Entry 20](#20-the-states-row-learns-the-network-2026-11-30)
 - The states row was tried on every component with states on six crafting-ui pages and on Next 16 (Turbopack, webpack)
   and Vite 8 from the package, and the faults that turned up were fixed. [Entry 21](#21-the-states-row-fixed-and-tried-for-real-before-it-ships-2026-11-30)
+- The states row switches a component's state in place, with no reload: click, drag along the row, Esc; and it marks a
+  state's problem as soon as it opens. [Entry 22](#22-states-shown-in-place-no-reload-scrub-judged-on-open-2026-11-30)
 - On an app without plumber in its dev server, the page check's own server stays on for 5 minutes, so the next
   check starts in about a second instead of about 24 s on cal.com.
   [Entry 213](#213-the-page-checks-server-stays-on-between-checks-2026-11-30)
