@@ -379,8 +379,10 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
     }
     // the overlay's recorded steps (PLUMBER_SM_TRACE, hosts/client.ts), appended for `sm conform`; from this machine only
     if (method === 'sm-trace' && process.env.PLUMBER_SM_TRACE && request.method === 'POST') {
-      const address = (request.peerAddress ?? '').replace(/^::ffff:/i, '');
-      if (address !== '::1' && !address.startsWith('127.')) return refuse(403, 'Steps are taken from this machine only.', 'forbidden');
+      // a host's own route (Next) hands the request on in-process, with no socket: then the Host must name this machine
+      const address = request.peerAddress === undefined ? null : request.peerAddress.replace(/^::ffff:/i, '');
+      const local = address === null ? /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?$/i.test(request.header('host') ?? '') : address === '::1' || address.startsWith('127.');
+      if (!local) return refuse(403, 'Steps are taken from this machine only.', 'forbidden');
       const chunks: Buffer[] = [];
       for await (const chunk of request.body) chunks.push(Buffer.from(chunk));
       const steps = (() => { try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return null; } })();
