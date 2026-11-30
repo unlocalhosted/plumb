@@ -96,6 +96,9 @@ const CSS = `
   /* bottom left: pages keep their own floating bars in the middle of the foot */
   .say { position: fixed; left: 20px; bottom: 20px; max-width: min(520px, calc(100vw - 40px)); height: auto; min-height: 20px; padding-block: 3px; white-space: normal; line-height: 1.4; }
   /* in a mode the page's lines step back: the mode is the one thing on the page */
+  /* the keys, said once at the foot while no mode is on: what the view can do is found, not remembered */
+  .keys { position: fixed; left: 20px; bottom: 20px; opacity: 1; }
+  .layer[data-mode] .keys { display: none; }
   .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say):not(.role)) { display: none; }
   .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
@@ -200,6 +203,9 @@ class ShapeView {
         this.#layer.append(e);
       }
     });
+    const keys = doc.createElement('span'); keys.className = 'pl-pill keys'; keys.dataset.hue = 'sky';
+    keys.textContent = ['← → misses', 'Enter fix', 'T tidy', 'E eye', ...(win.__plumberWindow ? ['L larger text', 'N phone'] : []), 'Esc close'].join(' · ');
+    this.#layer.append(keys);
     this.#host?.remove();
     doc.documentElement.append(host); this.#host = host;
     this.#seenTo = Math.max(this.#seenTo, was[1] + win.innerHeight);
@@ -399,7 +405,7 @@ class ShapeView {
   // the lit miss: its mark, the thing to point at and press, and its pill
   #light() {
     const layer = this.#layer, doc = this.#win.document;
-    for (const e of [...layer.querySelectorAll('.own, .to, .ring, .like, .hit, .pl-pill')]) e.remove();
+    for (const e of [...layer.querySelectorAll('.own, .to, .ring, .like, .hit, .pl-pill:not(.keys)')]) e.remove();
     layer.removeAttribute('data-landed'); layer.removeAttribute('data-point');
     const m = this.#misses[this.#at]; if (!m) { this.#arm(); return; }
     const a = m.at, mk = (cls, css) => { const e = doc.createElement('div'); e.className = cls; e.style.cssText = css; layer.append(e); return e; };
@@ -425,7 +431,14 @@ class ShapeView {
     // tick, for a column; left of it for a row. For the rest, right of the thing, or left when the page ends there.
     const wide = doc.documentElement.scrollWidth, right = a.x + a.w + 10 + 90 <= wide;
     if (m.kind === 'edge') pill.style.cssText = m.in === 'column' ? `left:${px(Math.min(m.line + m.by + 8, wide - 96))};top:${px(Math.max(0, a.y - 28))}` : `left:${px(Math.max(0, a.x - 96))};top:${px(m.line + m.by - 10)}`;
-    else pill.style.cssText = `${right ? `left:${px(a.x + a.w + 10)}` : `right:${px(wide - a.x + 10)}`};top:${px(a.y + a.h / 2 - 10)}`;
+    else {
+      // beside the thing, at the first place clear of every block of words: right, left, above, below. The pill's
+      // width is guessed from its letters (about 7px each in the overlay's small type) until it is drawn.
+      const w = 16 + m.value.length * 7, h = 20, clear = (x, y) => x >= 0 && x + w <= wide && y >= 0 && !this.#solid.some((u) => u.words && x + w > u.x && x < u.x + u.w && y + h > u.y && y < u.y + u.h && !(u.x >= a.x - 1 && u.y >= a.y - 1 && u.x + u.w <= a.x + a.w + 1 && u.y + u.h <= a.y + a.h + 1));
+      const tries = [[a.x + a.w + 10, a.y + a.h / 2 - 10], [a.x - w - 10, a.y + a.h / 2 - 10], [a.x, a.y - h - 10], [a.x, a.y + a.h + 10]];
+      const [x, y] = tries.find(([x, y]) => clear(x, y)) ?? (right ? tries[0] : tries[1]);
+      pill.style.cssText = `left:${px(x)};top:${px(y)}`;
+    }
     layer.append(hit, pill);
     this.#arm();
   }
