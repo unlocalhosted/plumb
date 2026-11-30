@@ -213,6 +213,16 @@ export function pieces(win, site, seen) {
   // (the far pages of a wide canvas); and words placed where no scrolling reaches, above or left of the page, or past
   // its edge when the page does not scroll that way (a skip link parked above the window until it is focused). A
   // part that scrolls keeps its words: they can be scrolled to.
+  // the colours of a gradient the letters are painted with: a gradient background clipped to the text, on the piece or
+  // a few parts round it, with the letters' own fill see-through; none for letters drawn in their colour
+  const painted = (el, st) => {
+    if (colour(st.webkitTextFillColor || st.color)[3] >= 128) return [];
+    for (let e = el, k = 0; e && e !== doc.body && k < 4; e = e.parentElement, k++) {
+      const s = e === el ? st : win.getComputedStyle(e);
+      if (/text/.test(`${s.backgroundClip} ${s.webkitBackgroundClip}`) && /gradient\(/.test(s.backgroundImage)) return (s.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(colour).filter((c) => c[3] > 0);
+    }
+    return [];
+  };
   const cuts = (v) => v === 'hidden' || v === 'clip', scrolls = (v) => v === 'auto' || v === 'scroll';
   // the page does not scroll that way when the root cuts it and the body does not scroll instead
   const html = win.getComputedStyle(doc.documentElement), body = win.getComputedStyle(doc.body);
@@ -249,26 +259,32 @@ export function pieces(win, site, seen) {
     const st = win.getComputedStyle(el), [role, carrier] = roleOf(el), under = lined(el);
     // a carrier with a fill or an outline of its own is a button: its letters are not compared with bare text
     const cs = carrier && win.getComputedStyle(carrier), boxed = cs && (colour(cs.backgroundColor)[3] >= 128 || parseFloat(cs.borderTopWidth) > 0);
-    const ink = hex(colour(st.color)), family = st.fontFamily.split(',')[0].replace(/["']/g, '').trim();
+    // Letters painted with a gradient (a background clipped to the text, the letters' own fill see-through) show the
+    // gradient's colours, not their colour: read from it, its stops in order (found by the empirical run, where such a
+    // title was said to be invisible)
+    const stops = painted(el, st), family = st.fontFamily.split(',')[0].replace(/["']/g, '').trim();
     // how strongly it is drawn: links at half strength beside labels at full are not drawn alike
     let strength = 1; for (let e = el; e && e !== doc.body; e = e.parentElement) strength *= parseFloat(win.getComputedStyle(e).opacity);
-    // a mark that travels with it: an icon inside the link or the block, or something the page adds before or after
-    // the words (an arrow). Marked and unmarked text are not drawn alike either.
-    const home = carrier ?? el, added = (e, which) => { const c = win.getComputedStyle(e, which).content; return c && c !== 'none' && c !== 'normal' && c !== '""' && c !== "''"; };
-    // For plain text only a mark of its own counts: an icon inside a link in the sentence is that link's mark (one
-    // page draws each link's underline as a small picture inside it, and the sentence round them has none).
-    const marked = (carrier ? !!home.querySelector('svg, img, picture') : [...el.querySelectorAll('svg, img, picture')].some((m) => !m.closest(CARRIER))) || [home, el].some((e) => added(e, '::before') || added(e, '::after'));
-    const look = [family, st.fontSize, st.fontWeight, ink, under ? 'u' : '', st.textTransform, st.fontStyle, boxed ? `box${hex(colour(cs.backgroundColor))}` : '', `s${Math.round(strength * 20)}`, marked ? 'm' : ''].join('|');
-    const words = [`${Math.round(parseFloat(st.fontSize) * 10) / 10}px`, `weight ${st.fontWeight}`, ink, under ? 'underlined' : 'no underline', boxed ? 'in a box of its own' : ''].filter(Boolean).join(', ');
-    if (carrier && !carriers.has(carrier)) carriers.set(carrier, carriers.size);
     // how far the letters stand off what is behind them (the usual contrast ratio). Only ever used to order pieces.
     let back = [255, 255, 255, 255];
     for (let e = el; e; e = e.parentElement) { const c = colour(win.getComputedStyle(e).backgroundColor); if (c[3] >= 128) { back = c; break; } }
     const lum = (c) => { const [r, g, b2] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b2; };
     // the letters as they show: their colour laid over what is behind them by their own alpha and the opacity of
     // everything round them (a row faded to half is half as dark)
-    const ci = colour(st.color), a = (ci[3] / 255) * strength, shows = [0, 1, 2].map((k) => ci[k] * a + back[k] * (1 - a));
-    const l1 = lum(shows), l2 = lum(back), contrast = Math.round(((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)) * 10) / 10;
+    // Gradient letters are judged at their weakest stop, where a reader meets them at their faintest (ours)
+    const ratio = (ci) => { const a = (ci[3] / 255) * strength, shows = [0, 1, 2].map((k) => ci[k] * a + back[k] * (1 - a)), l1 = lum(shows), l2 = lum(back); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const inks = stops.length ? stops : [colour(st.color)], weakest = inks.reduce((w, c) => (ratio(c) < ratio(w) ? c : w));
+    const contrast = Math.round(ratio(weakest) * 10) / 10;
+    // a mark that travels with it: an icon inside the link or the block, or something the page adds before or after
+    // the words (an arrow). Marked and unmarked text are not drawn alike either.
+    const home = carrier ?? el, added = (e, which) => { const c = win.getComputedStyle(e, which).content; return c && c !== 'none' && c !== 'normal' && c !== '""' && c !== "''"; };
+    // For plain text only a mark of its own counts: an icon inside a link in the sentence is that link's mark (one
+    // page draws each link's underline as a small picture inside it, and the sentence round them has none).
+    const marked = (carrier ? !!home.querySelector('svg, img, picture') : [...el.querySelectorAll('svg, img, picture')].some((m) => !m.closest(CARRIER))) || [home, el].some((e) => added(e, '::before') || added(e, '::after'));
+    const ink = hex(weakest), grad = stops.length ? `g${stops.map(hex).join('>')}` : '';
+    const look = [family, st.fontSize, st.fontWeight, ink, under ? 'u' : '', st.textTransform, st.fontStyle, boxed ? `box${hex(colour(cs.backgroundColor))}` : '', `s${Math.round(strength * 20)}`, marked ? 'm' : '', ...(grad ? [grad] : [])].join('|');
+    const words = [`${Math.round(parseFloat(st.fontSize) * 10) / 10}px`, `weight ${st.fontWeight}`, grad ? `a gradient, ${stops.map(hex).join(' to ')}` : ink, under ? 'underlined' : 'no underline', boxed ? 'in a box of its own' : ''].filter(Boolean).join(', ');
+    if (carrier && !carriers.has(carrier)) carriers.set(carrier, carriers.size);
     // What the page's markup says the text is: a heading, at a level (section 24). Only plain text is a heading here:
     // a link inside a heading does what a link does, and its level is still kept.
     const hd = el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]'), level = hd ? Number(hd.getAttribute('aria-level')) || Number(hd.localName.slice(1)) || 2 : 0;
