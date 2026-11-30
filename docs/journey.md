@@ -9457,6 +9457,26 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   edge into. Boolean machines (drags, dialogs) are not driven yet; the network is not yet held or failed.
 - **Media hooks:** the copy button's three states side by side under "When it fails, it looks like it worked".
 
+### 18. Every state: drags, hovers and dialogs, explored rather than followed (2026-11-30)
+
+- **The itch:** after the copy buttons, the components built from booleans: drags, hovers, menus, dialogs.
+- **The system behind it:** a drafted table says a write with no guard can happen from any state, so its shortest paths
+  were often impossible (close a dialog that was never opened). Following them photographed states that were not there.
+- **What we chose and why:** the app's machine files are served through sm's recorder, so each flag a component writes
+  is recorded and the driver knows the state it is really in. The driver explores: from each state the app reaches, it
+  tries every action the table knows (each element and its event: press and hold, move, release, hover and leave, type,
+  click; each await's outcome; each timer) and keeps the first real way into each state. A drag is photographed around
+  the element pressed, every state of a machine in the same place, so they compare.
+- **The fix and the proof:** on crafting-ui, 24 machines and 105 drafted states: 58 reached, confirmed by the recorded
+  writes, photographed and judged (42 with findings); 8 passed through and not held (an exit animation, a frame); 39
+  not reached, with the reason (many are combinations that never happen, like pressed with no hover). The modal
+  dialog, typed into and closed, opens "Discard changes?": plumber finds 19 things there against 14 on the closed page,
+  and the photo shows the demo's labels overlapping only in that state. The magnifier's drag shows its ring and guide
+  line while pressed, and not at rest.
+- **Open:** states an animation ends; handlers passed to a child component; states that need another machine first (a
+  toast to hover over); the network is not held or failed yet.
+- **Media hooks:** the dialog's cards (at rest, dirty, open) and the magnifier's (at rest, dragging, lingering).
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
