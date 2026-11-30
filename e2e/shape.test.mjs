@@ -21,6 +21,8 @@
 //   - the live view's tidy preview restyles a one-off look like its role and puts the page back exactly, and its eye
 //     view outlines the main action (34); at a larger text size it rings the headings that fall under the body, and
 //     a phone's width goes back to the window's own (36)
+//   - each screen down a page says its main action; the sheet writes the spaces, shadows and motion the code
+//     declares (37, 38); a page that says it is loading is waited for
 // Wording is not pinned anywhere.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -82,6 +84,16 @@ ${[...BODY, 'Setup takes a morning. Your first routes are planned before lunch o
 <style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} header{display:flex;gap:16px;align-items:center;padding:16px 24px} input{font:inherit;padding:8px 12px;border:1px solid #c9cfd6;border-radius:8px;background:#fff;width:240px} .chip{font:inherit;padding:6px 12px;border-radius:999px;border:0;background:#1c1f24;color:#fff} .icon{width:36px;height:36px;border:0;border-radius:999px;background:#2453d6} .go{font:600 18px/24px system-ui;padding:14px 28px;border:0;border-radius:10px;background:#2453d6;color:#fff} main{max-width:680px;margin:48px auto;padding:0 24px} h1{font:600 40px/48px system-ui;margin:0 0 16px}</style>
 <header><input type="search" placeholder="Search routes"><button class="chip" aria-pressed="true">All</button><button class="chip" aria-pressed="false" style="background:#eef0f3;color:#1c1f24">Late</button><button class="icon" aria-label="Copy link"></button></header>
 <main><h1>Shipping, without the spreadsheet</h1>${BODY.slice(0, 2).map((w) => para(w)).join('')}<button class="go">Start a route</button></main>`,
+  // three screens: a main action on the first, none on the second, two on the third; buttons that move and lift
+  '/long': `<!doctype html><meta charset="utf-8"><title>long</title>
+<style>body{margin:0;font:16px/24px system-ui;color:#1c1f24;background:#fff} section{height:900px;box-sizing:border-box;padding:48px 24px;max-width:680px;margin:0 auto} h2{font:600 24px/32px system-ui;margin:0 0 16px} p{margin:0 0 16px} .go{font:600 16px/24px system-ui;padding:12px 24px;margin:0 16px 0 0;border:0;border-radius:10px;background:#2453d6;color:#fff;transition:background-color 200ms ease-out;box-shadow:0 4px 12px rgba(0,0,0,.2)} .two{background:#1c1f24}</style>
+<section><h2>Routes</h2>${para(BODY[0])}<button class="go">Start a route</button></section>
+<section><h2>Drivers</h2>${para(BODY[1])}${para(BODY[2])}</section>
+<section><h2>Returns</h2>${para(BODY[3])}<button class="go">Book a return</button><button class="go two">Talk to us</button></section>`,
+  // a loading screen that holds still for longer than the reading's wait, then the page
+  '/loading': `<!doctype html><meta charset="utf-8"><title>loading</title><body style="margin:0;font:16px/24px system-ui">
+<div role="status" id="wait">Loading…</div>
+<script>setTimeout(() => { document.getElementById('wait').remove(); document.body.insertAdjacentHTML('beforeend', '<main style="max-width:680px;margin:48px auto;padding:0 24px"><h1>Shipping, without the spreadsheet</h1>${BODY.map((w) => `<p>${w}</p>`).join('')}</main>'); }, 2500);</script></body>`,
   '/empty': '<!doctype html><meta charset="utf-8"><title>empty</title><body></body>',
 };
 
@@ -266,6 +278,27 @@ test('the live view rings headings that fall under the body at a larger text siz
   assert.equal((await state()).wide, 390);
   await page.keyboard.press('n'); await page.waitForTimeout(1200);
   assert.equal((await state()).wide, 1440);
+});
+
+test('each screen down the page says its main action, and the sheet writes the code\'s spaces, shadows and motion', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  const r = await shape(['--url', `${url}long`, '--json']);
+  assert.equal(r.code, 0, r.stderr);
+  const d = JSON.parse(r.stdout);
+  assert.deepEqual(d.actions.map((a) => [a.what, a.filled]), [['Start a route', 1], [null, 0], [d.actions[2].what, 2]]);
+  assert.ok(['Book a return', 'Talk to us'].includes(d.actions[2].what));
+  const s = await shape(['--url', `${url}long`, '--system']);
+  assert.match(s.stdout, /--space-[0-9_]+: [0-9.]+rem;/);
+  assert.match(s.stdout, /--shadow-1: .*12px/);
+  assert.ok(s.stdout.includes('--duration-200: 200ms;'), s.stdout);
+});
+
+test('a page that says it is still loading is waited for, not read as the page', { timeout: 170000 }, async (t) => {
+  const url = await serve(t);
+  // the test runs with --wait 0 elsewhere; here the reading's own default hold, shorter than the loading screen
+  const r = await run('node', [cli, 'shape', '--url', `${url}loading`, '--json'], { cwd: repo, env: process.env, timeout: 150000 });
+  const d = JSON.parse(r.stdout);
+  assert.ok(d.roles.list.some((x) => x.name === 'Heading 1'), JSON.stringify(d.roles.list.map((x) => x.name)));
 });
 
 test('a page that draws nothing is an error, not an empty report', { timeout: 170000 }, async (t) => {

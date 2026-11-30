@@ -8643,6 +8643,33 @@ into its own browser. Your app isn't changed.", then the findings.
   than the sentence under it. A test checks the rings and that both keys put the page back.
 - **Media hooks:** the system design page with L on, the ringed heading above its larger sentence.
 
+### 221. The code's own spaces, shadows and motion (2026-11-30)
+
+- **The itch:** the token sheet wrote type, colour and boxes, and said spaces only as the eye measures them, which
+  nobody can write in code. A design system also has elevation and motion.
+- **How we found it:** reading the sheet against what a design system's token file holds.
+- **The system behind it:** the reading measured what is drawn, not what is declared.
+- **What we tried, what we chose and why:** read the declarations from computed styles: spaces counted and their
+  step found by the type scale's test; shadows ordered by lift with a framework's empty layers dropped and insets
+  apart; motion as duration and curve pairs.
+- **The fix and the proof:** the problems page writes 1,511 spaces, 99% in ten whole steps of 2.2px; four
+  shadows, each on one box; 87 motions in nine durations, 200ms for 69. A test reads a made page's.
+- **Media hooks:** the spaces block of the sheet beside the page.
+
+### 222. A main action for every screen, and a loading screen that is not the page (2026-11-30)
+
+- **The itch:** the main action was read on the first screen only. Then the system design page's own "Sign in"
+  button was not found at all, and one reading saw 11 elements.
+- **How we found it:** reading the system design page screen by screen, then looking at what it had read.
+- **The system behind it:** a button whose link is padded to a 44px touch target was counted as a part of the link;
+  and the wait for a page to finish took a still loading screen for a finished page.
+- **What we tried, what we chose and why:** a box that holds the link's words is the link's own drawing (a first try
+  counted every icon tile in a row as a button, 46 pressable things became 124, and was narrowed). A page that says it
+  is busy is waited for.
+- **The fix and the proof:** system design: screen 4 "Sign in". Home: two filled buttons, "Start free" and "Try a
+  problem", on the first screen. Tests cover three screens and a 2.5s loading screen.
+- **Media hooks:** the system design page's screens with their actions.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11224,6 +11251,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - `plumber shape` reads a page 2 to 3.5 seconds sooner on pages that have finished drawing (entry 218).
 - `plumber shape --live`: L shows the page with larger text and rings headings that stop reading as headings; N
   shows it at a phone's width; each proposed fold names the rule to change (entries 219, 220).
+- `plumber shape --system` writes the code's spacing step, shadows and motion as tokens; the reading names the main
+  action of every screen and waits out a loading screen (entries 221, 222).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).
