@@ -165,7 +165,8 @@ function run(job) {
     let text = '';
     const child = spawn(process.execPath, [...(FLAGS[job.file] ?? []), '--test', '--test-concurrency=1', '--test-reporter=tap', job.file], {
       // a recorded run says which test file made it (sm spec 17, `sm affected`)
-      cwd: root, env: { ...process.env, ...job.env, ...(process.env.PLUMBER_SM_TRACE ? { PLUMBER_SM_TEST: job.file } : {}) }, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
+      // and every file of the repo its processes import or read (scripts/sm-loads.mjs, through NODE_OPTIONS)
+      cwd: root, env: { ...process.env, ...job.env, ...(process.env.PLUMBER_SM_TRACE ? { PLUMBER_SM_TEST: job.file, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${join(root, 'scripts', 'sm-loads.mjs')}`.trim() } : {}) }, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
     });
     const seen = new Set();
     trees.set(child.pid, seen);
