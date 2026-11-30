@@ -9415,6 +9415,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   first check is still slower (117 s against 95 s): that page needs 78% of the app, so reading it costs what reading
   everything does, now after the page opens instead of before it. cal.com's first check is level (49-54 s against
   50 s).
+- **Reading the rest in the background, tried and taken out (same day):** a second worker read the whole app beside
+  the page-first one and took over when done; a page needing most of the app waited for it. Measured on a busy
+  machine, it gave nothing back: cal.com's first check took 54-61 s against 48-50 s with the whole app read at start,
+  Twenty's peak was 3.07 GB against 3.12 GB, and on Twenty the swap left `node_modules` files looking changed, which
+  restarted the worker twice and cut the people page's read short (51 findings of 55). The work is the same either
+  way and the two workers share the machine, so the first page waits for it whichever way it is split. Not kept.
 - **Media hooks:** the start-up timer, 36 s against 13 s; the working set growing as the page asks.
 
 ### Open gaps from the 0.4.0 release work
@@ -11474,8 +11480,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 - **A page-first session's first check of a page is slower where the page needs most of the app** (2026-12-01):
   Twenty's people page needs 78% of it, so its first check is 117 s against 95 s; the reading moved from the dev
-  server's start to the page's first visit. Reading the rest in the background after start-up, page questions first,
-  would close it ([entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)).
+  server's start to the page's first visit. Reading the rest in a second worker was tried and gave nothing back
+  ([entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)).
 - **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
