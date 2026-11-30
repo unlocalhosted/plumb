@@ -126,7 +126,7 @@ const CSS = `
   .bar .open { display: none; flex-wrap: wrap; gap: 6px; padding: 14px 18px 0; max-width: 640px; }
   .bar[data-open] { border-radius: 20px; } .bar[data-open] .open { display: flex; }
   .bar .open .pl-pill { position: static; opacity: 1; }
-  @media (max-width: 760px) { .bar .modes .pl-act span { display: none; } .bar .head { max-width: 22ch; } }
+  @media (max-width: 760px) { .bar .modes .pl-act span { display: none; } }
   .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.role)) { display: none; }
   .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
@@ -319,7 +319,7 @@ class ShapeView {
     this.#fresh(); this.#restore(); this.#clearModes();
     if (this.#phase !== 'spaced') { this.#light(); return; }
     const layer = this.#layer, doc = this.#win.document, S = this.#last?.spacing, sc = S?.scale; layer.setAttribute('data-mode', 'spaces'); this.#pressed('spaces');
-    if (!sc) { this.#say('No spacing step that chance could not have made, so no space is off one · S to go back', 'butter'); this.#arm(); return; }
+    if (!sc) { this.#say('No spacing step the page keeps to · so no space is off one · S to go back', 'butter'); this.#arm(); return; }
     const off = sc.off.flatMap((v) => (S.where?.get(v) ?? []).map((w) => ({ ...w, v })));
     this.#spaceOf = new Map(off.map((w) => [w.el, `${w.property}: ${w.v}px, off the ${Math.round(sc.step * 100) / 100}px step`]));
     for (const w of off) { const b = this.#box(w.el); if ((!b.w && !b.h) || !this.#shown(w.el)) continue; const e = doc.createElement('div'); e.className = 'left'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)}`; layer.append(e); }
@@ -548,6 +548,8 @@ class ShapeView {
       const go = { roles: () => this.roles(), tidy: () => this.tidy(), eye: () => this.eye(), contrast: () => this.contrast(), spaces: () => this.spaces(), larger: () => this.larger(), narrow: () => this.narrow() };
       for (const [id, b] of this.#one.modes) scope.listen(b, 'click', (e) => { e.preventDefault(); go[id](); });
       scope.listen(this.#one.close, 'click', (e) => { e.preventDefault(); this.close(); });
+      // the line is fitted again whenever its room changes (the bar settling, the window narrowing)
+      const watch = new this.#win.ResizeObserver(() => this.#fit()); watch.observe(this.#one.head); scope.onEnd(() => watch.disconnect());
     }
     // Ground that comes on screen for the first time, or a window that changes size, is read again once the
     // movement stops. Scrolling back over ground already read costs nothing.
@@ -619,12 +621,25 @@ class ShapeView {
     return bar;
   }
   // the bar's line at rest: what the reading found, and how to walk it
-  #rest() { if (!this.#one) return; const n = this.#misses.length; this.#one.head.textContent = `${this.#lines} ${this.#lines === 1 ? 'line' : 'lines'} kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'}, ← → to walk them` : 'nothing misses them'}`; this.#one.dot.dataset.hue = n ? 'coral' : 'mint'; }
+  #rest() { const n = this.#misses.length; this.#say(`${this.#lines} ${this.#lines === 1 ? 'line' : 'lines'} kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'} · ← → to walk them` : 'nothing misses them'}`, n ? 'coral' : 'mint'); }
   // the mode that is on is the bar's one pink Action (pink is what is current); the rest stay quiet
   #pressed(id) { const b = this.#one?.modes.get(id); if (b) { b.setAttribute('aria-pressed', 'true'); b.classList.remove('quiet'); } }
   // a fixed line of words at the foot of the window, for a mode
   // a mode's line, in the bar: what is happening; the key that ends the mode is its own pressed Action, not a word
-  #say(words, hue = 'sky') { if (!this.#one) return; this.#one.head.textContent = words.replace(/ · [A-Z] to go back$/, ''); this.#one.head.title = this.#one.head.textContent; this.#one.dot.dataset.hue = hue; }
+  // The line says its parts in order, the finding first; on a narrow bar the last parts step out whole rather than
+  // a part being cut off mid-word (found by the empirical run, at 720 to 860px). All of it is there on hover.
+  #say(words, hue = 'sky') {
+    if (!this.#one) return;
+    const head = this.#one.head, text = words.replace(/ · [A-Z] to go back$/, ''), doc = head.ownerDocument;
+    head.title = text; this.#one.dot.dataset.hue = hue;
+    head.replaceChildren(...text.split(' · ').map((p, k) => Object.assign(doc.createElement('span'), { textContent: k ? ` · ${p}` : p })));
+    this.#fit();
+  }
+  #fit() {
+    const head = this.#one?.head; if (!head) return;
+    const parts = [...head.children]; for (const p of parts) p.hidden = false;
+    for (let k = parts.length - 1; k > 0 && head.scrollWidth > head.clientWidth; k--) parts[k].hidden = true;
+  }
   // whether a thing can be seen at all: not scrolled out of a box that clips what it holds (a row that scrolls sideways)
   #shown(el) { const r = el.getBoundingClientRect(); for (let e = el.parentElement; e && e !== this.#win.document.body; e = e.parentElement) { const s = this.#win.getComputedStyle(e); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue; const c = e.getBoundingClientRect(); if (r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom) return false; } return true; }
   #box(el) { const r = el.getBoundingClientRect(); return { x: r.left + this.#win.scrollX, y: r.top + this.#win.scrollY, w: r.width, h: r.height }; }
