@@ -23,14 +23,15 @@
 //     byLook  Map look → role name, so another reading can say what role a thing plays
 
 const LINKS = new Set(['page', 'jump', 'leaves']);
-// Running text: a piece that wraps to a second line, or one long enough to be a sentence (eight words; ours), so a
-// page of short one-line paragraphs still has a body and a page of titles and labels does not
-const SENTENCE = 8;
+// Running text: a piece long enough to be a sentence (eight words; ours), or one that runs to three lines, so a page
+// of short one-line paragraphs still has a body and a page of titles and labels does not. Wrapping once is not
+// enough: a six-word tagline in a narrow column wraps once (found by the empirical run, on two portfolios)
+const SENTENCE = 8, RUNS = 3;
 // Running text is read at reading size. Butterick's Practical Typography (point size): body text on the web is 15 to
 // 25px. A browser draws its top heading at 2em, 32px; text that large or larger is display text, however many words
 // it has (found by the empirical run: a ten-word statement at 75px was named the body)
 const DISPLAY = 32;
-const runs = (t) => t.size < DISPLAY && ((t.lines ?? 1) > 1 || (t.words ?? 0) >= SENTENCE);
+const runs = (t) => t.size < DISPLAY && ((t.lines ?? 1) >= RUNS || (t.words ?? 0) >= SENTENCE);
 // WCAG 2.2, 1.4.3 Contrast (Minimum), read on W3C's Understanding page: text at least 4.5:1, large-scale text 3:1,
 // large meaning 18 point or 14 point bold (24px, or 18.67px at weight 700). Text in an inactive part (disabled, inert)
 // is exempt, as WCAG says. Logotypes are exempt too; the reading cannot tell one, so a wordmark is said with the rest.
@@ -85,7 +86,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
   const named = sets.map((s) => {
     const kind = s.role === 'heading' ? 'heading' : LINKS.has(s.role) ? 'link' : s.role === 'control' ? 'control' : 'text';
-    // A page with no text that runs to a second line has no body, as a designer would say of it: its plain look with
+    // A page with no running text has no body, as a designer would say of it: its plain look with
     // the most words is its main text, and other text is said against that (found by the empirical run: on portfolio
     // pages of short lines the body was a subtitle)
     const B = reads.length ? 'body' : 'main text';
