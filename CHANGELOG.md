@@ -20,7 +20,7 @@
   page drawn with its tidier system and E numbers where the eye goes; L shows it with larger text and rings the
   headings that stop reading as headings, and N at a phone's width. Each proposed fold names the rule that sets the
   value now and the token to write. The sheet also writes the code's spacing
-  step, shadows and motion as tokens, and the reading names the main action of each screen down the page. A page is
+  step, shadows, motion, corner radii and typefaces as tokens, says each text role's contrast against WCAG 1.4.3, and the reading names the main action of each screen down the page. A page is
   read as soon as it stops drawing, and not while it says it is loading.
 
 ## 0.8.0 · 2026-11-28

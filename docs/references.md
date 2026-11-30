@@ -660,3 +660,9 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - Why: it ties a button's emphasis to how important its action is, and calls the filled button the one with the most visual impact.
 - What it changed: the main action is checked against the eye's pull: it should pull harder than anything else that can be pressed.
 - Used in: `docs/briefs/shape-engine.md` section 30, [journey entry 214](journey.md#214-the-pages-main-action-against-where-the-eye-goes-2026-11-29).
+
+## 2026-11-30 · WCAG 2.2 Understanding 1.4.3 Contrast (Minimum) (found by us)
+- What: [W3C, Understanding SC 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html). Read: the success criterion, its exceptions, and the intent's note on 18 point and 14 point bold.
+- Why: the source for the contrast each text role needs, and for leaving inactive parts and logotypes out.
+- What it changed: each role in the token sheet says its contrast; roles under 4.5:1 (3:1 when large) are named.
+- Used in: `docs/briefs/shape-engine.md` section 39, [journey entry 223](journey.md#223-contrast-corners-and-typefaces-in-the-sheet-2026-11-30).

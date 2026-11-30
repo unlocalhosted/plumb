@@ -8670,6 +8670,20 @@ into its own browser. Your app isn't changed.", then the findings.
   problem", on the first screen. Tests cover three screens and a 2.5s loading screen.
 - **Media hooks:** the system design page's screens with their actions.
 
+### 223. Contrast, corners and typefaces in the sheet (2026-11-30)
+
+- **The itch:** the token sheet still lacked what a design system file has: radius steps, font families as tokens,
+  and whether its text can be read.
+- **How we found it:** reading the sheet against a design system's token file, piece by piece.
+- **The system behind it:** each role carried its own raw values; nothing was shared, and contrast was never asked.
+- **What we tried, what we chose and why:** contrast by WCAG 1.4.3, read first-hand, with inactive parts exempt as
+  it says. The first reading said every role passed on the system design page, though its draft rows look faint:
+  contrast ignored the 40% opacity they are drawn at. Measured as the letters show, they are 1.8:1, and they are
+  disabled buttons, so they are said and not counted. Radii and typefaces became shared tokens.
+- **The fix and the proof:** the problems page passes everywhere; its corners are four radii and round ends; its
+  type is three typefaces in three weights. A test names faint notes and not disabled buttons.
+- **Media hooks:** the system design page's draft rows beside their 1.8:1.
+
 ## Open gaps
 
 - The shape engine left its first aim and is being turned back to it
@@ -11253,6 +11267,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   shows it at a phone's width; each proposed fold names the rule to change (entries 219, 220).
 - `plumber shape --system` writes the code's spacing step, shadows and motion as tokens; the reading names the main
   action of every screen and waits out a loading screen (entries 221, 222).
+- `plumber shape --system` says each text role's contrast against WCAG 1.4.3 and writes radius, typeface and weight
+  tokens (entry 223).
 
 ## Shipped · 2026-W47
 - The second launch film shows a badge poking through an open menu, the real Enter fix, four more fixes with their guides, and 24 principles falling into a bento grid beside 100+ ([entry](#93-rough-cut-2-the-badge-that-showed-through-the-menu-2026-11-23)).
