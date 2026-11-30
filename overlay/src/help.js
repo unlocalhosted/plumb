@@ -159,6 +159,10 @@ export class Help {
     this.#sheet.focus({ preventScroll: true });
   }
 
+  // The first time a mode is used, its words, once, for a surface that says them itself (the dock's line: one surface,
+  // docs/briefs/one-surface.md, layer 5); null when they have been said
+  once(key) { if (this.#said.has(key) || store.seen(key)) return null; this.#said.add(key); store.mark(key); return HINTS[key]; }
+
   // The first time a mode is used: one line about what to do next.
   hint(key) {
     if (this.#said.has(key) || store.seen(key) || this.open || this.#quiet?.()) return;

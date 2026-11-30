@@ -982,7 +982,7 @@ class PlumbOverlay extends HTMLElement {
     const trying = this.#retry === 'trying' || this.#heal?.now || retryIn === 0;
     const lostFor = Math.round((now - this.#lostSince) / 1000);
     const text = {
-      select: DOCK.select,
+      select: this.#firstWords && now < this.#firstUntil ? `${esc(this.#firstWords)} · Esc` : DOCK.select,
       starting: `${startWords}${now - this.#startedAt > TIMING.dockCount ? count(seconds) : ''}`,
       failed: DOCK.failed,
       // the problem first, then why in plain words, then what happens next
@@ -1128,6 +1128,7 @@ class PlumbOverlay extends HTMLElement {
 
   // ── armed: Alt held ──────────────────────────────────────
   #text = null; #help = null; #history = null; #states = null;
+  #firstWords = null; #firstUntil = 0; // the first Alt's words, said in the dock's line until then
   #onKeyDown = event => {
     if (this.#text?.editing) return; // the words being edited take the keys: Enter saves, Esc cancels
     // a field of the overlay's own (a new token's name, why a cause is kept, a note for your agent) takes its keys:
@@ -1206,7 +1207,8 @@ class PlumbOverlay extends HTMLElement {
     if (!this.#xray && !this.#blueprint?.active) { this.#toggleXray(); this.#sendXray('byAlt'); }
     else if (this.#xrayPinOff) { this.#xrayPinOff(); this.#xray?.release(); this.#sendXray('byAlt'); } // Alt again: hover leads
     this.toggleAttribute('data-armed', true); // the drawings on the page step out of the pointer's way
-    this.#help?.hint('inspect');
+    // the first Alt: what it does, said in the dock's own line for a while, never a card of its own beside it
+    const first = this.#help?.once('inspect'); if (first) { this.#firstWords = first; this.#firstUntil = performance.now() + 6000; this.#dock(); }
     this.#blueprint?.yieldInput(true);
     addEventListener('pointermove', this.#onMove, true);
     addEventListener('click', this.#onClick, true);
