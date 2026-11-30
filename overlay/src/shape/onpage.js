@@ -101,21 +101,33 @@ const CSS = `
   /* the roles view: each piece outlined in its role's hue; the legend a row of the overlay's pills */
   .rl { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1.5px var(--c), 0 0 0 2.5px var(--pl-halo); }
   .rl.dash { box-shadow: 0 0 0 1px var(--pl-halo); border: 1.5px dashed var(--c); }
-  .legend { position: fixed; left: 20px; bottom: 20px; display: flex; flex-wrap: wrap; gap: 6px; max-width: min(640px, calc(100vw - 40px)); }
-  .legend .pl-pill { position: static; opacity: 1; }
   .off { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in oklab, var(--pl-instrument) 55%, transparent); border-radius: 4px; }
   .left { position: absolute; box-sizing: border-box; border: 1px dashed var(--pl-off); border-radius: 4px; box-shadow: 0 0 0 1px var(--pl-halo); }
   /* the eye's stops, numbered in the order the eye would jump; the main action outlined */
   .stop { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; display: grid; place-items: center; background: var(--pl-sky); color: var(--pl-sky-on); font: 600 12px/1 var(--pl-font-ui, system-ui); box-shadow: 0 0 0 2px var(--pl-halo); }
   .act { position: absolute; box-sizing: border-box; border: 2px solid var(--pl-mint); border-radius: 6px; box-shadow: 0 0 0 1px var(--pl-halo); }
-  /* bottom left: pages keep their own floating bars in the middle of the foot */
-  .say { position: fixed; left: 20px; bottom: 20px; max-width: min(520px, calc(100vw - 40px)); height: auto; min-height: 20px; padding-block: 3px; white-space: normal; line-height: 1.4; }
-  /* in a mode the page's lines step back: the mode is the one thing on the page */
-  /* the keys, said once at the foot while no mode is on: what the view can do is found, not remembered */
-  .keys { position: fixed; left: 20px; bottom: 20px; opacity: 1; }
-  .layer[data-mode] ~ .hud .keys { display: none; }
+  /* The one bar (docs/design/one-bar.md, docs/briefs/one-surface.md): the overlay's single surface, where Blueprint's
+     bar sits, in its card. Its line says what is happening; each mode is an Action with its key; Close Esc at the end.
+     It grows upward (.open) for what a mode lists. Nothing else of the view is placed at the foot. */
   .hud { position: absolute; left: 0; top: 0; pointer-events: none; }
-  .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.say):not(.role)) { display: none; }
+  .bar { position: fixed; left: 50%; bottom: 72px; translate: -50% 0; max-width: calc(100vw - 32px); box-sizing: border-box; pointer-events: auto;
+    background: var(--pl-paper); border-radius: 25px; box-shadow: var(--pl-shadow-card); color: var(--pl-ink); font: 13px/1.35 var(--pl-sans, system-ui), sans-serif;
+    transition: border-radius ${BEAT.out}ms; }
+  .bar .line { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 8px 0 18px; }
+  .bar .status { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; }
+  .bar .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pl-sky); }
+  .bar .dot[data-hue="coral"] { background: var(--pl-coral); } .bar .dot[data-hue="mint"] { background: var(--pl-mint); }
+  .bar .dot[data-hue="butter"] { background: var(--pl-butter-line); }
+  .bar .head { font: 600 13.5px/1.3 var(--pl-sans); color: var(--pl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+  .bar .modes { display: flex; gap: 4px; flex: none; }
+  .bar .pl-act { height: 30px; padding: 0 9px; font-size: 12.5px; }
+  /* on: the action's own pink, not the paper the design system's pressed state settles to */
+  .bar .pl-act[aria-pressed="true"]:not(.quiet) { background: var(--pl-action-soft); color: var(--pl-on-action); box-shadow: none; }
+  .bar .open { display: none; flex-wrap: wrap; gap: 6px; padding: 14px 18px 0; max-width: 640px; }
+  .bar[data-open] { border-radius: 20px; } .bar[data-open] .open { display: flex; }
+  .bar .open .pl-pill { position: static; opacity: 1; }
+  @media (max-width: 760px) { .bar .modes .pl-act span { display: none; } .bar .head { max-width: 22ch; } }
+  .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.role)) { display: none; }
   .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
@@ -143,6 +155,7 @@ class ShapeView {
   #byRole = new Map(); #pointed = null;
   #last = null; // the last reading
   #hud = null;  // the words at the foot of the window, above the marks
+  #one = null;  // the one bar: { el, head, dot, open, modes: Map(id → button), close }
   #spaceOf = new Map(); // in the spaces view: each element off the step → its property and value
   #bar = 0;     // how tall the bar is that the page keeps at the top of the window as it scrolls (a sticky header)
   #folds = [];  // the looks drawn once or twice, and the style of their role each would take (roles.js)
@@ -223,9 +236,7 @@ class ShapeView {
         this.#layer.append(e);
       }
     });
-    const keys = doc.createElement('span'); keys.className = 'pl-pill keys'; keys.dataset.hue = 'sky';
-    keys.textContent = ['← → misses', 'Enter fix', 'T tidy', 'R roles', 'E eye', 'C contrast', 'S spaces', ...(win.__plumberWindow ? ['L larger text', 'N phone'] : []), 'Esc close'].join(' · ');
-    this.#hud.append(keys);
+    this.#one = this.#makeBar(doc); this.#rest();
     // A bar the page keeps at the top of the window (a sticky or fixed header) covers what scrolls under it, and a
     // mark drawn there would sit on the bar's words: the marks are cut off under it while the page is scrolled.
     this.#bar = Math.max(0, ...[...doc.querySelectorAll('body *')].filter((e) => { const s = win.getComputedStyle(e); if (s.position !== 'fixed' && s.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.top <= 2 && r.height > 0 && r.height < win.innerHeight / 3 && r.width > win.innerWidth / 2; }).map((e) => e.getBoundingClientRect().bottom));
@@ -284,21 +295,20 @@ class ShapeView {
     if (!this.#send('roles')) return;
     this.#fresh(); this.#restore(); this.#clearModes();
     if (this.#phase !== 'roled') { this.#light(); return; }
-    const layer = this.#layer, doc = this.#win.document; layer.setAttribute('data-mode', 'roles');
+    const layer = this.#layer, doc = this.#win.document; layer.setAttribute('data-mode', 'roles'); this.#pressed('roles');
     // A role takes its hue from what it is (visual-language.md, the hue table): headings are type, sky; other text is
     // words, lilac; links and controls are what you press, pink. Within a kind the first role is drawn solid and the
     // rest dashed, so Body and smaller text are told apart without a hue that means something else.
     const list = this.#last?.roles?.list ?? [], order = list.map((r) => r.name), kindOf = new Map(list.map((r) => [r.name, r.kind])), by = new Map();
     for (const x of this.#roles.values()) (by.get(x.role) ?? by.set(x.role, []).get(x.role)).push(x.el);
     const names = [...by.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b)), HUE = { heading: 'sky', text: 'lilac', link: 'pink', control: 'pink' }, seen = new Set();
-    const legend = doc.createElement('div'); legend.className = 'legend';
+    const legend = this.#one.open; this.#one.el.setAttribute('data-open', '');
     for (const name of names) {
       const kind = kindOf.get(name) ?? 'text', hue = HUE[kind] ?? 'lilac', first = !seen.has(hue); seen.add(hue);
       for (const el of by.get(name).slice(0, 400)) { const b = this.#box(el); if (!b.w || !this.#shown(el)) continue; const e = doc.createElement('div'); e.className = first ? 'rl' : 'rl dash'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)};--c:var(--pl-${hue})`; layer.append(e); }
       const chip = doc.createElement('span'); chip.className = 'pl-pill'; chip.dataset.hue = hue; chip.textContent = `${name} · ${by.get(name).length}${first ? '' : ' · dashed'}`; legend.append(chip);
     }
-    const back = doc.createElement('span'); back.className = 'pl-pill'; back.dataset.hue = 'sky'; back.textContent = 'R to go back'; legend.append(back);
-    this.#hud.append(legend);
+    this.#say(`${names.length} roles its text plays, each in the hue of what it is`, 'sky');
     this.#arm();
   }
 
@@ -307,7 +317,7 @@ class ShapeView {
     if (!this.#send('spaces')) return;
     this.#fresh(); this.#restore(); this.#clearModes();
     if (this.#phase !== 'spaced') { this.#light(); return; }
-    const layer = this.#layer, doc = this.#win.document, S = this.#last?.spacing, sc = S?.scale; layer.setAttribute('data-mode', 'spaces');
+    const layer = this.#layer, doc = this.#win.document, S = this.#last?.spacing, sc = S?.scale; layer.setAttribute('data-mode', 'spaces'); this.#pressed('spaces');
     if (!sc) { this.#say('No spacing step that chance could not have made, so no space is off one · S to go back', 'butter'); this.#arm(); return; }
     const off = sc.off.flatMap((v) => (S.where?.get(v) ?? []).map((w) => ({ ...w, v })));
     this.#spaceOf = new Map(off.map((w) => [w.el, `${w.property}: ${w.v}px, off the ${Math.round(sc.step * 100) / 100}px step`]));
@@ -322,7 +332,7 @@ class ShapeView {
     if (!this.#send('faint')) return;
     this.#fresh(); this.#restore(); this.#clearModes();
     if (this.#phase !== 'faint') { this.#light(); return; }
-    const layer = this.#layer, doc = this.#win.document; layer.setAttribute('data-mode', 'faint');
+    const layer = this.#layer, doc = this.#win.document; layer.setAttribute('data-mode', 'faint'); this.#pressed('contrast');
     const need = (x) => (x.size >= 24 || (x.size >= 18.66 && x.weight >= 700) ? 3 : 4.5);
     const under = [...this.#roles.values()].filter((x) => x.contrast != null && x.contrast < need(x)), off = under.filter((x) => x.inactive), on = under.filter((x) => !x.inactive);
     for (const x of under) { if (!this.#shown(x.el)) continue; const b = this.#box(x.el), e = doc.createElement('div'); e.className = x.inactive ? 'off' : 'left'; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(e); }
@@ -349,7 +359,7 @@ class ShapeView {
       if (run !== this.#run) return;
       this.#draw(); this.#light(); return;
     }
-    this.#layer.setAttribute('data-mode', event);
+    this.#layer.setAttribute('data-mode', event); this.#pressed(event === 'larger' ? 'larger' : 'narrow');
     await scope.wait(set(ask).then(() => new Promise((done) => scope.timeout(done, 400))));
     if (run !== this.#run) return;
     if (!this.#send('changed')) return;
@@ -380,7 +390,7 @@ class ShapeView {
   #narrowMarks() {
     // the narrow page from its top: where the wide page was scrolled to is somewhere else once it has reflowed
     this.#win.scrollTo({ top: 0, behavior: 'instant' });
-    this.#draw(); this.#layer.setAttribute('data-mode', 'narrow'); this.#light(); this.#layer.setAttribute('data-mode', 'narrow');
+    this.#draw(); this.#layer.setAttribute('data-mode', 'narrow'); this.#pressed('narrow'); this.#light(); this.#layer.setAttribute('data-mode', 'narrow'); this.#pressed('narrow');
     const now = new Set((this.#last?.shape?.texts ?? []).filter(Boolean)), gone = [...this.#texts].filter((t) => !now.has(t));
     this.#say(`390 wide · ${this.#misses.length} ${this.#misses.length === 1 ? 'miss' : 'misses'} here${gone.length ? ` · ${gone.length} ${gone.length === 1 ? 'block' : 'blocks'} of text from the wide page not drawn` : ' · every block of text is still drawn'} · N to go back`, gone.length ? 'butter' : 'sky');
   }
@@ -530,6 +540,12 @@ class ShapeView {
       scope.listen(hit, 'focus', () => layer.setAttribute('data-point', ''));
       scope.listen(hit, 'click', (e) => { e.preventDefault(); this.press(); });
     }
+    // the bar's Actions do what their keys do, and Close closes
+    if (this.#one) {
+      const go = { roles: () => this.roles(), tidy: () => this.tidy(), eye: () => this.eye(), contrast: () => this.contrast(), spaces: () => this.spaces(), larger: () => this.larger(), narrow: () => this.narrow() };
+      for (const [id, b] of this.#one.modes) scope.listen(b, 'click', (e) => { e.preventDefault(); go[id](); });
+      scope.listen(this.#one.close, 'click', (e) => { e.preventDefault(); this.close(); });
+    }
     // Ground that comes on screen for the first time, or a window that changes size, is read again once the
     // movement stops. Scrolling back over ground already read costs nothing.
     const settle = (must) => () => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && (must || this.#win.scrollY + this.#win.innerHeight > this.#seenTo + 1)) this.#reread(); }, 250); };
@@ -572,9 +588,34 @@ class ShapeView {
   }
 
   // what the two modes drew, taken away
-  #clearModes() { this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act, .rl') ?? []), ...(this.#hud?.querySelectorAll('.say, .legend') ?? [])]) e.remove(); }
+  #clearModes() {
+    this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act, .rl') ?? [])]) e.remove();
+    if (this.#one) { this.#one.open.replaceChildren(); this.#one.el.removeAttribute('data-open'); for (const b of this.#one.modes.values()) { b.setAttribute('aria-pressed', 'false'); b.classList.add('quiet'); } this.#rest(); }
+  }
+
+  // The one bar's parts. Each mode is an Action you can press or click; L and N only where the window is lent.
+  #makeBar(doc) {
+    const el = doc.createElement('div'); el.className = 'bar'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'The page\'s shape');
+    el.innerHTML = '<div class="open"></div><div class="line"><span class="status"><i class="dot" aria-hidden="true"></i><span class="head" aria-live="polite"></span></span><span class="modes"></span></div>';
+    const modes = new Map(), wrap = el.querySelector('.modes');
+    const MODES = [['roles', 'Roles', 'R'], ['tidy', 'Tidy', 'T'], ['eye', 'Eye', 'E'], ['contrast', 'Contrast', 'C'], ['spaces', 'Spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'Larger', 'L'], ['narrow', 'Phone', 'N']] : [])];
+    for (const [id, label, key] of MODES) {
+      const b = doc.createElement('button'); b.type = 'button'; b.className = 'pl-act quiet'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-keyshortcuts', key);
+      b.innerHTML = `<span>${label}</span><kbd aria-hidden="true">${key}</kbd>`; b.title = label; b.dataset.mode = id; wrap.append(b); modes.set(id, b);
+    }
+    const close = doc.createElement('button'); close.type = 'button'; close.className = 'pl-act quiet close'; close.setAttribute('aria-keyshortcuts', 'Escape'); close.innerHTML = '<span>Close</span><kbd aria-hidden="true">Esc</kbd>';
+    el.querySelector('.line').append(close);
+    this.#hud.append(el);
+    const bar = { el, head: el.querySelector('.head'), dot: el.querySelector('.dot'), open: el.querySelector('.open'), modes, close };
+    return bar;
+  }
+  // the bar's line at rest: what the reading found, and how to walk it
+  #rest() { if (!this.#one) return; const n = this.#misses.length; this.#one.head.textContent = `${this.#lines} lines kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'}, ← → to walk them` : 'nothing misses them'}`; this.#one.dot.dataset.hue = n ? 'coral' : 'mint'; }
+  // the mode that is on is the bar's one pink Action (pink is what is current); the rest stay quiet
+  #pressed(id) { const b = this.#one?.modes.get(id); if (b) { b.setAttribute('aria-pressed', 'true'); b.classList.remove('quiet'); } }
   // a fixed line of words at the foot of the window, for a mode
-  #say(words, hue = 'sky') { const p = this.#win.document.createElement('span'); p.className = 'pl-pill say'; p.dataset.hue = hue; p.style.opacity = '1'; p.textContent = words; this.#hud.append(p); }
+  // a mode's line, in the bar: what is happening; the key that ends the mode is its own pressed Action, not a word
+  #say(words, hue = 'sky') { if (!this.#one) return; this.#one.head.textContent = words.replace(/ · [A-Z] to go back$/, ''); this.#one.head.title = this.#one.head.textContent; this.#one.dot.dataset.hue = hue; }
   // whether a thing can be seen at all: not scrolled out of a box that clips what it holds (a row that scrolls sideways)
   #shown(el) { const r = el.getBoundingClientRect(); for (let e = el.parentElement; e && e !== this.#win.document.body; e = e.parentElement) { const s = this.#win.getComputedStyle(e); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue; const c = e.getBoundingClientRect(); if (r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom) return false; } return true; }
   #box(el) { const r = el.getBoundingClientRect(); return { x: r.left + this.#win.scrollX, y: r.top + this.#win.scrollY, w: r.width, h: r.height }; }
@@ -584,7 +625,7 @@ class ShapeView {
   // style is outlined; what the sheet leaves (drawn its own way, or on a ground no style is on) is ringed in coral.
   #tidied() {
     const layer = this.#layer, doc = this.#win.document, undo = [], calm = this.#calm();
-    layer.setAttribute('data-mode', 'tidy');
+    layer.setAttribute('data-mode', 'tidy'); this.#pressed('tidy');
     const PROPS = ['font-family', 'font-size', 'font-weight', 'color', 'text-transform', 'font-style', 'letter-spacing'];
     const took = [], left = [];
     for (const f of this.#folds) {
@@ -613,7 +654,7 @@ class ShapeView {
   // numbered at its strongest point, and the page's main action (section 30) outlined in mint, with the stop it is.
   #eyed() {
     const layer = this.#layer, doc = this.#win.document, e = this.#eye;
-    layer.setAttribute('data-mode', 'eye');
+    layer.setAttribute('data-mode', 'eye'); this.#pressed('eye');
     if (!e?.stops?.length) { this.#say('No reading of where the eye goes on this page · E to go back', 'butter'); this.#arm(); return; }
     this.#win.scrollTo({ top: 0, behavior: this.#calm() ? 'auto' : 'smooth' });
     // Each number sits just outside its thing and never on a word: left of its first line, else right, above or

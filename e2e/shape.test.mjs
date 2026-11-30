@@ -330,6 +330,8 @@ test('the live view rings faint text and the spaces written off the step, and pu
   // C: the three faint notes are ringed, the three disabled buttons are marked apart
   await page.keyboard.press('c'); await page.waitForTimeout(500);
   assert.deepEqual(await marks(), { left: 3, off: 3 });
+  // the one bar says which mode is on: its Contrast action is pressed, and the others are not
+  assert.deepEqual(await page.evaluate(() => [...document.querySelector('[data-plumber-shape]').shadowRoot.querySelectorAll('.bar [data-mode][aria-pressed="true"]')].map((b) => b.dataset.mode)), ['contrast']);
   await page.keyboard.press('c'); await page.waitForTimeout(300);
   assert.deepEqual(await marks(), { left: 0, off: 0 });
   // S: the box padded 13px on a page that steps by 8px is ringed
@@ -338,6 +340,9 @@ test('the live view rings faint text and the spaces written off the step, and pu
   assert.ok(ring, await page.evaluate(() => document.querySelector('[data-plumber-shape]').shadowRoot.querySelector('.say')?.textContent));
   await page.keyboard.press('s'); await page.waitForTimeout(300);
   assert.equal((await marks()).left, 0);
+  // the bar's actions do what their keys do: clicking Roles outlines the text, as R does
+  await page.evaluate(() => document.querySelector('[data-plumber-shape]').shadowRoot.querySelector('.bar [data-mode="roles"]').click()); await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => document.querySelector('[data-plumber-shape]').shadowRoot.querySelectorAll('.rl').length) > 0);
 });
 
 test('--tokens writes the system as a W3C Design Tokens file, with roles pointing at shared tokens', { timeout: 170000 }, async (t) => {
