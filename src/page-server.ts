@@ -39,6 +39,19 @@ async function answers(info: KeptServer): Promise<boolean> {
   catch { return false; }
 }
 
+const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** `base` under the loopback name this project's kept server was started for, when it serves the same port and answers. */
+export async function keptAlias(root: string, base: string): Promise<string> {
+  const given = new URL(base);
+  if (!loopback.has(given.hostname) || keepFor() === 0) return base;
+  const info = await readInfo(resolve(root));
+  if (!info || info.build !== buildId() || info.root !== resolve(root)) return base;
+  const kept = new URL(info.origin);
+  if (kept.hostname === given.hostname || !loopback.has(kept.hostname) || kept.port !== given.port || kept.protocol !== given.protocol || !await answers(info)) return base;
+  try { await fetch(kept.origin, { method: 'HEAD', signal: AbortSignal.timeout(10_000) }); } catch { return base; }
+  const url = new URL(base); url.hostname = kept.hostname; return url.href;
+}
+
 /** A kept server for this project, this build and this app address: the running one, or a new one once it is ready. */
 export async function keptServer(root: string, origin: string, waitMs = 300_000): Promise<{ server: KeptServer; started: boolean }> {
   root = resolve(root);

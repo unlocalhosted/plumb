@@ -308,7 +308,10 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
   shareFiles(browser);
   let stopOwn: (() => Promise<void>) | undefined;
   try {
-    const pages: CraftPage[] = [], base = await reachable(options.url);
+    const pages: CraftPage[] = [];
+    // a kept server answers one address; when it serves this app under another loopback name, that name is used, so a
+    // slow 'localhost' (taken as 127.0.0.1 on a busy machine) never throws away the 24 s the server cost to start
+    const base = await (await import('./page-server.js')).keptAlias(options.root, await reachable(options.url));
     if (!await timed(null, 'loads-overlay', () => loadsOverlay(browser, new URL(options.routes[0] ?? '/', base).href))) {
       process.stderr.write('Plumber isn\'t set up in this app\'s dev server, so the check brings its own copy into its own browser. Your app isn\'t changed.\n');
       stopOwn = await timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base));
