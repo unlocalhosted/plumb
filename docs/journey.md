@@ -8780,13 +8780,50 @@ into its own browser. Your app isn't changed.", then the findings.
   plain text at all, a list of links or a heading and links. Each fix was read on all 39 sites again on vm-agent.
 - **Media hooks:** the report table (bar, result, met); a faint-text crop beside its pixel ratio.
 
+### 229. The empirical run's open faults, fixed (2026-12-01)
+
+- **The itch:** the owner: "keep building and fixing". Entry 228 left four faults open: a rebuild broke an app
+  linked to plumber; words no one can see were judged; gradient titles were called invisible; the shape bar's line
+  was cut mid-phrase in a narrow window.
+- **How we found it:** each came from the empirical run, as a piece whose pixels disagreed with the reading, or a
+  picture of the bar at five widths.
+- **The system behind it:** each was a reading of the browser's own numbers taken at face value. The build trusted
+  that nothing reads `dist` while it is rewritten; the reader trusted that every laid-out word is seen and that a
+  letter's colour is the colour it shows; the bar trusted that its line fits.
+- **What we tried, what we chose and why:**
+  - The build now writes to a side folder and swaps it in with two renames. Watching `dist/index.js` every 5 ms
+    through a build: missing for 6.5 s before, never after (0 of 1,414 looks).
+  - Words wholly outside a part that cuts them, or placed where no scrolling reaches (above or left of the page, past
+    an edge the page does not scroll to), are left out. A skip link parked 60px above the window (kyle.so) and the
+    far pages of a wide canvas (andersdrage.com, where the About page sits off to the side) are gone from the
+    reading; words in a part that scrolls are kept, since they can be scrolled to. Looked at: the canvas's first
+    screen shows a name, a two-line intro and small labels, and that is now what is read.
+  - Letters painted with a gradient clipped to the text are read from the gradient's stops. The look keeps the
+    stops, its colour is the weakest stop, and contrast is judged there (ours: where a reader meets the letters at
+    their faintest). On a test page a violet-to-pink title is fine and a pale grey gradient is faint.
+  - The bar's messages are said in parts, the finding first; the line is fitted whenever its room changes, and the
+    last parts step out whole. Photographed at 720, 780, 900, 1024 and 1280px: no part cut, all of it on hover.
+  - Not fixed: a badge covered by another layer (griep.design) is still read, because telling a covering layer from a
+    link stretched over a card needs a hit test on every piece, and one miss does not pay for that.
+  - The full pass then found one more product fault: two navigation pills drawn alike side by side (Work, About)
+    were named a page's main action. A filled button with a twin drawn alike beside it in its row is now one of a
+    set, and neither is the main action; the pages with a real call to act ("Get in touch") keep it.
+- **The fix and the proof:** the whole empirical pass again on vm-agent, all 39 saved sites. Every page read; 0
+  broken sheets or token files; text said to be faint is faint in the pixels on 124 of 127, text said to be fine is
+  fine on 205 of 210; the tidier sheet folds looks on 39 of 39; every mode puts the page back on 155 of 156. The skip
+  link and the off-canvas About are gone from the disagreements. The pass turned up three numbers that moved the
+  wrong way, and each was looked at: token colours off on one page were gradient titles the check compared with
+  their see-through colour (the check now compares with the gradient; 0 off); the tidier sheet "changing" a second
+  element on one page was the page rewriting its own transition (the runner now names what changed); and a
+  heading measured invisible was the page fading sections in as the check scrolled to them.
+- **Media hooks:** the bar at 780px before (cut mid-phrase) and after; the gradient test page with its two titles.
+
 ## Open gaps
 
-- From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)):
-  rebuilding plumber clears its build folder, and a linked app that reads its project at that moment stops until a
-  file is saved (it happened to crafting-ui); text that is on the page but not seen (a skip link, the back of a
-  flip card) is counted as text; gradient text has no single colour to judge; the shape bar is wider than a 720px
-  window.
+- From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
+  open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
+  still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
+  before it measures.
 - The shape engine left its first aim and is being turned back to it
   ([entry 179](#179-back-to-the-mathematics-an-edge-judged-with-no-hand-picked-pixel-2026-11-29)). Of the eleven
   mathematical instruments compared on the first day, three were built. The fourth is in the bench: the page's
@@ -11414,6 +11451,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - All of the above was tried on 39 saved sites and the owner's 7 pages, each against a bar written before the run;
   every bar that can be measured was met once the six faults the run found were fixed (one holds by construction).
   [Entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)
+- Rebuilding plumber no longer breaks an app linked to it for the 6.5 s the build took; in the local build, words no
+  one can see (a parked skip link, a canvas's far pages) are not judged, gradient titles are read by their gradient,
+  the shape bar's line drops whole parts on a narrow window, and two pills drawn alike are a set, not the main action.
+  [Entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01)
 
 ## Shipped · 2026-W48
 
