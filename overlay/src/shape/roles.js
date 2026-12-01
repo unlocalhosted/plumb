@@ -137,7 +137,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
   const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)), ground: most(list, (t) => t.ground),
     words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + (runs(t) ? t.words ?? 0 : 0), 0),
-    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
+    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
   // The body is the text a person reads: of the plain looks, the one carrying the most words of running text (pieces
   // that wrap, or are sentences). A page with none has no body; its main text is the plain look with the most words.
   const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
@@ -152,7 +152,7 @@ export function roles(texts, boxes = [], pictures = []) {
     const asBody = kind === 'text' && body && s !== body && !differs(s, body).length;
     const larger = body && s.size > body.size * (1 + LENGTH), smaller = body && s.size * (1 + LENGTH) < body.size;
     const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body || asBody ? (reads.length ? 'Body' : 'Main text') : larger ? `Text larger than ${B}` : smaller ? `Text smaller than ${B}` : `Text the size of ${B}`;
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running };
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
@@ -165,7 +165,7 @@ export function roles(texts, boxes = [], pictures = []) {
   // of seventy-five is drift that happens to repeat, as a model writes it; three times out of nine is a style). A slip
   // is never a style. `style` on each look says it; run.js and `folds` read it.
   const styled = (looks) => { const all = looks.reduce((n, l) => n + l.pieces, 0); looks.forEach((l, k) => { l.style = !k || (!l.slip && l.pieces >= STYLE && l.pieces * 10 >= all); }); return looks; };
-  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running }))) }; })
+  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline }))) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
@@ -340,6 +340,10 @@ export function folds(list, STYLE = 3) {
       const from = own.find((x) => x.l.look === l.slip);
       if (from) { out.push({ ...base, to: from.l.look, into: r.name, style: own.indexOf(from), why: null, slip: true, signals: ['the eye cannot tell it from its style'] }); continue; }
       if (l.style ?? l.pieces >= STYLE) continue;
+      // words inside a sentence are drawn against the sentence round them, not against the page's styles: set at
+      // another size or typeface than their line, they would stand out of it (found by use: a bold name in a 13.5px
+      // line was folded to 14px)
+      if (l.inline) { out.push({ ...base, to: null, why: 'choice', reason: 'words inside a sentence, drawn against the sentence round them' }); continue; }
       const alike = (a, b) => a === b || (contrast(a, b) ?? 1) < 3;
       // a style the page uses (STYLE pieces or more), or its own role's look most pieces have (the majority it drifted
       // from, in a role no look of which is drawn STYLE times), so that a look is never folded into another one-off
@@ -377,13 +381,16 @@ export function folds(list, STYLE = 3) {
   // indigo-100, a red-100) sit at two or three, the same chroma as a grey text a model writes, so the text's
   // two-JND grey would call them grey (found by use: a light red badge folded into a light indigo one)
   const neutral = (c) => Math.hypot(c[1], c[2]) < JND_OK;
-  const sameInk = (x, y) => { const a = lab(x), b = lab(y); if (!a || !b) return false; return dE(a, b) < JND_OK || (neutral(a) && neutral(b) && bandOf(x) === bandOf(y)); };
+  // Light surfaces (under 3:1 against white) are tones, not ink: a grey-50 card on a white page is a tone chosen to
+  // set it apart, so one only folds into another the eye cannot tell from it. A darker neutral fill folds within its band.
+  const sameInk = (x, y) => { const a = lab(x), b = lab(y); if (!a || !b) return false; return dE(a, b) < JND_OK || (neutral(a) && neutral(b) && bandOf(x) === bandOf(y) && bandOf(x) > 0); };
   for (const r of boxRoles) {
     const looks = r.looks.map((l, k) => ({ l, k, q: (l.look ?? '').split('|') })), styled = looks.filter(({ l, k }) => k && l.pieces >= STYLE).length || r.looks[0].pieces >= STYLE;
     const corners = [...new Set(looks.filter(({ l, k }) => !k || l.pieces >= STYLE).map(({ q }) => corner(q[3])).filter((v) => v != null && v > 0 && v < ROUND))];
     // the consensus, part by part: the value most pieces are drawn with
-    const mode = (j) => { const n = new Map(); for (const { l, q } of looks) n.set(q[j], (n.get(q[j]) ?? 0) + l.pieces); const best = Math.max(...n.values()); return [...n].filter(([, c]) => c === best).map(([v]) => v).sort((x, y) => (x === looks[0].q[j] ? -1 : y === looks[0].q[j] ? 1 : 0))[0]; };
-    const consensus = styled ? null : [null, mode(1), mode(2), mode(3)];
+    // (a consensus is a value two boxes or more share: one box drawn one way is no agreement)
+    const mode = (j, any) => { const n = new Map(); for (const { l, q } of looks) n.set(q[j], (n.get(q[j]) ?? 0) + l.pieces); const best = Math.max(...n.values()); return best < 2 && !any ? undefined : [...n].filter(([, c]) => c === best).map(([v]) => v).sort((x, y) => (x === looks[0].q[j] ? -1 : y === looks[0].q[j] ? 1 : 0))[0]; };
+    const consensus = styled ? null : [null, mode(1), mode(2), mode(3)], filled = styled ? null : [!!mode(1, true), !!mode(2, true)];
     for (const { l, k, q } of looks) {
       if (!k && styled) continue;
       if (styled && l.pieces >= STYLE) continue;
@@ -395,9 +402,11 @@ export function folds(list, STYLE = 3) {
         if (q[5]) kept.push('a picture');
         if (p[1] && q[1] && p[1] !== q[1]) { if (sameInk(q[1], p[1])) { parts.push(1); signals.push(`its fill ${q[1]} is the same emphasis as ${p[1]}`); } else kept.push(`its fill ${q[1]}, another emphasis than ${p[1]}`); }
         if (p[2] && q[2] && p[2] !== q[2]) { const [wa, ca] = q[2].split(' '), [wb, cb] = p[2].split(' '); if (wa === wb && sameInk(ca, cb)) { parts.push(2); signals.push(`its outline ${ca} is the same grey as ${cb}`); } else kept.push(wa !== wb ? `an outline ${wa} wide, not ${wb}` : `an outline of another colour`); }
-        if (p[3] !== q[3]) {
-          const a = corner(q[3]), b = corner(p[3]);
-          if (a == null || b == null || a >= ROUND || b >= ROUND) kept.push('round ends, or corners where its style has round ends');
+        if (p[3] !== undefined && p[3] !== q[3]) {
+          const a = corner(q[3]), b = corner(p[3]), ends = (look) => /round ends/.test(looks.find((x) => x.l.look === look)?.l.words ?? '');
+          // round ends and square corners are shapes, not corners of some size: a pill, a full-bleed band
+          if (a == null || b == null || a >= ROUND || b >= ROUND || ends(l.look) || ends(p.join('|'))) kept.push('round ends, or corners where its style has round ends');
+          else if (!a !== !b) kept.push(a ? 'rounded corners where its style is square' : 'square corners where its style is rounded');
           else if (Math.abs(a - b) > Math.max(0.5, Math.max(a, b) * LENGTH)) {
             const off = consensus ? null : onLevel(Math.max(a, 0.5), Math.max(b, 0.5), corners.map((x) => Math.max(x, 0.5)), boxMains.map((x) => Math.max(x, 0.5)), (x, y) => Math.abs(Math.log(x / y)), (v) => `a ${Math.round(v * 10) / 10}px corner`);
             if (off) kept.push(off); else { parts.push(3); signals.push(`a ${a}px corner ${consensus ? `where most of its role is drawn at ${b}px` : `falls on its style's ${b}px`}`); }
@@ -407,10 +416,10 @@ export function folds(list, STYLE = 3) {
       };
       let pick = null;
       if (consensus) {
-        if (!!consensus[1] !== !!q[1] || !!consensus[2] !== !!q[2]) { out.push({ ...base, to: null, why: 'choice', into: r.name, reason: q[1] ? (q[2] ? 'filled and outlined, where most of its role is not' : 'filled, where most of its role is outlined or bare') : 'not filled, where most of its role is' }); continue; }
+        if (filled[0] !== !!q[1] || filled[1] !== !!q[2]) { out.push({ ...base, to: null, why: 'choice', into: r.name, reason: q[1] ? (q[2] ? 'filled and outlined, where most of its role is not' : 'filled, where most of its role is outlined or bare') : 'not filled, where most of its role is' }); continue; }
         const w = wants(consensus);
         // the look whose code carries every changed part's new value: a look of the role drawn with it
-        const model = (parts) => looks.find(({ q: m }) => m !== q && parts.every((j) => m[j] === consensus[j]));
+        const model = (parts) => looks.find(({ q: m }) => m !== q && parts.every((j) => consensus[j] !== undefined && m[j] === consensus[j]));
         let parts = w.parts, m = model(parts);
         if (!m && parts.includes(3)) { parts = [3]; m = model(parts); }
         if (m) pick = { m: m.l, at: m.k, ...w, parts, consensus: true };
