@@ -362,8 +362,8 @@ and icon passes' cases, and the palette after a write, were tested again through
 ### Craft suggestions
 
 - Still wrong on crafting-ui after journey entry 144 (2026-11-26): a11y/label-in-name on a timeline region that shows
-  its marks; craft/contrast on lone "·" separators; craft/declared-gap on axis ticks placed by hand; craft/half-pixel on
-  a part inside a scaled drawing; tells/divider on a measuring guide in the hero.
+  its marks; craft/declared-gap on axis ticks placed by hand. (The "·" separators, the scaled drawing and the
+  measuring guide are fixed or were already: journey 224.)
 - The 23 test files that failed on main before 0.8.0 pass since 2026-11-29 (journey entry 177).
 - Still wrong after journey entry 164 (2026-11-27): on crafting-ui, three lists fixed in the code read as lists that
   can grow and two ends of a scale (both need the source, which the page check cannot read), one sticker with a white
@@ -374,10 +374,6 @@ and icon passes' cases, and the palette after a write, were tested again through
 - Algorecall (2026-11-26, journey entry 149): the 22 wrong findings are fixed. Not measured by any check now: an icon a
   little off across stacked tiles (the problems page's topic tray, the All tile 1.4px low); 19 findings marked unsure
   were not judged again.
-- craft/concentric-radius reads an SVG's box, so an icon drawn as a circle inside a square SVG is flagged against
-  its card's corner (six false notes on algorecall's Today stack, 2026-11-20).
-- craft/shared-edges is written for a card: on a section laid out in columns it counts each designed column as a new
-  edge (three on React Plumber's section on craftingui.com, 2026-11-20).
 - craft/row-lines can't yet read Arc's rolling price digits: their text boxes don't sit where the digits are drawn
   (14px measured, about 4px by eye).
 - A step suggestion prefers the theme step named for the job only by the words in its name (caps, label, display,

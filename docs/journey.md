@@ -9655,6 +9655,33 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   refused, saying why; a comment before `plumb()` is kept; `[react(), plumb(), svgr()]` becomes
   `[plumb(), react(), svgr()]`.
 
+### 224. Five old false alarms checked: one fixed, four already gone (2026-12-01)
+
+- **The itch:** the backlog carried five false findings from crafting-ui and algorecall (2026-11-20 to 11-26), each
+  a check speaking where nothing was wrong. Part of the list put up after the owner asked for larger chunks of work.
+- **How we found where each stands:** each one run again, on crafting-ui's own pages where it came from, or on a
+  small page built with the case beside a near twin that must still be flagged.
+  - *Contrast on a lone "·":* already gone. The rule skips text with no letters or digits. The two findings on
+    `/interfaces` that looked like it are on "40 planned" and "N parts" (the third and fifth spans), real grey 12px
+    text at 55 where 60 is needed.
+  - *A corner on an icon drawn inside a square SVG:* already gone. An SVG counts as having a corner only when it is
+    given a fill, a border or a clip.
+  - *Shared edges on a card in columns:* already gone. The card-row checks speak nowhere on four crafting-ui pages. On
+    the test page, a card in two columns reads as one edge, even with its second column dropped by 48px, while a
+    one-column twin with one line set in is flagged at 9px. A guard written for it was taken back out, as it
+    guarded nothing.
+  - *The divider tell on a measuring guide:* already gone. A line placed by hand, or alone in its box, is part of a
+    drawing (fixed 2026-11-29).
+  - *A half pixel inside a scaled drawing:* fixed. The check skipped an element scaled itself, but not a part inside
+    a drawing scaled as a whole (a mock shown at 75%), where every pixel lands between screen pixels because of the
+    drawing's scale. It now looks up for a scale, a rotation or a zoom. On the test page, a label nudged 10.5px inside
+    a mock at 75% is no longer flagged; the same label at full size still is.
+- **Also from the list:** the 80-column report no longer splits a rule's name, because it no longer prints rule names in
+  brackets. Run in an 80-column terminal on two projects, no line passes 80. The docs site's generated command list is
+  read only by the old `site/`; the published docs use the hand-written table from entry 221.
+- **Open:** two crafting-ui false findings were not re-run: a label on a timeline region that shows its marks, and a
+  declared gap on axis ticks placed by hand.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says

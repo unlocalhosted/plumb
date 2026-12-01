@@ -320,6 +320,16 @@ export const halfPixel = {
     if ((s.scale && s.scale !== 'none' && !/^1(?:\s+1)?$/.test(s.scale)) || (s.rotate && s.rotate !== 'none' && parseFloat(s.rotate) !== 0)) return [];
     if (e === 0 && f === 0) return [];
     if (s.animationName !== 'none') return [];
+    // inside a drawing scaled as a whole (a mock shown at 75%), every pixel of it lands between screen pixels: its
+    // fractions are the drawing's scale, not a slip of this part
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const ns = facts.style(n);
+      const m = ns.transform && ns.transform !== 'none' ? /^matrix\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^,]+),/.exec(ns.transform) : null;
+      if (m && (+m[1] !== 1 || +m[2] !== 0 || +m[3] !== 0 || +m[4] !== 1)) return [];
+      if (ns.transform && ns.transform !== 'none' && !m) return [];
+      if (ns.scale && ns.scale !== 'none' && !/^1(?:\s+1)?$/.test(ns.scale)) return [];
+      if (ns.zoom && !['1', 'normal', ''].includes(ns.zoom)) return [];
+    }
     const hairline = r.width <= 1.01 || r.height <= 1.01;
     // a translation moves everything inside: a box holding words (a tooltip of two lines) blurs them all
     if (!facts.text(el) && !el.textContent?.trim() && !hairline) return [];
