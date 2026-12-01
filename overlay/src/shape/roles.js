@@ -615,6 +615,10 @@ function levelFolds(texts) {
       // a caption
       const d = (v) => Math.abs(Math.log(v / x.l.size)), its = job(x.l), byJob = (v) => census.filter((y) => job(y.l) === its && near(y.l.size, v)).reduce((t, y) => t + y.l.pieces, 0);
       const best = Math.min(...[...keptSizes.keys()].map(d)), ties = [...keptSizes.keys()].filter((v) => d(v) - best <= Math.log(1 + LENGTH));
+      // never across a whole level: a size further than 1.2 times from every kept size is another level, not drift. 1.2
+      // is the widest step between neighbouring sizes of small text in Tailwind's scale (12, 14, 16, 18, 20, 24px) and
+      // Material 3's (11 to 16), both read for docs/research/thresholds.md (found by use: 14.5px links folded to 8.12px)
+      if (best > Math.log(1.2)) return null;
       const v = ties.sort((a, b) => byJob(b) - byJob(a) || d(a) - d(b) || sizeCount(b) - sizeCount(a))[0];
       return { v, why: keptSizes.get(v) };
     };
@@ -645,10 +649,13 @@ function levelFolds(texts) {
     };
 
     // Greys: in each band, the levels, the kept ones, and where each surplus grey goes
-    const tier = (l, c = l.contrast) => (c == null ? null : c >= needs(l) ? 2 : c >= 3 ? 1 : 0), BAND = ['under 3:1', 'between 3 and 4.5 to 1', 'that pass 4.5:1 (WCAG AA)'];
+    // the bands a grey never leaves: under 3:1, 3 to 4.5, 4.5 to 7 (secondary text that passes AA) and 7 and over (WCAG
+    // 1.4.6, AAA: the ink of primary text). A muted grey folded into a near-black loses its job (found by use: a
+    // gallery's "1 / 6" at 4.7:1 was folded to 10:1)
+    const tier = (l, c = l.contrast) => (c == null ? null : c >= 7 ? 3 : c >= needs(l) ? 2 : c >= 3 ? 1 : 0), BAND = ['under 3:1', 'between 3 and 4.5 to 1', 'that pass 4.5:1 (WCAG AA)', 'that pass 7:1 (WCAG AAA)'];
     const inked = census.map((x) => ({ ...x, c: seenInk(x.l) })).filter((x) => x.c && grey(x.c) && tier(x.l) != null);
     const plans = new Map();
-    for (const T of [0, 1, 2]) {
+    for (const T of [0, 1, 2, 3]) {
       const these = inked.filter((x) => tier(x.l) === T); if (!these.length) continue;
       const levels = []; for (const x of [...these].sort((a, b) => a.c[0] - b.c[0])) { const v = levels.find((g) => dE(g.c, x.c) < JND_OK); if (v) v.members.push(x); else levels.push({ c: x.c, members: [x] }); }
       for (const v of levels) { v.n = v.members.reduce((t, x) => t + x.l.pieces, 0); const top = v.members.reduce((a, x) => (x.l.pieces > a.l.pieces ? x : a)); v.hex = parts(top.l)[3]; v.c = top.c; }
