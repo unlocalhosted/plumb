@@ -59,8 +59,7 @@ const ledeMoved = (page, x) => page.waitForFunction(`(${ledeAt})() === ${x}`, nu
 test('mode keys switch straight from one mode to another; F walks what to fix first and Esc puts the page back exactly', { timeout: 200000 }, async (t) => {
   const { page } = await live(t, 'settings');
   const rest = await pageNow(page), size = await view(page, () => ({ width: innerWidth, height: innerHeight }));
-  // the page as the app draws it, with no view on it (opening the view reads the page, and leaves an empty style
-  // attribute on the lede it measured; Esc is held to the page as it was before the view)
+  // the page as the app draws it, with no view on it: Esc is held to the page as it was before the view
   const plain = await open(t, `${(await app()).url}settings`, size);
   await plain.page.waitForSelector('main');
   const drawn = await pageNow(plain.page);

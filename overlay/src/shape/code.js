@@ -160,10 +160,12 @@ export function explain(win, { thing, line, mates = [], others, col, type, by })
     for (const p of ['text-align', 'align-self', 'justify-self', 'place-self', 'align-items', 'justify-content', col ? 'width' : 'height', col ? 'max-width' : 'max-height', `padding-${lo}`, `padding-${hi}`]) if (s.getPropertyValue(p) !== o.getPropertyValue(p)) want(el, p, o.getPropertyValue(p), 'like');
   });
   for (const t of tries) {
-    const s = t.el.style, held = [s.getPropertyValue(t.property), s.getPropertyPriority(t.property)];
+    const s = t.el.style, held = [s.getPropertyValue(t.property), s.getPropertyPriority(t.property)], bare = !t.el.hasAttribute('style');
     s.setProperty(t.property, t.to, 'important');
     const now = edge(E), after = where();
     s.setProperty(t.property, held[0], held[1]); if (!held[0]) s.removeProperty(t.property);
+    // a tried fix leaves no trace: an element that had no style attribute has none again
+    if (bare && t.el.getAttribute('style') === '') t.el.removeAttribute('style');
     // on its line now, and nothing else in the row or column has moved
     const landed = Math.abs(by + (now - was)) <= SAME;
     const still = after.every((r, k) => all[k] === E || thing.includes(all[k]) || t.el.contains(all[k]) || r.every((v, j) => Math.abs(v - before[k][j]) <= SAME / 2));
