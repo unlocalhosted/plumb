@@ -118,6 +118,7 @@ export function survey(win, site, { live = false } = {}) {
   const textRows = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.role !== 'part' && r.role !== 'here' && !r.shown && !got.units[r.unit]?.turned);
   const textUnits = got.units.filter((u) => u.kind === 'text'), holds = (b) => textUnits.filter((u) => u.x + u.w / 2 >= b.x && u.x + u.w / 2 <= b.x + b.w && u.y + u.h / 2 >= b.y && u.y + u.h / 2 <= b.y + b.h).length;
   const boxRows = found.rows.filter((r) => r.kind === 'box' && r.role !== 'part' && !r.shown && r.unit >= 0 && !got.units[r.unit]?.turned);
+  const boxIdx = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'box' && r.role !== 'part' && !r.shown && r.unit >= 0 && !got.units[r.unit]?.turned);
   // the pictures the page shows as its own (not inside a picture of an interface), with their corners: a picture
   // clipped round by the box that holds it is round
   const picUnits = got.units.map((u, i) => ({ u, i })).filter(({ u }) => u.kind === 'picture' && !u.turned && u.w >= 3 && u.h >= 3);
@@ -193,6 +194,8 @@ export function survey(win, site, { live = false } = {}) {
     shown: got.shown.map(({ why, things, at }) => ({ why, things, at })),
     // for the overlay: every piece of text with the role it plays, so pointing at one can show its role and the rest
     // of that role (section 26)
+    // and every box with its look, so a fold of boxes can find a box drawn in the style it takes (shape-write.ts)
+    ...(live ? { boxEls: boxIdx.map(({ r, i }) => ({ el: found.els[i].el, look: r.look })) } : {}),
     ...(live ? { roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, role: played.byLook.get(r.look) ?? null, look: r.look, size: r.size, weight: r.weight, contrast: r.contrast, inactive: r.inactive })).filter((x) => x.role) } : {}),
     // for the overlay: every block of text and every picture, as boxes, so a line it draws can stop short of words
     // and is not carried across something that stands in its way
@@ -201,15 +204,19 @@ export function survey(win, site, { live = false } = {}) {
     roles: { list: played.roles, order: played.order, torn, views: played.views },
     // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
     // the CSS property, its value now and in the style it would take, and the rule that writes it now (code.js)
+    // A fold of boxes changes only the parts roles.js names (`parts`: 1 fill, 2 outline colour, 3 corner); a box's
+    // shadow, and whether it is filled or outlined, are never changed by one.
     folds: folds(played.roles).filter((f) => f.to).map((f) => {
-      const at = (look) => textRows.find(({ r }) => r.look === look), mine = at(f.from), theirs = at(f.to); if (!mine || !theirs) return null;
+      const rows = f.kind === 'box' ? boxIdx : textRows, at = (look) => rows.find(({ r }) => r.look === look), mine = at(f.from), theirs = at(f.to); if (!mine || !theirs) return null;
       const el = found.els[mine.i].el, model = found.els[theirs.i].el, a = win.getComputedStyle(el), b = win.getComputedStyle(model);
-      const CSS = ['font-family', 'font-size', 'font-weight', 'color', 'text-decoration-line', 'text-transform', 'font-style'];
-      const p = f.from.split('|'), q = f.to.split('|');
-      // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it
-      const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < 12; e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
-      const changes = CSS.map((property, j) => (p[j] !== q[j] ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
-      return { from: f.from, to: f.to, into: f.into, style: f.style, on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(live ? { els: textRows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+      const CSS = f.kind === 'box' ? [null, 'background-color', 'border-color', 'border-radius'] : ['font-family', 'font-size', 'font-weight', 'color', 'text-decoration-line', 'text-transform', 'font-style'];
+      const p = f.from.split('|'), q = f.to.split('|'), changed = (j) => (f.kind === 'box' ? (f.parts ?? []).includes(j) : p[j] !== q[j]);
+      // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it (a
+      // box's fill, outline and corners are its own: nothing hands them down)
+      const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
+      const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
+      if (!changes.length) return null;
+      return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
     }).filter(Boolean),
     // The shadows its boxes are drawn with (section 37), as the code writes them, with how many boxes have each and
     // the roles those boxes play. A shadow's lift is the furthest any of its layers reaches (offset down plus blur):

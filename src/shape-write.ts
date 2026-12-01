@@ -2,6 +2,7 @@
  * `plumber shape --write`: the tidier page written into the project's code (docs/briefs/shape-engine.md, section 21).
  *
  * The shape engine finds looks drawn once or twice that should be one of the page's own styles (a fold: roles.js),
+ * of text and of boxes (a box fold changes only its fill, its outline's colour and its corners),
  * and for each changed property the rule or class that sets it now (overlay/src/shape/code.js). This module turns
  * that into edits of the files, and writes them only when asked:
  *
@@ -56,6 +57,8 @@ export interface PieceChange {
 export interface FoldPiece { at: string | null; tag: string; text: string; line: number; others: number; changes: PieceChange[] }
 export interface FoldCode {
   from: string; to: string; into: string; style: number; on: string;
+  /** a fold of text, or of boxes (only their fill, outline colour and corners change) */
+  kind?: 'text' | 'box';
   model: { at: string | null; tag: string; text: string; changes: { property: string; value: string; written: Written | null }[] } | null;
   pieces: FoldPiece[];
 }
@@ -90,7 +93,8 @@ export async function readShapeWrite(browser: Browser, ask: { address: string; w
     await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
     const got = await page.evaluate(`(async (site) => {
       const { survey } = await import('/__shape__/survey.js'), { foldSources } = await import('/__shape__/code.js');
-      const reading = survey(window, site), folds = foldSources(window, survey(window, site, { live: true }));
+      // boxes are folded too (roles.js): the box drawn in the style a box fold takes is found among the page's boxes
+      const reading = survey(window, site), live = survey(window, site, { live: true }), folds = foldSources(window, { ...live, roleEls: [...(live.roleEls ?? []), ...(live.boxEls ?? [])] });
       const root = getComputedStyle(document.documentElement), defined = [];
       for (let k = 0; k < root.length; k++) if (root[k].startsWith('--')) defined.push(root[k]);
       const lines = {};
@@ -121,6 +125,11 @@ export interface ShapeWritePlan {
 // The properties a style of text is made of: a class that sets only these restyles the text and nothing round it.
 // (Tailwind 4 sets its own --tw- variables beside them, as `font-semibold` sets --tw-font-weight.)
 const TEXT = /^(?:font(?:-.+)?|color|line-height|letter-spacing|text-transform|text-decoration(?:-.+)?|--tw-.+)$/;
+// And the parts of a box a fold may change (roles.js): its fill, its outline's colour and its corners. A class that
+// sets only these (`rounded-lg`, `bg-white`, `border-gray-200`) changes nothing else about the box; one that also sets
+// a shadow, a width or a padding is not swapped.
+const BOX = /^(?:background-color|border(?:-[a-z]+)*-(?:radius|color)|--tw-.+)$/;
+const family = (property: string) => (BOX.test(property) && !property.startsWith('--') ? BOX : TEXT);
 const real = (sets: readonly string[] = []) => sets.filter(p => !p.startsWith('--'));
 
 type Op = { kind: 'swap'; from: string; to: string[] } | { kind: 'add'; to: string[] } | { kind: 'remove'; from: string };
@@ -161,8 +170,8 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
           // the class the style it takes is drawn with, and only text with it
           const takes = () => {
             if (!target) return `${prop}: the style it takes sets ${change.property} ${m?.inline ? 'on its own style attribute' : m ? `with ${m.selector}, a rule and not a class` : 'nowhere (the browser’s own)'}, so there is no class to give it`;
-            const extra = real(m?.sets).filter(p => !TEXT.test(p));
-            return extra.length ? `${prop}: ${target[0]} also sets ${extra.join(', ')}, more than the look of its text` : null;
+            const own = family(change.property), extra = real(m?.sets).filter(p => !own.test(p));
+            return extra.length ? `${prop}: ${target[0]} also sets ${extra.join(', ')}, more than the ${own === BOX ? 'fill, outline colour and corners of its box' : 'look of its text'}` : null;
           };
           // what a class of the piece's sets besides this fold's properties, which would go with it
           const lost = (cls: string, sets: string[] | undefined, kept: string[]) => { const gone = real(sets).filter(p => !piece.changes.some(c => c.property === p) && !kept.includes(p)); return gone.length ? `${prop}: ${cls} also sets ${gone.join(', ')}${kept.length ? `, which ${target?.[0]} does not` : ''}; removing it would change that too` : null; };
