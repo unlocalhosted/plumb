@@ -137,7 +137,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
   const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)), ground: most(list, (t) => t.ground),
     words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + (runs(t) ? t.words ?? 0 : 0), 0),
-    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, heads: list.filter((t) => t.heads).length * 2 > list.length, brand: list.every((t) => t.brand), running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
+    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, heads: list.filter((t) => t.heads).length * 2 > list.length, brand: list.every((t) => t.brand), pill: list.every((t) => t.pill), running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
   // The body is the text a person reads: of the plain looks, the one carrying the most words of running text (pieces
   // that wrap, or are sentences). A page with none has no body; its main text is the plain look with the most words.
   const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
@@ -152,7 +152,7 @@ export function roles(texts, boxes = [], pictures = []) {
     const asBody = kind === 'text' && body && s !== body && !differs(s, body).length;
     const larger = body && s.size > body.size * (1 + LENGTH), smaller = body && s.size * (1 + LENGTH) < body.size;
     const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body || asBody ? (reads.length ? 'Body' : 'Main text') : larger ? `Text larger than ${B}` : smaller ? `Text smaller than ${B}` : `Text the size of ${B}`;
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline, heads: s.heads, brand: s.brand };
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline, heads: s.heads, brand: s.brand, pill: s.pill };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
@@ -165,7 +165,7 @@ export function roles(texts, boxes = [], pictures = []) {
   // of seventy-five is drift that happens to repeat, as a model writes it; three times out of nine is a style). A slip
   // is never a style. `style` on each look says it; run.js and `folds` read it.
   const styled = (looks) => { const all = looks.reduce((n, l) => n + l.pieces, 0); looks.forEach((l, k) => { l.style = !k || (!l.slip && l.pieces >= STYLE && l.pieces * 10 >= all); }); return looks; };
-  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline, heads: r.heads, brand: r.brand }))) }; })
+  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill }))) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
@@ -505,7 +505,8 @@ function levelFolds(texts) {
   const most = (list, key) => { const m = new Map(); for (const x of list) m.set(key(x), (m.get(key(x)) ?? 0) + x.l.pieces); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0]; };
   const looks = plain.flatMap((r) => r.looks.map((l) => ({ l, r }))), every = texts.flatMap((r) => r.looks.map((l) => ({ l, r })));
   const ground = most(looks, (x) => x.l.ground) ?? '#ffffff', face = most(looks, (x) => parts(x.l)[0]), band = body.size * (1 + LENGTH);
-  const census = looks.filter(({ l }) => { const p = parts(l); return l.size > 0 && l.size <= band && p[0] === face && !p[4] && !p[10] && !l.inline && !l.brand && !l.chosen && !l.inactive && (contrast(l.ground ?? ground, ground) ?? 1) < 3; });
+  // text in a box of its own (a chip, a badge, a pill) does a job of its own, and is never one of the levels here
+  const census = looks.filter(({ l }) => { const p = parts(l); return l.size > 0 && l.size <= band && p[0] === face && !p[4] && !p[7] && !p[10] && !l.pill && !l.inline && !l.brand && !l.chosen && !l.inactive && (contrast(l.ground ?? ground, ground) ?? 1) < 3; });
   if (census.length < 2) return none;
   const pc = (n) => `${n} ${n === 1 ? 'piece' : 'pieces'}`, px = (v) => `${Math.round(v * 100) / 100}px`, near = (a, b) => Math.abs(Math.log(a / b)) <= Math.log(1 + LENGTH) + 1e-9;
   const jobs = (list) => [...new Set(list.map((x) => JOB(x.l)))];

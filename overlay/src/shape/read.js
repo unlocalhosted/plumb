@@ -330,10 +330,10 @@ export function pieces(win, site, seen) {
     // What is behind the letters: the nearest opaque fill, or a gradient painted as a background (a hero in two blues),
     // whose stops are all grounds the words can sit on (found on the messy dashboard: white on an indigo gradient was
     // judged against the page's near-white, 1.1:1)
-    let grounds = [[255, 255, 255, 255]];
+    let grounds = [[255, 255, 255, 255]], painter = null;
     for (let e = el; e; e = e.parentElement) {
       const s = win.getComputedStyle(e), c = colour(s.backgroundColor);
-      if (c[3] >= 128) { grounds = [c]; break; }
+      if (c[3] >= 128) { grounds = [c]; painter = e; break; }
       if (/gradient\(/.test(s.backgroundImage)) {
         const g = (s.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(colour).filter((x) => x[3] >= 128);
         if (!g.length) continue;
@@ -386,6 +386,9 @@ export function pieces(win, site, seen) {
       // next things beside it or as the children of the next one (a heading is held by its level, not by this)
       heads: role === 'plain' && !el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]') && text.trim().split(/\s+/).length <= 4 && heads(el),
       brand: brand(el, text, box),
+      // words on a fill drawn tightly round them (a chip, a badge, a pill): the fill is theirs, and its words do a job of
+      // their own; tight is a fill under four times the letters' own area (ours)
+      pill: !!painter && painter !== doc.body && painter !== doc.documentElement && (() => { const r = painter.getBoundingClientRect(); return r.width * r.height < 4 * box.width * box.height; })(),
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
