@@ -5,7 +5,7 @@ import MagicString from 'magic-string';
 import { ResolverFactory } from 'oxc-resolver';
 import type { Node } from 'oxc-parser';
 import { nodeName, unwrap } from '../collect/source.js';
-import { parse, walk, imported, constant, exported, object, firstEntry, comma, viteConfig } from '../adoption/overlay.js';
+import { parse, walk, imported, constant, exported, returned, object, firstEntry, comma, viteConfig } from '../adoption/overlay.js';
 
 type ObjectNode = Extract<Node, { type: 'ObjectExpression' }>;
 type Property = Extract<ObjectNode['properties'][number], { type: 'Property' }>;
@@ -88,7 +88,8 @@ function refreshImport(ast: ReturnType<typeof parse>, source: string, module: st
   return { name, edit };
 }
 
-/** Unreadable, composed and ambiguous configs retain unknown facts. No execution. */
+/** Unreadable, composed and ambiguous configs retain unknown facts. No execution: a config written as a function is
+ * read through the one object it returns. */
 export async function hostConfig(root: string, chosen?: { id: string; configFile: string | null } | null): Promise<HostConfig | undefined> {
   const fact = chosen === undefined ? (await projectFacts(root)).host.value : chosen;
   if (!fact?.configFile || fact.id !== 'vite' && fact.id !== 'next') return;
@@ -103,6 +104,7 @@ export async function hostConfig(root: string, chosen?: { id: string; configFile
       if (host === 'next') { result.plugin = true; result.ordered = true; }
       value = constant(ast, value.arguments[0]!);
     } else if (host === 'next' && value.type === 'ObjectExpression') result.plugin = false;
+    if (host === 'vite') value = returned(ast, value);
     const config = object(ast, value);
     if (host === 'next') return result;
     const plugins = property(config, 'plugins');
@@ -110,7 +112,9 @@ export async function hostConfig(root: string, chosen?: { id: string; configFile
     if (!plugins) { result.plugin = false; result.ordered = false; result.refresh = false; }
     else {
       const array = unwrap(plugins.value);
-      if (array.type === 'ArrayExpression' && array.elements.every(item => item && item.type !== 'SpreadElement')) {
+      // A spread is an entry that can't be read: plumb() before it is still first, and a plugin it might hold comes
+      // after plumb(); before plumb() it leaves the order unknown, and it never proves a plugin absent.
+      if (array.type === 'ArrayExpression' && array.elements.every(item => item)) {
         // Configs often import the host from a local build or a package alias.
         // Follow the imported plumb binding (including `as inspect`), rather
         // than treating the published package specifier as its identity.

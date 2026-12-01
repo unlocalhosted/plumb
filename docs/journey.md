@@ -9510,6 +9510,31 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   function, a text-style write from source that gets inherited capitals wrong, the fix card naming a wrapped
   element at the component's line, and the setup page naming `npx` whatever the package manager.
 
+### 219. Doctor reads a Vite config written as a function (2026-12-01)
+
+- **The itch:** first on the triage list (entry 218). On Twenty, `plumber doctor` said "Shows on your page: can't
+  tell from vite.config.ts", though `plumb()` is first in its plugins and the overlay loads.
+- **How we found it:** a copy of Twenty's config in a scratch project, run through the doctor before and after.
+- **The system behind it:** the reader that checks a config never runs it, on purpose: it reads the code. It knew
+  one shape, an object (`defineConfig({ plugins: [...] })`). Twenty's is a function that works things out and then
+  returns the object (`defineConfig(({ mode }) => { ...; return { plugins } })`), which is common. Its plugin list
+  also ends with a spread (`...(env.ANALYZE === 'true' ? [...] : [])`), and any spread made the whole list unreadable.
+- **What we chose and why:** still no running the config. A function config is read through the object it returns,
+  when there is exactly one `return` in all its branches, or it is an arrow that returns the object directly. Two
+  returns stay "can't tell", because which one runs depends on the mode. A spread counts as one entry that can't be
+  read. If it comes after `plumb()` it can't move `plumb()` from first place. If it comes before, the order stays
+  unknown. It never proves a plugin absent.
+- **The fix and the proof:** doctor on six configs:
+  - Twenty's own: was "can't tell", now "✓ Plumber is in vite.config.ts".
+  - The same with `react()` moved before `plumb()`: "✗ Move Plumber before the JSX plugins".
+  - Two returns: "can't tell".
+  - A spread before `plumb()`: "can't tell".
+  - A plain object: ✓, as before.
+  - A one-line arrow with the wrong order: ✗. Its suggested fix, `plumber install --overlay --write`, now moves
+    `plumb()` first inside the function, and doctor then says ✓.
+- **Open:** the install edit still refuses a plugin list with a spread, so on a config like Twenty's with the wrong
+  order, doctor names the problem but the written fix is refused; the edit leaves a stray space before `]`.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11722,6 +11747,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- `plumber doctor` reads a Vite config written as a function, and a plugin list that ends in a spread: on Twenty
+  it says Plumber shows on the page instead of "can't tell". [Entry 219](#219-doctor-reads-a-vite-config-written-as-a-function-2026-12-01)
 - After a Sync, one written class is one row with one Undo, and a fix that only adds a class says "Added", not
   "Changed". The backlog is triaged, with its next items ranked at the top. [Entry 218](#218-backlog-triage-sync-and-fix-words-after-a-write-2026-12-01)
 - The states row keeps room round it: it takes a spot with space to spare when there is one, and shares a tight one

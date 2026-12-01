@@ -111,6 +111,28 @@ function constant(ast: Program, node: Node): Node {
   }
   return refuse(`config ${name} must be a local const object literal.`);
 }
+// A config written as a function (`defineConfig(({ mode }) => { ...; return { plugins } })`): the object it returns,
+// read without running it. Only a concise arrow, or a body with exactly one return in all its branches; anything else
+// stays as it is and is refused where an object is needed.
+function returned(ast: Program, node: Node): Node {
+  node = unwrap(node);
+  if (node.type !== 'ArrowFunctionExpression' && node.type !== 'FunctionExpression') return node;
+  const body = node.body as Node | null;
+  if (!body) return node;
+  if (body.type !== 'BlockStatement') return constant(ast, body);
+  const returns: Node[] = [];
+  const visit = (n: unknown): void => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { for (const item of n) visit(item); return; }
+    const t = (n as { type?: string }).type;
+    if (t === 'ArrowFunctionExpression' || t === 'FunctionExpression' || t === 'FunctionDeclaration' || t === 'ClassDeclaration' || t === 'ClassExpression') return;
+    if (t === 'ReturnStatement') { returns.push(n as Node); return; }
+    for (const [key, value] of Object.entries(n)) if (key !== 'parent') visit(value);
+  };
+  visit(body);
+  const only = returns.length === 1 ? (returns[0] as Extract<Node, { type: 'ReturnStatement' }>).argument : null;
+  return only ? constant(ast, only) : node;
+}
 function exported(ast: Program): Node {
   const targets: Node[] = [];
   for (const statement of ast.body) {
@@ -148,7 +170,7 @@ function viteConfig(file: string, source: string): string {
   const ast = parse(file, source), name = importName(ast, viteModule, 'plumb'), text = new MagicString(source);
   let value = constant(ast, exported(ast));
   if (value.type === 'CallExpression' && value.callee.type === 'Identifier' && value.callee.name === imported(ast, 'vite', 'defineConfig') && value.arguments.length === 1) value = value.arguments[0]!;
-  const config = object(ast, value);
+  const config = object(ast, returned(ast, value));
   const properties = config.properties.filter((item): item is Extract<typeof item, { type: 'Property' }> => item.type === 'Property' && nodeName(item.key) === 'plugins');
   if (properties.length > 1) refuse('config has multiple plugins properties.');
   const property = properties[0];
@@ -280,4 +302,4 @@ export async function writeOverlay(project: string, host: 'vite' | 'next' | unde
 }
 
 // Shared structural config editing; readiness uses the same conservative parser.
-export { parse, walk, imported, importName, constant, exported, object, firstEntry, comma, viteConfig, diff };
+export { parse, walk, imported, importName, constant, exported, returned, object, firstEntry, comma, viteConfig, diff };

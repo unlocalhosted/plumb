@@ -18,11 +18,9 @@ Sorted by the backlog rule: wrong writes and words that mislead first, then what
 impact over cost. Work another session has in hand is left to it: speed on big apps (page-first, round trips), the
 dock's readiness question, the shape engine, the generator.
 
-- **Done today (journey 218):** Sync listing one written class once per side; a fix that only adds a class saying
-  "Changed"; the button least-width question decided.
+- **Done today:** Sync listing one written class once per side; a fix that only adds a class saying "Changed"; the
+  button least-width question decided (journey 218). Doctor reading a Vite config written as a function (journey 219).
 - **Next, in order:**
-  1. `plumber doctor` says "can't tell" for a Vite config written as a function (Twenty, any app that does it): it
-     should load the config the way Vite does and read the plugin order (The command line, below).
   2. A text style written from source without a site reading gets inherited capitals wrong: a wrong write; it
      should refuse, or read the parents (Clean-up: text).
   3. A finding on a wrapped element names the component's line, not where it's used (Craft suggestions).
@@ -654,10 +652,9 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
 ### The command line
 
 - At 80 columns the report breaks a rule's name across two lines (`[habits/` / `focus-outline]`).
-- `plumber doctor` on Twenty says "Shows on your page: can't tell from vite.config.ts", though `plumb()` is in its
-  plugins and the overlay loads. Twenty writes its config as a function that returns the plugins, and doctor can't
-  confirm from the file that `plumb()` comes before `react()`. The running dev server already knows (it refuses to
-  start when the order is wrong), so doctor could ask it. Found 2026-11-29.
+- `plumber install --overlay --write` refuses a plugin list with a spread in it, so on a config like Twenty's with
+  `plumb()` in the wrong place, doctor names the problem and the written fix is refused (journey 219). The order
+  edit also leaves a stray space before `]`.
 
 ### Tests
 
