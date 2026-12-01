@@ -123,7 +123,8 @@ export function survey(win, site, { live = false } = {}) {
   // Copies are found with the pictures the page builds out of HTML left in: a row with an icon made of parts is
   // still a copy of the next row. What is off inside such a picture is not said (section 21.26).
   const open = got.shown.length > 0, every = open ? got.units.map((u) => (u.upright ? { ...u, turned: false } : u)) : got.units;
-  const same = copies(tree2, every, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0);
+  // a copy that is the link to the page you are on is drawn apart on purpose: it is the picked one, never drift
+  const same = copies(tree2, every, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0, (i) => drawnAs.get(i)?.role === 'here');
   same.strays = same.strays.filter((c) => !c.at.some((n) => unitsIn(n).some((i) => got.units[i].shown)));
 
   // how sure the page's groups are
