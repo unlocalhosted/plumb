@@ -149,7 +149,7 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
   const siteArgs = (p: Record<string, unknown>) => [text(p, 'file')!, position(p, 'line')!, position(p, 'column', true)] as const;
   const resolveArgs = (p: Record<string, unknown>) => [text(p, 'source')!, position(p, 'line', true), position(p, 'column', true), { ...(options.servedRoot === undefined ? {} : { servedRoot: options.servedRoot }), ...(p.tag === undefined ? {} : { tag: text(p, 'tag')! }), component: p.component === '1', ...(p.hash === undefined ? {} : { hash: text(p, 'hash')! }), snapshot: p.snapshot === '1', owner: p.owner === '1', stamp: p.stamp === '1' }] as const;
   if (method === 'site') return read('site', [...siteArgs(params)]);
-  // Several resolve and site questions, answered in one read: the overlay's blueprint asks about a view at once.
+  // Several resolve, site, structure, classes and index questions, answered in one read: the overlay's blueprint asks about a view at once.
   if (method === 'batch') {
     if (!Array.isArray(params.calls) || !params.calls.length || params.calls.length > 256) throw new UsageError('calls must be an array of 1 to 256 calls.');
     const calls = params.calls.map(call => {
@@ -157,8 +157,17 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
       if (call.method === 'site') return { method: 'site' as const, args: [...siteArgs(call.params)] as [string, number, number | undefined] };
       if (call.method === 'resolve') return { method: 'resolveSource' as const, args: [...resolveArgs(call.params)] as [string, number | undefined, number | undefined, Record<string, unknown>] };
       if (call.method === 'structure') return { method: 'structure' as const, args: [text(call.params, 'file')!, position(call.params, 'line')!, position(call.params, 'column')!] as [string, number, number] };
-      throw new UsageError('A batched call must be resolve, site or structure.');
+      // a file's JSX index (locate's usage answers): a page's files asked together, not one round trip each
+      if (call.method === 'index') return { method: 'sourceIndex' as const, args: [text(call.params, 'source')!, { ...(options.servedRoot === undefined ? {} : { servedRoot: options.servedRoot }) }] as [string, { servedRoot?: string }] };
+      // the trace of classes built in code: asked by the elements of a wave together, not one round trip each
+      if (call.method === 'classes') {
+        if (typeof call.params.classes !== 'string') throw new UsageError('classes must be a string.');
+        return { method: 'classes' as const, args: [text(call.params, 'file')!, position(call.params, 'line')!, position(call.params, 'column')!, call.params.classes] as [string, number, number, string] };
+      }
+      throw new UsageError('A batched call must be resolve, site, structure, classes or index.');
     });
+    // PLUMBER_TIME=1: what each batch held, by method (a read's round trips, and which questions keep them coming)
+    if (timing) { const by: Record<string, number> = {}; for (const call of calls) by[call.method] = (by[call.method] ?? 0) + 1; process.stderr.write(`time batch ${Object.entries(by).map(([k, n]) => `${k}:${n}`).join(' ')} @${(performance.now() / 1000).toFixed(2)}\n`); }
     return read('many', [calls as Parameters<Session['many']>[0]]);
   }
   if (method === 'classes') {

@@ -92,7 +92,7 @@ export interface SiteResult { file: string; line: number; column?: number; decla
   /** read before the whole-app report was built: judged with its own file, or with the page's files; a finding's places
    * in other files come once the report is there */
   scope?: 'file' | 'page' }
-export type ManyCall = { method: 'resolveSource'; args: Parameters<Session['resolveSource']> } | { method: 'site'; args: Parameters<Session['site']> } | { method: 'classes'; args: Parameters<Session['classes']> } | { method: 'structure'; args: Parameters<Session['structure']> };
+export type ManyCall = { method: 'resolveSource'; args: Parameters<Session['resolveSource']> } | { method: 'site'; args: Parameters<Session['site']> } | { method: 'classes'; args: Parameters<Session['classes']> } | { method: 'structure'; args: Parameters<Session['structure']> } | { method: 'sourceIndex'; args: Parameters<Session['sourceIndex']> };
 export type ManyResult = { value: unknown } | { error: string; usage: boolean; code: ErrorCode };
 export interface EditsResult { revision: number; file: string; hash: string; edits: StructuredEdit[]; refused: RefusedSite[] }
 export interface ClassesResult {

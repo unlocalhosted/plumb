@@ -1079,7 +1079,8 @@ class PlumbOverlay extends HTMLElement {
         trace = (async () => {
           let out = null;
           for (let attempt = 0; attempt < 12; attempt++) {
-            out = await request('classes', { ...params, classes: rendered }).catch(() => null);
+            // batched: every element of a wave whose classes are built in code asks in one round trip (api.js)
+            out = await request('classes', { ...params, classes: rendered }, { batch }).catch(() => null);
             if (out?.status !== 'pending') break;
             await new Promise(r => setTimeout(r, 250));
           }

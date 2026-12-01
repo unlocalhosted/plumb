@@ -274,22 +274,27 @@ export class Reader {
     return [...files].sort();
   }
 
-  // The page's code, asked once per set of rendered files: every finding at the places in them.
+  // The page's code, asked once per set of rendered files: every finding at the places in them. One question out at a
+  // time: the set grows as elements land, and asking again on each growth sent the whole list a dozen times over (15
+  // asks on cal.com's event setup, each answered in turn and all but the last thrown away). A growth while one is out
+  // is asked once, when it lands.
   #readCode() {
-    if (this.#noCode || this.#scope) return;
+    if (this.#noCode || this.#scope || this.#codeInflight) return;
     const files = this.#files(), key = files.join('\n');
     if (key === this.#codeKey) return;
     this.#codeKey = key;
     this.#codeInflight++;
     const run = this.#run;
+    let failed = false;
     this.#host.readCode(files)
       .then((answer) => {
         if (run !== this.#run || key !== this.#codeKey) return;
         if (answer === null) { this.#noCode = true; return; }
         this.#code = new Map(answer.map((file) => [file.file, file]));
       })
-      .catch((error) => { if (run === this.#run && key === this.#codeKey) { this.#codeKey = ''; this.#parked([], error); } })
-      .finally(() => { if (run === this.#run) this.#codeInflight--, this.#settle(); });
+      .catch((error) => { failed = true; if (run === this.#run && key === this.#codeKey) { this.#codeKey = ''; this.#parked([], error); } })
+      // the set grew, or a write asked for it afresh, while this one was out: ask now (a failure waits for the park)
+      .finally(() => { if (run !== this.#run) return; this.#codeInflight--; if (!failed) this.#readCode(); this.#settle(); });
   }
 
   // A whole-page request: one answer per (stamp, tag, classes), handed to every element that carries them.

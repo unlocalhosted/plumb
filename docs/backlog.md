@@ -80,12 +80,11 @@ reserved.)
   Reading the rest in a second worker beside the first was tried and gave nothing back (journey entry 215). A
   page-first start pays off where a page needs a small part of the app; deciding per app from the share a first
   page needs is open.
-- **Fewer, bigger questions per element (2026-12-01).** Measured, not built: on cal.com's event setup a read asked 65
-  classes, 43 batches and 15 places questions; `places` is asked again with the whole file list every time it grows.
-- **A read on a big page waits on round trips (2026-11-30).** Twenty's people page (921 elements) now reads in 28 s,
-  23 of them waiting for answers: each element asks a chain of questions one after another (where it's written, its
-  reading, its classes). Fewer, bigger questions per element is the next speed-up (journey entry 214;
-  `PLUMBER_TIME=1` shows the plumb:wait-* marks).
+- **A read on a big page still waits on round trips (2026-12-01).** Class and index questions now go in batches and
+  the page's code is asked once at a time (journey entry 216): Twenty's people page reads in 19 s, not 26 s, with
+  13.5 s of it waiting. Each element still asks in steps (where its stamp points, what's written there, its
+  classes), so a read is many small batches (37 on cal.com). Next: one question per element that answers all of
+  it, as the page request does for stamped elements (`PLUMBER_TIME=1` logs each batch's contents as `time batch`).
 - **The dock asks for readiness on every page load (2026-11-30).** Its answer needs the whole-app report and runs on
   the dev server's own thread: on Twenty one took 165 s, every other question waited behind it, and the dev server's
   memory climbed to 4.7 GB. Page checks skip it; a person's own browser still asks. Ask it once the whole-app report

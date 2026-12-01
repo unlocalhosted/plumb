@@ -66,9 +66,10 @@ const causeSwap = object({ cause, file: optional(str) });
 const acceptBody = object({ rule: str, why: str, sites: list(object({ file: str, line: int, column: int, text }), 1, 200) });
 const tokenThen = optional(either('cause', causeSwap, object({ swaps: optional(list(swapsBody)) })));
 // every method the server answers in a batch (session/server.ts), each checked by its own endpoint's shape
-const batchCall: Check<{ method: 'site' | 'resolve' | 'structure'; params: Record<string, unknown> }> = (v, at) => {
-  const call = object({ method: oneOf('site', 'resolve', 'structure'), params: any })(v, at);
-  return { ...call, params: (call.method === 'site' ? siteQuery : call.method === 'resolve' ? resolveQuery : object(position))(call.params, `${at}.params`) };
+const classesQuery = object({ ...position, classes: text });
+const batchCall: Check<{ method: 'site' | 'resolve' | 'structure' | 'classes' | 'index'; params: Record<string, unknown> }> = (v, at) => {
+  const call = object({ method: oneOf('site', 'resolve', 'structure', 'classes', 'index'), params: any })(v, at);
+  return { ...call, params: (call.method === 'site' ? siteQuery : call.method === 'resolve' ? resolveQuery : call.method === 'classes' ? classesQuery : call.method === 'index' ? object({ source: str }) : object(position))(call.params, `${at}.params`) };
 };
 
 /** The shape of each endpoint's request, by its name under /__plumb/. An endpoint not listed takes any object. */
@@ -76,7 +77,7 @@ export const shapes: Record<string, Check<Record<string, unknown>>> = {
   'readiness/fix': object({ id: str, hash: str, confirm: (v, at) => { if (v !== true) throw bad(at, 'true'); return true; }, allowDirty: optional(bool) }),
   report: object({ base: optional(str), changed: optional(bool), strictLedger: optional(bool), verbose: optional(bool), ledger: optional(bool) }),
   site: siteQuery,
-  classes: object({ ...position, classes: text }),
+  classes: classesQuery,
   resolve: resolveQuery,
   edits: siteQuery,
   text: object(position),

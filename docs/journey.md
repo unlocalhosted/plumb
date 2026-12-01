@@ -9423,6 +9423,33 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   way and the two workers share the machine, so the first page waits for it whichever way it is split. Not kept.
 - **Media hooks:** the start-up timer, 36 s against 13 s; the working set growing as the page asks.
 
+### 216. A page's questions go together (2026-12-01)
+
+- **The itch:** most of a page check's read on a big app was waiting for answers. On Twenty's people page, 19-20 s of
+  a 25-26 s read. The owner: "do the fewer bigger questions per element now".
+- **How we found it:** counting each question the server answered during one check, with `PLUMBER_TIME=1`. On cal.com's
+  event setup page, 65 class questions went alone, outside the batches that carry the rest. The same check
+  asked for the page's code (`places`) 15 times. On Twenty the people page sent 544 class questions and 177
+  `places`, plus 182 JSX-index questions, each sent alone.
+- **The system behind it:** batching was built for the first questions an element asks (where it's written, what's
+  there, what it is). Questions added later took the plain path, one round trip each. The class trace answers
+  "still reading" while the server reads, and each retry was another round trip. The reader also asked for the
+  page's code each time the list of files grew, while an earlier request was still out. Each request carried the
+  whole list, and only the last answer was kept.
+- **The fix:** class traces and JSX indexes join the batches, so a wave of elements asks in one round trip. The
+  reader keeps one `places` request out at a time; if the list grew meanwhile, it asks once more when the answer
+  lands.
+- **A miss on the way:** the first build was slower (cal.com's read 8.9 s against 6.5 s). The server's request check
+  still listed three batchable methods, so it refused every batch that carried a class question. The overlay then
+  sent everything one question at a time for 30 s, which made 326 separate resolve questions in one read.
+- **The proof:** cal.com, a warm check, before against after: read 6.5 s against 5.4-6.1 s, `places` 15 against 6,
+  no class question sent alone, the same 52 findings. Twenty's people page in its dev server, the second check of
+  each: read 26.1 s against 18.9 s, waiting on answers 20.4 s against 13.5 s, the same 55 findings.
+- **What it didn't change:** the whole check on cal.com stays at 14-15 s; the read is a third of it. Each element
+  still asks in steps (where its stamp points, what's written there, its classes), and elements finish at different
+  moments, so a read is still many small batches: 37 on cal.com.
+- **Media hooks:** the server's question log before and after, 65 single class questions against none.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11513,9 +11540,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
-- **A read on a big page waits on round trips** (2026-11-30): Twenty's people page reads in 28 s, 23 of them waiting
-  for answers, each element asking a chain of questions one after another. Fewer, bigger questions per element is
-  the next step ([entry 214](#214-plumbers-server-on-a-big-app-holds-under-1-gb-2026-11-30)).
+- **A read on a big page still waits on round trips** (2026-12-01): Twenty's people page reads in 19 s, 13.5 of them
+  waiting for answers. Class and index questions now go in batches, but each element still asks in steps, so a read
+  is many small batches. One question per element, answered whole as the page request is, is the next step
+  ([entry 216](#216-a-pages-questions-go-together-2026-12-01)).
 - **The dock asks for readiness on every page load** (2026-11-30): its answer needs the whole-app report, which held
   every other question for up to 165 s on Twenty and lifted the dev server's memory. Page checks skip it now; a
   person's own browser does not.
@@ -11576,6 +11604,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A page check reads Twenty's people page in 19 s instead of 26 s, with the same findings: its class and index
+  questions go in batches instead of one by one. [Entry 216](#216-a-pages-questions-go-together-2026-12-01)
 - The states row stays off the page around a component: it sits on the first side that covers nothing else, so it
   no longer hides the button above Reviews. [Entry 24](#24-the-row-stops-covering-the-component-above-2026-12-01)
 - In a dev server, plumber reads the open page's files first and is ready in about a third of the time (Twenty:

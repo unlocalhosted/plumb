@@ -107,7 +107,7 @@ function ask(method, params, options) {
     }
     return answer;
   }
-  if (batching() && options.batch && (method === 'site' || method === 'structure')) return enqueue(method, params, options);
+  if (batching() && options.batch && ['site', 'structure', 'classes', 'index'].includes(method)) return enqueue(method, params, options);
   return direct(method, params, options);
 }
 
