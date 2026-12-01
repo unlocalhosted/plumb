@@ -426,7 +426,7 @@ export function across(pages) {
           drift.push({ kind: kinds.length - 1, page: pages[m.page].address, what: 'box', box: d, partName: part, of: d.of, pages: members.length, saved: null, at: path === null ? m.cs[0].box : m.cs[0].parts.find((q) => q.path === path)?.at ?? m.cs[0].box });
         }
       }
-      const strays = compare([members.map((x) => ({ node: null, box: x.v.box, parts: x.v.parts.map((p) => ({ ...p, node: { unit: -1 } })), gaps: x.v.gaps.map((g) => ({ ...g, nodes: [] })) }))], { room: Math.max(...members.map((x) => pages[x.page].room ?? 0)) });
+      const strays = compare([members.map((x) => ({ node: null, box: x.v.box, parts: x.v.parts.map((p) => ({ ...p, node: { unit: -1 } })), gaps: x.v.gaps.map((g) => ({ ...g, nodes: [] })) }))], { room: Math.max(...members.map((x) => pages[x.page].room ?? 0)), known: true });
       for (const t of strays) {
         const m = members[t.copy], rec = { parts: m.v.parts.map((p) => ({ ...p, node: { unit: p.path } })) }, said = new Map(m.v.parts.map((p) => [p.path, p.words]));
         const names = { words: (path) => said.get(path), does: () => 'plain' };

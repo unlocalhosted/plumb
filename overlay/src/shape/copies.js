@@ -111,7 +111,7 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
   return { sets, strays: compare(sets.map((s) => s.nodes.map((c) => record(c, units, boxOf, lookOf))), { used, room: room(tree, boxOf) }) };
 }
 
-export function compare(groups, { used = () => 0, room = 0 } = {}) {
+export function compare(groups, { used = () => 0, room = 0, known = false } = {}) {
   const tries = [], strays = [], seen = seenAs();
   groups.forEach((all, s) => {
     if (all.length < LEAST) return;
@@ -173,7 +173,11 @@ export function compare(groups, { used = () => 0, room = 0 } = {}) {
   for (const t of tries) {
     if (!t.visible) continue;
     const nfa = near(Math.abs(t.by), t.range, t.lines, tries.length), saved = shorter(Math.abs(t.by), t.range, t.lines);
-    if (nfa < 1 && saved >= WORTH) strays.push({ set: t.set, copy: t.copy, part: t.part, what: t.what, at: t.at, by: Math.round(t.by * 10) / 10, shared: Math.round(t.shared * 10) / 10, of: t.of, saved: Math.round(saved * 10) / 10, nfa, adds: adds(Math.abs(t.by) / SAME) });
+    // `known`: the copies are already one thing (one component, found on several pages by its build, its place and its
+    // text), so the question is not whether chance left a part that near the others' value, only whether the
+    // difference can be seen while the others agree. A larger drift is then never the one let pass (found by a test:
+    // 2px of drift on one page was named, 6px was not).
+    if (known ? t.of >= 2 : nfa < 1 && saved >= WORTH) strays.push({ set: t.set, copy: t.copy, part: t.part, what: t.what, at: t.at, by: Math.round(t.by * 10) / 10, shared: Math.round(t.shared * 10) / 10, of: t.of, saved: Math.round(Math.max(0, saved) * 10) / 10, nfa, adds: adds(Math.abs(t.by) / SAME) });
   }
   // a part that is off carries everything inside it off by the same amount: the outermost says it once
   const outer = strays.filter((x) => !strays.some((y) => y !== x && y.set === x.set && y.copy === x.copy && y.what === x.what && x.part.startsWith(`${y.part}.`) && (x.what === 'look' || Math.abs(x.by - y.by) <= SAME)));

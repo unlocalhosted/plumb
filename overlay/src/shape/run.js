@@ -246,11 +246,15 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   if (pieces) data.pieces = data.shape?.sized ?? [];
   // grids, symmetric rows and alternations, and each copy's drift in a designer's words (kinds.js); for a site, the
   // components this page builds, to be set against the other pages'
+  data.address = address; // read by the components a site's pages are set against each other with (kinds.js)
   data.regular = regularOf(data, boxOf); if (pieces) data.kinds = kindsOf(data, boxOf);
   if (kept) data.narrow = { width: narrow.width, things: narrow.things, shown: narrow.shown, reach: narrow.reach, screen: narrow.screen, kept, recipe: narrow.recipe, misses: narrow.misses, busy: narrow.busy };
   // the page as one description, and what to fix first (story.js); it needs the units and the eye's map, so it is
   // read before they are let go
   data.story = story(data);
+  // every look of a role that is drawn once or twice: folded into a style (with the signals that decided it) or kept
+  // as drawn (with its reason), for tools that read the JSON
+  data.decisions = folds((data.roles?.list ?? []).filter((x) => x.kind !== 'box' && x.kind !== 'picture'), 3).map((f) => ({ role: f.role, into: f.into ?? null, text: f.text ?? null, pieces: f.pieces, folded: !f.why, slip: !!f.slip, why: f.why ?? null, reason: f.reason ?? null, signals: f.signals ?? [] }));
   delete data.shape;
   if (data.eye) data.eye.map = { width: data.eye.map.width, height: data.eye.map.height, cell: data.eye.map.cell, values: Array.from(data.eye.map.map, (v) => Math.round(v * 1000) / 1000) };
   data.address = address;
@@ -543,7 +547,7 @@ function tidy(text, STYLE, code = []) {
   const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const TOKEN = { 'font-family': 'font', 'font-size': 'size', 'font-weight': 'weight', color: 'color', 'text-decoration-line': null, 'text-transform': null, 'font-style': null };
   return folds(text, STYLE).map((f) => {
-    if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : `is kept as drawn: ${f.reason ?? 'a choice'}` };
+    if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `${f.reason ? `is kept: ${f.reason}` : `is drawn on ${f.ground}, where no style of its role is`}: a style of its own, or a role apart` : `is kept as drawn: ${f.reason ?? 'a choice'}` };
     // the line to write: each changed property set to the token of the style it takes, and where it is written now
     const c = code.find((x) => x.from === f.from && x.to === f.to), name = `${slug(f.into)}${f.style ? `-${f.style + 1}` : ''}`;
     const lines = (c?.changes ?? []).map((x) => `${x.property}: ${x.from} → ${TOKEN[x.property] ? `var(--${name}-${TOKEN[x.property]})` : x.to}${x.written ? `${x.written.from ? `, handed down from ${x.written.from}` : ''}${x.written.inline ? `, on ${x.written.from ? 'its' : 'its own'} style` : `, written by ${x.written.selector} in ${x.written.sheet}`}` : ', the browser\'s own'}`);

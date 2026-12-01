@@ -199,7 +199,7 @@ async function main(): Promise<void> {
   if (comparingTokens && !args.positionals[1]?.trim()) throw new UsageError('Provide a token export path for plumber system --compare.\n  → plumber system --compare tokens.json');
   if (args.values.changed && args.values.base !== undefined) throw new UsageError('Choose --changed (HEAD) or --base.\n  → plumber check --changed');
   const installAgents = validateAgents(Array.isArray(args.values.agent) ? args.values.agent : []);
-  if (args.values.write && command !== 'propose' && (!args.values.overlay || args.values.list)) throw new UsageError('--write requires install --overlay; omit --list.\n  → plumber install --overlay --write');
+  if (args.values.write && command !== 'propose' && command !== 'shape' && (!args.values.overlay || args.values.list)) throw new UsageError('--write requires install --overlay; omit --list.\n  → plumber install --overlay --write');
   if (command === 'install' && args.values.overlay && (args.values.hooks || args.values.ci || installAgents.length)) throw new UsageError('Install --overlay sets up host wiring only; omit --hooks, --ci and --agent.\n  → plumber install --overlay');
   if (args.values.hooks && installAgents.length) throw new UsageError('Use install --agent for selected agents and their hooks; --hooks installs both hooks only.\n  → plumber install --hooks');
   if (args.values.hooks && args.values.ci) throw new UsageError('Choose install --hooks for hooks only, or install --ci for agents, docs and CI.\n  → plumber install --ci');
