@@ -37,7 +37,10 @@
 //   declaredBy(win, el, property) → the same `written`, for any property (a font size)
 //   foldSources(win, reading) → for each fold of a live reading (survey.js, `live`), every piece and the piece drawn
 //               in the style it takes, each changed property with the `written` of both: what src/shape-write.ts
-//               turns into edits of the code
+//               turns into edits of the code. Each piece (and the model) carries `n`, its place in `drawn(win)`.
+//   drawn(win) → every stamped element on screen, in the page's order: { at, cls, text }. One line of JSX can draw
+//               several looks (a badge whose colours come from a lookup); the writer follows each class to the text
+//               it is written in, and needs every element that text draws, with the classes it has, to judge it.
 
 const SAME = 1; // a pixel: what a browser's rounding can produce (chance.js)
 const px = (v) => parseFloat(v) || 0;
@@ -51,8 +54,19 @@ const oneClass = (selector) => {
 };
 
 /** Where a property's value on an element comes from: the last rule that sets it and matches, or its own style. */
+// the shorthands that also set a property: a style attribute's `background: var(--x)` leaves background-color empty
+// (it waits for the variable), yet it is what draws the fill
+const shorthands = (property) => {
+  if (property === 'background-color') return ['background'];
+  if (/^font-/.test(property) || property === 'line-height') return ['font'];
+  const side = /^border-(top|right|bottom|left)-color$/.exec(property);
+  if (side) return ['border-color', `border-${side[1]}`, 'border'];
+  if (/^border-.*-radius$/.test(property)) return ['border-radius'];
+  return [];
+};
+
 export function declaredBy(win, el, property) {
-  if (el.style.getPropertyValue(property)) return { inline: true, at: stampOf(el) };
+  if ([property, ...shorthands(property)].some((p) => el.style.getPropertyValue(p))) return { inline: true, at: stampOf(el) };
   // a side may be written by its logical name or through a shorthand; the browser keeps the longhand either way
   const side = { left: 'inline-start', right: 'inline-end', top: 'block-start', bottom: 'block-end' }, m = /^(margin|padding)-(left|right|top|bottom)$/.exec(property);
   const names = m ? [property, `${m[1]}-${side[m[2]]}`] : [property];
@@ -88,9 +102,17 @@ export function declaredBy(win, el, property) {
   return best;
 }
 
+const drawnEls = (win) => [...win.document.querySelectorAll(`[${STAMP}]`)].filter((el) => el.getClientRects().length > 0);
+
+/** Every stamped element on screen, in the page's order, with its classes and the start of its text. */
+export function drawn(win) {
+  return drawnEls(win).map((el) => ({ at: stampOf(el), cls: el.getAttribute('class') ?? '', text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30) }));
+}
+
 /** For each fold of a live reading, where the code draws each piece and the piece it is to look like. */
 export function foldSources(win, reading) {
   const doc = win.document, style = (el) => win.getComputedStyle(el), seen = (el) => el.getClientRects().length > 0;
+  const order = new Map(drawnEls(win).map((el, n) => [el, n])), place = (el) => (order.has(el) ? { n: order.get(el) } : {});
   const text = (el) => (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
   // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it
   const source = (el, property) => { for (let e = el, n = 0; e && e !== doc.documentElement && n < 12; e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
@@ -106,10 +128,10 @@ export function foldSources(win, reading) {
     const reach = (w) => { if (!w?.match) return 0; try { return [...doc.querySelectorAll(w.match)].filter((e) => seen(e) && !mine(e)).length; } catch { return 0; } };
     return {
       from: f.from, to: f.to, into: f.into, style: f.style, on: f.on,
-      model: model ? { at: stampOf(model), tag: model.localName, text: text(model), changes: props.map((property) => ({ property, value: style(model).getPropertyValue(property), written: source(model, property) })) } : null,
+      model: model ? { at: stampOf(model), ...place(model), tag: model.localName, text: text(model), changes: props.map((property) => ({ property, value: style(model).getPropertyValue(property), written: source(model, property) })) } : null,
       pieces: els.map((el) => {
         const at = stampOf(el), same = at ? line(at) : [];
-        return { at, tag: el.localName, text: text(el), line: same.length, others: same.filter((e) => !mine(e)).length,
+        return { at, ...place(el), tag: el.localName, text: text(el), line: same.length, others: same.filter((e) => !mine(e)).length,
           changes: props.map((property) => { const w = source(el, property); return { property, from: style(el).getPropertyValue(property), to: model ? style(model).getPropertyValue(property) : null, written: w, reach: w && !w.from && !w.inline ? reach(w) : 0, ...(w?.cls && !w.from ? { without: without(el, w.cls, property) } : {}) }; }) };
       }),
     };

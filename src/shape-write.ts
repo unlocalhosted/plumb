@@ -18,9 +18,15 @@
  * itself with that class, and a stylesheet rule's value becomes the value the target's rule writes (`var(--…)` when
  * it is a token). Nothing is invented: every class and value written is one the page already draws with.
  *
- * An edit is written only where it is certain: the stamped line holds the class once, the class sets nothing else
- * the piece would lose, and the line draws nothing that is not a piece of the fold (a component used across the page
- * draws every use from one line). Anything else is "not written", with its reason.
+ * A class is changed where it is written, which is not always on the tag: one line can draw several looks (a badge
+ * whose colours come from `PRIORITY[level]`, a ternary, `cn(base, sizes[size])`, a cva variant, a constant imported
+ * from another file, a prop passed where the component is used). src/shape-write-classes.ts follows the className to
+ * every piece of class text that can reach the tag, and the edit goes into the one text the class comes from.
+ *
+ * An edit is written only where it is certain: the class is written once among the texts that draw the piece, the
+ * class sets nothing else the piece would lose, and every element that text draws, on every page read, asks the same
+ * change of it (a base shared by High, Medium and Low changes only if all three fold the same way; the Low entry alone
+ * changes when only Low folds). A piece is written whole or not at all. Anything else is "not written", with its reason.
  *
  * The role tokens (`plumber shape --system`) can go into the theme stylesheet too (`tokens: true`), in a `:root` block
  * that no utility reads: they describe the page, and nothing on screen changes when they are added.
@@ -31,11 +37,14 @@ import { randomBytes } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Browser } from 'playwright';
+import { glob } from 'tinyglobby';
 import { cacheDirectory, ignoreCache } from './paths.js';
 import { parseStamp, stampedFile } from './stamp.js';
 import { readSource, Transaction } from './write/source-file.js';
 import { addTokens } from './onboarding/write.js';
 import { tailwindEntryCandidates } from './project.js';
+import { traceClasses } from './shape-write-classes.js';
+import type { ClassLeaf, ClassTrace } from './shape-write-classes.js';
 import type { Token } from './onboarding/ladder.js';
 
 // ── what the page says (overlay/src/shape/code.js, foldSources) ─────────────
@@ -54,7 +63,13 @@ export interface PieceChange {
   /** the value the piece has without its own class for this property, measured on the page */
   without?: string;
 }
-export interface FoldPiece { at: string | null; tag: string; text: string; line: number; others: number; changes: PieceChange[] }
+export interface FoldPiece {
+  at: string | null; tag: string; text: string; line: number; others: number; changes: PieceChange[];
+  /** its place in the reading's `drawn` */
+  n?: number;
+}
+/** One element on the page that a stamped line draws: its classes as the browser has them (code.js `drawn`). */
+export interface Drawn { at: string | null; cls: string; text: string }
 export interface FoldCode {
   from: string; to: string; into: string; style: number; on: string;
   /** a fold of text, or of boxes (only their fill, outline colour and corners change) */
@@ -70,6 +85,8 @@ export interface ShapeWriteReading {
   defined?: string[];
   /** how many elements on the page each stamped line draws */
   lines?: Record<string, number>;
+  /** every stamped element on the page, in its order: what a piece of class text also draws is read from it */
+  drawn?: Drawn[];
 }
 
 const shapeDir = fileURLToPath(new URL('../overlay/src/shape/', import.meta.url));
@@ -92,18 +109,18 @@ export async function readShapeWrite(browser: Browser, ask: { address: string; w
     for (let k = 0; k < 40 && await moving(); k++) await page.waitForTimeout(500);
     await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
     const got = await page.evaluate(`(async (site) => {
-      const { survey } = await import('/__shape__/survey.js'), { foldSources } = await import('/__shape__/code.js');
+      const { survey } = await import('/__shape__/survey.js'), { foldSources, drawn } = await import('/__shape__/code.js');
       // boxes are folded too (roles.js): the box drawn in the style a box fold takes is found among the page's boxes
       const reading = survey(window, site), live = survey(window, site, { live: true }), folds = foldSources(window, { ...live, roleEls: [...(live.roleEls ?? []), ...(live.boxEls ?? [])] });
       const root = getComputedStyle(document.documentElement), defined = [];
       for (let k = 0; k < root.length; k++) if (root[k].startsWith('--')) defined.push(root[k]);
       const lines = {};
       for (const el of document.querySelectorAll('[data-plumb-source]')) if (el.getClientRects().length) { const at = el.getAttribute('data-plumb-source'); lines[at] = (lines[at] ?? 0) + 1; }
-      return { reading, folds, defined, lines };
-    })(${JSON.stringify(new URL(address).host)})`) as { reading: Record<string, unknown>; folds: FoldCode[]; defined: string[]; lines: Record<string, number> };
+      return { reading, folds, defined, lines, drawn: drawn(window) };
+    })(${JSON.stringify(new URL(address).host)})`) as { reading: Record<string, unknown>; folds: FoldCode[]; defined: string[]; lines: Record<string, number>; drawn: Drawn[] };
     let system: string | undefined;
     try { system = run.formatSystem({ ...got.reading, address }); } catch { /* the folds are written without the tokens */ }
-    return { address, folds: got.folds, defined: got.defined, lines: got.lines, ...(system === undefined ? {} : { system }) };
+    return { address, folds: got.folds, defined: got.defined, lines: got.lines, drawn: got.drawn, ...(system === undefined ? {} : { system }) };
   } finally { await page.close(); }
 }
 
@@ -134,6 +151,9 @@ const real = (sets: readonly string[] = []) => sets.filter(p => !p.startsWith('-
 
 type Op = { kind: 'swap'; from: string; to: string[] } | { kind: 'add'; to: string[] } | { kind: 'remove'; from: string };
 interface Value { kind: 'value'; file: string; selector: string; property: string; value: string }
+/** What one page asks of one element it draws, and the element as the page draws it. */
+interface Ask { ops: Op[]; fold: string; piece: string }
+interface El { k: number; n: number; at: string; classes: Set<string>; text: string; ask?: Ask }
 const opWords = (op: Op) => (op.kind === 'swap' ? `${op.from} → ${op.to.join(' ')}` : op.kind === 'add' ? `+ ${op.to.join(' ')}` : `- ${op.from}`);
 
 /**
@@ -150,9 +170,9 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
     if (!texts.has(file)) { const got = await readSource(root, file); texts.set(file, { text: got.text, hash: got.hash }); }
     return texts.get(file)!;
   };
-  // what each page asks of each stamped line: every change to one opening tag is made on that tag's text, so the
-  // changes of several folds land as one edit
-  const asks = pages.map(() => new Map<string, { ops: Op[]; fold: string; piece: string }>());
+  // what each page asks of each element it draws (by its place in `drawn`): the changes of several folds to one
+  // element add up, and are then written in the class text each class comes from
+  const asks = pages.map(() => new Map<number, Ask>());
   const values: (Value & { fold: string; piece: string })[] = [];
 
   for (const [k, reading] of pages.entries()) {
@@ -203,48 +223,144 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
         if (ops.length) {
           const stamp = parseStamp(piece.at);
           if (!stamp) { skip(name, said, 'it carries no stamp, so the line of code that draws it is not known'); continue; }
-          if (piece.others) { skip(name, said, `the line that draws it (${decodeURIComponent(stamp.source)}:${stamp.line}) also draws ${piece.others} ${piece.others === 1 ? 'thing' : 'things'} on the page that ${piece.others === 1 ? 'is' : 'are'} not part of this fold`); continue; }
-          // pieces drawn by one line (a list) are one edit; two folds on one line add up
-          const had = asks[k]!.get(piece.at!);
-          if (had) { for (const op of ops) if (!had.ops.some(o => JSON.stringify(o) === JSON.stringify(op))) had.ops.push(op); }
-          else asks[k]!.set(piece.at!, { ops, fold: name, piece: said });
+          if (piece.n === undefined || !reading.drawn?.[piece.n] || reading.drawn[piece.n]!.at !== piece.at) { skip(name, said, 'it is not among what the page was read to draw (read the page again)'); continue; }
+          // two folds on one element add up
+          const had = asks[k]!.get(piece.n);
+          if (had) { for (const op of ops) if (!had.ops.some(o => opWords(o) === opWords(op))) had.ops.push(op); }
+          else asks[k]!.set(piece.n, { ops, fold: name, piece: said });
         }
         for (const v of own) values.push({ ...v, fold: name, piece: said });
       }
     }
   }
 
-  // each stamped line: what one page asks, when every page that draws it asks the same
-  const lines = new Map<string, { ops: Op[]; fold: string; piece: string }>();
-  for (const [k, ask] of asks.entries()) for (const [at, want] of ask) {
-    if (lines.has(at)) continue;
-    const mind = (ops: Op[]) => JSON.stringify(ops.map(opWords).sort());
-    const other = pages.findIndex((p, j) => j !== k && (p.lines?.[at] ?? 0) > 0 && mind(asks[j]!.get(at)?.ops ?? []) !== mind(want.ops));
-    if (other >= 0) { skip(want.fold, want.piece, `its line is drawn on ${new URL(pages[other]!.address).pathname} too, where ${asks[other]!.has(at) ? `it folds another way (${asks[other]!.get(at)!.ops.map(opWords).join(', ')})` : 'it is not part of a fold'}`); lines.set(at, { ops: [], fold: '', piece: '' }); continue; }
-    lines.set(at, want);
-  }
+  // Each element asked to change, and every element the page draws: a class is changed in the text it is written in
+  // (the tag's own, one entry of a lookup, one side of a ternary, a cva variant), and only when every element that
+  // text draws, on every page read, asks the same change of it. A text that also draws something that does not fold,
+  // or folds another way, is left, and so is every change of an element one of whose changes cannot be written.
+  const els = pages.map((p, k) => (p.drawn ?? []).map((d, n): El => ({ k, n, at: d.at ?? '', classes: new Set(d.cls.split(/\s+/).filter(Boolean)), text: d.text, ...(asks[k]!.has(n) ? { ask: asks[k]!.get(n)! } : {}) })));
+  const everyEl = els.flat(), byLine = new Map<string, El[]>();
+  for (const e of everyEl) if (e.at) (byLine.get(e.at) ?? byLine.set(e.at, []).get(e.at)!).push(e);
+  const asked = everyEl.filter((e): e is El & { ask: Ask } => Boolean(e.ask));
+  const path = (k: number) => new URL(pages[k]!.address).pathname;
+  const rel = (file: string) => relative(root, file);
 
-  // the tags: each change made on the tag's text, or the tag left whole when one cannot be
-  const changed = new Map<string, { start: number; end: number; next: string }[]>();
-  const place = (file: string, start: number, end: number, next: string) => { const list = changed.get(file) ?? []; if (list.some(e => e.start < end && start < e.end)) return false; list.push({ start, end, next }); changed.set(file, list); return true; };
-  for (const [at, t] of lines) {
-    if (!t.ops.length) continue;
+  // the class text that can reach each line asked of, followed from its tag (and, for a prop, from every place in the
+  // project that passes it)
+  let listed: Promise<string[]> | null = null;
+  const sources = () => (listed ??= glob(['**/*.{jsx,tsx,js,ts,mjs,mts}'], { cwd: root, absolute: true, ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.next/**', '**/.git/**', '**/*.d.ts'] }).catch(() => [] as string[]));
+  const traces = new Map<string, { file: string; offset: number; trace: ClassTrace } | { why: string }>();
+  for (const at of new Set(asked.map(e => e.at))) {
     const stamp = parseStamp(at)!;
     let file: string;
-    try { file = stampedFile(root, stamp.source); } catch { skip(t.fold, t.piece, `its stamp names ${stamp.source}, which is not in the project`); continue; }
+    try { file = stampedFile(root, stamp.source); } catch { traces.set(at, { why: `its stamp names ${stamp.source}, which is not in the project` }); continue; }
     const got = await read(file).catch(() => null);
-    if (!got) { skip(t.fold, t.piece, `${relative(root, file)} cannot be read`); continue; }
+    if (!got) { traces.set(at, { why: `${rel(file)} cannot be read` }); continue; }
     // the stamp's column counts from 1, as the stamping host writes it (src/hosts/source-stamping.ts, sourceSite)
-    const offset = offsetOf(got.text, stamp.line, stamp.column - 1), end = offset < 0 || got.text[offset] !== '<' ? -1 : tagEnd(got.text, offset);
-    if (end < 0) { skip(t.fold, t.piece, `${relative(root, file)}:${stamp.line} is not the tag the page was drawn from (the file has changed since)`); continue; }
-    let tag = got.text.slice(offset, end), why: string | null = null;
-    for (const op of t.ops) {
-      const next = op.kind === 'swap' ? swapClass(tag, op.from, op.to) : op.kind === 'add' ? addClasses(tag, op.to) : swapClass(tag, op.from, []);
-      if (typeof next !== 'string') { why = next.why; break; }
-      tag = next;
+    const offset = offsetOf(got.text, stamp.line, stamp.column - 1);
+    const trace = offset < 0 || got.text[offset] !== '<' ? null : await traceClasses(file, got.text, offset, async (f) => { const path = await inside(root, f); return path ? (await read(path).catch(() => null))?.text ?? null : null; }, sources);
+    traces.set(at, trace ? { file, offset, trace } : { why: `${rel(file)}:${stamp.line} is not the tag the page was drawn from (the file has changed since)` });
+  }
+  // what a piece of class text draws: a text only this tag reaches draws its line's elements (every one when nothing
+  // chooses it, else those that have its classes); a text other code can reach draws whatever has its classes
+  // Text passed in as a prop draws the elements that have its classes; when several places pass text an element has
+  // (two nav links both given tone="text-gray-500"), the place whose source holds the element's words is the one
+  const has = (l: ClassLeaf, e: El) => l.classes.length > 0 && l.classes.every(c => e.classes.has(c));
+  const uses = (l: ClassLeaf, at: string, e: El): boolean => {
+    if (l.always && e.at === at) return true;
+    if (!has(l, e)) return false;
+    if (!l.group) return true;
+    const t = traces.get(at), rivals = t && !('why' in t) ? t.trace.leaves.filter(x => x.group === l.group && has(x, e)) : [l];
+    if (rivals.length < 2) return true;
+    const words = e.text.match(/[\p{L}]{3,}/gu) ?? [], score = (x: ClassLeaf) => words.filter(w => x.site!.includes(w)).length, best = Math.max(...rivals.map(score));
+    return best === 0 || score(l) === best;
+  };
+  const users = (l: ClassLeaf, at: string) => (l.shared ? everyEl : byLine.get(at) ?? []).filter(e => uses(l, at, e));
+  const refused = new Map<El, string>();
+  const takes = (u: El, op: Op) => Boolean(u.ask && !refused.has(u) && u.ask.ops.some(o => opWords(o) === opWords(op)));
+  // what else a text draws, said by the one that says most: one that does not fold, then one folding another way
+  const others = (bad: El[]) => {
+    const rank = (u: El) => (!u.ask ? 0 : refused.has(u) ? 2 : 1), u = [...bad].sort((a, b) => rank(a) - rank(b))[0]!;
+    const on = pages.length > 1 ? ` on ${path(u.k)}` : '', more = bad.length > 1 ? ` (and ${bad.length - 1} more)` : '';
+    const how = rank(u) === 1 ? `which folds another way (${u.ask!.ops.map(opWords).join(', ')})` : rank(u) === 2 ? 'whose own change is not written' : 'which is not part of a fold';
+    return `${u.text ? `"${u.text}"` : 'an element with no text'}${on}, ${how}${more}`;
+  };
+  type Step = { leaf: ClassLeaf; op: Op } | { tag: string; op: Op };
+  const resolveOp = (e: El & { ask: Ask }, op: Op): Step | { why: string } => {
+    const t = traces.get(e.at)!;
+    if ('why' in t) return t;
+    const { trace } = t, line = byLine.get(e.at) ?? [];
+    if (op.kind === 'add') {
+      // a tag with no className takes one, when every element it draws asks it
+      if (!trace.attr) {
+        if (trace.open.length) return { why: `it has no className of its own and takes ${trace.open.join(', ')}` };
+        const bad = line.filter(u => !takes(u, op));
+        return bad.length ? { why: `the line that draws it (${rel(t.file)}:${parseStamp(e.at)!.line}) also draws ${others(bad)}` } : { tag: e.at, op };
+      }
+      // the class goes into a text this element is drawn with, every element of which asks it; the text that draws the most
+      const fit = trace.leaves.filter(l => l.classes.length && uses(l, e.at, e)).map(l => ({ l, us: users(l, e.at) }));
+      const good = fit.filter(f => f.us.every(u => takes(u, op))).sort((a, b) => b.us.length - a.us.length || Number(b.l.always) - Number(a.l.always))[0];
+      if (good) return { leaf: good.l, op };
+      const near = fit.sort((a, b) => Number(b.l.always) - Number(a.l.always))[0];
+      return { why: near ? `${op.to.join(' ')} would go into ${near.l.where} (${rel(near.l.file)}:${near.l.line}), which also draws ${others(near.us.filter(u => !takes(u, op)))}` : `its classes are not written as text in the code that draws it${trace.open.length ? ` (they come from ${trace.open.join(', ')})` : ''}` };
     }
-    if (why) { skip(t.fold, t.piece, `${relative(root, file)}:${stamp.line}: ${why}`); continue; }
-    if (place(file, offset, end, tag)) edits.push({ file: relative(root, file), line: stamp.line, fold: t.fold, piece: t.piece, change: t.ops.map(opWords).join(', ') });
+    const from = op.from;
+    const found = trace.leaves.filter(l => l.classes.includes(from) && uses(l, e.at, e));
+    if (!found.length) return { why: `${from} is not written in the code that draws it${trace.open.length ? `; it comes from ${trace.open.join(', ')}` : ''}` };
+    if (found.length > 1 || found[0]!.classes.filter(c => c === from).length > 1) return { why: `${from} is written in ${found.length > 1 ? `${found.length} places that draw it (${found.map(l => l.where).join('; ')})` : `${found[0]!.where} twice`}` };
+    const leaf = found[0]!, bad = users(leaf, e.at).filter(u => u !== e && !takes(u, op));
+    return bad.length ? { why: `${from} is written in ${leaf.where} (${rel(leaf.file)}:${leaf.line}), which also draws ${others(bad)}` } : { leaf, op };
+  };
+  // an element whose change cannot be written leaves the text it shares with others too: until nothing more is refused
+  const steps = new Map<El, Step[]>();
+  for (let again = true; again;) {
+    again = false; steps.clear();
+    for (const e of asked) {
+      if (refused.has(e)) continue;
+      const list: Step[] = [];
+      for (const op of e.ask.ops) {
+        const got = resolveOp(e, op);
+        if ('why' in got) { refused.set(e, got.why); again = true; break; }
+        list.push(got);
+      }
+      if (!refused.has(e)) steps.set(e, list);
+    }
+  }
+  // each refused element's reason, said once more as things finally stand, so alike elements are said alike
+  for (const e of refused.keys()) {
+    let why = refused.get(e)!;
+    for (const op of e.ask!.ops) { const got = resolveOp(e as El & { ask: Ask }, op); if ('why' in got) { why = got.why; break; } }
+    const t = traces.get(e.at), stamp = parseStamp(e.at)!;
+    skip(e.ask!.fold, e.ask!.piece, t && !('why' in t) && !why.includes(`${rel(t.file)}:`) ? `${rel(t.file)}:${stamp.line}: ${why}` : why);
+  }
+
+  // the edits: each text once, with every change asked of it
+  const changed = new Map<string, { start: number; end: number; next: string }[]>();
+  const place = (file: string, start: number, end: number, next: string) => { const list = changed.get(file) ?? []; if (list.some(x => x.start < end && start < x.end)) return false; list.push({ start, end, next }); changed.set(file, list); return true; };
+  const groups = new Map<string, { leaf: ClassLeaf | null; at: string; ops: Op[]; els: (El & { ask: Ask })[] }>();
+  for (const [e, list] of steps) for (const step of list) {
+    const key = 'leaf' in step ? `${step.leaf.file}:${step.leaf.start}` : `tag ${step.tag}`;
+    const g = groups.get(key) ?? groups.set(key, { leaf: 'leaf' in step ? step.leaf : null, at: e.at, ops: [], els: [] }).get(key)!;
+    if (!g.ops.some(o => opWords(o) === opWords(step.op))) g.ops.push(step.op);
+    if (!g.els.includes(e as El & { ask: Ask })) g.els.push(e as El & { ask: Ask });
+  }
+  for (const g of groups.values()) {
+    const first = g.els[0]!, piece = g.els.length > 1 ? `${first.ask.piece} and ${g.els.length - 1} more` : first.ask.piece;
+    if (g.leaf) {
+      const l = g.leaf, all = users(l, g.at);
+      let text = l.text, why: string | null = null;
+      for (const op of g.ops) { const next = editText(text, op, l, all); if (typeof next !== 'string') { why = next.why; break; } text = next; }
+      const file = l.file;
+      if (why) { skip(first.ask.fold, piece, `${rel(file)}:${l.line}: ${why}`); continue; }
+      if (!texts.has(file) || texts.get(file)!.text.slice(l.start, l.end) !== l.text) { skip(first.ask.fold, piece, `${rel(file)}:${l.line} changed while it was read`); continue; }
+      if (place(file, l.start, l.end, text)) edits.push({ file: rel(file), line: l.line, fold: first.ask.fold, piece, change: `${g.ops.map(opWords).join(', ')}${l.where === "the tag's own classes" ? '' : ` (in ${l.where})`}` });
+      else skip(first.ask.fold, piece, `${rel(file)}:${l.line}: another change is written over the same text`);
+    } else {
+      const t = traces.get(g.at) as { file: string; offset: number; trace: ClassTrace }, got = texts.get(t.file)!, end = tagEnd(got.text, t.offset), stamp = parseStamp(g.at)!;
+      const next = end < 0 ? { why: 'the tag cannot be read' } : addClasses(got.text.slice(t.offset, end), g.ops.flatMap(o => (o.kind === 'add' ? o.to : [])));
+      if (typeof next !== 'string') { skip(first.ask.fold, piece, `${rel(t.file)}:${stamp.line}: ${next.why}`); continue; }
+      if (place(t.file, t.offset, end, next)) edits.push({ file: rel(t.file), line: stamp.line, fold: first.ask.fold, piece, change: g.ops.map(opWords).join(', ') });
+    }
   }
   for (const v of values) {
     const got = await read(v.file).catch(() => null);
@@ -325,18 +441,32 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 // a class inside class text: whole, between spaces or quotes
 const token = (cls: string) => new RegExp(`(?<=^|[\\s"'\`])${escape(cls)}(?=$|[\\s"'\`])`, 'g');
 
-/** The tag with one class put in the place of another; the class must be in the tag once. */
-function swapClass(tag: string, from: string, to: string[]): string | { why: string } {
-  const found = [...tag.matchAll(token(from))];
-  if (found.length !== 1) return { why: found.length ? `${from} is written ${found.length} times in the tag` : `${from} is not written in the tag (it comes in from where the component is used, or from a variable)` };
-  const have = to.filter(t => [...tag.matchAll(token(t))].length);
-  const put = to.filter(t => !have.includes(t)).join(' ');
-  const at = found[0]!.index!;
-  if (put) return tag.slice(0, at) + put + tag.slice(at + from.length);
-  // the new class is there already: the old one goes, with a space beside it
-  let start = at, end = at + from.length;
-  if (/\s/.test(tag[end] ?? '')) end++; else if (/\s/.test(tag[start - 1] ?? '')) start--;
-  return tag.slice(0, start) + tag.slice(end);
+/**
+ * Class text with one change made in it: a class put in the place of another, taken out, or added. The text is what
+ * is inside the quotes, or one part of a template, where a word glued to a `${…}` is part of a class and never
+ * touched. A class every element the text draws already has from elsewhere is not written twice.
+ */
+function editText(text: string, op: Op, leaf: ClassLeaf, drawn: El[]): string | { why: string } {
+  const whole = [...text.matchAll(/\S+/g)].map(m => ({ s: m[0], at: m.index! })).filter(w => !(leaf.before && w.at === 0) && !(leaf.after && w.at + w.s.length === text.length));
+  if (op.kind === 'add') {
+    const put = op.to.filter(t => !whole.some(w => w.s === t)).join(' ');
+    if (!put) return text;
+    // at the end, unless the end is glued to a `${…}`; then at the start, unless that is glued too; then before a class
+    if (!(leaf.after && /\S$/.test(text))) return `${text}${text === '' ? (leaf.before ? ' ' : '') : /\s$/.test(text) ? '' : ' '}${put}${leaf.after ? ' ' : ''}`;
+    if (!leaf.before) return `${put}${/^\s/.test(text) ? '' : ' '}${text}`;
+    if (/^\s/.test(text)) return `${text[0]}${put}${/^\s/.test(text.slice(1)) ? '' : ' '}${text.slice(1)}`;
+    const first = whole[0];
+    if (first) return `${text.slice(0, first.at)}${put} ${text.slice(first.at)}`;
+    return { why: 'there is no place in its template to put a class' };
+  }
+  const found = whole.filter(w => w.s === op.from);
+  if (found.length !== 1) return { why: found.length ? `${op.from} is written ${found.length} times there` : `${op.from} is not written there` };
+  const w = found[0]!, to = op.kind === 'swap' ? op.to.filter(t => !whole.some(x => x.s === t) && !drawn.every(e => e.classes.has(t))) : [];
+  if (to.length) return text.slice(0, w.at) + to.join(' ') + text.slice(w.at + w.s.length);
+  // nothing goes in its place: it goes, with a space beside it
+  let start = w.at, end = w.at + w.s.length;
+  if (/\s/.test(text[end] ?? '')) end++; else if (/\s/.test(text[start - 1] ?? '')) start--;
+  return text.slice(0, start) + text.slice(end);
 }
 
 /** The tag with classes added: to its className when that is text, or as a className of its own when it has none. */
