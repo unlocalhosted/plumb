@@ -136,7 +136,8 @@ export function cues(d) {
     return [1 + Math.log2(Math.max(1, (made[j] ?? 2) - 1)), palette(j)];
   };
   for (const f of d.folds ?? []) {
-    const l = looks.get(f.from), to = looks.get(f.to); if (!l || !to) continue;
+    // a fold that takes some parts of a look the page draws nowhere whole is priced against those parts (its `model`)
+    const l = looks.get(f.from), to = looks.get(f.to) ?? looks.get(f.model); if (!l || !to) continue;
     const p = f.from.split('|'), q = f.to.split('|'), apart = p.map((v, j) => (v !== q[j] ? j : -1)).filter((j) => j >= 0); if (!apart.length) continue;
     // a part that differs by less than a step a person can tell is the same to the eye (a size 12px against
     // 12.0004px): it is not drawn differently, and is left out; a look that differs only so is no exception
@@ -287,8 +288,8 @@ export function drift(d, where = () => null) {
   const byLook = new Map(); for (const r of rows) if (r.kind === 'text') byLook.set(r.parts.join('|'), r);
   const lookFolds = new Map();
   for (const f of d.folds ?? []) {
-    const from = byLook.get(f.from), to = byLook.get(f.to); if (!from || !to) continue;
-    const [p] = folded([from], all), [q] = folded([to], all), j0 = p.parts.map((v, j) => (v !== q.parts[j] ? j : -1)).filter((j) => j >= 0);
+    const from = byLook.get(f.from), to = byLook.get(f.to) ?? (f.model && byLook.get(f.model)); if (!from || !to) continue;
+    const [p] = folded([from], all), [q] = folded([{ ...to, parts: f.to.split('|') }], all), j0 = p.parts.map((v, j) => (v !== q.parts[j] ? j : -1)).filter((j) => j >= 0);
     if (!j0.length) continue; // the values above already fold it
     let evidence = 0, unknown = false;
     for (const j of j0) {
@@ -301,12 +302,22 @@ export function drift(d, where = () => null) {
     }
     // a part with no step anybody has measured (a typeface, a case, an underline) says nothing for a slip
     if (unknown) evidence = Math.min(evidence, 0);
-    if (!(f.slip || evidence >= WORTH)) continue;
-    const list = lookFolds.get(from.role) ?? lookFolds.set(from.role, []).get(from.role);
-    list.push({ kind: 'text', look: true, from: f.from, to: f.to, evidence: f.slip ? Math.max(evidence, WORTH) : evidence, pieces: from.n, onto: to.n, text: from.text, changes: f.changes, on: f.on });
+    // A look folded because the page draws more levels than its jobs need (roles.js `levelFolds`) is not a slip of
+    // one style: its evidence is what naming one of the kept levels saves over one of all the levels the page uses,
+    // log2(levels / kept), and Jeffreys' 1.66 bits more where the level it takes is the page's own token. Those folds
+    // are one family, said as the page's levels against its jobs. *Ours.*
+    if (f.level) evidence = f.level.evidence;
+    else if (!(f.slip || evidence >= WORTH)) continue;
+    const key = f.level ? `\u0000${f.level.family}` : from.role, list = lookFolds.get(key) ?? lookFolds.set(key, []).get(key);
+    list.push({ kind: 'text', look: true, from: f.from, to: f.to, evidence: f.slip ? Math.max(evidence, WORTH) : evidence, pieces: from.n, onto: byLook.get(f.to)?.n ?? 0, text: from.text, changes: f.changes, on: f.on, plan: f.level?.plan });
   }
-  for (const [role, folds] of lookFolds) {
-    const n = new Set(rows.filter((r) => r.role === role).map((r) => r.parts.join('|'))).size;
+  for (const [key, folds] of lookFolds) {
+    if (key.startsWith('\u0000')) {
+      const name = key.slice(1), moved = folds.reduce((t, f) => t + f.pieces, 0);
+      families.push({ name, kind: 'text', label: `${name} is drawn at more levels than its jobs need`, folds, said: `${name} is drawn at more levels than its jobs need: ${folds[0].plan}; ${folds.length} ${folds.length === 1 ? 'look' : 'looks'} (${moved} ${moved === 1 ? 'piece' : 'pieces'}) take the levels kept` });
+      all.push(...folds); continue;
+    }
+    const role = key, n = new Set(rows.filter((r) => r.role === role).map((r) => r.parts.join('|'))).size;
     families.push({ name: role, kind: 'text', label: `${role} is drawn ${n} ways`, folds, said: `${role} is drawn ${n} ways; ${folds.length} of them ${folds.length === 1 ? 'is' : 'are'} one or two pieces a step off one of its styles` });
     all.push(...folds);
   }

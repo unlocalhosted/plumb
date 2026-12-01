@@ -31,7 +31,41 @@ import { copies } from './copies.js';
 import { mend } from './mend.js';
 import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
-import { roles, folds } from './roles.js';
+import { roles, folds, jnds, rgb, contrast } from './roles.js';
+
+// The page's own design system, as far as its root declares it: the custom properties on :root that name a colour of
+// text or a size of text for a job (`--color-muted`, `--text-caption`). A framework's own scale (Tailwind's
+// `--color-gray-500`, `--text-sm`) is the framework's, not the page's, and so is a colour named for a surface or an
+// edge (a ground, a border, a ring): those are not text. A colour is read as #rrggbb from hex, rgb() or oklch()/oklab()
+// (Ottosson's inverse matrices, the other way from roles.js's `oklab`); a size from px, rem or em.
+const SCALE = /^--(?:color-)?[a-z]+-(?:50|[1-9]00|950)$/, LIBRARY_SIZE = /^--text-(?:xs|sm|base|lg|[2-9]?xl)$/;
+const EDGE = /border|ring|line|outline|divider|separator|shadow|(?:^|-)bg|background|surface|ground|sunken|overlay|input|fill|track|chart|scrollbar|selection|white|black|transparent|current/;
+const hex2 = (v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
+const gamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+function colourOf(v) {
+  v = v.trim();
+  if (/^#[0-9a-f]{3}$|^#[0-9a-f]{6}$/i.test(v)) { const c = rgb(v); return `#${c.slice(0, 3).map(hex2).join('')}`; }
+  let m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*([\d.]+%?))?\s*\)$/i.exec(v);
+  if (m) return m[4] && parseFloat(m[4]) < (m[4].endsWith('%') ? 100 : 1) ? null : `#${[m[1], m[2], m[3]].map((x) => hex2(Number(x) / 255)).join('')}`;
+  m = /^ok(lch|lab)\(\s*([\d.]+)(%?)\s+(-?[\d.]+)\s+(-?[\d.]+)(?:deg)?\s*(?:\/\s*([\d.]+%?))?\s*\)$/i.exec(v);
+  if (!m || (m[6] && parseFloat(m[6]) < (m[6].endsWith('%') ? 100 : 1))) return null;
+  const L = Number(m[2]) / (m[3] ? 100 : 1), [a, b] = m[1].toLowerCase() === 'lch' ? [Number(m[4]) * Math.cos((Number(m[5]) * Math.PI) / 180), Number(m[4]) * Math.sin((Number(m[5]) * Math.PI) / 180)] : [Number(m[4]), Number(m[5])];
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return `#${[4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s].map((c) => hex2(gamma(c))).join('')}`;
+}
+function declared(win, ground) {
+  const s = win.getComputedStyle(win.document.documentElement), root = parseFloat(s.fontSize) || 16, inks = [], sizes = [];
+  for (let k = 0; k < s.length; k++) {
+    const name = s[k]; if (!name.startsWith('--') || name.startsWith('--tw-') || name.includes('--', 2)) continue;
+    const v = s.getPropertyValue(name).trim();
+    if (/^--(?:text|font-size|fs)-/.test(name) && !LIBRARY_SIZE.test(name)) { const m = /^([\d.]+)(px|rem|em)$/.exec(v); if (m) sizes.push({ name, px: Number(m[1]) * (m[2] === 'px' ? 1 : root) }); continue; }
+    if (SCALE.test(name) || EDGE.test(name.slice(2))) continue;
+    const hex = colourOf(v); if (!hex) continue;
+    // text: a colour that stands from the page's ground at least 2:1 (ours: a ground, a tint or a hairline does not)
+    if ((contrast(hex, ground) ?? 1) >= 2) inks.push({ name, hex });
+  }
+  return { inks, sizes };
+}
 
 const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
 const tenth = (v) => Math.round(v * 10) / 10;
@@ -127,6 +161,35 @@ export function survey(win, site, { live = false } = {}) {
   const picLook = new Map(picRows.map((p) => [p.i, `pic|${Math.round(p.w)}x${Math.round(p.h)}|${p.round ? 'round' : ''}`]));
   const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, ground: r.ground, contrast: r.contrast, inactive: r.inactive, chosen: r.chosen, inline: r.inline, heads: r.heads, brand: r.brand, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
     boxRows.map((r) => ({ look: r.look, role: r.role, field: r.field, chosen: r.chosen, choice: r.choice, inner: holds(got.units[r.unit]), words: r.words })), picRows);
+  // the page's own ground: the colour behind everything, from the body or the document, white when neither paints
+  // the looks drawn with one of the page's own tokens, so the tidier sheet keeps the levels the page declares
+  // (roles.js `levelFolds`): a colour within one JND of a token's on the look's ground, a size within a hundredth of a pixel
+  const ground = (() => { for (const el of [win.document.body, win.document.documentElement]) { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(win.getComputedStyle(el).backgroundColor); if (m && (m[4] == null || Number(m[4]) >= 0.5)) return `#${[m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('')}`; } return '#ffffff'; })();
+  const system = declared(win, ground);
+  for (const r of played.roles) for (const l of r.kind === 'box' || r.kind === 'picture' ? [] : r.looks ?? []) {
+    const p = (l.look ?? '').split('|'), ink = system.inks.find((t) => (jnds(p[3], t.hex, l.ground ?? ground) ?? Infinity) < 1), size = system.sizes.find((t) => Math.abs(t.px - l.size) < 0.01);
+    if (ink) l.inkToken = ink.name; if (size) l.sizeToken = size.name;
+  }
+  // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
+  // the CSS property, its value now and in the style it would take, and the rule that writes it now (code.js).
+  // A fold of boxes changes only the parts roles.js names (`parts`: 1 fill, 2 outline colour, 3 corner); a box's
+  // shadow, and whether it is filled or outlined, are never changed by one. A fold of text that takes some parts of a
+  // look the page draws nowhere whole (roles.js `levelFolds`) changes only those `parts`, read off its `model`.
+  const tidy = folds(played.roles).filter((f) => f.to).map((f) => {
+    const rows = f.kind === 'box' ? boxIdx : textRows, at = (look) => rows.find(({ r }) => r.look === look), mine = at(f.from), theirs = at(f.model ?? f.to); if (!mine || !theirs) return null;
+    const el = found.els[mine.i].el, model = found.els[theirs.i].el, a = win.getComputedStyle(el), b = win.getComputedStyle(model);
+    const CSS = f.kind === 'box' ? [null, 'background-color', 'border-color', 'border-radius'] : ['font-family', 'font-size', 'font-weight', 'color', 'text-decoration-line', 'text-transform', 'font-style'];
+    const p = f.from.split('|'), q = f.to.split('|'), changed = (j) => (f.kind === 'box' || f.parts ? (f.parts ?? []).includes(j) : p[j] !== q[j]);
+    // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it (a
+    // box's fill, outline and corners are its own: nothing hands them down)
+    const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
+    const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
+    if (!changes.length) return null;
+    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+  }).filter(Boolean);
+  // for the code (code.js `foldSources`): the piece each fold takes its values from, under the look it would take, where the
+  // page draws that look nowhere whole
+  const models = live ? tidy.filter((f) => f.model).map((f) => ({ el: found.els[textRows.find(({ r }) => r.look === f.model).i].el, look: f.to })) : [];
   // A heading and what it heads (section 28). By the pure distance law a thing groups with the neighbour it is
   // nearer to, and past a ratio of about 1.5 the farther grouping is almost never seen (section 13). So a heading
   // should sit nearer to what it heads than to what comes before it. Three views: the markup says what is a heading,
@@ -168,7 +231,7 @@ export function survey(win, site, { live = false } = {}) {
     // how far down the page its things reach: an app that scrolls inside a frame of its own is as tall as its
     // things, whatever the document says
     // the page's own ground: the colour behind everything, from the body or the document, white when neither paints
-    ground: (() => { for (const el of [win.document.body, win.document.documentElement]) { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(win.getComputedStyle(el).backgroundColor); if (m && (m[4] == null || Number(m[4]) >= 0.5)) return `#${[m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('')}`; } return '#ffffff'; })(),
+    ground,
     width: win.innerWidth, screen: win.innerHeight, reach: Math.round(Math.max(win.innerHeight, ...drawn.map(({ u }) => u.y + u.h))), things: drawn.length, groups: { breaks, sure, twoWays },
     recipe: {
       lines: { start: down.filter((l) => l.type === 'start').length, middle: down.filter((l) => l.type === 'middle').length, end: down.filter((l) => l.type === 'end').length, on: new Set(down.flatMap((l) => l.members)).size,
@@ -195,29 +258,14 @@ export function survey(win, site, { live = false } = {}) {
     // for the overlay: every piece of text with the role it plays, so pointing at one can show its role and the rest
     // of that role (section 26)
     // and every box with its look, so a fold of boxes can find a box drawn in the style it takes (shape-write.ts)
-    ...(live ? { boxEls: boxIdx.map(({ r, i }) => ({ el: found.els[i].el, look: r.look })) } : {}),
+    ...(live ? { boxEls: [...boxIdx.map(({ r, i }) => ({ el: found.els[i].el, look: r.look })), ...models] } : {}),
     ...(live ? { roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, role: played.byLook.get(r.look) ?? null, look: r.look, size: r.size, weight: r.weight, contrast: r.contrast, ground: r.ground, inactive: r.inactive })).filter((x) => x.role) } : {}),
     // for the overlay: every block of text and every picture, as boxes, so a line it draws can stop short of words
     // and is not carried across something that stands in its way
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
     // the roles text plays, and headings against their levels (section 24)
     roles: { list: played.roles, order: played.order, torn, views: played.views },
-    // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
-    // the CSS property, its value now and in the style it would take, and the rule that writes it now (code.js)
-    // A fold of boxes changes only the parts roles.js names (`parts`: 1 fill, 2 outline colour, 3 corner); a box's
-    // shadow, and whether it is filled or outlined, are never changed by one.
-    folds: folds(played.roles).filter((f) => f.to).map((f) => {
-      const rows = f.kind === 'box' ? boxIdx : textRows, at = (look) => rows.find(({ r }) => r.look === look), mine = at(f.from), theirs = at(f.to); if (!mine || !theirs) return null;
-      const el = found.els[mine.i].el, model = found.els[theirs.i].el, a = win.getComputedStyle(el), b = win.getComputedStyle(model);
-      const CSS = f.kind === 'box' ? [null, 'background-color', 'border-color', 'border-radius'] : ['font-family', 'font-size', 'font-weight', 'color', 'text-decoration-line', 'text-transform', 'font-style'];
-      const p = f.from.split('|'), q = f.to.split('|'), changed = (j) => (f.kind === 'box' ? (f.parts ?? []).includes(j) : p[j] !== q[j]);
-      // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it (a
-      // box's fill, outline and corners are its own: nothing hands them down)
-      const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
-      const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
-      if (!changes.length) return null;
-      return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
-    }).filter(Boolean),
+    folds: tidy,
     // The shadows its boxes are drawn with (section 37), as the code writes them, with how many boxes have each and
     // the roles those boxes play. A shadow's lift is the furthest any of its layers reaches (offset down plus blur):
     // the order a design system lists its elevations in.
