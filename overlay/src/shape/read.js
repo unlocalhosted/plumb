@@ -230,6 +230,24 @@ export function pieces(win, site, seen) {
   // the page does not scroll that way when the root cuts it and the body does not scroll instead
   const html = win.getComputedStyle(doc.documentElement), body = win.getComputedStyle(doc.body);
   const shut = (a) => (html[a] === 'visible' ? cuts(body[a]) : cuts(html[a]) && !scrolls(body[a])), shutX = shut('overflowX'), shutY = shut('overflowY');
+  // Words another layer is drawn over: the browser is asked what is on top at the middle and at both ends of the
+  // letters, on the screen as it is (a point off screen cannot be asked). Only a layer that paints something opaque
+  // there hides them: a transparent link stretched over a card, or anything the pointer passes through, does not.
+  // Covered at all three points is covered (found on griep.design: a badge under the layer above it was read).
+  const opaque = (e) => /^(img|video|canvas|svg|picture|iframe)$/.test(e.localName) || colour(win.getComputedStyle(e).backgroundColor)[3] >= 230 || /url\(|gradient\(/.test(win.getComputedStyle(e).backgroundImage);
+  const covered = (el, box) => {
+    const y = box.top + box.height / 2, xs = [box.left + 2, box.left + box.width / 2, box.left + box.width - 2];
+    if (y < 0 || y > win.innerHeight || xs[0] < 0 || xs[2] > win.innerWidth) return false;
+    // words the pointer passes through are not found by asking what is on top: they cannot be judged this way
+    if (win.getComputedStyle(el).pointerEvents === 'none') return false;
+    return xs.every((x) => {
+      const top = doc.elementFromPoint(x, y);
+      if (!top || top === el || el.contains(top) || top.contains(el)) return false;
+      // walk up from what is on top until a shared ancestor: something there that paints opaque is over the words
+      for (let e = top; e && !e.contains(el); e = e.parentElement) if (opaque(e)) return true;
+      return false;
+    });
+  };
   const unseen = (el, box) => {
     const right = box.left + box.width, bottom = box.top + box.height; let fixed = false, inX = false, inY = false;
     for (let e = el; e && e !== doc.body; e = e.parentElement) {
@@ -293,7 +311,7 @@ export function pieces(win, site, seen) {
     const parts = []; let text = '';
     for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) { const r = doc.createRange(); r.selectNodeContents(n); parts.push(r); text += ` ${n.nodeValue.trim()}`; }
     if (!parts.length || !/[\p{L}\p{N}]/u.test(text) || el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
-    const box = inkBox(parts); if (box.width < 3 || box.height < 3 || unseen(el, box) || blended(el)) continue;
+    const box = inkBox(parts); if (box.width < 3 || box.height < 3 || unseen(el, box) || blended(el) || covered(el, box)) continue;
     const st = win.getComputedStyle(el), [role, carrier] = roleOf(el), under = lined(el);
     // a carrier with a fill or an outline of its own is a button: its letters are not compared with bare text
     const cs = carrier && win.getComputedStyle(carrier), boxed = cs && (colour(cs.backgroundColor)[3] >= 128 || parseFloat(cs.borderTopWidth) > 0);
