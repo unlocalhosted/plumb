@@ -515,11 +515,11 @@ function tidy(text, STYLE, code = []) {
   const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const TOKEN = { 'font-family': 'font', 'font-size': 'size', 'font-weight': 'weight', color: 'color', 'text-decoration-line': null, 'text-transform': null, 'font-style': null };
   return folds(text, STYLE).map((f) => {
-    if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : f.why === 'choice' ? `differs from the nearest style${f.into && f.into !== f.role ? ` (${f.into})` : ''} in its ${f.apart.length > 1 ? `${f.apart.slice(0, -1).join(', ')} and ${f.apart[f.apart.length - 1]}` : f.apart[0]}, a step the eye can see: a choice, left as drawn` : 'differs from every style of its role in three things or more: drawn its own way, and left' };
+    if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : `is kept as drawn: ${f.reason ?? 'a choice'}` };
     // the line to write: each changed property set to the token of the style it takes, and where it is written now
     const c = code.find((x) => x.from === f.from && x.to === f.to), name = `${slug(f.into)}${f.style ? `-${f.style + 1}` : ''}`;
     const lines = (c?.changes ?? []).map((x) => `${x.property}: ${x.from} → ${TOKEN[x.property] ? `var(--${name}-${TOKEN[x.property]})` : x.to}${x.written ? `${x.written.from ? `, handed down from ${x.written.from}` : ''}${x.written.inline ? `, on ${x.written.from ? 'its' : 'its own'} style` : `, written by ${x.written.selector} in ${x.written.sheet}`}` : ', the browser\'s own'}`);
-    return { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to), lines, on: c?.on, slip: !!f.slip };
+    return { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to), lines, on: c?.on, slip: !!f.slip, signals: f.signals ?? [] };
   });
 }
 
@@ -656,11 +656,12 @@ export function formatSystem(data) {
   const folds = tidy(text, STYLE, data.folds ?? []);
   if (folds.length) {
     const gain = folds.reduce((n, f) => n + (f.alone ? 0 : f.pieces), 0), into = folds.filter((f) => !f.alone).length;
-    // a slip folds (the eye cannot tell it from a style); a look a noticeable step from every style is a choice, and stays
+    // a look that drifted folds into its style; one that was chosen is kept; each says the signals that decided it
     folds.sort((a, b) => Number(!!a.alone) - Number(!!b.alone) || b.pieces - a.pieces);
-    out.push(`/* A tidier sheet: ${into ? `${into} ${into === 1 ? 'look is a slip' : 'looks are slips'} the eye cannot tell from a style (a size within 3%, a colour under one just-noticeable difference), and ${into === 1 ? 'folds' : 'fold'} into it: the tokens would draw ${held + gain} of ${all} pieces (${Math.floor((100 * (held + gain)) / all)}%). ` : ''}${folds.length - into ? `${folds.length - into} ${folds.length - into === 1 ? 'look' : 'looks'} drawn once or twice ${folds.length - into === 1 ? 'differs' : 'differ'} from every style by a step the eye can see, and ${folds.length - into === 1 ? 'is' : 'are'} left as drawn.` : ''}`);
-    for (const f of folds.slice(0, 10)) { out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") ${f.alone ? f.alone : `into ${f.into}, by changing ${f.change}${f.slip ? ', a change nobody would see' : ''}`}`); for (const l of f.lines ?? []) out.push(` *       ${l}`); }
-    if (folds.length > 10) out.push(` *   and ${folds.length - 10} more`);
+    const kept = folds.length - into, slips = folds.filter((f) => f.slip).length;
+    out.push(`/* A tidier sheet: ${into ? `${into} ${into === 1 ? 'look drifted' : 'looks drifted'} from a style of ${into === 1 ? 'its' : 'their'} role${slips ? ` (${slips} by less than the eye can tell)` : ''}, and ${into === 1 ? 'folds' : 'fold'} into it: the tokens would draw ${held + gain} of ${all} pieces (${Math.floor((100 * (held + gain)) / all)}%). ` : ''}${kept ? `${kept} ${kept === 1 ? 'look' : 'looks'} drawn once or twice ${kept === 1 ? 'is' : 'are'} kept as drawn, each for the reason given.` : ''}`);
+    for (const f of folds.slice(0, 12)) { out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") ${f.alone ? f.alone : `into ${f.into}, by changing ${f.change} (${f.signals.join('; ')})`}`); for (const l of f.lines ?? []) out.push(` *       ${l}`); }
+    if (folds.length > 12) out.push(` *   and ${folds.length - 12} more`);
     out.push(' * Each is a proposal: a look drawn once may be meant (an accent, a label in a corner). */');
   }
   const off = [...(sc?.off ?? []).map((v) => `${v}px text, off its type scale`), ...(data.misses?.sizes ?? []).map((f) => `${f.size}px text where text drawn the same is ${f.near}px ("${f.what.slice(0, 30)}")`), ...(data.misses?.edges ?? []).map((e) => `"${e.what.slice(0, 30)}", ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares`)];

@@ -97,6 +97,19 @@ export function shared(values, range, same = SAME) {
   return out;
 }
 
+// The values more things share than chance allows, as the eye tells lengths apart: `shared` on noticeable steps
+// (`told`), so two values within a step of each other (3%, or `floor` where a step is finer than it) are one level.
+// Each level is said by the value most of its members have. A space floors at a pixel (a browser's rounding of two
+// edges); a type size at a twentieth (it is stated, not measured).
+//   levels(values, floor) → [{ at, members: [index], nfa }]
+export function levels(values, floor = SAME) {
+  if (values.length < 2) return [];
+  return shared(values.map((v) => told(v, floor)), told(Math.max(...values), floor), 1 / 2).map((l) => {
+    const n = new Map(); for (const m of l.members) n.set(values[m], (n.get(values[m]) ?? 0) + 1);
+    return { ...l, at: [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0] };
+  });
+}
+
 export const bits = (n) => { let b = Math.log2(2.865064), t = Math.log2(Math.max(1, n)); while (t > 0) { b += t; t = Math.log2(t); } return b; };
 // how many bits shorter the page is to describe with the thing on one of `lines` lines and `delta` off it, than
 // with the thing at a place of its own somewhere in `range`. One bit says which side it is off to.

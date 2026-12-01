@@ -36,7 +36,8 @@
 //     saves          the share of `free` that the lines, steps and copies save, over where and spaces together
 //     once           how many things are inside a copy that is written by the first of its set
 
-import { bits as whole, SAME, WEBER, HALF } from './chance.js';
+import { bits as whole, SAME, WEBER, HALF, LENGTH } from './chance.js';
+import { sameColour } from './roles.js';
 
 export const tell = (length) => Math.max(1, length <= SAME / WEBER ? length / SAME : 1 / WEBER + Math.log((length * WEBER) / SAME) / Math.log(1 + WEBER));
 
@@ -100,11 +101,22 @@ export function busy(runs, lines, steps, looks, copyOf = new Map()) {
   // (the parts of the string, split at '|'; the first names the kind of thing). The page's palette for each choice
   // is the values it uses there, and a look is written by naming one value from each. Fifty looks made from three
   // sizes and four colours are cheaper than fifty made from fifty. What a palette value costs to state (a colour
-  // of its own, say) is not counted: the smallest colour difference a person can tell was not read from a source.
+  // of its own, say) is not counted. A palette is counted as the eye tells its values apart: two sizes or two corners
+  // within a noticeable step (3%, or half a pixel: LENGTH, chance.js) are one value, and so are two colours under one
+  // just-noticeable difference in OKLab (roles.js); a typeface, a weight or a case is counted as written.
   const made = {}; let palette = 0;
   for (const look of count.keys()) { const [kind, ...parts] = look.split('|'); (made[kind] ??= []).push(parts); }
+  const LEN = { text: [1], box: [3] }, INK = { text: [3, 7], box: [1, 2] };
+  const ink = (v) => /#[0-9a-f]{3,8}\b/i.exec(v ?? '')?.[0] ?? null;
+  const one = (kind, k, a, b) => {
+    if (a === b) return true;
+    if (LEN[kind]?.includes(k)) { const x = parseFloat(a), y = parseFloat(b); return x >= 0 && y >= 0 && Math.abs(x - y) <= Math.max(HALF, Math.max(x, y) * LENGTH); }
+    if (INK[kind]?.includes(k)) { const x = ink(a), y = ink(b); return !!x && !!y && a.replace(x, '') === b.replace(y, '') && sameColour(x, y); }
+    return false;
+  };
+  const tell = (kind, k, vals) => { const reps = []; for (const v of vals) if (!reps.some((r) => one(kind, k, r, v))) reps.push(v); return reps.length; };
   for (const kind of Object.keys(made)) {
-    const list = made[kind], wide = Math.max(...list.map((f) => f.length)), values = Array.from({ length: wide }, (_, k) => new Set(list.map((f) => f[k] ?? '')).size);
+    const list = made[kind], wide = Math.max(...list.map((f) => f.length)), values = Array.from({ length: wide }, (_, k) => tell(kind, k, [...new Set(list.map((f) => f[k] ?? ''))]));
     palette += list.length * values.reduce((sum, v) => sum + Math.log2(v), 0); made[kind] = { ways: list.length, values };
   }
   const drawn = { bits: first.length * entropy([...count.values()]) + palette, recipe: palette, things: first.length, ways: count.size };

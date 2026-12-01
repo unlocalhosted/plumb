@@ -25,7 +25,7 @@
 
 import { read, pieces, bullets, answers, faces, likeOf } from './read.js';
 import { settle, grow, places, sided, boxOf, RATIO } from './seen.js';
-import { aligned, shared, stepped, unit, columns, drifted, shaped, weigh, scale, HALF, SAME, WEBER } from './chance.js';
+import { aligned, shared, levels, stepped, unit, columns, drifted, shaped, weigh, scale, HALF, SAME, WEBER } from './chance.js';
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
 import { mend } from './mend.js';
@@ -73,9 +73,9 @@ export function survey(win, site, { live = false } = {}) {
   const hard = sides.flatMap((r) => r.gaps.filter((g, k) => g > HALF && solid(r.items[k]) && solid(r.items[k + 1])));
   // the steps the page keeps, by direction: a space across a row and a space down a column are never laid side
   // by side, so one list of both shows near-twins that nobody can see (37px across and 38.5px down, on one page)
-  const stepsOf = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return (v.length ? shared(v, Math.max(...v), HALF).sort((a, b) => a.at - b.at) : []).map((s) => [tenth(s.at), s.members.length]); };
+  const stepsOf = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return levels(v, 2 * HALF).sort((a, b) => a.at - b.at).map((s) => [tenth(s.at), s.members.length]); };
   const sized = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.size && r.role !== 'part' && !r.shown && !got.units[r.unit]?.turned), sizes = sized.map(({ r }) => r.size);
-  const byAt = (a, b) => a.at - b.at, type = sizes.length ? shared(sizes, Math.max(...sizes), 0.05).sort(byAt) : [], beat = unit(hard, 0.25);
+  const byAt = (a, b) => a.at - b.at, type = levels(sizes, 0.05).sort(byAt), beat = unit(hard, 0.25);
   const cols = columns(down.filter((l) => l.type === 'start').map((l) => l.at), down.filter((l) => l.type === 'end').map((l) => l.at), drawn.map(({ u }) => ({ x: u.x, w: u.w })));
   // the shapes of its pictures: whole ones, upright, and large enough that a pixel of rounding is under one part in sixty
   const pics = drawn.filter(({ u }) => u.kind === 'picture' && Math.min(u.w, u.h) >= 60 && !Object.values(u.cut ?? {}).some((c) => c > 0.5)), forms = shaped(pics.map(({ u }) => u));
@@ -112,7 +112,7 @@ export function survey(win, site, { live = false } = {}) {
   const sidesAll = open ? sided(tree, every, faces(win, got)) : sides, linesAll = open ? aligned(sidesAll).lines : edges.lines;
   // every copy after the first of its set is written by the first: the units inside it, each with its copy's name
   const copyOf = new Map(); same.sets.forEach((set, k) => set.nodes.slice(1).forEach((node, c) => { for (const u of unitsIn(node)) if (!copyOf.has(u)) copyOf.set(u, `${k}:${c}`); }));
-  const rawSteps = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return v.length ? shared(v, Math.max(...v), HALF).map((st) => st.at) : []; };
+  const rawSteps = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return levels(v, 2 * HALF).map((st) => st.at); };
   const looks = unsaid(found.rows.map((r) => (r.shown ? { ...r, look: '' } : r))), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   // The roles text plays, from how it is drawn, what it does and what the markup says it is (section 24)
   const textRows = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.role !== 'part' && r.role !== 'here' && !r.shown && !got.units[r.unit]?.turned);

@@ -175,6 +175,9 @@ export function pieces(win, site, seen) {
   const ctx = Object.assign(doc.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }), known = new Map();
   const colour = (c) => { if (!known.has(c)) { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); known.set(c, [...ctx.getImageData(0, 0, 1, 1).data]); } return known.get(c); };
   const hex = (c) => `#${c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  // a colour with its alpha, when it has one: letters at 45% of a grey are not that grey (found by use: a faded date
+  // and the body text it sat beside were one look to the engine, since their colours only differed in alpha)
+  const hexA = (c) => (c[3] >= 255 ? hex(c) : `${hex(c)}${c[3].toString(16).padStart(2, '0')}`);
   const roleOf = (el) => {
     const c = el.closest(CARRIER);
     if (!c) return ['plain', null];
@@ -288,7 +291,7 @@ export function pieces(win, site, seen) {
     // For plain text only a mark of its own counts: an icon inside a link in the sentence is that link's mark (one
     // page draws each link's underline as a small picture inside it, and the sentence round them has none).
     const marked = (carrier ? !!home.querySelector('svg, img, picture') : [...el.querySelectorAll('svg, img, picture')].some((m) => !m.closest(CARRIER))) || [home, el].some((e) => added(e, '::before') || added(e, '::after'));
-    const ink = hex(weakest), grad = stops.length ? `g${stops.map(hex).join('>')}` : '';
+    const ink = hexA(weakest), grad = stops.length ? `g${stops.map(hex).join('>')}` : '';
     const look = [family, st.fontSize, st.fontWeight, ink, under ? 'u' : '', st.textTransform, st.fontStyle, boxed ? `box${hex(colour(cs.backgroundColor))}` : '', `s${Math.round(strength * 20)}`, marked ? 'm' : '', ...(grad ? [grad] : [])].join('|');
     const words = [`${Math.round(parseFloat(st.fontSize) * 10) / 10}px`, `weight ${st.fontWeight}`, grad ? `a gradient, ${stops.map(hex).join(' to ')}` : ink, under ? 'underlined' : 'no underline', boxed ? 'in a box of its own' : ''].filter(Boolean).join(', ');
     if (carrier && !carriers.has(carrier)) carriers.set(carrier, carriers.size);
@@ -299,7 +302,7 @@ export function pieces(win, site, seen) {
     // and how many lines it runs to, from its letters' height: kept beside the look, not in it, so looks compare as before
     const fs = parseFloat(st.fontSize) || 16, leading = st.lineHeight === 'normal' ? fs * 1.2 : parseFloat(st.lineHeight) || fs * 1.2, tracking = st.letterSpacing === 'normal' ? 0 : parseFloat(st.letterSpacing) || 0;
     const lines = Math.max(1, Math.round(box.height / leading));
-    rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, leading, tracking, lines, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast, ground: hex(back), inactive: !!el.closest('[disabled], [aria-disabled="true"], [inert]'),
+    rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, leading, tracking, lines, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast, ground: hex(back), inactive: !!el.closest('[disabled], [aria-disabled="true"], [inert]'), chosen: !!el.closest(CHOSEN),
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
