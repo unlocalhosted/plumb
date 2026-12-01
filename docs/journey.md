@@ -9588,6 +9588,33 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   These lead the plan (`docs/briefs/big-app-release.md`).
 - **Media hooks:** cal.com's event setup page with the overlay on it, before (an error page) and after.
 
+### 220. The dock's setup question, asked once per change (2026-12-01)
+
+- **The itch:** step 2 of the plan for big apps. The dock asks for the project's setup state on every page load, and
+  on Twenty and cal.com each answer took 24-38 s (entry 219). The owner: "Yes, start step 2".
+- **How we found where it goes:** a timer on each stage of the answer, over a person's session on Twenty. Two stages
+  each walked the whole project: finding the project's CSS and setup (7.6-8.9 s, with its own listing of the
+  source files inside it) and listing them again (6.9-8.7 s). A third listing ran when the page showed files outside
+  the source list. The report it reads stopped at exactly 5.0 s twice: that is the session's limit on a question
+  waiting in line, so on a busy app the rows that need the report come back "unknown". And the dock asks twice on a
+  page load, before and after the page shows its elements, each paying it all.
+- **What we tried first, and why it went:** keeping the answer and handing out the kept one while a fresh one was
+  read behind it. The dock was instant after the first ask, and 11 readiness tests failed: they edit a config or a
+  theme, or install a package, and ask again, and an answer must describe the project as it is.
+- **What we chose:** the answer is reused only while nothing it reads has changed: the session's revision (its
+  source files), the project's top-level files and plumber's state (configs, `package.json`, the ledger), and the
+  installed React, Tailwind, Vite and Next. Only a session that watches files reuses it, since only its revision
+  moves with each edit. The heavy reads (the project's setup, the source list, the report, the project's state) are
+  shared between the asks of one revision, so the dock's second ask of a page load reuses the first's. A fix from
+  the setup panel drops what was kept.
+- **The proof:** Twenty, a person's session: the page's second ask 0.4-6 s instead of about 23 s, and an unchanged
+  project answered in 0-1 ms. The readiness, doctor and dock tests fail the same 2 as the committed code, nothing
+  more.
+- **Not better yet:** the first ask is still 22-31 s on Twenty, and so is the first ask after plumber's working set
+  grows or a file changes, which happened between two visits of one session. Making the answer itself cheap is the
+  rest of this step: the session already holds the file list, so readiness should not walk the project for them.
+- **Media hooks:** the stage timings, two walks of 8-9 s each, then 0 ms.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -12059,8 +12086,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
-- **Plumber in a person's browser on a big app** (2026-12-01): the dock's readiness question takes 24-38 s on every
-  page load on Twenty and cal.com; cards take up to 16 s to fill in; `plumber fix` reads the whole app itself
+- **Plumber in a person's browser on a big app** (2026-12-01): the dock's readiness question takes 22-31 s on the
+  first page load and after each change, reused otherwise ([entry 220](#220-the-docks-setup-question-asked-once-per-change-2026-12-01)); cards take up to 16 s to fill in; `plumber fix` reads the whole app itself
   (43-45 s); a page check on Twenty offered a fix `plumber fix` refused; cal.com's dev server goes from 2.7 GB to a
   5.5 GB peak with plumber ([entry 219](#219-plumber-runs-inside-calcoms-dev-server-2026-12-01)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them

@@ -60,7 +60,9 @@ export interface Runtime {
 }
 export interface ReadinessOptions { root: string; config?: string; rootOverride?: boolean; runtime?: Runtime;
   /** What the overlay saw on the page: whether any element carries a source stamp. */
-  observed?: { stamps?: boolean }; report?: () => Promise<Report>; /** Read the project's setup rows without analysing its styles (the rows that need the report say unknown). */ noReport?: boolean; sourceEvidence?: () => Promise<string[]> }
+  observed?: { stamps?: boolean }; report?: () => Promise<Report>;
+  /** The heavy reads (the project's setup, its source files, the report), shared by asks that see the same project: the
+   * host's two asks of one page load differ only in what the page showed. */ memo?: Map<string, Promise<unknown>>; /** Read the project's setup rows without analysing its styles (the rows that need the report say unknown). */ noReport?: boolean; sourceEvidence?: () => Promise<string[]> }
 const labels: Record<Capability, string> = { read: 'Read', remember: 'Remember', fast: 'Fast', locate: 'Locate', preview: 'Preview', write: 'Write in place', blueprint: 'Blueprint', system: 'System panel' };
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const status = (value: boolean | undefined): Status => value === undefined ? 'unknown' : value ? 'ok' : 'missing';
@@ -83,7 +85,8 @@ async function ownConfig(root: string, file: string): Promise<void> {
 async function sourceChange(options: ReadinessOptions, config: string): Promise<{ before: string; after: string } | undefined> {
   const root = resolve(options.root), observed = await options.sourceEvidence?.() ?? [];
   if (!observed.length || observed.some(file => !containsPath(sourceBoundary(root), file))) return;
-  const loaded = await loadConfig(root, options.config), selected = new Set(await projectSourceFiles(root, loaded.value));
+  // the same list readiness read for this project, when it shares its reads (memo)
+  const loaded = await loadConfig(root, options.config), selected = new Set(await ((options.memo?.get('sources') as Promise<string[]> | undefined) ?? projectSourceFiles(root, loaded.value)));
   const missing = observed.filter(file => !selected.has(file));
   if (!missing.length) return;
   const globs = [...new Set(missing.map(file => {
@@ -103,15 +106,27 @@ async function sourceChange(options: ReadinessOptions, config: string): Promise<
 
 export async function readiness(options: ReadinessOptions): Promise<ReadinessReport> {
   const root = resolve(options.root), runtime = options.runtime, requirements: Requirement[] = [];
+  const once = <T>(key: string, read: () => Promise<T>): Promise<T> => {
+    if (!options.memo) return read();
+    let kept = options.memo.get(key) as Promise<T> | undefined;
+    if (!kept) { kept = read(); options.memo.set(key, kept); kept.catch(() => options.memo?.delete(key)); }
+    return kept;
+  };
+  // PLUMBER_TIME=1: each stage's time on stderr (the dock asks this on every page load)
+  let lapAt = performance.now(); const lap = (what: string) => { if (process.env.PLUMBER_TIME) { const now = performance.now(); process.stderr.write(`time readiness ${what} ${Math.round(now - lapAt)}\n`); lapAt = now; } };
   // the same words the overlay's setup list uses for each family
   const familyWords: Record<string, string> = { spacing: 'spacing', color: 'colours', radius: 'corner radii', type: 'text styles', motion: 'timings', elevation: 'shadows', z: 'layer order (z-index) steps' };
   const add = (id: string, capability: Capability, state: Status, title: string, evidence: Evidence[], loses: string, fix: Fix | null, derived: Pick<Requirement, 'derived' | 'cause'> = {}) => {
     requirements.push({ id, capability, status: state, title, evidence, loses, fix: state === 'ok' ? null : fix, ...derived });
   };
   const facts = await projectFacts(root, { ...(options.rootOverride ? { root } : {}), ...(runtime ? { observed: { host: runtime.host } } : {}) });
+  lap('facts');
   const config = options.config ? resolve(root, options.config) : allConfigNames.map(file => join(root, file)).find(existsSync);
   let loaded: Awaited<ReturnType<typeof loadConfig>> | undefined, configError = '';
   try { loaded = await loadConfig(root, options.config); } catch (error) { configError = userMessage(error); }
+  // the source list is read beside the project's setup, not after it: each walks the whole project (9-10 s on Twenty)
+  if (loaded && options.memo) { const value = loaded.value; void once('sources', () => projectSourceFiles(root, value)).catch(() => {}); }
+  lap('config');
   const configFile = config ? relative(root, config) : 'plumber.config.ts';
   let exportLine = 1, presetLine = 1;
   if (config) try {
@@ -124,15 +139,17 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   let report: Report | undefined, readStatus: Status = 'unknown', analysisError = '', themeFile: string | undefined;
   try {
     if (loaded) {
-      const project = await discoverProject(root, loaded.value), problem = await tailwindSetupProblem(root, project.tailwind.entry, project.tailwind.version);
+      const project = await once('project', () => discoverProject(root, loaded!.value)), problem = await tailwindSetupProblem(root, project.tailwind.entry, project.tailwind.version);
+  lap('discover');
       readStatus = problem ? 'missing' : 'ok';
       add('read.styles', 'read', readStatus, problem?.split('\n')[0] ?? (project.tailwind.entry ? 'Tailwind 4 is ready' : 'Plain CSS is ready'),
         [{ file: project.tailwind.entry ? relative(root, project.tailwind.entry) : 'package.json', line: 1, text: project.tailwind.version ?? 'plain CSS' }],
         'Your values can’t be checked against the CSS your app uses.', step('Install the project’s dependencies, or upgrade Tailwind to version 4.', problem?.includes('upgrade') ? 'npx @tailwindcss/upgrade' : `${packageManager(root)} install`));
       themeFile = project.tailwind.entry ? relative(root, project.tailwind.entry) : undefined;
-      if (readStatus === 'ok' && !options.noReport) report = await (options.report ? options.report() : check({ root, ...(options.config ? { config: options.config } : {}) }));
+      if (readStatus === 'ok' && !options.noReport) report = await once('report', () => options.report ? options.report() : check({ root, ...(options.config ? { config: options.config } : {}) }));
     }
   } catch (error) { analysisError = userMessage(error); }
+  lap('report');
   // One row per system plumb does not judge in full, with the evidence and the next step (the support model).
   const support = supportSummary(facts.styling.value, facts.libraries.value);
   for (const item of [...support.skipped, ...support.partial]) {
@@ -156,6 +173,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   }
   let baseline: Status = 'unknown', ledgerText = 'The record of today’s problems couldn’t be read';
   try { const ledger = await readLedger(root); baseline = ledger.exists ? 'ok' : 'missing'; ledgerText = ledger.exists ? 'Today’s problems are recorded' : 'Start from today’s problems'; } catch (error) { ledgerText = userMessage(error); }
+  lap('ledger');
   add('remember.baseline', 'remember', baseline, ledgerText, [{ file: relative(root, statePath(root, 'ledger.jsonl')), line: 1, text: baseline === 'ok' ? 'The record of today’s problems' : 'No record of today’s problems yet' }],
     'Every problem counts as new, so CI fails on all of them. Record today’s once you’ve looked them over, and only new ones fail.',
     baseline === 'unknown' ? step(`Fix ${relative(root, statePath(root, 'ledger.jsonl'))}, then run plumber --status.`, 'plumber --status') : config ? step('Look over today’s problems, then record them.', 'plumber ledger --record')
@@ -168,6 +186,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   const plain = config ? await dataConfig(config) : undefined;
   let eligible = false, cacheUnknown = false;
   try { eligible = plain ? !!await CheckCache.create({ root, ...(config ? { config } : {}) }) : false; } catch { cacheUnknown = true; }
+  lap('cache');
   // no config at all: the first step is choosing your rules, on the page plumber opens (the onboarding), not a speed-up
   add('fast.config', 'fast', configError || cacheUnknown ? 'unknown' : eligible ? 'ok' : 'missing', eligible ? 'Checks reuse the last result' : config ? 'Make checks faster' : 'Choose your rules', configEvidence,
     config ? 'Without a config file, every check starts from scratch.' : 'Without them, Plumber can’t tell a choice from a slip, and every check reads your app from scratch.',
@@ -177,6 +196,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
 
   let host: Awaited<ReturnType<typeof hostConfig>>;
   try { host = await hostConfig(root, facts.host.value); } catch { /* An unreadable host config is unknown. */ }
+  lap('host');
   const hostFile = host ? relative(root, host.file) : 'package.json';
   // a place only where there is one: with no dev server config found, package.json:1 pointed at a file that holds none
   // of it (U21, 2026-11-20)
@@ -195,7 +215,8 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
     'Clicking an element may not find its place in your code.', step('Run the app with Vite or Next.js in development.', `${packageManager(root)} run dev`));
   const plugin = runtime?.plugin ?? host?.plugin;
   const observed = await options.sourceEvidence?.() ?? [];
-  const selected = loaded ? new Set(await projectSourceFiles(root, loaded.value).catch(() => [])) : new Set<string>();
+  const selected = loaded ? new Set(await once('sources', () => projectSourceFiles(root, loaded!.value)).catch(() => [])) : new Set<string>();
+  lap('sources');
   const unchecked = observed.filter(file => !selected.has(file));
   let sourceFix: Fix = step(`Add the shared files to source in ${configFile}, inside the repository or workspace root.`, 'plumber --status');
   if (config && unchecked.length) try {
@@ -267,7 +288,9 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
     'The system panel has no preset to review or fill.', step('Choose a preset in your React Plumber config.', 'plumber system --presets'));
   // Where the project starts: the sentence the CLI header, doctor and the first-open card share (docs/briefs/onboarding.md section 5).
   let started: Awaited<ReturnType<typeof readState>> | undefined;
-  if (report) try { started = await readState({ root, ...(options.config ? { config: options.config } : {}), report }); } catch { /* An unreadable state is unknown, not a failure of readiness. */ }
+  lap('locate rows');
+  if (report) try { const read = report; started = await once('state', () => readState({ root, ...(options.config ? { config: options.config } : {}), report: read })); } catch { /* An unreadable state is unknown, not a failure of readiness. */ }
+  lap('state');
   add('system.state', 'system', started ? 'ok' : 'unknown', started?.sentence ?? 'The project state could not be read',
     [{ file: started?.numbers.tailwind.entry ?? 'package.json', line: 1, text: started ? describeState(started) : 'No state' }],
     'The system panel can’t say where this project starts.', step('Run plumber --status to see what stops the project being read.', 'plumber --status'));
@@ -276,6 +299,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   // each step's command as this project runs it (`pnpm exec plumber init`): the setup panel's Copy gives it to a shell
   const runner = runnerOf(root);
   for (const item of requirements) if (item.fix?.kind === 'step') item.fix = { ...item.fix, command: runnable(item.fix.command, runner) };
+  lap('rest');
   return { schemaVersion: 1, ...(stamping === undefined ? {} : { stamping }), project: publicFacts(facts), capabilities: (Object.keys(labels) as Capability[]).map(id => {
     const checks = requirements.filter(item => item.capability === id), missing = checks.some(item => item.status === 'missing'), unknown = checks.filter(item => item.status === 'unknown');
     // A system plumb skips (read.styling.*, read.library.*) or a token family it lacks degrades Read; it does not turn it off: the rest is judged.

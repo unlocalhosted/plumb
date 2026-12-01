@@ -1,6 +1,6 @@
 import '../native-memory.js';
 import { threadLimits } from '../native-memory.js';
-import { migrationNotice } from '../paths.js';
+import { environment, migrationNotice } from '../paths.js';
 import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -43,6 +43,9 @@ export class Session extends EventEmitter {
     this.snapshot = { status: 'starting', root: this.root, revision: 0, pid: process.pid, rss: 0, caches: {}, work: { reconciliations: 0, recipeIndexes: 0 } };
     this.life = this.start();
   }
+  /** Whether the session hears file changes as they happen: only then does its revision move with every edit (a
+   * session that does not watch learns of a change when a read checks the disk). */
+  get watching(): boolean { return this.options.watch !== false && !(this.options.watch === undefined && environment('WATCH') === '0'); }
   static async create(options: SessionOptions = {}): Promise<Session> {
     if (options.readQueueMs !== undefined && (!Number.isFinite(options.readQueueMs) || options.readQueueMs < 0)) throw new UsageError('readQueueMs must be a non-negative finite number.');
     migrationNotice(resolve(options.root ?? process.cwd()), options.config);

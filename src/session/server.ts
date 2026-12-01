@@ -3,7 +3,7 @@ import { statePath, stateDirectory } from '../paths.js';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { appendFile, mkdir, rm } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
@@ -128,16 +128,24 @@ let censusRun: CensusRun | null = null;
 
 async function dispatchOnce(session: Session, method: string, params: Record<string, unknown>, options: Pick<HandlerOptions, 'servedRoot' | 'readiness' | 'readinessProject' | 'servedFiles'>, json: boolean): Promise<unknown> {
   // one request, one group: every write it makes is traced, under the caller's tag when it sends one
+  // the session under the request's tracing (a new wrapper per request): what is kept for a session is kept on it
+  const base = session;
   session = tracing(session, params.trace);
   const read = <M extends ReadMethod>(method: M, args: ReadArgs<M>): Promise<unknown> =>
     json ? session.readJSON(method, args) : Reflect.apply(session[method], session, args);
-  if (method === 'readiness' || method === 'readiness/fix') return dispatchReadiness({
-    root: session.root, ...(session.config === undefined ? {} : { config: session.config }),
-    ...(options.readinessProject?.rootOverride ? { rootOverride: true } : {}),
-    ...(options.readiness === undefined ? {} : { runtime: options.readiness }), report: () => session.report({ partial: true }), // the theme's rows: a page-first session's working set is enough
-    ...(params.stamps === '0' || params.stamps === '1' ? { observed: { stamps: params.stamps === '1' } } : {}),
-    sourceEvidence: async () => (await session.health()).outsideSource ?? [],
-  }, method, params);
+  if (method === 'readiness' || method === 'readiness/fix') {
+    const ask = async () => dispatchReadiness({
+      root: session.root, ...(session.config === undefined ? {} : { config: session.config }),
+      ...(options.readinessProject?.rootOverride ? { rootOverride: true } : {}),
+      ...(options.readiness === undefined ? {} : { runtime: options.readiness }), report: () => session.report({ partial: true }), // the theme's rows: a page-first session's working set is enough
+      ...(params.stamps === '0' || params.stamps === '1' ? { observed: { stamps: params.stamps === '1' } } : {}),
+      sourceEvidence: async () => (await session.health()).outsideSource ?? [],
+      ...(method === 'readiness' ? await readinessMemo(base).then(memo => memo ? { memo } : {}) : {}),
+    }, method, params);
+    // a setup fix changes the answer: the panel reads it again right after, and must see the new one
+    if (method === 'readiness/fix') { readinessKept.delete(base); readinessMemos.delete(base); return ask(); }
+    return keptReadiness(base, String(params.stamps ?? ''), ask);
+  }
   if (method === 'report') {
     const options: Pick<CheckOptions, 'base' | 'changed' | 'strictLedger' | 'verbose' | 'ledger'> = {};
     if (params.base !== undefined) options.base = text(params, 'base')!;
@@ -345,6 +353,62 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
     return session.try(params.code, { ...(lang === undefined ? {} : { lang }), ...(as === undefined ? {} : { as }), ...(params.verbose === undefined ? {} : { verbose: params.verbose as boolean }) });
   }
   throw new UsageError(`Unknown method: ${method}.`);
+}
+
+// The dock's readiness answer, kept per session. Its answer lists every source file twice and reads the report: 22-24 s
+// on Twenty, and the dock asked it on every page load, holding the page's own questions behind it (2026-12-01). It is
+// reused only while nothing it reads has changed: the session's revision (its source files) and the setup files
+// (setupPrint), and only for a session that watches, whose revision moves with every edit. Anything else asks afresh
+// and waits, so an answer is never older than the project it describes.
+const READINESS_FRESH_MS = 5 * 60_000;
+type KeptReadiness = { revision: number; setup: string; at: number; answer: Promise<unknown> };
+const readinessKept = new WeakMap<object, Map<string, KeptReadiness>>();
+// the heavy reads behind an answer, shared by the asks of one revision (readiness's `memo`): the two asks of one page
+// load differ only in what the page showed
+const readinessMemos = new WeakMap<object, { revision: number; setup: string; memo: Map<string, Promise<unknown>> }>();
+async function readinessState(session: Session): Promise<{ revision: number; setup: string } | null> {
+  if (!session.watching) return null;
+  return { revision: (await session.health()).revision ?? 0, setup: await setupPrint(session.root) };
+}
+async function readinessMemo(session: Session): Promise<Map<string, Promise<unknown>> | undefined> {
+  const state = await readinessState(session);
+  if (!state) return undefined;
+  const kept = readinessMemos.get(session);
+  if (kept?.revision === state.revision && kept.setup === state.setup) return kept.memo;
+  const memo = new Map<string, Promise<unknown>>();
+  readinessMemos.set(session, { ...state, memo });
+  return memo;
+}
+// What the setup rows read besides the source files: the project's top-level files (every config, package.json, the
+// lockfile), plumber's own state (the ledger) and the installed packages the rows name, by time and size. A change
+// there is not in the session's revision (a config is not a source file).
+const SETUP_PACKAGES = ['react', 'react-dom', 'tailwindcss', 'vite', 'next', '@unlocalhosted/react-plumber'];
+async function setupPrint(root: string): Promise<string> {
+  const print: string[] = [];
+  for (const dir of [root, stateDirectory(root)]) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) if (entry.isFile()) {
+      const at = await stat(join(dir, entry.name)).catch(() => null);
+      if (at) print.push(`${dir === root ? '' : '.state/'}${entry.name}:${at.mtimeMs}:${at.size}`);
+    }
+  }
+  for (const name of SETUP_PACKAGES) {
+    const at = await stat(join(root, 'node_modules', name, 'package.json')).catch(() => null);
+    print.push(`${name}:${at ? `${at.mtimeMs}:${at.size}` : '-'}`);
+  }
+  return print.sort().join('\n');
+}
+async function keptReadiness(session: Session, key: string, ask: () => Promise<unknown>): Promise<unknown> {
+  const state = await readinessState(session);
+  if (!state) return ask();
+  let kept = readinessKept.get(session);
+  if (!kept) readinessKept.set(session, kept = new Map());
+  const hit = kept.get(key);
+  if (hit && hit.revision === state.revision && hit.setup === state.setup && Date.now() - hit.at <= READINESS_FRESH_MS) return hit.answer;
+  const entry: KeptReadiness = { ...state, at: Date.now(), answer: ask() };
+  kept.set(key, entry);
+  entry.answer.catch(() => { if (kept.get(key) === entry) kept.delete(key); });
+  return entry.answer;
 }
 
 async function dispatchReadiness(context: ReadinessOptions, method: string, params: Record<string, unknown>): Promise<unknown> {
