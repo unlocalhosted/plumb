@@ -314,8 +314,8 @@ export function pieces(win, site, seen) {
       inline: st.display === 'inline' && !!el.parentElement && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.nodeValue.trim()),
       // a short label that heads a group of the things it names (a section label over its nav items, a column title
       // over its links): a few words, doing nothing itself, and followed by two or more things built alike, as the
-      // next things beside it or as the children of the next one
-      heads: role === 'plain' && text.trim().split(/\s+/).length <= 4 && heads(el),
+      // next things beside it or as the children of the next one (a heading is held by its level, not by this)
+      heads: role === 'plain' && !el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]') && text.trim().split(/\s+/).length <= 4 && heads(el),
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
