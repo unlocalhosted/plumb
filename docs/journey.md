@@ -9653,6 +9653,31 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   rest of this step: the session already holds the file list, so readiness should not walk the project for them.
 - **Media hooks:** the stage timings, two walks of 8-9 s each, then 0 ms.
 
+### 221. The setup answer reads what the session knows (2026-12-01)
+
+- **The itch:** the rest of step 2. After entry 220 the dock's setup answer was reused while the project stood
+  still, but each fresh one still took 22-31 s on Twenty. The owner: "Yes, finish step 2".
+- **How we found it:** the same stage timers. The answer walked the whole project for its source files three times
+  (finding the project's setup, the source list, and once more when the page shows files outside it), checking
+  each of 7,800 files on disk and against git. The running session already holds that list. Its report stopped at
+  5 s: the session drops a question that waits in line longer than that, and the theme's rows then said "unknown".
+- **What we built:** the session hands readiness the files it already knows (its selected sources, and every file it
+  has seen) and a report of its own, both allowed to wait their turn instead of being dropped at 5 s. Readiness
+  takes them when it has a session, and walks the project as before when it has none (the command line) or the
+  session can't answer. Finding the project's setup takes the known source list too, instead of selecting it again
+  file by file.
+- **A miss on the way:** the first build let the file list be dropped at 5 s like any question; on a reload the
+  engine was busy, the list never came, and readiness answered with its setup rows "unknown". Both now wait.
+- **The proof:** Twenty, a person's session from a fresh dev server. The first answer now waits for the engine's
+  first read of the app (55 s, against 22-31 s walking the disk beside it), and nothing walks the project while the
+  page is read: the first visit's Blueprint read the page in 16.5 s against 59-64 s, and its cards filled in within
+  1.4-4.5 s where two never settled in 30 s before. The page's second ask 0.3 s, later page loads 7-18 ms; the dock
+  ready 5.3 s after a reload against 9-10.5 s. Readiness, doctor, dock and adoption tests on vm-agent: the same 2
+  failures as the committed code (the setup panel's callout and its Apply), nothing more.
+- **What it leaves:** the setup list in the panel arrives later on a fresh start (about a minute on Twenty), behind
+  the engine's first read. The dock itself is ready at once.
+- **Media hooks:** Blueprint on Twenty's first visit, 59 s before and 16.5 s after.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -12124,8 +12149,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
-- **Plumber in a person's browser on a big app** (2026-12-01): the dock's readiness question takes 22-31 s on the
-  first page load and after each change, reused otherwise ([entry 220](#220-the-docks-setup-question-asked-once-per-change-2026-12-01)); cards take up to 16 s to fill in; `plumber fix` reads the whole app itself
+- **Plumber in a person's browser on a big app** (2026-12-01): the dock's setup list arrives about a minute after a
+  fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards take up to 16 s to fill in; `plumber fix` reads the whole app itself
   (43-45 s); a page check on Twenty offered a fix `plumber fix` refused; cal.com's dev server goes from 2.7 GB to a
   5.5 GB peak with plumber ([entry 219](#219-plumber-runs-inside-calcoms-dev-server-2026-12-01)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
@@ -12191,6 +12216,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- On a big app the dock no longer re-reads the whole project on every page load: Twenty's first visit reads the page
+  with Blueprint in 16.5 s instead of about a minute, and later page loads get the setup list in milliseconds.
+  [Entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)
 - A page that sets its small text at more sizes and greys than its jobs need folds them into its own tokens; a grid
   cell off its column and a header whose current tab moves are read as a designer would; fix first opens in the
   installed overlay (Alt+D, F). [Entry 232](#232-the-vision-runs-open-items-fixed-and-the-suite-run-once-2026-12-01)

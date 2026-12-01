@@ -163,6 +163,8 @@ export class Session extends EventEmitter {
   page(...args: Parameters<Engine['page']>) { return this.call('page', args); }
   places(...args: Parameters<Engine['places']>) { return this.call('places', args); }
   focusOn(...args: Parameters<Engine['focusOn']>) { return this.call('focusOn', args); }
+  setupReport() { return this.call('setupReport', []) as Promise<Awaited<ReturnType<Engine['setupReport']>>>; }
+  knownFiles() { return this.call('knownFiles', []) as Promise<Awaited<ReturnType<Engine['knownFiles']>>>; }
   system(...args: Parameters<Engine['system']>) { return this.call('system', args); }
   propEdit(...args: Parameters<Engine['propEdit']>) { return this.call('propEdit', args); }
   spec(...args: Parameters<Engine['spec']>) { return this.call('spec', args); }

@@ -98,14 +98,16 @@ async function tailwindVersion(entry: string | null): Promise<string | null> {
   return installed;
 }
 
-export async function discoverProject(root: string, config: PlumbConfig, known?: readonly string[]): Promise<{
+/** `sources`: the project's source files when the caller already has them (a running session's selection), so they
+ * are not selected again file by file (about 8 s on Twenty's 7,800 files). */
+export async function discoverProject(root: string, config: PlumbConfig, known?: readonly string[], sources?: readonly string[]): Promise<{
   diagnostics: Finding[]; inputs: string[]; tailwind: Report['tailwind']; files: FileCounts;
   /** the modules walked to choose the Tailwind entry, each with its import list: they choose again only when that changes */
   entryGraph: [string, string | null][];
 }> {
   const diagnostics: Finding[] = [], inputs: string[] = [], graph = new Map<string, string | null>();
   const entry = await entryCss(root, diagnostics, inputs, config.css, known, graph);
-  const files = await projectSourceFiles(root, config, known);
+  const files = sources ?? await projectSourceFiles(root, config, known);
   const counts: FileCounts = { tsx: 0, jsx: 0, css: 0, other: 0 };
   for (const file of files) {
     const extension = extname(file).slice(1);

@@ -47,6 +47,11 @@ export const methods = [
   { http: 'focus', engine: 'focusOn', post: true, read: true, rpc: false },
   { http: 'system', engine: 'system', post: true, read: true, patient: true },
   { engine: 'spacingUnit', read: true },
+  // what the dock's setup rows read (readiness): the files the session already knows, so readiness does not walk the
+  // project for them, and the light report, patient: on a busy app it waited past the 5 s queue limit and the theme's
+  // rows said "unknown" (Twenty, 2026-12-01)
+  { engine: 'knownFiles', patient: true },
+  { engine: 'setupReport', patient: true },
   { http: 'apply', engine: 'apply', post: true, traced: true, patient: true },
   { http: 'apply-text', engine: 'applyText', post: true, traced: true, patient: true },
   { http: 'apply-text-at', engine: 'applyTextAt', post: true, traced: true, patient: true },

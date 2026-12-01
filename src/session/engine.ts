@@ -753,6 +753,11 @@ export class Session extends EventEmitter {
     } while (true);
   }
   report(options: Pick<CheckOptions, 'ledger' | 'base' | 'changed' | 'strictLedger' | 'verbose'> & { partial?: boolean } = {}): Promise<Report> { return this.read('report', options); }
+  /** The dock's setup rows' report: the working set's, as readiness reads it (patient in methods.ts). */
+  setupReport(): Promise<Report> { return this.report({ partial: true }); }
+  /** The project's source files as this session selected them, and every file it knows on disk: what readiness would
+   * otherwise find by walking the whole project, twice. */
+  knownFiles(): Promise<{ sources: string[]; inventory: string[] }> { return Promise.resolve({ sources: [...this.sourceFiles], inventory: this.retainedFiles() }); }
   private async resolveFile(source: string, servedRoot?: string, stamped = false): Promise<string | SourceResolution> {
     const candidates = sourcePaths(this.root, source, servedRoot, stamped);
     // Fall back only when the served file is absent. Invalid or untracked

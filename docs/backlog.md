@@ -102,8 +102,8 @@ reserved.)
   take up to 16 s to fill in; `plumber fix` reads the whole app itself instead of asking the dev server's session
   (43-45 s); a page check offers fixes `plumber fix` refuses (a class on a styled component); and cal.com's dev
   server goes from 2.7 GB to a 5.5 GB peak with plumber. The readiness answer is now reused while nothing it reads
-  has changed (entry 220); its first answer still walks the project twice (22-31 s on Twenty), and its report is cut
-  off by the session's 5 s queue limit on a busy app, so the theme's rows come back "unknown".
+  has changed and reads the files the session knows (entries 220, 221); on a fresh start its setup list arrives
+  behind the engine's first read (about a minute on Twenty).
 - **A read on a big page still waits on round trips (2026-12-01).** Class and index questions now go in batches and
   the page's code is asked once at a time (journey entry 216): Twenty's people page reads in 19 s, not 26 s, with
   13.5 s of it waiting. Each element still asks in steps (where its stamp points, what's written there, its

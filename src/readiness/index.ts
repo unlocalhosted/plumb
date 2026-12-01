@@ -62,7 +62,9 @@ export interface ReadinessOptions { root: string; config?: string; rootOverride?
   /** What the overlay saw on the page: whether any element carries a source stamp. */
   observed?: { stamps?: boolean }; report?: () => Promise<Report>;
   /** The heavy reads (the project's setup, its source files, the report), shared by asks that see the same project: the
-   * host's two asks of one page load differ only in what the page showed. */ memo?: Map<string, Promise<unknown>>; /** Read the project's setup rows without analysing its styles (the rows that need the report say unknown). */ noReport?: boolean; sourceEvidence?: () => Promise<string[]> }
+   * host's two asks of one page load differ only in what the page showed. */ memo?: Map<string, Promise<unknown>>;
+  /** The files a running session already knows (its selected sources, and everything it has seen on disk), so the
+   * project is not walked for them. */ known?: () => Promise<{ sources: string[]; inventory: string[] }>; /** Read the project's setup rows without analysing its styles (the rows that need the report say unknown). */ noReport?: boolean; sourceEvidence?: () => Promise<string[]> }
 const labels: Record<Capability, string> = { read: 'Read', remember: 'Remember', fast: 'Fast', locate: 'Locate', preview: 'Preview', write: 'Write in place', blueprint: 'Blueprint', system: 'System panel' };
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const status = (value: boolean | undefined): Status => value === undefined ? 'unknown' : value ? 'ok' : 'missing';
@@ -125,7 +127,10 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   let loaded: Awaited<ReturnType<typeof loadConfig>> | undefined, configError = '';
   try { loaded = await loadConfig(root, options.config); } catch (error) { configError = userMessage(error); }
   // the source list is read beside the project's setup, not after it: each walks the whole project (9-10 s on Twenty)
-  if (loaded && options.memo) { const value = loaded.value; void once('sources', () => projectSourceFiles(root, value)).catch(() => {}); }
+  // a session that can't say (it was busy past its limit, or it is gone) is not a reason to give no answer: walk instead
+  const known = options.known ? once('known', () => options.known!().catch(() => undefined)) : undefined;
+  const sourcesOf = (value: NonNullable<typeof loaded>['value']) => once('sources', async () => (await known)?.sources ?? projectSourceFiles(root, value));
+  if (loaded && options.memo && !known) { const value = loaded.value; void sourcesOf(value).catch(() => {}); }
   lap('config');
   const configFile = config ? relative(root, config) : 'plumber.config.ts';
   let exportLine = 1, presetLine = 1;
@@ -139,7 +144,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   let report: Report | undefined, readStatus: Status = 'unknown', analysisError = '', themeFile: string | undefined;
   try {
     if (loaded) {
-      const project = await once('project', () => discoverProject(root, loaded!.value)), problem = await tailwindSetupProblem(root, project.tailwind.entry, project.tailwind.version);
+      const value = loaded.value, project = await once('project', async () => discoverProject(root, value, (await known)?.inventory, (await known)?.sources)), problem = await tailwindSetupProblem(root, project.tailwind.entry, project.tailwind.version);
   lap('discover');
       readStatus = problem ? 'missing' : 'ok';
       add('read.styles', 'read', readStatus, problem?.split('\n')[0] ?? (project.tailwind.entry ? 'Tailwind 4 is ready' : 'Plain CSS is ready'),
@@ -215,7 +220,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
     'Clicking an element may not find its place in your code.', step('Run the app with Vite or Next.js in development.', `${packageManager(root)} run dev`));
   const plugin = runtime?.plugin ?? host?.plugin;
   const observed = await options.sourceEvidence?.() ?? [];
-  const selected = loaded ? new Set(await once('sources', () => projectSourceFiles(root, loaded!.value)).catch(() => [])) : new Set<string>();
+  const selected = loaded ? new Set(await sourcesOf(loaded.value).catch(() => [])) : new Set<string>();
   lap('sources');
   const unchecked = observed.filter(file => !selected.has(file));
   let sourceFix: Fix = step(`Add the shared files to source in ${configFile}, inside the repository or workspace root.`, 'plumber --status');

@@ -137,7 +137,8 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
     const ask = async () => dispatchReadiness({
       root: session.root, ...(session.config === undefined ? {} : { config: session.config }),
       ...(options.readinessProject?.rootOverride ? { rootOverride: true } : {}),
-      ...(options.readiness === undefined ? {} : { runtime: options.readiness }), report: () => session.report({ partial: true }), // the theme's rows: a page-first session's working set is enough
+      ...(options.readiness === undefined ? {} : { runtime: options.readiness }), report: () => session.setupReport(), // the theme's rows: a page-first session's working set is enough
+      known: () => session.knownFiles(),
       ...(params.stamps === '0' || params.stamps === '1' ? { observed: { stamps: params.stamps === '1' } } : {}),
       sourceEvidence: async () => (await session.health()).outsideSource ?? [],
       ...(method === 'readiness' ? await readinessMemo(base).then(memo => memo ? { memo } : {}) : {}),
