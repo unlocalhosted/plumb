@@ -126,6 +126,16 @@ export const STATES_ROW = {
 // the network states, named for what a person sees, in the order a load goes
 const NET = [['hold', 'Loading'], ['empty', 'Nothing yet'], ['fail', 'Couldn’t load'], ['slow', 'Slow']];
 // what the component says, for comparing a wait with an empty answer
+// where the row can sit by a component, in the order they are tried: above or below it lined up with its left edge
+// or with its right edge, or beside it, lined up with its top
+const SIDES = ['above', 'above end', 'right', 'below', 'below end', 'left'];
+// the space the row and its line take on one side of the component (r), the room they need being { w, h }
+const boxOf = (s, r, room, gap = 8) => {
+  const [y, end] = s.split(' ');
+  const left = y === 'right' ? r.right + gap : y === 'left' ? r.left - gap - room.w : end ? r.right - room.w : r.left;
+  const top = y === 'above' ? r.top - gap - room.h : y === 'below' ? r.bottom + gap : r.top;
+  return { left, top, right: left + room.w, bottom: top + room.h };
+};
 const wordsOf = (file) => drawnBy(file).map((e) => (e.innerText ?? '').replace(/\s+/g, ' ').trim()).join(' | ');
 
 export class StatesRow {
@@ -142,6 +152,7 @@ export class StatesRow {
   #away = 0; // when the pointer left the component and the row, else 0
   #want = null; // the chip under a scrubbing pointer, played once the one before it has landed
   #press = null; // a press on the row: { id, x }, until it lets go
+  #side = null; // where the row sits by the component (SIDES), picked when it opens
 
   #send(event) {
     const next = STATES_ROW.states[this.#phase]?.on?.[event];
@@ -410,7 +421,7 @@ export class StatesRow {
 
   #flagged(id) { return this.#wrong.has(id) || this.#problems.has(id); }
 
-  #hide() { this.#row.hidden = true; this.#line.hidden = true; this.#c = null; }
+  #hide() { this.#row.hidden = true; this.#line.hidden = true; this.#c = null; this.#side = null; }
 
   #draw(line = null, { calm = false } = {}) {
     const busy = this.#phase === 'playing' || this.#phase === 'gone';
@@ -431,23 +442,56 @@ export class StatesRow {
     this.#scope.listen(window, 'resize', again);
   }
 
-  // above the component, at its left edge, never over it; below it when there is no room above. A component not drawn
-  // in this state (its data failed) keeps the row where it was
+  // beside the component, never over it, and on the side where it covers nothing else on the page: over what holds the
+  // component (its section, the page) is fine, over what sits next to it (another component, its words) is not. The
+  // side is picked when the row opens, with room kept for the line, so the row doesn't jump under the pointer as the
+  // line comes and goes; picked again only when that side leaves the window. A component not drawn in this state (its
+  // data failed) keeps the row where it was
   #place() {
     const a = this.#anchor()?.getBoundingClientRect() ?? this.#el?.getBoundingClientRect?.();
-    const r = a?.width ? a : this.#where ? { left: this.#where.x - scrollX, top: this.#where.y - scrollY, bottom: this.#where.y - scrollY + (this.#where.h ?? 0) } : null;
+    const r = a?.width ? a : this.#where ? { left: this.#where.x - scrollX, right: this.#where.x - scrollX + (this.#where.w ?? 0), top: this.#where.y - scrollY, bottom: this.#where.y - scrollY + (this.#where.h ?? 0) } : null;
     if (!r) return;
-    const w = this.#row.offsetWidth, h = this.#row.offsetHeight, gap = 8;
-    const x = Math.max(8, Math.min(r.left, innerWidth - w - 8));
-    const above = r.top - h - gap >= 8;
-    const y = above ? r.top - h - gap : Math.min(r.bottom + gap, innerHeight - h - 8);
-    this.#row.style.left = `${x}px`; this.#row.style.top = `${y}px`;
-    if (!this.#line.hidden) {
-      const lh = this.#line.offsetHeight;
-      this.#line.style.left = `${Math.max(8, Math.min(x, innerWidth - this.#line.offsetWidth - 8))}px`;
-      // on the side away from the component, unless it is not drawn: then in the space it left
-      const under = !above || !this.#anchor();
-      this.#line.style.top = `${under ? y + h + 4 : y - lh - 4}px`;
+    const w = this.#row.offsetWidth, h = this.#row.offsetHeight;
+    const line = this.#line.hidden ? null : { w: this.#line.offsetWidth, h: this.#line.offsetHeight };
+    const room = { w: Math.max(w, Math.min(340, innerWidth - 16)), h: h + 4 + Math.max(line?.h ?? 0, 38) };
+    const fits = (s) => { const b = boxOf(s, r, room); return b.left >= 8 && b.top >= 8 && b.right <= innerWidth - 8 && b.bottom <= innerHeight - 8; };
+    if (!this.#side || !fits(this.#side)) this.#side = this.#pick(r, room, fits);
+    const [side, end] = this.#side.split(' '), gap = 8;
+    // the row on the component's side of the space, the line on the far side (below it when beside the component);
+    // both lined up with the edge the side is lined up with
+    const edge = (bw) => side === 'right' ? r.right + gap : side === 'left' || end ? (side === 'left' ? r.left - gap : r.right) - bw : r.left;
+    const x = Math.max(8, Math.min(edge(w), innerWidth - w - 8));
+    const y = side === 'above' ? r.top - gap - h : side === 'below' ? r.bottom + gap : r.top;
+    const cy = Math.max(8, Math.min(y, innerHeight - h - 8));
+    this.#row.style.left = `${x}px`; this.#row.style.top = `${cy}px`;
+    if (line) {
+      this.#line.style.left = `${Math.max(8, Math.min(edge(line.w), innerWidth - line.w - 8))}px`;
+      this.#line.style.top = `${side === 'above' && this.#anchor() ? cy - line.h - 4 : cy + h + 4}px`;
     }
+  }
+
+  // the side whose space covers the least of the page beside the component, read off the page under a grid of points,
+  // the first free one in SIDES' order. None fits the window: above, kept inside it
+  #pick(r, room, fits) {
+    const own = this.#anchor(), host = this.#row.getRootNode().host;
+    const holds = (e) => !e || e === document.documentElement || e === document.body || (own ? e.contains(own) : false);
+    const under = (x, y) => {
+      let e = document.elementFromPoint(x, y);
+      if (e && host && (e === host || host.contains(e))) e = document.elementsFromPoint(x, y).find((t) => t !== host && !host.contains(t)) ?? null;
+      return e;
+    };
+    let best = null, least = Infinity;
+    for (const s of SIDES) {
+      if (!fits(s)) continue;
+      const b = boxOf(s, r, room);
+      let n = 0;
+      for (let y = b.top + 2; y < b.bottom; y += 10) for (let x = b.left + 2; x < b.right; x += 10) {
+        const e = under(x, y);
+        if (!holds(e)) n += own && own.contains(e) ? 10 : 1;
+      }
+      if (n < least) { least = n; best = s; }
+      if (!n) break;
+    }
+    return best ?? 'above';
   }
 }

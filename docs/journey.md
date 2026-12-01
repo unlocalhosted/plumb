@@ -10010,6 +10010,34 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** Reviews on Slow on the fixture: "Loading reviews…" a second in, then the reviews landing and
   Questions pushed down, with the jump marked on the row.
 
+### 24. The row stops covering the component above (2026-12-01)
+
+- **The itch:** pointed at Reviews on the data fixture, the states row sat on top of the Save button above it. The
+  owner: "fix the row sitting over the component above".
+- **How we found it:** while checking Slow in entry 23. With Save added just above Reviews, the row covered Save
+  whenever it was on Reviews.
+- **The system behind it:** the row had one rule: above the component, lined up with its left edge, or below when
+  there was no room. It knew where the component was and where the window ended, but nothing about what else was
+  on the page. Any gap smaller than the row put it on top of the neighbour.
+- **What we chose and why:** the row now reads the page before it settles. It tries six spots in order: above,
+  lined up with the left edge, then with the right edge, to the right, below on either edge, and to the left. It
+  takes the first spot that covers nothing but what holds the component (its section, the page). It reads what is
+  under a grid of points, the same way a click finds its target, so it needs no list of components. The spot is
+  picked when the row opens, with room kept for a two-line sentence, so the row doesn't jump out from under the
+  pointer when a sentence appears. It is picked again only when the spot leaves the window. Dead end: the first
+  version tried only the four sides, all lined up with the left edge. On Reviews every one of them hit something
+  (Save above, Questions below, no room either side), so it picked the one covering least, still over Save. Lining
+  up with the right edge is what freed it.
+- **The fix and the proof:** on the data fixture, the row's box and its sentence's box checked against every
+  element the three components draw. None overlap on Save, Reviews or Questions, opened or on Slow. Reviews' row now
+  sits above its right end, clear of Save. The row check
+  reads the same as before the change: 11 of 11 chips landed, 9 of 9 shown in place the same as played, Esc in place
+  on all three, no page errors.
+- **Open:** when the sentence runs to two lines in a tight gap, it still grazes the line above. On Reviews on Slow,
+  the problem sentence touches the foot of the lede, because the 73 px between the lede and Reviews can't hold the row
+  and two lines, and every other spot is taken. The spot is picked once, so a component that changes size a lot
+  after the row opens keeps a spot picked for its old size.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11548,6 +11576,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The states row stays off the page around a component: it sits on the first side that covers nothing else, so it
+  no longer hides the button above Reviews. [Entry 24](#24-the-row-stops-covering-the-component-above-2026-12-01)
 - In a dev server, plumber reads the open page's files first and is ready in about a third of the time (Twenty:
   29 s against 86 s), with the same findings. [Entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)
 - Plumber's server on a big app holds under 1 GB: Twenty settles at 756-792 MB instead of 3.35-3.42 GB, and its

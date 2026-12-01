@@ -230,10 +230,13 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   tab; two components of the same name can't be told apart when one draws nothing.
 - Slow, and flag states checked (2026-12-01, entry 23): Slow answers a component's requests 3 s late and shows it a
   second into the wait; the row says how far the page below moved when the answer landed. A state made of flags is
-  checked after it's played, against what sm's table says each flag holds. Not yet: the row sits over the component
-  above when there's no room (on the fixture it covers the Save button while it's on Reviews); Slow's 3 s and 1 s are
+  checked after it's played, against what sm's table says each flag holds. Not yet: Slow's 3 s and 1 s are
   fixed; two flags kept in one custom hook that always change together can't be told apart; state kept outside React
   (a store, a class) would need sm's recorder in the served code, which isn't built.
+- The row stays off its neighbours (2026-12-01, entry 24): it picks the first spot by the component that covers
+  nothing else on the page. Not yet: in a gap too small for the row and a two-line sentence, the sentence grazes the
+  line above (Reviews on Slow touches the lede); the spot is picked once, so a component that grows a lot after the
+  row opens keeps a spot picked for its old size.
 
 ### Blueprint
 
