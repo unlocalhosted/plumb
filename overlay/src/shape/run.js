@@ -23,6 +23,8 @@ import { png } from './png.js';
 import { story, storyLines } from './story.js';
 import { folds, contrast, sameColour } from './roles.js';
 import { scale } from './chance.js';
+import { boxOf } from './seen.js';
+import { regularOf, kindsOf, across as acrossKinds, regularLines, siteLines } from './kinds.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
@@ -180,6 +182,9 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     const shot = await page.screenshot({ type: 'png' }); await page.waitForTimeout(400);
     const again = await page.screenshot({ type: 'png' }); lap('pictures');
     const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host); lap('reading');
+    // the units that are turned or slanted, or sit inside a picture of an interface (read.js marks both): the readings
+    // made here from the seen picture leave them out, as the page's own judges do (kinds.js)
+    if (read.shape) read.shape.turned = await page.evaluate(async () => { const { read } = await import('/__shape__/read.js'); return read(window).units.flatMap((u, i) => (u.turned ? [i] : [])); }).catch(() => []);
     read.times = times; read.shot = shot; read.again = again; read.tall = 900; read.failed = [...failed]; read.endless = endless;
     if (keep) read.page = page; else await page.close();
     return read;
@@ -239,6 +244,9 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   if (larger) delete larger.shape;
   // every piece of text with its role, size and look, for a reading of several pages together
   if (pieces) data.pieces = data.shape?.sized ?? [];
+  // grids, symmetric rows and alternations, and each copy's drift in a designer's words (kinds.js); for a site, the
+  // components this page builds, to be set against the other pages'
+  data.regular = regularOf(data, boxOf); if (pieces) data.kinds = kindsOf(data, boxOf);
   if (kept) data.narrow = { width: narrow.width, things: narrow.things, shown: narrow.shown, reach: narrow.reach, screen: narrow.screen, kept, recipe: narrow.recipe, misses: narrow.misses, busy: narrow.busy };
   // the page as one description, and what to fix first (story.js); it needs the units and the eye's map, so it is
   // read before they are let go
@@ -327,7 +335,9 @@ export async function shapeSite(browser, ask) {
     const looks = once.map((c, k) => ({ look: c.get(text).look, page: read[k].address }));
     if (new Set(looks.map((l) => l.look)).size > 1) across.shared.push({ text, looks });
   }
-  for (const p of pages) delete p.pieces;
+  // the same component on several pages, compared part for part: the way most pages build it is the system (kinds.js)
+  across.kinds = acrossKinds(read.map((p) => p.kinds).filter(Boolean));
+  for (const p of pages) { delete p.pieces; delete p.kinds; }
   return { pages, across };
 }
 
@@ -347,6 +357,7 @@ export function formatSite(site) {
   for (const r of across.roles) out.push(`  ${r.name} is drawn ${many(r.ways.length, 'way', 'ways')}: ${r.ways.map((w, k) => `${k ? unlike(r.ways[0].look, w.look) : drawn(w)} on ${w.pages.map(path).join(', ')}`).join('; ')}.`);
   for (const s of across.shared.slice(0, 8)) out.push(`  "${s.text.slice(0, 40)}", in the same place on every page, is drawn ${new Set(s.looks.map((l) => l.look)).size} ways: ${s.looks.map((l, k) => `${k && l.look !== s.looks[0].look ? unlike(s.looks[0].look, l.look) : drawn({ size: parseFloat(l.look.split('|')[1]), weight: Number(l.look.split('|')[2]) })} on ${path(l.page)}`).join('; ')}.`);
   if (across.shared.length > 8) out.push(`  and ${across.shared.length - 8} more pieces of shared text.`);
+  out.push(...siteLines(across.kinds, path));
   if (!across.roles.length && !across.shared.length && !across.scales?.length) out.push('  nothing: every heading level, and every piece of text the pages share, is drawn the same way on each.');
   out.push('  (Heading levels, and text in the same place on every page, are compared. Body and other text are named within each page, and are not. A menu item that marks the section you are in is drawn apart on purpose.)');
   return out.join('\n') + '\n';
@@ -762,7 +773,7 @@ export function formatShape(data) {
     ...m.spaces.map((x) => ({ kind: 'space', adds: x.adds, saved: x.saved, weight: x.weight, text: `between "${x.between[0]}" and "${x.between[1]}": ${x.is}px where ${x.keep} of ${x.of} spaces are ${x.step}px.`, short: `the space between "${cut(x.between[0], 24)}" and "${cut(x.between[1], 24)}" is ${x.is}px where its neighbours keep ${x.step}px` })),
     ...m.sizes.map((f) => ({ kind: 'type', code: f.code, adds: f.adds, saved: f.saved, weight: f.weight, text: `${many(f.pieces, 'piece', 'pieces')} at ${f.size}px ("${f.what}"), ${f.by}% from the ${f.near}px of ${many(f.kept, 'piece', 'pieces')} drawn the same in everything else.`, short: `${many(f.pieces, 'piece', 'pieces')} of text at ${f.size}px where ${f.kept} drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px ("${cut(f.what, 24)}")` })),
     ...m.shapes.map((x) => ({ kind: 'shape', adds: x.adds, saved: x.saved, weight: x.weight, text: `a picture ${x.wide} by ${x.tall} is ${Math.abs(x.by)}% ${x.by > 0 ? 'wider' : 'taller'} than the ${form(x.shape)} the page keeps.`, short: `a picture ${x.wide} by ${x.tall} is off the ${form(x.shape)} the page keeps` })),
-    ...m.copies.map((c) => ({ kind: 'copy', adds: c.adds, saved: c.saved ?? null, weight: c.weight, text: `one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.`, short: `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest` })),
+    ...m.copies.map((c) => ({ kind: 'copy', adds: c.adds, saved: c.saved ?? null, weight: c.weight, text: c.said ? `${c.said} ("${cut(c.what, 30)}").` : `one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.`, short: `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest` })),
     ];
     // what a miss weighs: the bits it adds, times how likely it is a slip (even odds where nothing says)
     for (const x of rows) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
@@ -771,6 +782,7 @@ export function formatShape(data) {
   const rows = rowsFor(m);
   const pct = (v) => `${Math.round(v * 100)}%`;
   const bitsOf = (v) => `${(v ?? 0).toFixed(1).padStart(5)} bits`;
+  out.push(...regularLines(data.regular, cut));
   out.push(`WHAT MISSES IT  (${total}; by the bits each adds to describing the page times how likely it is a slip, most first; each is worth a look, none is a verdict)`);
   // where a miss is written: the declaration that, changed to a value the page already has, puts it right
   const HOW = { level: 'levels it with the other side', remove: 'is what the things on the line have', like: 'is what the things on the line have' };

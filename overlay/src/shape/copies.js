@@ -7,7 +7,7 @@
 // answer to each other, part for part, so each part can be set against the same part of every other copy. A copy
 // whose part differs a little from what the others share is where the reuse breaks: drift in a component.
 //
-//   copies(tree, boxOf, lookOf)
+//   copies(tree, units, boxOf, lookOf, used)
 //     tree     the seen picture (seen.js), boxOf its box for a node, lookOf(unit) → how a block of text is drawn, as
 //              one string, or undefined; used(look) → how many pieces of text on the page are drawn that way
 //     → { sets, strays }
@@ -23,34 +23,96 @@
 // What a part of a copy may differ in without being off: how wide a block of text is and how many lines it runs
 // to, since those are the words. So text is compared on where it starts and how it is drawn, never on its size,
 // and the spaces between parts are compared, not where each part ends up.
+//
+// The comparison is its own step (`compare`), so that copies found another way can be set against each other:
+// the cells of a grid across its rows, every other section of a page that alternates (kinds.js), and one
+// component as several pages of a site draw it. A copy there is a `record`: its box, and each part's box and look.
+//   shapeOf(node, units)          the string two things built the same way share
+//   record(node, units, boxOf, lookOf)  → { node, box, parts: [{ node, path, free, b, kind, leaf, look }], gaps }
+//   compare(groups, { used, room })  groups: [[record]], three or more records of one shape in each → strays as above,
+//                                 `set` the group's number; `room` the range a space of its own could take (`room`)
 
 import { shared, near, shorter, adds, SAME, WEBER, HALF, WORTH } from './chance.js';
 
 const LEAST = 3;
+
+// Two looks of text the eye takes for one: the same in everything, and colours under one just-noticeable difference
+// apart. Colours are told apart in OKLab by ΔEOK, and one just-noticeable difference is 0.02 of it (CSS Color 4,
+// sections 14 and 20.3, as roles.js reads them; Björn Ottosson's matrices). The colour is the fourth part of a look
+// (read.js). Each look is said by the first look of its kind found, so that counting is by what is seen.
+const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const lab = (hex) => {
+  const m = /^#([0-9a-f]{6})/i.exec(hex ?? ''); if (!m) return null;
+  const [R, G, B] = [0, 2, 4].map((k) => linear(parseInt(m[1].slice(k, k + 2), 16) / 255));
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), mm = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), q = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return [0.2104542553 * l + 0.793617785 * mm - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * mm + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * mm - 0.808675766 * q];
+};
+export const sameLook = (a, b) => {
+  if (a === b) return true; if (!a || !b) return false;
+  const p = a.split('|'), q = b.split('|'); if (p.length !== q.length || p.some((v, k) => k !== 3 && v !== q[k])) return false;
+  const x = lab(p[3]), y = lab(q[3]); return !!x && !!y && Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 0.02;
+};
+export const seenAs = () => { const kept = []; return (l) => (l ? kept.find((k) => sameLook(k, l)) ?? (kept.push(l), l) : l); };
 const kids = (n) => n.children ?? [];
-const axisOf = (n) => (n.type === 'box' ? n.how?.axis : n.axis) ?? '';
+export const axisOf = (n) => (n.type === 'box' ? n.how?.axis : n.axis) ?? '';
+const inside = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); kids(n).forEach((c) => inside(c, out)); return out; };
+const kind = (n, units) => (n.type === 'unit' ? units[n.unit].kind : n.type === 'box' ? 'box' : 'set');
+// built the same way: the same kinds of thing, nested the same way, in the same direction. Whether a row counts
+// as one run or as groups is left out: that is about its gaps, which are what gets compared.
+export const shapeOf = (n, units) => (n.type === 'unit' ? units[n.unit].kind : `${kind(n, units)}${axisOf(n)}(${kids(n).map((c) => shapeOf(c, units)).join(',')})`);
+// a copy's parts in a fixed order, each with the path that leads to it
+// `free` says whether where the part starts, from the copy's left, is the copy's own choice: it is not when the
+// part comes after another in a row, because then it starts wherever that one's words happened to end.
+const partsOf = (n, path = '', free = true, out = []) => { kids(n).forEach((c, k) => { const mine = free && (axisOf(n) !== 'x' || k === 0); out.push({ node: c, path: `${path}${k}`, free: mine }); if (c.type !== 'unit') partsOf(c, `${path}${k}.`, mine, out); }); return out; };
+// the spaces between the parts of each row or column inside a copy; `next` is the part after the space, and `ends`
+// the thing that reaches furthest towards the space from before it: whether it is text, and how far it runs
+const gapsOf = (n, boxOf, units, path = '', out = []) => {
+  const ax = axisOf(n), cs = kids(n);
+  if (ax && cs.length >= 2) for (let k = 0; k + 1 < cs.length; k++) {
+    const a = boxOf(cs[k]), b = boxOf(cs[k + 1]), far = (i) => (ax === 'y' ? units[i].y + units[i].h : units[i].x + units[i].w), us = inside(cs[k]).filter((i) => units[i].kind !== 'line');
+    const last = us.length ? us.reduce((x, i) => (far(i) > far(x) ? i : x)) : null;
+    out.push({ path: `${path}${k}|${k + 1}`, gap: ax === 'y' ? b.y - (a.y + a.h) : b.x - (a.x + a.w), nodes: [cs[k], cs[k + 1]], axis: ax, next: b, ends: last === null ? null : { text: units[last].kind === 'text', run: ax === 'y' ? units[last].h : units[last].w } });
+  }
+  cs.forEach((c, k) => { if (c.type !== 'unit') gapsOf(c, boxOf, units, `${path}${k}.`, out); });
+  return out;
+};
+
+export function record(node, units, boxOf, lookOf = () => undefined) {
+  return { node, box: boxOf(node), parts: partsOf(node).map((p) => ({ ...p, b: boxOf(p.node), kind: kind(p.node, units), leaf: p.node.type === 'unit', look: p.node.type === 'unit' ? lookOf(p.node.unit) : undefined })), gaps: gapsOf(node, boxOf, units) };
+}
+
+// The widest space between two neighbours on the page that a person sets beside another (under a screen's height):
+// the range a space of its own could be anywhere in. A copy's space of 12px where its kind keeps 14px is a slip on a
+// page whose spaces run to 120px; held only against twice its own size it never could be. *Ours:* the page's widest
+// space as that range, and the screen (900px, the height the page is read at) as its limit.
+export function room(tree, boxOf) {
+  let most = 2 * HALF;
+  const walk = (n) => {
+    const ax = axisOf(n), cs = kids(n);
+    if (ax && cs.length >= 2) { const at = cs.map(boxOf).sort((a, b) => (ax === 'y' ? a.y - b.y : a.x - b.x)); for (let k = 1; k < at.length; k++) { const g = ax === 'y' ? at[k].y - (at[k - 1].y + at[k - 1].h) : at[k].x - (at[k - 1].x + at[k - 1].w); if (g > most && g < 900) most = g; } }
+    cs.forEach(walk);
+  };
+  walk(tree);
+  return most;
+}
 
 export function copies(tree, units, boxOf, lookOf = () => undefined, used = () => 0) {
-  const inside = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); kids(n).forEach((c) => inside(c, out)); return out; };
-  const kind = (n) => (n.type === 'unit' ? units[n.unit].kind : n.type === 'box' ? 'box' : 'set');
-  // built the same way: the same kinds of thing, nested the same way, in the same direction. Whether a row counts
-  // as one run or as groups is left out: that is about its gaps, which are what gets compared.
-  const shape = (n) => (n.type === 'unit' ? units[n.unit].kind : `${kind(n)}${axisOf(n)}(${kids(n).map(shape).join(',')})`);
-  // a copy's parts in a fixed order, each with the path that leads to it
-  // `free` says whether where the part starts, from the copy's left, is the copy's own choice: it is not when the
-  // part comes after another in a row, because then it starts wherever that one's words happened to end.
-  const parts = (n, path = '', free = true, out = []) => { kids(n).forEach((c, k) => { const mine = free && (axisOf(n) !== 'x' || k === 0); out.push({ node: c, path: `${path}${k}`, free: mine }); if (c.type !== 'unit') parts(c, `${path}${k}.`, mine, out); }); return out; };
-  const sets = [], tries = [], strays = [];
+  const sets = [];
   const walk = (n) => {
     const by = new Map();
-    for (const c of kids(n)) if (c.type !== 'unit' && kids(c).length >= 2) { const s = shape(c); (by.get(s) ?? by.set(s, []).get(s)).push(c); }
+    for (const c of kids(n)) if (c.type !== 'unit' && kids(c).length >= 2) { const s = shapeOf(c, units); (by.get(s) ?? by.set(s, []).get(s)).push(c); }
     // a copy that is turned has no edge to compare (see.js marks the unit): the set is left alone
-    for (const nodes of by.values()) if (nodes.length >= LEAST && !nodes.some((c) => inside(c).some((i) => units[i].turned))) sets.push({ nodes, parts: parts(nodes[0]).length });
+    for (const nodes of by.values()) if (nodes.length >= LEAST && !nodes.some((c) => inside(c).some((i) => units[i].turned))) sets.push({ nodes, parts: partsOf(nodes[0]).length });
     kids(n).forEach(walk);
   };
   walk(tree);
-  sets.forEach((set, s) => {
-    const all = set.nodes.map((c) => ({ box: boxOf(c), parts: parts(c), node: c }));
+  return { sets, strays: compare(sets.map((s) => s.nodes.map((c) => record(c, units, boxOf, lookOf))), { used, room: room(tree, boxOf) }) };
+}
+
+export function compare(groups, { used = () => 0, room = 0 } = {}) {
+  const tries = [], strays = [], seen = seenAs();
+  groups.forEach((all, s) => {
+    if (all.length < LEAST) return;
     // the copies that some other measure of the same part already agrees on: `spare` is those measures
     const held = (range, ...spare) => new Set(spare.flatMap((vs) => (vs.every(Number.isFinite) ? shared(vs, range).flatMap((l) => l.members) : [])));
     const ask = (what, part, values, range, where, kept = new Set()) => {
@@ -69,22 +131,23 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
     };
     const odd = []; let texts = 0;
     all[0].parts.forEach((p, k) => {
-      const each = all.map((a) => ({ a, n: a.parts[k].node, b: boxOf(a.parts[k].node) })), text = p.node.type === 'unit' && units[p.node.unit].kind === 'text';
+      const each = all.map((a) => ({ a, n: a.parts[k].node, b: a.parts[k].b, look: seen(a.parts[k].look) })), text = p.kind === 'text';
       const here = (copy) => [each[copy].n];
       // A part is placed from the copy's left, from its middle or from its right. One that keeps its place by any
       // of the three is where it was put: an icon centred over a label moves with the label's words.
       if (p.free) { const wide = Math.max(...all.map((a) => a.box.w)); ask('in', p.path, each.map((e) => e.b.x - e.a.box.x), wide, here, held(wide, each.map((e) => e.b.x + e.b.w / 2 - e.a.box.x - e.a.box.w / 2), each.map((e) => e.a.box.x + e.a.box.w - e.b.x - e.b.w))); }
       if (k === 0) ask('down', p.path, each.map((e) => e.b.y - e.a.box.y), Math.max(...all.map((a) => a.box.h)), here);
-      if (!text && p.node.type === 'unit') { ask('wide', p.path, each.map((e) => e.b.w), Math.max(...all.map((a) => a.box.w)), here); ask('tall', p.path, each.map((e) => e.b.h), Math.max(...all.map((a) => a.box.h)), here); }
+      if (!text && p.leaf) { ask('wide', p.path, each.map((e) => e.b.w), Math.max(...all.map((a) => a.box.w)), here); ask('tall', p.path, each.map((e) => e.b.h), Math.max(...all.map((a) => a.box.h)), here); }
       if (text) {
-        const looks = each.map((e) => lookOf(e.n.unit)), count = new Map(); for (const l of looks) if (l) count.set(l, (count.get(l) ?? 0) + 1);
+        const looks = each.map((e) => e.look), count = new Map(); for (const l of looks) if (l) count.set(l, (count.get(l) ?? 0) + 1);
         const [most, n] = [...count].sort((x, y) => y[1] - x[1])[0] ?? [null, 0];
-        // every copy but one drawn one way: the one is off. Two against two says nothing about which is meant.
-        if (most && n === looks.length - 1 && looks.every(Boolean)) odd.push({ set: s, copy: looks.findIndex((l) => l !== most), part: p.path, what: 'look', by: looks.find((l) => l !== most), at: [each[looks.findIndex((l) => l !== most)].n], shared: most, of: n });
+        // every copy but one drawn one way: the one is off. Two against two says nothing about which is meant. A copy
+        // whose look is not known (the link to the page you are on, drawn apart on purpose) is left out of the count.
+        const known = looks.filter(Boolean).length;
+        if (most && known >= LEAST && n === known - 1) { const c = looks.findIndex((l) => l && l !== most); odd.push({ set: s, copy: c, part: p.path, what: 'look', by: looks[c], at: [each[c].n], shared: most, of: n }); }
         texts++;
       }
     });
-    // the spaces between the parts of each row or column inside the copy
     // A copy whose every piece of text is drawn differently is another kind of thing built the same way: the head
     // of a table over its rows, the item that is picked. Only a copy that is like the others in some of its text
     // and unlike them in the rest is one that has drifted.
@@ -92,14 +155,17 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
     // And a look the page uses elsewhere is one of its own: the amber of a "medium" in a table of difficulties is
     // said by the data, three rows in four. Only a look found nowhere else on the page has drifted.
     for (const o of odd) if (texts >= 2 && perCopy.get(o.copy) < texts && used(o.by) < LEAST) strays.push(o);
-    const gapsOf = (n, path = '', out = []) => { const ax = axisOf(n), cs = kids(n); if (ax && cs.length >= 2) for (let k = 0; k + 1 < cs.length; k++) { const a = boxOf(cs[k]), b = boxOf(cs[k + 1]); out.push({ path: `${path}${k}|${k + 1}`, gap: ax === 'y' ? b.y - (a.y + a.h) : b.x - (a.x + a.w), nodes: [cs[k], cs[k + 1]], axis: ax }); } cs.forEach((c, k) => { if (c.type !== 'unit') gapsOf(c, `${path}${k}.`, out); }); return out; };
-    const gaps = all.map((a) => gapsOf(a.node));
     // A space in a row is what is left between where one part ends and where the next was put. When the next part
     // starts at the same place in every copy, that place is what was chosen and the space is what the words left.
-    gaps[0].forEach((g, k) => {
-      const values = gaps.map((list) => list[k]?.gap ?? null), wide = Math.max(...all.map((a) => a.box.w));
-      const put = g.axis === 'x' && gaps.every((list) => list[k]) ? held(wide, gaps.map((list, c) => boxOf(list[k].nodes[1]).x - all[c].box.x), gaps.map((list, c) => all[c].box.x + all[c].box.w - boxOf(list[k].nodes[1]).x)) : new Set();
-      ask('gap', g.path, values, Math.max(HALF * 2, ...values.filter((v) => v !== null)) * 2, (copy) => gaps[copy][k].nodes, put);
+    all[0].gaps.forEach((g, k) => {
+      // A space after a block of text that runs to more lines in one copy than another is what its words left: the
+      // block's end is where the words ran out, not where anything was put (a column whose description wraps once
+      // more than its neighbour's ends lower, and so does the row it sits in).
+      const ends = all.map((a) => a.gaps[k]?.ends);
+      if (ends.some((e) => e?.text) && ends.some((e) => e && ends[0] && Math.abs(e.run - ends[0].run) > SAME)) return;
+      const values = all.map((a) => a.gaps[k]?.gap ?? null), wide = Math.max(...all.map((a) => a.box.w));
+      const put = g.axis === 'x' && all.every((a) => a.gaps[k]) ? held(wide, all.map((a) => a.gaps[k].next.x - a.box.x), all.map((a) => a.box.x + a.box.w - a.gaps[k].next.x)) : new Set();
+      ask('gap', g.path, values, Math.max(room, Math.max(HALF * 2, ...values.filter((v) => v !== null)) * 2), (copy) => all[copy].gaps[k].nodes, put);
     });
   });
   for (const t of tries) {
@@ -109,6 +175,5 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
   }
   // a part that is off carries everything inside it off by the same amount: the outermost says it once
   const outer = strays.filter((x) => !strays.some((y) => y !== x && y.set === x.set && y.copy === x.copy && y.what === x.what && x.part.startsWith(`${y.part}.`) && (x.what === 'look' || Math.abs(x.by - y.by) <= SAME)));
-  return { sets, strays: outer.sort((a, b) => (b.saved ?? 99) - (a.saved ?? 99)) };
+  return outer.sort((a, b) => (b.saved ?? 99) - (a.saved ?? 99));
 }
-
