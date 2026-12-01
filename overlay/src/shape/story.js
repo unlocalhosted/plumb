@@ -68,7 +68,8 @@
 //                   likely, weighs, eye, rank }]
 //   storyLines(story, cut) → the "What to fix first" section, as lines of words
 
-import { bits as whole, slip, WORTH, WEBER, SAME } from './chance.js';
+import { bits as whole, slip, told, WORTH, WEBER, SAME } from './chance.js';
+import { jnds, rgb, oklab } from './roles.js';
 import { within } from './pull.js';
 import { tell } from './busy.js';
 import { together } from './mend.js';
@@ -161,11 +162,11 @@ export function cues(d) {
   }
   // Which cues can stand as a finding on their own. A miss of an edge, a space, a size, a shape or a copy, and a
   // heading set nearer what is above it, are already said by their own readings, which test them. A deed is said
-  // where its look is a rule (maps.js). A look nearly a style is said from "substantial" up on Jeffreys' scale
-  // (1.66 bits), the bar every miss passes (chance.js `WORTH`). A group the eye makes that the code does not never
-  // stands alone: it says the two pictures disagree, not that either is a slip. A cue that does not stand can still
+  // where its look is a rule (maps.js). A look nearly a style does not stand on its element: it is a part of the page's
+  // drift, priced and said with the rest of its family (`drift`, below). A group the eye makes that the code does not
+  // never stands alone: it says the two pictures disagree, not that either is a slip. A cue that does not stand can still
   // add to a finding on its element, and is otherwise left out of what mending saves.
-  for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind === 'group' ? false : c.kind === 'style' ? c.evidence >= WORTH : true; }
+  for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind !== 'group' && c.kind !== 'style'; }
   return out;
 }
 
@@ -180,6 +181,135 @@ function join(list) {
   const best = [...parts.values()], adds = best.reduce((s, c) => s + c.adds, 0), evidence = best.reduce((s, c) => s + c.evidence, 0);
   const lead = best.reduce((a, c) => (c.adds * slip(c.evidence) > a.adds * slip(a.evidence) ? c : a));
   return { what: lead.what, at: hull(list.map((c) => c.at)), parts: best.map((c) => c.part), kinds: [...new Set(list.map((c) => c.kind))], cues: list.length, says: list.map((c) => ({ kind: c.kind, says: c.says })), fixes: best.map((c) => ({ part: c.part, fix: c.fix })), agree: best.filter((c) => c.evidence > 0).length, adds: round(adds), evidence: round(evidence), likely: slip(evidence) };
+}
+
+
+// The page's drift: what its recipe carries that it does not need. A page's looks are its recipe's largest part, and
+// where a model writes a page, most of them are the same few looks drawn a step apart (docs/PRINCIPLES.md: twenty
+// text styles that fold into nine). So the looks are written down the way busy.js writes them, and every fold of the
+// recipe is priced by what it takes off that length.
+//   The looks: every look of every role (roles.js), with how many pieces wear it. Each kind (text, boxes) is written
+//   as busy.js writes it: each piece names its look by how common the look is (the entropy), and each look names one
+//   value from each of the page's palettes (a typeface, a size, a weight, a colour; a fill, an outline, a corner).
+//   *Counted by the piece here, where busy.js counts a block of text once; the folds are priced the same way both
+//   sides, so the difference is what counts.*
+//   Two kinds of fold, and what each saves is the length before less the length after, the per-use bits and the
+//   recipe's bits together:
+//     a value of a palette that one or two pieces carry, a few noticeable steps from a value the page uses a lot
+//       (three pieces or more, the tidier sheet's own bar for a style, roles.js): a size or a corner in steps of 3%
+//       (chance.js `told`), a colour or a fill in just-noticeable differences of OKLab (roles.js `jnds`), a weight in
+//       the hundreds CSS writes (ours). It is a slip, and so said, when writing it as "that value, so many steps
+//       off" is shorter by Jeffreys' 1.66 bits than writing it as a value of its own, one of as many steps as the
+//       page's own range of that palette holds: the three tests every miss passes, on a palette.
+//     a look of a role that the tidier sheet folds into one of its styles (roles.js `folds`, taken as it comes),
+//       once the values above are folded: priced part by part as above, and said where it is a slip or where the
+//       sheet marks it as one.
+//   The folds are said in families, as a designer would say them: one finding for the sizes, one for the colours of
+//   text, one for the fills of boxes, one for each role drawn too many ways. A family's bits are what its folds save
+//   together; its chance of a slip is that of its folds, weighed by what each saves.
+const PALETTE = { text: { 1: 'size', 2: 'weight', 3: 'colour' }, box: { 1: 'fill', 2: 'outline', 3: 'corner' } };
+const ROUND = 1000; // a corner this large is a round end, not a radius anybody chose (the reader writes 33554400)
+const px = (v) => parseFloat(v);
+const valid = (name, v) => (name === 'size' ? px(v) > 0 : name === 'weight' ? px(v) > 0 : name === 'corner' ? px(v) >= 0 && px(v) < ROUND : name === 'outline' ? /^[\d.]+px #/.test(v ?? '') : /^#[0-9a-f]{6,8}$/i.test(v ?? ''));
+function apart(name, a, b, ground) {
+  if (name === 'size' || name === 'corner') return Math.abs(told(px(a)) - told(px(b)));
+  if (name === 'weight') return Math.abs(px(a) - px(b)) / 100;
+  if (name === 'outline') { const [wa, ca] = a.split(' '), [wb, cb] = b.split(' '); return Math.max(Math.abs(told(px(wa)) - told(px(wb))), jnds(ca, cb, ground) ?? Infinity); }
+  return jnds(a, b, ground) ?? Infinity;
+}
+const grey = (hex) => { const c = rgb(hex); if (!c) return false; const [, a, b] = oklab(c); return Math.hypot(a, b) < 0.03; }; // ours: under 0.03 of OKLab chroma reads as a grey
+// A hue says something a grey does not (a red count, a pink tag), so a colour folds only into its own kind: a grey
+// into a grey, a hue into a hue within a twelfth of the circle. *Both bounds are ours.*
+const hue = (hex) => { const c = rgb(hex); if (!c) return null; const [, a, b] = oklab(c); return Math.atan2(b, a); };
+const kin = (x, y) => { if (!/^#/.test(x ?? '') || !/^#/.test(y ?? '')) return true; if (grey(x) || grey(y)) return grey(x) && grey(y); const d = Math.abs(hue(x) - hue(y)); return Math.min(d, 2 * Math.PI - d) <= Math.PI / 6; };
+const entropyOf = (counts) => { const n = counts.reduce((x, c) => x + c, 0); return counts.reduce((x, c) => (c ? x - c * Math.log2(c / n) : x), 0); };
+// the length of the looks: per kind, the pieces naming their looks and the looks naming their values
+function lookBits(rows) {
+  let total = 0;
+  for (const kind of ['text', 'box']) {
+    const mine = rows.filter((r) => r.kind === kind); if (!mine.length) continue;
+    const by = new Map(); for (const r of mine) { const k = r.parts.join('|'); by.set(k, (by.get(k) ?? 0) + r.n); }
+    const looks = [...by.keys()].map((k) => k.split('|')), wide = Math.max(...looks.map((l) => l.length));
+    const values = Array.from({ length: wide }, (_, j) => new Set(looks.map((l) => l[j] ?? '')).size);
+    total += entropyOf([...by.values()]) + looks.length * values.reduce((x, v) => x + Math.log2(v), 0);
+  }
+  return total;
+}
+const folded = (rows, folds) => rows.map((r) => { let parts = r.parts; for (const f of folds) { if (f.kind !== r.kind) continue; if (f.look ? parts.join('|') === f.from : parts[f.j] === f.from) parts = f.look ? f.to.split('|') : parts.map((v, j) => (j === f.j ? f.to : v)); } return { ...r, parts }; });
+const ways = (rows, kind) => new Set(rows.filter((r) => r.kind === kind).map((r) => r.parts.join('|'))).size;
+
+export function drift(d, where = () => null) {
+  const rows = [], ground = d.ground ?? '#ffffff';
+  for (const r of d.roles?.list ?? []) {
+    if (r.kind === 'picture') continue;
+    for (const l of r.looks ?? []) if (l.look && l.pieces) rows.push({ kind: r.kind === 'box' ? 'box' : 'text', parts: l.look.split('|'), n: l.pieces, role: r.name, text: l.text });
+  }
+  if (!rows.length) return { families: [], before: 0, after: 0, ways: {} };
+  const before = lookBits(rows), families = [], all = [];
+  // values one or two pieces carry, a step or a few from a value the page uses a lot
+  for (const [kind, parts] of Object.entries(PALETTE)) for (const [j, name] of Object.entries(parts).map(([j, n]) => [Number(j), n])) {
+    const count = new Map(); for (const r of rows) if (r.kind === kind && valid(name, r.parts[j])) count.set(r.parts[j], (count.get(r.parts[j]) ?? 0) + r.n);
+    const vals = [...count.keys()]; if (vals.length < 3) continue;
+    // the page's own range of this palette, in noticeable steps: a value of its own is one of these
+    let range = 1; for (const a of vals) for (const b of vals) range = Math.max(range, apart(name, a, b, ground));
+    const own = Math.log2(Math.max(2, range)), folds = [];
+    for (const x of vals) {
+      if (count.get(x) > 2) continue;
+      const near = vals.filter((y) => y !== x && count.get(y) >= 3 && count.get(y) > count.get(x) && (name === 'size' || name === 'weight' || name === 'corner' || kin(x.split(' ').pop(), y.split(' ').pop()))).map((y) => ({ y, steps: apart(name, x, y, ground) })).filter((o) => Number.isFinite(o.steps)).sort((a, b) => a.steps - b.steps)[0];
+      if (!near) continue;
+      // under one step the eye takes them for one value: nothing is left to say but which
+      const slipped = near.steps < 1 ? 0 : 1 + whole(Math.max(1, Math.round(near.steps))), evidence = own - slipped;
+      if (evidence < WORTH) continue;
+      folds.push({ kind, j, from: x, to: near.y, steps: near.steps, evidence, pieces: count.get(x), onto: count.get(near.y) });
+    }
+    if (!folds.length) continue;
+    const sizes = vals.map(px).filter((v) => v > 0), greys = name === 'colour' && folds.every((f) => grey(f.from) && grey(f.to));
+    const label = name === 'size' ? `text is set in ${vals.length} sizes, from ${Math.min(...sizes)} to ${Math.max(...sizes)}px` : name === 'colour' ? `text is drawn in ${vals.length} colours` : name === 'weight' ? `text is set in ${vals.length} weights` : name === 'fill' ? `boxes are filled ${vals.length} ways` : name === 'outline' ? `boxes are outlined ${vals.length} ways` : `corners are rounded ${vals.length} ways`;
+    const noun = { size: 'sizes', weight: 'weights', colour: greys ? 'greys' : 'colours', fill: 'fills', outline: 'outlines', corner: 'corners' }[name];
+    const most = vals.reduce((a, b) => (count.get(b) > count.get(a) ? b : a));
+    families.push({ name: noun, kind, label, folds, said: `${label}, and ${most} carries ${count.get(most)} pieces; ${folds.length} ${folds.length === 1 ? 'is' : 'are'} one or two pieces a step or a few from one the page uses a lot` });
+    all.push(...folds);
+  }
+  // looks of a role that the tidier sheet folds into one of its styles, once the values are folded
+  const byLook = new Map(); for (const r of rows) if (r.kind === 'text') byLook.set(r.parts.join('|'), r);
+  const lookFolds = new Map();
+  for (const f of d.folds ?? []) {
+    const from = byLook.get(f.from), to = byLook.get(f.to); if (!from || !to) continue;
+    const [p] = folded([from], all), [q] = folded([to], all), j0 = p.parts.map((v, j) => (v !== q.parts[j] ? j : -1)).filter((j) => j >= 0);
+    if (!j0.length) continue; // the values above already fold it
+    let evidence = 0, unknown = false;
+    for (const j of j0) {
+      const name = PALETTE.text[j];
+      if (!name || !valid(name, p.parts[j]) || !valid(name, q.parts[j])) { unknown = true; continue; }
+      const vals = new Set(rows.filter((r) => r.kind === 'text' && valid(name, r.parts[j])).map((r) => r.parts[j]));
+      let range = 1; for (const a of vals) for (const b of vals) range = Math.max(range, apart(name, a, b, ground));
+      if ((name === 'colour') && !kin(p.parts[j], q.parts[j])) { unknown = true; continue; }
+      const steps = apart(name, p.parts[j], q.parts[j], ground); evidence += Math.log2(Math.max(2, range)) - (steps < 1 ? 0 : 1 + whole(Math.max(1, Math.round(steps))));
+    }
+    // a part with no step anybody has measured (a typeface, a case, an underline) says nothing for a slip
+    if (unknown) evidence = Math.min(evidence, 0);
+    if (!(f.slip || evidence >= WORTH)) continue;
+    const list = lookFolds.get(from.role) ?? lookFolds.set(from.role, []).get(from.role);
+    list.push({ kind: 'text', look: true, from: f.from, to: f.to, evidence: f.slip ? Math.max(evidence, WORTH) : evidence, pieces: from.n, onto: to.n, text: from.text, changes: f.changes, on: f.on });
+  }
+  for (const [role, folds] of lookFolds) {
+    const n = new Set(rows.filter((r) => r.role === role).map((r) => r.parts.join('|'))).size;
+    families.push({ name: role, kind: 'text', label: `${role} is drawn ${n} ways`, folds, said: `${role} is drawn ${n} ways; ${folds.length} of them ${folds.length === 1 ? 'is' : 'are'} one or two pieces a step off one of its styles` });
+    all.push(...folds);
+  }
+  // each family's saving alone, and all of them together
+  for (const fam of families) {
+    const alone = before - lookBits(folded(rows, fam.folds)), each = fam.folds.map((f) => Math.max(0, before - lookBits(folded(rows, [f])))), sum = each.reduce((x, v) => x + v, 0);
+    fam.adds = round(alone);
+    fam.likely = sum > 0 ? fam.folds.reduce((x, f, k) => x + each[k] * slip(f.evidence), 0) / sum : slip(Math.max(...fam.folds.map((f) => f.evidence)));
+    fam.evidence = round(Math.max(...fam.folds.map((f) => f.evidence)));
+    const pc = (k) => `${k} ${k === 1 ? 'piece' : 'pieces'}`;
+    fam.changes = fam.folds.map((f) => (f.look ? `${f.changes.map((c) => `${c.property} ${c.from} → ${c.to}`).join(', ')} on ${f.on}` : `${f.from} (${pc(f.pieces)}) → ${f.to} (${pc(f.onto)})`));
+    const boxes = fam.folds.map((f) => where(f.text ?? rows.find((r) => r.kind === f.kind && r.parts[f.j] === f.from)?.text)).filter(Boolean);
+    fam.at = boxes.length ? hull(boxes) : null;
+  }
+  const after = lookBits(folded(rows, all));
+  return { families, before: round(before), after: round(after), ways: { text: ways(rows, 'text'), box: ways(rows, 'box') }, waysAfter: { text: ways(folded(rows, all), 'text'), box: ways(folded(rows, all), 'box') } };
 }
 
 export function story(d) {
@@ -201,33 +331,47 @@ export function story(d) {
   // right are one cause, and one finding
   const mended = together(findings, d.mend ?? {}, same);
   findings = mended.findings;
+  // the page's drift, one finding for each family of folds, ranked with the rest
+  const D = drift(d, finder(d));
+  for (const fam of D.families) findings.push({ what: fam.said, family: fam.name, at: fam.at, parts: ['drawing'], kinds: ['drift'], cues: fam.folds.length, says: [{ kind: 'drift', says: fam.said }], fixes: [{ part: 'drawing', fix: fam.changes.join('; ') }], changes: fam.changes, adds: fam.adds, evidence: fam.evidence, likely: fam.likely, agree: 0 });
   // where the eye goes: the share of the first screen's pull on each finding, against an average place there
   const shot = d.eye?.map?.map ? d.eye.map : null, places = d.eye?.spread?.places ?? null, tall = d.tall ?? d.screen ?? 900;
-  const pulled = shot ? within(shot, findings.map((f) => f.at)) : findings.map(() => 0);
+  const pulled = shot ? within(shot, findings.map((f) => f.at ?? { x: 0, y: 0, w: 0, h: 0 })) : findings.map(() => 0);
   findings.forEach((f, k) => {
-    const first = f.at.y < tall, share = first ? pulled[k] : 0;
+    // a family of the page's drift is page-wide: the eye's weight is not given to it
+    const first = !f.family && f.at && f.at.y < tall, share = first ? pulled[k] : 0;
     // up to twice as much for a thing that holds at least an average place's share of the pull (ours)
     f.eye = first && places ? round(1 + Math.min(1, share * places)) : 1;
     f.pull = Math.round(share * 1000) / 1000; f.first = first;
-    f.stop = (d.eye?.stops ?? []).findIndex((s) => same(s.box, f.at) || overlap(s.box, f.at) >= 0.8 * area(f.at)) + 1;
+    f.stop = f.family || !f.at ? 0 : (d.eye?.stops ?? []).findIndex((s) => same(s.box, f.at) || overlap(s.box, f.at) >= 0.8 * area(f.at)) + 1;
     f.weighs = round(f.adds * f.likely); f.order = f.weighs * f.eye; f.likely = Math.round(f.likely * 100) / 100;
   });
   findings.sort((a, b) => b.order - a.order);
   findings.forEach((f, k) => { f.rank = k + 1; delete f.order; });
-  const saved = used.reduce((s, c) => s + c.adds, 0), likely = used.reduce((s, c) => s + c.adds * slip(c.evidence), 0);
+  // what mending saves: every named exception on an element, and the page's drift folded all at once (a look that is
+  // both nearly a style and in a family is counted once, in the family)
+  const own = used.filter((c) => c.kind !== 'style'), driftSaved = D.before - D.after, driftLikely = D.families.reduce((x, f) => x + f.adds * f.likely, 0) * (driftSaved / Math.max(1e-9, D.families.reduce((x, f) => x + f.adds, 0)));
+  const saved = own.reduce((s, c) => s + c.adds, 0) + driftSaved, likely = own.reduce((s, c) => s + c.adds * slip(c.evidence), 0) + (D.families.length ? driftLikely : 0);
   return { bits: round(bits), recipeBits: round(recipeBits), dataBits: round(bits - recipeBits), perThing: Math.round((bits / Math.max(1, every)) * 100) / 100, perScreen: round(bits / screens), things: every,
-    saved: round(saved), likely: round(likely), after: round(bits - saved), cues: used.length, heard: all.length, findings: findings.length, changes: mended.changes, first: findings };
+    saved: round(saved), likely: round(likely), after: round(bits - saved), cues: own.length + D.families.reduce((x, f) => x + f.folds.length, 0), heard: all.length, findings: findings.length, changes: mended.changes + D.families.reduce((x, f) => x + f.changes.length, 0),
+    looks: { bits: D.before, after: D.after, ways: D.ways, waysAfter: D.waysAfter ?? D.ways, families: D.families.length }, first: findings };
 }
 
-const KIND = { edge: 'off its line', space: 'a space off its step', type: 'a type size off its level', shape: 'a shape off the page\'s', copy: 'a copy that differs', deed: 'drawn like things that do something else', style: 'nearly one of the page\'s styles', group: 'grouped by the eye, not the code', heading: 'a heading that reads with what is above' };
+const KIND = { drift: 'the page\'s drift', edge: 'off its line', space: 'a space off its step', type: 'a type size off its level', shape: 'a shape off the page\'s', copy: 'a copy that differs', deed: 'drawn like things that do something else', style: 'nearly one of the page\'s styles', group: 'grouped by the eye, not the code', heading: 'a heading that reads with what is above' };
 export function storyLines(s, cut = (t) => t, most = 5) {
   if (!s) return [];
   const pct = (v) => `${Math.round(v * 100)}%`, num = (v) => Math.round(v).toLocaleString('en-US');
   const out = ['WHAT TO FIX FIRST  (the page as one description, every exception in the bits mending it saves)'];
   out.push(`  Written down with its own recipe, the page takes ${num(s.bits)} bits: ${num(s.recipeBits)} for the recipe (${pct(s.recipeBits / Math.max(1, s.bits))}) and the rest for its ${s.things} things, ${s.perThing.toFixed(1)} bits a thing.`);
   if (!s.cues) { out.push('  Nothing on it is an exception to its own recipe that a reading can name.', ''); return out; }
-  out.push(`  ${s.cues} ${s.cues === 1 ? 'exception falls' : 'exceptions fall'} on ${s.findings} ${s.findings === 1 ? 'element' : 'elements'}. Mended, they would save ${s.saved.toFixed(1)} bits (${s.likely.toFixed(1)} of them probably not meant), and ${s.changes} ${s.changes === 1 ? 'change does' : 'changes do'} it.`);
+  out.push(`  ${s.cues} ${s.cues === 1 ? 'exception falls' : 'exceptions fall'} on ${s.findings} ${s.findings === 1 ? 'element or family' : 'elements and families'}. Mended, they would save ${s.saved.toFixed(1)} bits (${s.likely.toFixed(1)} of them probably not meant), and ${s.changes} ${s.changes === 1 ? 'change does' : 'changes do'} it.`);
+  if (s.looks?.families) out.push(`  Its looks take ${num(s.looks.bits)} bits, ${s.looks.ways.text} ways of drawing text and ${s.looks.ways.box} of drawing boxes. Folded where they drift, ${s.looks.waysAfter.text} and ${s.looks.waysAfter.box}, and ${num(s.looks.bits - s.looks.after)} bits fewer.`);
   for (const f of s.first.slice(0, most)) {
+    if (f.family) {
+      out.push(`  ${String(f.rank).padStart(2)}. ${f.what[0].toUpperCase()}${f.what.slice(1)}.  ${f.weighs.toFixed(1)} bits, a slip ${pct(f.likely)} likely`);
+      out.push(`        Change: ${f.changes.slice(0, 5).join('; ')}${f.changes.length > 5 ? `; and ${f.changes.length - 5} more` : ''}.`);
+      continue;
+    }
     const eye = f.first ? (f.stop ? `, stop ${f.stop} of the eye` : f.eye > 1 ? `, on the first screen (the eye's weight ×${f.eye.toFixed(1)})` : ', on the first screen') : '';
     out.push(`  ${String(f.rank).padStart(2)}. "${cut(f.what, 44)}"  ${f.weighs.toFixed(1)} bits, a slip ${pct(f.likely)} likely${eye}`);
     for (const c of f.says.slice(0, 4)) out.push(`        ${KIND[c.kind]}: ${c.says}`);
