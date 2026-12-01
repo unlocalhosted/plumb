@@ -111,10 +111,13 @@ async function overlayWiring(root: string, write = false, offer = false): Promis
       throw new UsageError(`${error.message}\nNo install files changed. Add this wiring manually:\n${overlaySetupNotice(root)}${await overlayWiring(root)}`);
     }
   }
+  // the config file the app has (cal.com's is next.config.ts; this said .mjs whatever was there)
+  const config = ['next.config.ts', 'next.config.mjs', 'next.config.js', 'next.config.cjs', 'next.config.mts'].find(name => existsSync(join(root, name))) ?? 'next.config.mjs';
   if (dependencies.next) return [
-    'Wrap your existing next.config.mjs export:',
+    `Wrap your existing ${config} export:`,
     "import { withPlumb } from '@unlocalhosted/react-plumber/next/config';",
     'export default withPlumb(nextConfig);',
+    '// A config that is a function of the phase: export default (phase) => withPlumb(yourConfig(phase));',
     '// Keeps existing pageExtensions and serverExternalPackages; adds React Plumber only in development.',
     '',
     'Add to app/%5F_plumb/[...path]/route.plumb.ts (or src/app/%5F_plumb/[...path]/route.plumb.ts):',

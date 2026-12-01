@@ -9498,6 +9498,37 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   page's own work to find elements was 0.3 s. Grouping would save work that isn't holding the read.
 - **Media hooks:** the server's log of one read, busy for 6 s of 22.
 
+### 219. Plumber runs inside cal.com's dev server (2026-12-01)
+
+- **The itch:** the first step of the plan for a release on big apps: time what a person meets with the overlay on
+  Twenty and cal.com. The owner: "Yes, start step 1". cal.com had only ever been checked by plumber's own server
+  beside it; plumber had never run inside its dev server.
+- **How we found it:** a script that does what a person does (open the page, wait for the dock, Alt on five kinds of
+  element, Blueprint, one fix and its undo, a reload, the same again), timing each step until the page shows it.
+  On cal.com it never got past loading, three times, each for a different reason.
+- **The system behind it:** each part of the Next setup had been tested in small apps where the app's React is
+  Next's React and the app is the whole repository. cal.com is a monorepo on React 18 with a config that is a
+  function, which is common in older, larger apps.
+- **The three faults and fixes:**
+  - `plumber install` refuses a config that is a function and asks for the wiring by hand, which stays; its words
+    named `next.config.mjs` whatever file the app has. They now name the app's file and add the line for a config
+    that is a function.
+  - The overlay component built its tags with the app's React (18) while Next's app router renders with its own
+    (19), which refuses them: every page failed to render. It now builds them with Next's copy.
+  - Turbopack was given the stamp loader by an absolute path, which it turned into one relative to the app's folder
+    and ran from the repository's: every page failed with "Cannot find module './../../node_modules/…'". The package
+    now names the loader (`@unlocalhosted/react-plumber/next/stamp-loader`), and Turbopack is given that name
+    wherever the app can resolve it.
+- **The proof:** plumber packed, added with cal.com's own package manager, wired as the install's words say: the
+  event setup page loads, the dock is ready in 9.5 s after a reload, cards open in 0.07-0.12 s, Blueprint reads the
+  page in 4.5-9.8 s, a fix lands on the page as the command ends and its undo in 2.2 s. cal.com was put back with
+  git after each run (no changed files).
+- **What it showed is still wrong, on both apps:** the dock's readiness question takes 24-38 s on every page load;
+  cards take up to 16 s to fill in; the fix command reads the whole app itself (43-45 s); a page check on Twenty
+  offered a fix the fix command refused; and cal.com's dev server goes from 2.7 GB to a 5.5 GB peak with plumber.
+  These lead the plan (`docs/briefs/big-app-release.md`).
+- **Media hooks:** cal.com's event setup page with the overlay on it, before (an error page) and after.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -11903,6 +11934,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
+- **Plumber in a person's browser on a big app** (2026-12-01): the dock's readiness question takes 24-38 s on every
+  page load on Twenty and cal.com; cards take up to 16 s to fill in; `plumber fix` reads the whole app itself
+  (43-45 s); a page check on Twenty offered a fix `plumber fix` refused; cal.com's dev server goes from 2.7 GB to a
+  5.5 GB peak with plumber ([entry 219](#219-plumber-runs-inside-calcoms-dev-server-2026-12-01)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
   waiting for answers, about as long as the server is busy. The server answers each place in the code once, in
   batches answered one after another ([entry 218](#218-a-read-waited-10-s-for-elements-react-never-drew-2026-12-01)).
@@ -11966,6 +12001,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Plumber runs inside a Next monorepo on React 18 (cal.com): the overlay renders with Next's own React, Turbopack
+  finds the stamp loader from any folder, and install's words name the app's own config file. [Entry 219](#219-plumber-runs-inside-calcoms-dev-server-2026-12-01)
 - The states row plays what a press sends: Sending and Couldn't send, judged for a button that sends twice or a
   failure nobody is told about; and each of a component's requests failing alone. [Entry 227](#227-what-a-press-sends-sending-couldnt-send-and-one-request-failing-alone-2026-12-01)
 - `plumber install --overlay --write` moves `plumb()` first even when the plugin list has a spread, and leaves no stray

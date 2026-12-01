@@ -27,6 +27,10 @@
       "types": "./dist/hosts/next-config.d.ts",
       "default": "./dist/hosts/next-config.js"
     },
+    "./next/stamp-loader": {
+      "types": "./dist/hosts/next-stamp-loader.d.ts",
+      "default": "./dist/hosts/next-stamp-loader.js"
+    },
     "./next/overlay": {
       "types": "./dist/hosts/next-overlay.d.ts",
       "default": "./dist/hosts/next-overlay.js"

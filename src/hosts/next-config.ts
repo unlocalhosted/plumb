@@ -2,11 +2,13 @@ import '../native-memory.js';
 import type { NextConfig } from 'next';
 import { fileURLToPath } from 'node:url';
 import { writeNextHost } from './next-host.js';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import { nextConfigName } from '../project-facts/project/host-config.js';
 
 type Rules = Record<string, unknown>;
 const STAMP_GLOB = '*.{jsx,tsx}';
+const LOADER_NAME = '@unlocalhosted/react-plumber/next/stamp-loader';
 // which file a message names is a fact about the project: project-facts is the one place that looks for it
 const configName = () => nextConfigName();
 
@@ -16,12 +18,16 @@ const configName = () => nextConfigName();
  * loader out is an error here, at config load, with the fix; what only shows at build time is reported there.
  */
 function stamping(nextConfig: NextConfig): Partial<NextConfig> {
-  const loader = fileURLToPath(new URL('./next-stamp-loader.js', import.meta.url));
   const root = process.cwd();
+  const loader = fileURLToPath(new URL('./next-stamp-loader.js', import.meta.url));
+  // Turbopack is given the loader by its package name where the app resolves it (a normal install): an absolute path
+  // was turned into one relative to the app's folder and run from the repository's, so in a monorepo every page failed
+  // with "Cannot find module './../../node_modules/…'" (cal.com, apps/web, 2026-12-01). A linked copy keeps the path.
+  const byName = (() => { try { createRequire(join(root, 'package.json')).resolve(LOADER_NAME); return LOADER_NAME; } catch { return null; } })();
   const previousWebpack = nextConfig.webpack;
   if (previousWebpack !== undefined && typeof previousWebpack !== 'function') throw new Error(`[plumb] In ${configName()}, webpack must be a function (config, context) => config. React Plumber adds its source loader to the config that function returns; set webpack to a function, or remove it.`);
   const turbopack = (nextConfig.turbopack ?? {}) as { rules?: Rules };
-  const ours = { condition: { not: 'foreign' }, loaders: [{ loader, options: { root } }] };
+  const ours = { condition: { not: 'foreign' }, loaders: [{ loader: byName ?? loader, options: { root } }] };
   const existing = turbopack.rules?.[STAMP_GLOB];
   if (existing !== undefined && typeof existing !== 'object') throw new Error(`[plumb] In ${configName()}, turbopack.rules["${STAMP_GLOB}"] must be a rule or an array of rules. React Plumber adds its source loader after yours; make that entry an object or array, or remove it.`);
   return {

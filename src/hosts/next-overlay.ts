@@ -1,5 +1,7 @@
 import '../native-memory.js';
-import { createElement, Fragment } from 'react';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import * as appReact from 'react';
 import type { ReactElement } from 'react';
 import { state } from './next-state.js';
 import { nextHost } from './next-host.js';
@@ -42,9 +44,24 @@ const connect = async () => {
 connect();
 `;
 
+// The React that renders the root layout. Next's app router renders with its own copy (next/dist/compiled/react, React
+// 19), whatever React the app lists, and this module stays outside the bundle (withPlumb's serverExternalPackages), so a
+// plain 'react' here is the app's own. An app on React 18 handed React 19 elements made by 18, which it refuses: the
+// whole page failed to render (cal.com, React 18.2 on Next 16, 2026-12-01). Found from here, then from the app.
+type Renderer = Pick<typeof appReact, 'createElement' | 'Fragment'>;
+let renderer: Renderer | undefined;
+function rendering(): Renderer {
+  if (renderer) return renderer;
+  for (const from of [import.meta.url, join(process.cwd(), 'package.json')]) {
+    try { return renderer = createRequire(from)('next/dist/compiled/react') as Renderer; } catch { /* not found from here */ }
+  }
+  return renderer = appReact;
+}
+
 /** Render the script's process token without importing any server implementation. */
 export function PlumbOverlay(): ReactElement | null {
   if (process.env.NODE_ENV === 'production') return null;
+  const { createElement, Fragment } = rendering();
   return createElement(Fragment, null,
     // first, and not a module, so it runs as the page is read, before the app's own scripts: it notes each request with
     // the code that asked for it, for the states row (overlay/early.js)
