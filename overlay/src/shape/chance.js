@@ -370,8 +370,13 @@ export function drifted(pieces) {
 // A scale is said when chance would not make it and it saves Jeffreys' 1.66 bits; of several, the one that saves most.
 export function scale(sizes, tol = 0.05) {
   const counts = new Map(); for (const x of sizes) if (x > 0) { const k = Math.round(x * 100) / 100; counts.set(k, (counts.get(k) ?? 0) + 1); }
-  const v = [...counts.keys()].sort((a, b) => a - b), slack = (x) => Math.max(tol, x * LENGTH);
-  // the levels: from the smallest size up, every size the eye cannot tell from the level's first joins it
+  // A scale of steps is what the author wrote, so it is read at the precision sizes are written in (`tol`), not at what
+  // the eye can tell apart: 13.2, 15.4 and 19.8px landing on steps of 2.2px is evidence only at that precision, and a
+  // 3% window throws it away (found by a test: the scale of a page set in rem of a 17.6px root was lost). A scale of
+  // ratios is rounded by whoever wrote it, so it keeps the eye's window, which is also what keeps a 4.6% "ratio" made
+  // of near sizes from passing for a scale. Whether a size off the scale can be seen is asked where it is said.
+  const v = [...counts.keys()].sort((a, b) => a - b), slack = (x, kind = 'steps') => (kind === 'steps' ? tol : Math.max(tol, x * LENGTH));
+  // the levels: from the smallest size up, every size written within the precision of the level's first joins it
   const levels = []; for (const x of v) { const last = levels[levels.length - 1]; if (last && x - last.sizes[0] <= slack(x)) last.sizes.push(x); else levels.push({ sizes: [x] }); }
   for (const l of levels) l.at = l.sizes.reduce((a, b) => (counts.get(b) > counts.get(a) ? b : a));
   const L = levels.map((l) => l.at); if (L.length < 3) return null;
@@ -387,11 +392,11 @@ export function scale(sizes, tol = 0.05) {
   const judge = (kind, step, place) => {
     const on = [], off = [], ps = []; let hits = 0, witnessed = 0;
     for (const l of levels) {
-      const [n, near] = place(l.at), x = l.at, hit = Math.abs(x - near) <= slack(x);
+      const [n, near] = place(l.at), x = l.at, hit = Math.abs(x - near) <= slack(x, kind);
       for (const size of l.sizes) (hit ? on : off).push({ size, n });
       // the share of places a blind size this large would land on, within its window. A size whose window covers
       // every place (720px on a 14px step) lands on the scale whatever it is, so it witnesses nothing either way
-      const p = Math.min(1, Math.max(grain, 2 * slack(x)) / (kind === 'steps' ? step : x * Math.log(step)));
+      const p = Math.min(1, Math.max(grain, 2 * slack(x, kind)) / (kind === 'steps' ? step : x * Math.log(step)));
       if (hit) hits++; if (p < 1) { ps.push(p); if (hit) witnessed++; }
     }
     const nfa = tries * tails(ps, witnessed);
