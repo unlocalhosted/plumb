@@ -440,7 +440,7 @@ export function formatTokens(data) {
   // colours by job, as the sheet names them
   // two colours under one just-noticeable difference apart (ΔEOK 0.02, roles.js) are one colour of the palette
   const palette = new Map(), use = (hex, as, words = 1) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: hex, users: [], uses: [] }); palette.get(hex).uses.push({ as, words }); return palette.get(hex); };
-  const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3 && !l.slip)].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
+  const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.style ?? (l.pieces >= 3 && !l.slip))].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
   const colourOf = new Map(styles.map((s) => [s.name, use((s.l.look ?? '').split('|')[3], s.x.kind === 'link' ? 'link' : s.x.kind === 'heading' ? 'heading' : 'text', s.l.pieces)]));
   for (const x of R.filter((r) => r.kind === 'box' && r.name !== 'Shape')) { const [, fill, edge] = (x.looks[0].look ?? '').split('|'); if (fill) use(fill.replace(/\/(\d+)%$/, (m2, v) => Math.round(Number(v) * 2.55).toString(16).padStart(2, '0')), x.name.startsWith('Button') ? 'accent' : 'surface', x.pieces); if (edge) use(edge.split(' ')[1], 'border', x.pieces); }
   jobs(palette);
@@ -551,14 +551,14 @@ export function formatSystem(data) {
   // The typefaces and weights the roles share (section 40). A typeface is named by its job: the body's, the
   // headings' (when it is another), one whose name says it is monospaced, then the rest by number. A weight is named
   // by its number. Every role points at one.
-  const fam = (l) => (l.look ?? '').split('|')[0], styleLooks = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3 && !l.slip)]);
+  const fam = (l) => (l.look ?? '').split('|')[0], styleLooks = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.style ?? (l.pieces >= 3 && !l.slip))]);
   const bodyFam = fam(text.find((x) => /^(Body|Main text)$/.test(x.name))?.looks[0] ?? text[0]?.looks[0] ?? {}), headFam = fam(text.find((x) => x.kind === 'heading')?.looks[0] ?? {});
   const families = new Map(); let others = 0;
   for (const f of [bodyFam, headFam, ...styleLooks.map(fam)]) if (f && !families.has(f)) families.set(f, f === bodyFam ? 'body' : f === headFam ? 'heading' : /mono|code|consol|courier/i.test(f) && ![...families.values()].includes('mono') ? 'mono' : `${++others}`);
   const weights = [...new Set(styleLooks.map((l) => (l.look ?? '').split('|')[2]).filter(Boolean))].sort((a, b) => a - b);
   const typeTokens = [`  /* Typefaces, by their job, and the ${weights.length} weights its text is set in */`, ...[...families].map(([f, job]) => `  --font-${job}: "${f}";`), ...weights.map((w) => `  --weight-${w}: ${w};`), ''];
   for (const x of text) {
-    const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= STYLE && !l.slip)];
+    const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.style ?? (l.pieces >= STYLE && !l.slip))];
     styles.forEach((l, k) => {
       const [family, , weight, ink] = (l.look ?? '').split('|'), s = `${slug(x.name)}${k ? `-${k + 1}` : ''}`, size = l.size ?? x.size;
       const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '', lead = l.leading ?? x.leading, track = l.tracking ?? x.tracking ?? 0;
@@ -649,7 +649,7 @@ export function formatSystem(data) {
   const faint = text.filter((x) => x.faint > 0);
   if (faint.length) out.push(`/* Under the contrast text needs (WCAG 2.2, 1.4.3: 4.5:1, or 3:1 at 24px or 18.67px bold): ${faint.map((x) => `${x.name.toLowerCase()}, ${x.faint} of ${x.pieces} pieces`).join('; ')}. A wordmark is exempt; the reading cannot tell one. */`);
   // how much of the page these cover, and what is off them
-  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || (l.pieces >= STYLE && !l.slip) ? l.pieces ?? 0 : 0), 0), 0);
+  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || (l.style ?? (l.pieces >= STYLE && !l.slip)) ? l.pieces ?? 0 : 0), 0), 0);
   out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);
   // A tidier sheet (section 33): every look drawn once or twice, folded into the style of its role it is nearest to
   // (the fewest of typeface, size, weight and colour to change). Then every piece is drawn with a token.
