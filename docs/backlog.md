@@ -232,10 +232,10 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   checked after it's played, against what sm's table says each flag holds. Not yet: Slow's 3 s and 1 s are
   fixed; two flags kept in one custom hook that always change together can't be told apart; state kept outside React
   (a store, a class) would need sm's recorder in the served code, which isn't built.
-- The row stays off its neighbours (2026-12-01, entry 24): it picks the first spot by the component that covers
-  nothing else on the page. Not yet: in a gap too small for the row and a two-line sentence, the sentence grazes the
-  line above (Reviews on Slow touches the lede); the spot is picked once, so a component that grows a lot after the
-  row opens keeps a spot picked for its old size.
+- The row stays off its neighbours (2026-12-01, entries 24 and 25): it picks the first spot by the component that
+  covers nothing else on the page, its sentence picks its own spot by the row, and after each state lands the row
+  moves if its spot has come to cover something (never from under the pointer). Not yet: a free spot can still be
+  tight (below Reviews in Nothing yet, the row clears the words around it by a few pixels); nothing keeps a margin.
 
 ### Blueprint
 

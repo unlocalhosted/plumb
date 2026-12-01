@@ -10065,6 +10065,35 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   and two lines, and every other spot is taken. The spot is picked once, so a component that changes size a lot
   after the row opens keeps a spot picked for its old size.
 
+### 25. Room for the row's sentence and a row that moves off what it covers (2026-12-01)
+
+- **The itch:** two loose ends from entry 24. The owner: "find a good ux for these as well". A two-line problem
+  sentence in a tight gap still sat on the line above it (on Reviews on Slow, the foot of the subtitle). And the row's
+  spot was picked once, so a component that changed after the row opened could leave the row covering something.
+- **The system behind it:** the row and its sentence were one block. The row kept room for a two-line sentence when
+  it picked its spot, so the sentence decided where the row went. And when that room wasn't there, the sentence had
+  nowhere else to go: it was always stacked on the far side of the row.
+- **What we chose and why:** the row picks its spot for itself alone. The sentence then picks its own spot next to
+  the row, the same way the row does: the far side from the component first, then after the row on its line, then
+  before it, then the near side. The near side counts as covering a lot when it lands on the component. The sentence
+  picks again each time its words change. Words coming or going never move the row, and the sentence never
+  needs room it doesn't have.
+  After each state lands, the row checks its spot again, and if the spot now covers something, it moves. It never moves
+  out from under the pointer: if the pointer is on the row, it waits for the pointer to leave. Then it glides to the
+  new spot in a quarter of a second, or jumps there when the person has asked for less motion.
+- **The fix and the proof:** on the data fixture:
+  - On Reviews on Slow, the two-line sentence now sits after the row in the page's right margin, covering nothing.
+    Before, it sat over the subtitle.
+  - On Questions on Slow, both sentences sit after the row on its line.
+  - To test the move, a block was put over the row's spot on Reviews, then Nothing yet was played in place with the
+    pointer on the row. The row stayed put. When the pointer moved to the component, it went below Reviews, onto a
+    spot that covers nothing.
+  - No page errors. The row check reads the same as before: 11 of 11 chips landed, 9 of 9 shown in place
+    the same as played, Esc in place on all three.
+- **Open:** a spot can be technically free and still tight. Moved below Reviews in Nothing yet, the row clears the
+  words above and below it by a few pixels. Nothing keeps a margin around the spot yet.
+- **Media hooks:** Reviews on Slow, with the sentence in the margin; the row gliding off a block that appears over it.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11604,6 +11633,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The states row's sentence finds its own free spot beside the row, and the row moves off anything it comes to cover
+  once the pointer leaves it. [Entry 25](#25-room-for-the-rows-sentence-and-a-row-that-moves-off-what-it-covers-2026-12-01)
 - A page check reads Twenty's people page in 19 s instead of 26 s, with the same findings: its class and index
   questions go in batches instead of one by one. [Entry 216](#216-a-pages-questions-go-together-2026-12-01)
 - The states row stays off the page around a component: it sits on the first side that covers nothing else, so it
