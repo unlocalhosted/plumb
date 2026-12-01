@@ -52,6 +52,8 @@ export const sameLook = (a, b) => {
   const p = a.split('|'), q = b.split('|'); if (p.length !== q.length || p.some((v, k) => k !== 3 && v !== q[k])) return false;
   const x = lab(p[3]), y = lab(q[3]); return !!x && !!y && Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 0.02;
 };
+// how far apart two colours are, as ΔEOK (one just-noticeable difference is 0.02); null if one is not a colour
+export const apart = (a, b) => { const x = lab(a), y = lab(b); return x && y ? Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) : null; };
 export const seenAs = () => { const kept = []; return (l) => (l ? kept.find((k) => sameLook(k, l)) ?? (kept.push(l), l) : l); };
 const kids = (n) => n.children ?? [];
 export const axisOf = (n) => (n.type === 'box' ? n.how?.axis : n.axis) ?? '';

@@ -32,7 +32,7 @@
 // range a space of its own could take.
 
 import { shared, near, shorter, adds, alike, jnd, tails, aligned, SAME, HALF, WORTH, bits } from './chance.js';
-import { shapeOf, record, compare, axisOf, copies as findCopies, seenAs, sameLook, room as roomOf } from './copies.js';
+import { shapeOf, record, compare, axisOf, copies as findCopies, seenAs, sameLook, apart, room as roomOf } from './copies.js';
 
 const kids = (n) => n.children ?? [];
 const structural = (n) => n.type !== 'unit' && n.type !== 'box';
@@ -133,7 +133,10 @@ export function mirrors(tree, units, boxOf, width = 1440, skip = (i) => !!units[
     const tests = [];
     // the outer two by their edges (the margins on either side); a pair inside them by their middles, which is where
     // a thing of words is put (its edges are where its words end)
-    for (let k = 0; k < (even ? Math.min(1, Math.floor(n / 2)) : Math.floor(n / 2)); k++) { const a = bs[k], b = bs[n - 1 - k], L = k ? a.x + a.w / 2 - C.x : a.x - C.x, R = k ? C.x + C.w - b.x - b.w / 2 : C.x + C.w - (b.x + b.w); tests.push({ k, L, R, kept: alike(L, R), p: Math.min(1, (2 * jnd(Math.max(L, R))) / C.w) }); }
+    // The right edge of a block of words set from the left is where its words ran out, not where it was put: two
+    // titles side by side do not make a row's sides uneven. So a pair whose right thing ends in text is not asked.
+    const ends = (it) => { const us = unitsIn(it).filter((i) => units[i].kind !== 'line'); return us.length ? units[us.reduce((a, i) => (units[i].x + units[i].w > units[a].x + units[a].w ? i : a))].kind : null; };
+    for (let k = 0; k < (even ? Math.min(1, Math.floor(n / 2)) : Math.floor(n / 2)); k++) { if (k === 0 && ends(l.items[n - 1]) === 'text') continue; const a = bs[k], b = bs[n - 1 - k], L = k ? a.x + a.w / 2 - C.x : a.x - C.x, R = k ? C.x + C.w - b.x - b.w / 2 : C.x + C.w - (b.x + b.w); tests.push({ k, L, R, kept: alike(L, R), p: Math.min(1, (2 * jnd(Math.max(L, R))) / C.w) }); }
     if (n % 2 && !even) { const m = bs[(n - 1) / 2], d = m.x + m.w / 2 - (C.x + C.w / 2); tests.push({ k: (n - 1) / 2, middle: true, d, kept: Math.abs(d) <= SAME, p: Math.min(1, (2 * SAME) / C.w) }); }
     read.push({ l, C, tests, key: l.page ? 'page' : `${Math.round(C.x)},${Math.round(C.y)},${Math.round(C.w)}` });
   }
@@ -186,7 +189,9 @@ export function alternations(tree, units, boxOf, lookOf = () => undefined, width
       const nfa = tests * tails(kept.map((k) => freq.get(P[(k - i) % 2]) / n), kept.length);
       if (a.length >= 2 && b.length >= 2 && nfa < 1) {
         runs.push({ node: l.node, items: l.items.slice(i, end + 1), a, b, from: i, to: end, of: n, nfa });
-        for (const k of odd) breaks.push({ node: l.node, item: l.items[k], index: k - i, length: end - i + 1, like: s[k] === s[k - 1] ? 'before' : s[k] === s[k + 1] ? 'after' : 'other', nfa, at: [l.items[k]], among: l.items.slice(i, end + 1) });
+        // a break is a part built as its neighbour where the turn calls for the other build (a picture on the same
+        // side twice); a part built a third way is a part of another kind, and says nothing about the turn
+        for (const k of odd) if (s[k] && (s[k] === s[k - 1] || s[k] === s[k + 1])) breaks.push({ node: l.node, item: l.items[k], index: k - i, length: end - i + 1, like: s[k] === s[k - 1] ? 'before' : s[k] === s[k + 1] ? 'after' : 'other', nfa, at: [l.items[k]], among: l.items.slice(i, end + 1) });
         i = end + 1;
       } else i++;
     }
@@ -216,6 +221,9 @@ export function boxDrift(looks) {
     const v = known.map(([l]) => l.split('|')[k] ?? ''), same = (a, b) => a === b || (k === 1 && sameLook(`|||${a}`, `|||${b}`));
     const most = v.find((x) => v.filter((y) => same(x, y)).length === v.length - 1); if (most === undefined) continue;
     const j = v.findIndex((x) => !same(x, most)); if (j < 0) continue;
+    // A fill of another hue is a state (red for "at risk"), said on purpose; a fill that is there or not, or one a
+    // few noticeable steps from the others' (under five, 0.1 ΔEOK: ours), is the slip
+    if (k === 1 && v[j] && most && (apart(v[j].split('/')[0], most.split('/')[0]) ?? 1) >= 0.1) continue;
     out.push({ copy: known[j][1], field: FIELDS[k], has: v[j], others: most, of: v.length - 1 });
   }
   return out;
@@ -226,6 +234,34 @@ export function boxWords(d, who, n) {
   if (d.field === 'outline') return !d.has ? `${who} has no outline where ${others} have one (${d.others}): add it` : !d.others ? `${who} has an outline (${d.has}) ${others} do not: take it off` : `${who}'s outline is ${d.has} where ${others} have ${d.others}: draw it as theirs`;
   if (d.field === 'corner') return `${who}'s corners are ${parseFloat(d.has) || 0}px where ${others} have ${parseFloat(d.others) || 0}px: set its radius to ${parseFloat(d.others) || 0}px`;
   return !d.has ? `${who} has no fill where ${others} are filled ${d.others}: fill it as they are` : !d.others ? `${who} is filled ${d.has} where ${others} have no fill: take the fill off` : `${who} is filled ${d.has} where ${others} are filled ${d.others}: fill it as they are`;
+}
+
+// The surfaces of a page: the drawn boxes, filled, that hold three things or more and sit in no other such box (its
+// cards and panels). They are one role whatever each holds, and a page keeps their corners, shadow and outline. A
+// value two surfaces in three have or more ("most", as regular.js counts it), built at least two ways (so that one component repeated is not the
+// page's habit), is the page's; a surface without it has drifted. *Ours:* the role read from fill, size and what is
+// held; a box on the window's edge (a sidebar, a top bar) as a region of the page, not a card.
+//   surfaces(units, lookOf, shapeOf, skip, width) → [{ unit, field, has, others, keep, of }]
+export function surfaces(units, lookOf, shapeAt, skip = () => false, width = 1440) {
+  const ins = (a, b) => a.x + a.w / 2 >= b.x && a.x + a.w / 2 <= b.x + b.w && a.y + a.h / 2 >= b.y && a.y + a.h / 2 <= b.y + b.h;
+  const fill = (i) => (lookOf[i] ?? '').split('|')[1] ?? '';
+  let cands = units.map((u, i) => i).filter((i) => units[i].kind === 'box' && fill(i) && !skip(i) && units[i].w >= 120 && units[i].h >= 60 && units[i].w < width * 0.9 && units[i].x > 1 && units[i].y > 1);
+  cands = cands.filter((i) => units.filter((u, j) => j !== i && u.kind !== 'line' && ins(u, units[i])).length >= 3);
+  cands = cands.filter((i) => !cands.some((j) => j !== i && units[j].w * units[j].h > units[i].w * units[i].h && ins(units[i], units[j])));
+  // one role per fill the eye takes for one
+  const groups = []; for (const i of cands) { const g = groups.find((x) => (apart(fill(x[0]).split('/')[0], fill(i).split('/')[0]) ?? 1) < 0.02); if (g) g.push(i); else groups.push([i]); }
+  const out = [];
+  for (const g of groups) {
+    if (g.length < 4) continue;
+    for (const k of [2, 3, 4]) {
+      const v = g.map((i) => (lookOf[i] ?? '').split('|')[k] ?? ''), c = new Map(); v.forEach((x) => c.set(x, (c.get(x) ?? 0) + 1));
+      const [most, n] = [...c].sort((a, b) => b[1] - a[1])[0];
+      if (n * 3 < g.length * 2 || n === g.length) continue;
+      if (new Set(g.filter((_, j) => v[j] === most).map(shapeAt)).size < 2) continue;
+      g.forEach((i, j) => { if (v[j] !== most) out.push({ unit: i, field: FIELDS[k], has: v[j], others: most, keep: n, of: g.length }); });
+    }
+  }
+  return out;
 }
 
 // How two looks of text differ, in words (read.js builds a look as typeface|size|weight|colour|underline|case|slant|
@@ -470,9 +506,16 @@ export function regularOf(data, boxOf) {
   const seenAt = new Set(same.strays.flatMap((t) => t.at.flatMap((n) => unitsIn(n))));
   // the boxes of copies against each other: the copy itself, and each box inside it, part for part. A copy that holds
   // the link to the page you are on is drawn apart on purpose (the item that is picked) and is left out.
+  const boxUse = new Map(); units.forEach((u, i) => { if (u.kind === 'box') { const l = s.lookOf?.[i]; if (l) boxUse.set(l, (boxUse.get(l) ?? 0) + 1); } });
   const boxesOf = (nodes, recs, noun, name = (k) => `the ${ordinal(k)} ${noun}`) => {
-    const order = nodes.map((_, k) => k).sort((a, b) => recs[a].box.y - recs[b].box.y || recs[a].box.x - recs[b].box.x), here = nodes.map((n) => unitsIn(n).some((i) => units[i].does === 'here'));
-    const ask = (looks, who, at) => { for (const d of boxDrift(looks.map((l, k) => (here[k] ? null : l)))) misses.push({ kind: 'copy', adds: Math.round(Math.log2(nodes.length) * 10) / 10, saved: null, nfa: null, at: round([boxOf(at(d.copy))]), among: round(nodes.map(boxOf)), said: boxWords(d, who(d.copy), d.of) }); };
+    // A copy whose text is drawn apart too is in another state, not adrift: a load bar drawn red beside an "At risk"
+    // drawn red says the data. Only a box that differs alone has drifted.
+    const texts = recs[0].parts.map((p, k) => (p.kind === 'text' ? k : -1)).filter((k) => k >= 0), usual = texts.map((k) => { const c = new Map(); for (const r of recs) { const l = r.parts[k]?.look; if (l) c.set(l, (c.get(l) ?? 0) + 1); } return [...c].sort((x, y) => y[1] - x[1])[0]?.[0]; });
+    const state = recs.map((r) => texts.some((k, j) => r.parts[k]?.look && usual[j] && !sameLook(r.parts[k].look, usual[j])));
+    const order = nodes.map((_, k) => k).sort((a, b) => recs[a].box.y - recs[b].box.y || recs[a].box.x - recs[b].box.x), here = nodes.map((n, k) => state[k] || unitsIn(n).some((i) => units[i].does === 'here'));
+    // a look the page gives three boxes or more elsewhere is one of its own: the grey of the ticks a meter has not
+    // reached is said by the data, as the amber of a "medium" is for text (copies.js)
+    const ask = (looks, who, at) => { for (const d of boxDrift(looks.map((l, k) => (here[k] ? null : l)))) if ((boxUse.get(looks[d.copy]) ?? 0) - 1 < 3 && !misses.some((m) => m.at && near2(m.at, round([boxOf(at(d.copy))])) && m.kind === 'copy')) misses.push({ kind: 'copy', adds: Math.round(Math.log2(nodes.length) * 10) / 10, saved: null, nfa: null, at: round([boxOf(at(d.copy))]), among: round(nodes.map(boxOf)), said: boxWords(d, who(d.copy), d.of) }); };
     if (nodes[0].type === 'box') ask(nodes.map((n) => s.lookOf?.[n.unit]), (c) => name(order.indexOf(c)), (c) => nodes[c]);
     recs[0].parts.forEach((p, k) => { if (p.node.type !== 'unit' && p.node.type !== 'box') return; if (units[p.node.unit].kind !== 'box') return; const part = partName(recs[0], p.path, names); ask(recs.map((r) => s.lookOf?.[r.parts[k].node.unit]), (c) => `${name(order.indexOf(c))}'s ${part}`, (c) => recs[c].parts[k].node); });
   };
@@ -518,6 +561,17 @@ export function regularOf(data, boxOf) {
   const A = alternations(tree, units, boxOf, P.look, W, skip);
   for (const b of A.breaks) misses.push({ kind: 'turn', adds: Math.round(Math.log2(b.length) * 10) / 10, saved: null, nfa: b.nfa, at: round([boxOf(b.item)]), among: round(b.among.map(boxOf)),
     said: `of ${count(b.length)} parts that alternate between two builds, the ${ordinal(b.index)} ("${wordsOf(b.item) ?? 'without words'}") ${b.like === 'before' ? 'is built like the one before it' : b.like === 'after' ? 'is built like the one after it' : 'is built a third way'}, where the turn goes on round it` });
+
+  // the page's cards and panels against each other, as one role
+  const nodeOf = new Map(); const index = (n) => { if (n.type === 'box') nodeOf.set(n.unit, n); kids(n).forEach(index); }; index(tree);
+  const odd = surfaces(units, s.lookOf ?? [], (i) => (nodeOf.has(i) ? shapeOf(nodeOf.get(i), units) : `unit${i}`), skip, W);
+  const WHAT = { shadow: (d) => (d.has ? 'a shadow' : 'no shadow'), outline: (d) => (d.has ? `an outline (${d.has})` : 'no outline'), corner: (d) => `${parseFloat(d.has) || 0}px corners` };
+  const HAVE = { shadow: (d) => (d.others ? 'a shadow' : 'none'), outline: (d) => (d.others ? `an outline (${d.others})` : 'none'), corner: (d) => `${parseFloat(d.others) || 0}px corners` };
+  for (const i of new Set(odd.map((d) => d.unit))) {
+    const ds = odd.filter((d) => d.unit === i), u = units[i], noun = u.w >= 500 ? 'panel' : 'card', node = nodeOf.get(i);
+    misses.push({ kind: 'role', adds: Math.round(Math.log2(ds[0].of) * 10) / 10, saved: null, nfa: null, at: spot(u), among: null,
+      said: `the ${noun} "${(node && wordsOf(node)) ?? 'without words'}" has ${ds.map((d) => WHAT[d.field](d)).join(' and ')}, where of the page's ${ds[0].of} cards and panels ${ds.map((d) => `${d.keep} have ${HAVE[d.field](d)}`).join(' and ')}: ${ds.map((d) => (d.field === 'corner' ? `set its radius to ${parseFloat(d.others) || 0}px` : d.others ? `give it the ${d.field} the others have` : `take its ${d.field} off`)).join(', ')}` });
+  }
 
   return {
     grids: grid, mirrored: { rows: M.rows.length, page: M.rows.filter((r) => r.page).length },
