@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-// Layer 2 of docs/briefs/onboarding.md: harvest, cluster, ladder, names, through `plumber propose`.
+// Layer 2 of docs/briefs/onboarding.md: harvest, cluster, ladder, names, through `plumber system --propose`.
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = join(root, 'dist/cli.js');
 const expectationFile = join(root, 'e2e/fixtures/onboarding-propose.json');
@@ -164,7 +164,7 @@ test('propose --family shows one family; the table says steps in plain words', a
   assert.match(text.stdout, /^Spacing: 11 values in use snap to 5 steps \(xs…xl\)\./);
   assert.match(text.stdout, /--spacing-md\s+12px\s+6\s+1\s+src\/styles\.css:\d+\s+takes 10px, 11px, 13px \+1/);
   assert.match(text.stdout, /merged 13px into 12px/);
-  assert.match(text.stdout, /plumber propose --write puts these in a new src\/theme\.css\./);
+  assert.match(text.stdout, /plumber system --propose --write puts these in a new src\/theme\.css\./);
   for (const banned of ['cluster', 'provenance', 'rung', 'slot', 'decision']) assert.ok(!text.stdout.toLowerCase().includes(banned), banned);
   const bad = run(['propose', '--root', fixture('onboard-bare'), '--family', 'nope'], cache);
   assert.equal(bad.status, 2);

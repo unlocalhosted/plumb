@@ -152,7 +152,7 @@ export function describePlan(plan: ThemePlan): { diff: string; summary: string }
   return { diff, summary };
 }
 
-/** `plumber propose --write`: the proposal, written. Questions are `plumber init`'s; this writes what it is told to. */
+/** `plumber system --propose --write`: the proposal, written. Questions are `plumber init`'s; this writes what it is told to. */
 export async function proposeAndWrite(root: string, options: { config?: string; family?: JudgedFamily }): Promise<{ text: string; wrote: boolean }> {
   const { proposal } = await loadProposal(root, options);
   if (proposal.blocked) return { text: `${proposal.blocked.sentence}\n\nNext: ${proposal.blocked.next}\n`, wrote: false };
@@ -164,6 +164,6 @@ export async function proposeAndWrite(root: string, options: { config?: string; 
   await applyTheme(root, plan);
   const { diff, summary } = describePlan(plan);
   const ledger = await readLedger(root);
-  const next = ledger.exists ? 'plumber accept-decisions --why "…"' : 'plumber baseline';
+  const next = ledger.exists ? 'plumber ledger accept --decisions --why "…"' : 'plumber ledger --record';
   return { text: `${diff}\n${summary}\nNext: ${next}\n`, wrote: true };
 }

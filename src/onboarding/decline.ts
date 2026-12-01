@@ -16,9 +16,9 @@ export async function declineValues(root: string, inputs: string[]): Promise<str
   for (const input of inputs) {
     const at = input.indexOf('=');
     const measure = (at < 0 ? '' : input.slice(0, at)) as Measure, value = at < 0 ? '' : input.slice(at + 1).trim();
-    if (!measures.includes(measure) || !value) throw new UsageError(`--decline ${input}: use a scale and a value, like spacing=13px.\n  Scales: ${measures.join(', ')}.\n  → plumber propose --decline spacing=13px`);
+    if (!measures.includes(measure) || !value) throw new UsageError(`--decline ${input}: use a scale and a value, like spacing=13px.\n  Scales: ${measures.join(', ')}.\n  → plumber system --propose --decline spacing=13px`);
     const key = canonical(measure, value);
-    if (key === undefined) throw new UsageError(`--decline ${input}: ${value} is not a ${measure} value.\n  → plumber propose --decline ${measure}=<value>`);
+    if (key === undefined) throw new UsageError(`--decline ${input}: ${value} is not a ${measure} value.\n  → plumber system --propose --decline ${measure}=<value>`);
     const name = `declined:${measure}:${key}`;
     if (entries.has(name)) { lines.push(`${measure} ${value} was already declined.`); continue; }
     entries.set(name, { key: name, kind: 'declined', family: measure, value, ...stamp });

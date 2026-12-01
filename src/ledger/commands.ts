@@ -84,7 +84,7 @@ export async function ledgerCommand(command: string, report: Report, options: Co
     const old = new Map(entries.map(entry => [entry.key, entry]));
     const debt = [...current.values()].filter(entry => old.get(entry.key)?.kind !== 'exception');
     const growth = debt.filter(entry => old.get(entry.key)?.kind !== 'debt' || entryCount(entry) > entryCount(old.get(entry.key)!));
-    if (ledger.exists && growth.length && !options.force) throw new UsageError(`Baseline refuses debt growth (${count(growth.length, 'key')}); fix new findings or use plumber baseline --force after review.`);
+    if (ledger.exists && growth.length && !options.force) throw new UsageError(`Baseline refuses debt growth (${count(growth.length, 'key')}); fix new findings or use plumber ledger --record --force after review.`);
     entries = [...entries.filter(entry => entry.kind !== 'debt'), ...debt.map(entry => ({ ...entry, ...(old.get(entry.key)?.kind === 'debt' ? old.get(entry.key)! : attribution), count: entry.count!, resolved: entry.resolved! }))];
     if (!ledger.exists) entries = acceptSet(report, entries, undefined, true);
     message = `Baseline recorded ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} as known debt.`;
@@ -92,8 +92,8 @@ export async function ledgerCommand(command: string, report: Report, options: Co
     entries = acceptSet(report, entries, options.why);
     message = `Accepted ${count(currentDecisions(report).length, 'current decision')}.`;
   } else if (command === 'accept') {
-    if (!options.why?.trim()) throw new UsageError('plumber accept requires --why "…"; exceptions need a written reason.');
-    if (options.key && (options.rule || options.site) || !options.key && !(options.rule && options.site)) throw new UsageError('Use plumber accept <key> or plumber accept --rule <rule> --site <file:line>.');
+    if (!options.why?.trim()) throw new UsageError('plumber ledger accept requires --why "…"; exceptions need a written reason.');
+    if (options.key && (options.rule || options.site) || !options.key && !(options.rule && options.site)) throw new UsageError('Use plumber ledger accept <key> or plumber ledger accept --rule <rule> --site <file:line>.');
     const site = options.site ? parseSite(report.root, options.site) : undefined;
     const selected = [...groups.values()].filter(group => options.key ? group.entry.key === options.key : group.finding.rule === options.rule && group.sites.some(s => s.file === site!.file && s.line === site!.line));
     if (!selected.length) throw new UsageError('No current finding matches the supplied key/rule/site.');
@@ -103,7 +103,7 @@ export async function ledgerCommand(command: string, report: Report, options: Co
     if (!ledger.exists) entries = acceptSet(report, entries, undefined, true);
     message = `Accepted ${count(selected.length, 'exception entry', 'exception entries')}: ${[...keys].join(', ')}.`;
   } else if (command === 'ledger') {
-    if (!ledger.exists) throw new UsageError('No ledger exists; run plumber baseline first.');
+    if (!ledger.exists) throw new UsageError('No ledger exists; run plumber ledger --record first.');
     if (options.rebase) {
       const occupied = new Set(entries.map(entry => entry.key));
       const identity = (entry: LedgerEntry) => JSON.stringify([entry.rule, entry.owner, entry.prop, entry.authored, entry.resolved, entryCount(entry)]);

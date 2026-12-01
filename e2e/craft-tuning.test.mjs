@@ -60,7 +60,7 @@ const TUNED = `export default {
 };
 `;
 
-test('plumber craft judges by the project’s config: a tighter measure and a bigger hit target find more, a rule off finds nothing, and no token is proposed where the config forbids one', { timeout: 600000 }, async (t) => {
+test('plumber check --page judges by the project’s config: a tighter measure and a bigger hit target find more, a rule off finds nothing, and no token is proposed where the config forbids one', { timeout: 600000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
   const standard = await fixture(t);
   const a = await craft(standard.url, standard.root);

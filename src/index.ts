@@ -67,7 +67,7 @@ export interface CheckOptions extends LedgerOptions {
   listHabits?: boolean;
   /** Report candidate fingerprints without enabling or persisting them. */
   suggestImitation?: boolean;
-  /** Judge against this Tailwind entry when the project has not chosen one (plumber state only; skips the whole-report cache). */
+  /** Judge against this Tailwind entry when the project has not chosen one (plumber system --state only; skips the whole-report cache). */
   entry?: string;
 }
 

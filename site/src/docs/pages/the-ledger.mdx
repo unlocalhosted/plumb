@@ -42,7 +42,7 @@ npx plumber ledger --prune     # drop entries for findings and tokens that no lo
 When a drift is right, say why and record it:
 
 ```sh
-npx plumber accept --rule provenance/arbitrary --site src/Judged.tsx:6 --why "Matches the printed form's 13px grid"
+npx plumber ledger accept --rule provenance/arbitrary --site src/Judged.tsx:6 --why "Matches the printed form's 13px grid"
 ```
 
 The reason is stored with the entry and shown wherever the finding appears. An exception without a reason is an error.

@@ -11,7 +11,7 @@ export default {
 };
 ```
 
-With no `habits`, no habit runs. `npx plumber habits` lists all fifteen, with the number of times each would break in your project and whether it is on.
+With no `habits`, no habit runs. `npx plumber system --habits` lists all fifteen, with the number of times each would break in your project and whether it is on.
 
 ## The fifteen habits
 
@@ -41,7 +41,7 @@ A habit finding has the same parts as any other. `plumber check --rule habits` l
      → Use pointer-hover: (or wrap the rule in @media (hover: hover) and (pointer: fine))
 ```
 
-If one is on purpose, accept it with a reason: `plumber accept --rule habits/hover-gate --site src/styles.css:1 --why "…"`.
+If one is on purpose, accept it with a reason: `plumber ledger accept --rule habits/hover-gate --site src/styles.css:1 --why "…"`.
 
 ## Your own habits
 

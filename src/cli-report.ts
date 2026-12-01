@@ -166,7 +166,7 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
   if (!off.length && fix.length) lines.push('', 'Fix first', ...fixTable(fix.map(([what, why, command]) => [what!, why!, runnable(command!, runnerOf(report.root))])));
   if (!report.ledger?.exists) {
     lines.push('', 'This is your first run, so all of this counts as new.', ...steps([
-      report.config.path ? ['plumber baseline', 'record today\'s drift as debt; from then on only new drift fails']
+      report.config.path ? ['plumber ledger --record', 'record today\'s drift as debt; from then on only new drift fails']
         : ['plumber init', 'set up, and record today\'s drift as debt; then only new drift fails'],
       ['Alt+B in dev', 'see every drift on the page and fix it there']], report.root));
   } else {

@@ -186,7 +186,7 @@ export async function loadProposal(root: string, options: { config?: string; fam
   return { proposal: propose({ root, report, state, declined, ...(options.family ? { family: options.family } : {}) }), report, state };
 }
 
-/** The same check `plumber state` runs: two Tailwind entries read the first and say so elsewhere. */
+/** The same check `plumber system --state` runs: two Tailwind entries read the first and say so elsewhere. */
 export async function checkProject(root: string, config?: string, listHabits = false): Promise<Report> {
   const run = (entry?: string) => check({ root, ledger: false, ...(listHabits ? { listHabits } : {}), ...(config ? { config } : {}), ...(entry ? { entry } : {}) });
   try { return await run(); }
@@ -198,7 +198,7 @@ export async function checkProject(root: string, config?: string, listHabits = f
   }
 }
 
-/** The human output of `plumber propose`. */
+/** The human output of `plumber system --propose`. */
 export function formatProposal(proposal: Proposal, table: (rows: string[][]) => string[]): string {
   if (proposal.blocked) return `${proposal.blocked.sentence}\n\nNext: ${proposal.blocked.next}\n`;
   const lines: string[] = [];
@@ -225,6 +225,6 @@ export function formatProposal(proposal: Proposal, table: (rows: string[][]) => 
   for (const note of proposal.notes) lines.push(note);
   if (lines.at(-1) === '') lines.pop();
   const where = proposal.target ? `${proposal.target.create ? 'a new ' : ''}${proposal.target.file}` : 'your theme';
-  lines.push('', `plumber propose --write puts these in ${where}.`);
+  lines.push('', `plumber system --propose --write puts these in ${where}.`);
   return lines.join('\n') + '\n';
 }

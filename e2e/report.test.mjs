@@ -53,7 +53,7 @@ test('large first-run summary fits one screen and every detail command selects i
   assert.ok(output.indexOf('✗') < output.indexOf('!'));
   assert.ok(output.indexOf('!') < output.indexOf('component override'));
   assert.ok(output.indexOf('component override') < output.indexOf('values off your tokens'));
-  assert.match(output, /This is your first run[\s\S]*plumber baseline[\s\S]*Alt\+B in dev/);
+  assert.match(output, /This is your first run[\s\S]*plumber ledger --record[\s\S]*Alt\+B in dev/);
   assert.doesNotMatch(output, /Why\n|Intended\?|\x1b|[█░]/);
   const coverage = [...output.matchAll(/^  (spacing|color|radius|type|motion|elevation|z)\s+(\d+)%/gm)].map(match => Number(match[2]));
   assert.equal(coverage.length, 7);

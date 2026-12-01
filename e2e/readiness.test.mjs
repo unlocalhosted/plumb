@@ -90,7 +90,7 @@ test('Refresh install follows lockfile; rerun offers import diff immediately aft
       assert.equal(item(ready, 'write.refresh').status, 'missing');
       assert.equal(fix.kind, 'step');
       assert.equal(fix.command, `${manager} ${manager === 'npm' ? 'install' : 'add'} -D @vitejs/plugin-react`);
-      assert.match(fix.instruction, /run plumber doctor again to see the config change/);
+      assert.match(fix.instruction, /run plumber --status again to see the config change/);
       const before = await readFile(file, 'utf8');
       assert.match(run(root, ['fix', 'write.refresh']), /config change/);
       assert.equal(await readFile(file, 'utf8'), before);
@@ -514,13 +514,13 @@ test('no baseline, no tokens, executable config, unobserved host are named witho
   const ready = await report();
   assert.equal(item(ready, 'read.styles').status, 'ok');
   assert.equal(item(ready, 'remember.baseline').status, 'missing');
-  assert.equal(item(ready, 'remember.baseline').fix.command, 'npx -p @unlocalhosted/react-plumber plumber baseline');
+  assert.equal(item(ready, 'remember.baseline').fix.command, 'npx -p @unlocalhosted/react-plumber plumber ledger --record');
   assert.equal(item(ready, 'fast.config').status, 'missing');
   assert.equal(item(ready, 'locate.host').status, 'unknown');
   for (const family of ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'z']) assert.equal(item(ready, `read.tokens.${family}`).status, 'missing', family);
   const output = run(root, ['doctor', '--verbose']);
   assert.match(output, /Every problem counts as new/);
-  assert.match(output, /plumber baseline/);
+  assert.match(output, /plumber ledger --record/);
   assert.match(output, /Add spacing to your theme/);
   assert.match(output, /Make checks faster/);
 });
@@ -548,7 +548,7 @@ test('one missing token family degrades Read; the CLI cannot see runtime; plumbe
   // the step's command does what the step says: run it, and the theme has z-index steps
   const z = item(ready, 'read.tokens.z');
   // the command as this project runs it: the short one where plumber is installed above it, the long one where it isn't
-  assert.deepEqual([z.status, z.fix.command], ['missing', `${runnerOf(root)} plumber propose --family z --write`]);
+  assert.deepEqual([z.status, z.fix.command], ['missing', `${runnerOf(root)} plumber system --propose --family z --write`]);
   assert.match(z.fix.instruction, /^Build layer order \(z-index\) steps from the values your code already uses and write them into your theme/);
   // its arguments: everything after the command's own `plumber` (not the one inside `@unlocalhosted/react-plumber`)
   run(root, z.fix.command.replace(/^(?:.*? )?plumber /, '').split(' '));
@@ -557,7 +557,8 @@ test('one missing token family degrades Read; the CLI cannot see runtime; plumbe
 });
 
 test('composed configs stay unknown; symlinked config can never become a writable diff', async t => {
-  const root = await fixture(t, `import { defineConfig } from 'vite'; export default defineConfig(() => ({ plugins: [] }));`);
+  // a function with two returns is composed: which object it gives depends on how it is run (one return is read)
+  const root = await fixture(t, `import { defineConfig } from 'vite'; export default defineConfig(({ mode }) => { if (mode === 'test') return { plugins: [] }; return { plugins: [] }; });`);
   const { request, report } = await api(t, root);
   let ready = await report();
   for (const id of ['locate.plugin', 'locate.order', 'write.refresh', 'write.hmr']) assert.equal(item(ready, id).status, 'unknown');

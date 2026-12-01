@@ -5,12 +5,12 @@ Every `plumber` command and its flags, read from the CLI's own source. Run `npx 
 
 <CliReference data={data} />
 
-## plumber craft
+## plumber check --page
 
-The craft rules (type, spacing and shadows judged on the page as it renders, not in the source) run in the browser. `plumber craft` runs them without one: it opens each route of a running dev server in headless Chromium, lets the overlay read every element on the page, off-screen ones too, and prints each finding at the line of JSX that made it.
+The craft rules (type, spacing and shadows judged on the page as it renders, not in the source) run in the browser. `plumber check --page` runs them without one: it opens each route of a running dev server in headless Chromium, lets the overlay read every element on the page, off-screen ones too, and prints each finding at the line of JSX that made it.
 
 ```sh
-npx plumber craft --url http://localhost:5173/ --routes / /settings --sarif craft.sarif
+npx plumber check --url http://localhost:5173/ --routes / /settings --sarif craft.sarif
 ```
 
 - `--url <address>` is the dev server, with the `plumb()` Vite plugin running.
@@ -44,4 +44,4 @@ npx plumber shape --url http://localhost:5173/ settings --narrow 390
 - `--json` prints the reading as JSON.
 - `--timeout <ms>` limits the page's load. The default is 60000.
 
-Each miss says how many bits it adds to describing the page and how likely it is a slip. Where one declaration puts it right, the miss names it: the property, its value now, the value that fixes it, and the rule that wrote it. A miss is something to look at and does not fail the run: the command exits 0 whatever it finds. It exits 2 when nothing is drawn at the address. It needs Playwright, like `plumber craft`.
+Each miss says how many bits it adds to describing the page and how likely it is a slip. Where one declaration puts it right, the miss names it: the property, its value now, the value that fixes it, and the rule that wrote it. A miss is something to look at and does not fail the run: the command exits 0 whatever it finds. It exits 2 when nothing is drawn at the address. It needs Playwright, like `plumber check --page`.

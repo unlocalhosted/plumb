@@ -9,7 +9,7 @@
 //   the site's palette is served over HTTP, every route, with the class at each place; a page written since
 //     the census never reports the colour it had before
 // crafting-ui's theme and classes (src/index.css `@theme inline`, stage-shell.tsx, stickers.tsx). Real Vite, React,
-// Tailwind, the real CLI (`plumber census`) and Chromium.
+// Tailwind, the real CLI (`plumber system --url`) and Chromium.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

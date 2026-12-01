@@ -1,4 +1,4 @@
-// `plumber baseline` refuses debt growth over a ledger that exists, unless --force. A `.baseline-pending` file (written by
+// `plumber ledger --record` refuses debt growth over a ledger that exists, unless --force. A `.baseline-pending` file (written by
 // the two-step init that `plumber init` replaced; nothing writes it now) must not open that guard: a stray one, left in
 // a project from that time, let every new finding into the ledger as known debt without review.
 import assert from 'node:assert/strict';

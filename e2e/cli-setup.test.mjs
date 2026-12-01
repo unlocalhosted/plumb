@@ -157,5 +157,5 @@ test('setup: malformed config, missing files and invalid install options have cl
   await put(project.root, { 'plumber.config.mjs': 'export default { css: "missing.css" };' });
   await run(project, [], `✗ Set css to a readable .css file in plumber.config.ts: ${project.root}/missing.css.\n  no such file or folder.\n  → \${EDITOR:-vi} plumber.config.ts\n`);
   await put(project.root, { 'package.json': '{ broken json' });
-  await run(project, [], `✗ Could not read package.json at ${project.root}.\n  The file is not valid JSON.\n  → plumber doctor --root "${project.root}"\n`);
+  await run(project, [], `✗ Could not read package.json at ${project.root}.\n  The file is not valid JSON.\n  → plumber --status --root "${project.root}"\n`);
 });

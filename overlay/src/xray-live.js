@@ -1293,7 +1293,7 @@ export function mountXray(o) {
         e.preventDefault();
         const said = ta.value.trim(); if (!said) return;
         const text = `${said}\n\nWhere: <${name}> at ${source ?? 'an element with no source line yet'}`;
-        // kept in the project, where the agent reads it (`plumber notes`), and copied too, to paste anywhere
+        // kept in the project, where the agent reads it (`plumber fix --notes`), and copied too, to paste anywhere
         const saved = await o.saveNote?.({ text: said, element: name, source: source ?? null, page: location.href }).then(() => true, () => false);
         try { await navigator.clipboard.writeText(text); } catch { ta.select(); document.execCommand?.('copy'); }
         if (saved) note.querySelector('.done b').textContent = 'Saved for your agent';

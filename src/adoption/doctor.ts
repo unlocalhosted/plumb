@@ -30,7 +30,7 @@ async function size(path: string): Promise<number> {
 }
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-/** Everything doctor knows: the old default output, now `plumber doctor --verbose`. */
+/** Everything doctor knows: the old default output, now `plumber --status --verbose`. */
 export async function doctorVerbose(root: string, configPath?: string): Promise<{ text: string; ok: boolean }> {
   const rows: Cell[][] = [];
   let ok = true;
@@ -47,7 +47,7 @@ export async function doctorVerbose(root: string, configPath?: string): Promise<
     line('Config', loaded.path !== null, loaded.path ? `${relative(root, loaded.path)} is valid` : 'no config', loaded.path ? 'No change needed.' : 'Run plumber init.', loaded.path !== null);
   } catch (error) {
     valid = false;
-    line('Config', false, userMessage(error), 'Fix the config, then run plumber doctor.');
+    line('Config', false, userMessage(error), 'Fix the config, then run plumber --status.');
   }
   try {
     const project = await discoverProject(root, config);
@@ -56,15 +56,15 @@ export async function doctorVerbose(root: string, configPath?: string): Promise<
     line('Tailwind', !problem, project.tailwind.entry ? version ?? 'not installed' : problem ? problem.split('\n')[0]! : 'not used', problem ? problem.split('\n').slice(1).join('\n') : 'No change needed.');
     line('CSS entry', true, project.tailwind.entry ? relative(root, project.tailwind.entry) : 'plain CSS from source files', 'No change needed.');
   } catch (error) {
-    line('Tailwind', false, 'version could not be checked', 'Fix the CSS entry and rerun plumber doctor.');
+    line('Tailwind', false, 'version could not be checked', 'Fix the CSS entry and rerun plumber --status.');
     line('CSS entry', false, `${config.css ? config.css + ': ' : ''}${userMessage(error)}`, 'Set css in plumber.config.ts to a readable entry file.');
   }
   try {
     const ledger = await readLedger(root);
-    if (!ledger.exists) line('Ledger', false, 'no .plumber/ledger.jsonl', configured ? 'Run plumber baseline.' : 'Run plumber init.', false);
+    if (!ledger.exists) line('Ledger', false, 'no .plumber/ledger.jsonl', configured ? 'Run plumber ledger --record.' : 'Run plumber init.', false);
     // a line the reader skips (broken, or from a newer React Plumber) is kept, never lost, but it must still be seen
-    else if (ledger.skipped) line('Ledger', false, `${count(ledger.skipped, 'line')} can't be read: ${ledger.notes[0] ?? ''}`.trim(), 'Repair .plumber/ledger.jsonl, then rerun plumber doctor.');
-    else if (!valid) line('Ledger', false, `${count(ledger.entries.length, 'entry', 'entries')} parsed; token and debt checks need a valid config`, 'Fix the config, then rerun plumber doctor.');
+    else if (ledger.skipped) line('Ledger', false, `${count(ledger.skipped, 'line')} can't be read: ${ledger.notes[0] ?? ''}`.trim(), 'Repair .plumber/ledger.jsonl, then rerun plumber --status.');
+    else if (!valid) line('Ledger', false, `${count(ledger.entries.length, 'entry', 'entries')} parsed; token and debt checks need a valid config`, 'Fix the config, then rerun plumber --status.');
     else {
       const report = await check({ root, ...(configPath === undefined ? {} : { config: configPath }) });
       checked = report;
@@ -73,9 +73,9 @@ export async function doctorVerbose(root: string, configPath?: string): Promise<
       const unaccepted = problems.some(finding => finding.rule === 'decisions/unaccepted');
       const noWhy = problems.some(finding => finding.rule === 'ledger/no-why');
       line('Ledger', !problems.length, `${count(ledger.entries.length, 'entry', 'entries')}, ${count(problems.length, 'issue')}`, problems.length ?
-        [noWhy && 'plumber accept <key> --why "reason" (record exception reasons).', unaccepted && 'plumber accept-decisions --why "reason" (review tokens first).', stale && 'plumber ledger --ratchet --prune (review removals first).'].filter(Boolean).join(' ') : 'No change needed.');
+        [noWhy && 'plumber ledger accept <key> --why "reason" (record exception reasons).', unaccepted && 'plumber ledger accept --decisions --why "reason" (review tokens first).', stale && 'plumber ledger --ratchet --prune (review removals first).'].filter(Boolean).join(' ') : 'No change needed.');
     }
-  } catch (error) { line('Ledger', false, userMessage(error), 'Repair .plumber/ledger.jsonl, then rerun plumber doctor.'); }
+  } catch (error) { line('Ledger', false, userMessage(error), 'Repair .plumber/ledger.jsonl, then rerun plumber --status.'); }
   const cache = cacheDirectory(root);
   try {
     const bytes = existsSync(cache) ? await size(cache) : 0;
@@ -105,7 +105,7 @@ export async function doctorVerbose(root: string, configPath?: string): Promise<
 }
 
 const oneCommand = (item: { fix: Requirement['fix'] }): string =>
-  item.fix?.kind === 'diff' ? 'plumber install --overlay --write' : !item.fix || item.fix.command === 'plumber doctor' ? 'plumber doctor --verbose' : item.fix.command;
+  item.fix?.kind === 'diff' ? 'plumber install --overlay --write' : !item.fix || item.fix.command === 'plumber --status' ? 'plumber --status --verbose' : item.fix.command;
 const plain = (text: string) => text.replaceAll('React Plumber', 'Plumber');
 
 /**
@@ -124,7 +124,7 @@ export async function doctor(root: string, configPath?: string): Promise<{ text:
     let tailwind: { version?: string | null; entry?: string | null } = {};
     try { const project = await discoverProject(root, (await loadConfig(root, configPath)).value); tailwind = { version: project.tailwind.version, entry: project.tailwind.entry }; } catch { /* the stack line leaves it out */ }
     text += row('✓', 'Reads your code', await stackLine(root, tailwind, false));
-  } else { ok = false; text += row('✗', 'Reads your code', `${plain(reads?.title ?? 'Styles couldn’t be checked')} → ${reads ? oneCommand(reads) : 'plumber doctor --verbose'}`); }
+  } else { ok = false; text += row('✗', 'Reads your code', `${plain(reads?.title ?? 'Styles couldn’t be checked')} → ${reads ? oneCommand(reads) : 'plumber --status --verbose'}`); }
 
   const hostRows = ['locate.host', 'locate.plugin', 'locate.order'].map(find).filter((item): item is Requirement => item !== undefined);
   const broken = hostRows.find(item => item.status === 'missing' || item.id === 'locate.host' && item.status === 'unknown'), unsure = hostRows.find(item => item.status === 'unknown');

@@ -148,7 +148,7 @@ test('a family with no tokens gets a proposed theme file first; the repeated val
   const asked = await fixture(t);
   await file(asked, 'src/styles.css', css);
   const unattended = run(asked, ['init']).stdout;
-  assert.match(unattended, /Left your theme as it is \(no terminal to ask\): spacing\. To add them: npx plumber propose --family spacing --write\./);
+  assert.match(unattended, /Left your theme as it is \(no terminal to ask\): spacing\. To add them: npx plumber system --propose --family spacing --write\./);
   assert.equal(await readFile(join(asked, 'src/styles.css'), 'utf8'), css);
   // the step it names writes them
   assert.match(run(asked, ['propose', '--family', 'spacing', '--write']).stdout, /src\/theme\.css/);
@@ -245,12 +245,12 @@ test('doctor detects accepted token changes and exception reasons needing repair
   const css = await readFile(join(directory, 'src/styles.css'), 'utf8');
   await file(directory, 'src/styles.css', css.replace('8px', '9px'));
   let output = run(directory, ['doctor', '--verbose'], 1).stdout;
-  assert.match(output, /fix Ledger:.*plumber accept-decisions/);
+  assert.match(output, /fix Ledger:.*plumber ledger accept --decisions/);
   const ledger = await entries(directory);
   ledger.push({ key: 'handwritten', kind: 'exception' });
   await file(directory, '.plumber/ledger.jsonl', ledger.map(JSON.stringify).join('\n') + '\n');
   output = run(directory, ['doctor', '--verbose'], 1).stdout;
-  assert.match(output, /plumber accept <key> --why/);
+  assert.match(output, /plumber ledger accept <key> --why/);
 });
 
 test('doctor reports unsupported Tailwind, missing CSS entry and unusable cache separately', async t => {

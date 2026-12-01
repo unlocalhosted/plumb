@@ -1,4 +1,4 @@
-// plumber craft --record-probe: the submenu probe leaves frames of the page and its own clock (probe.json) in a folder.
+// plumber check --page --record-probe: the submenu probe leaves frames of the page and its own clock (probe.json) in a folder.
 // The real CLI, a real Vite server with the plugin, real Chromium, a hand-rolled menu whose submenu closes on the way.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

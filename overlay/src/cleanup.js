@@ -6,7 +6,7 @@
  *
  *  stepper   the four passes along the top, each with this page's count; the one in hand, the ones done (✓), the
  *            ones skipped (struck through); passes not built yet say so and are skipped
- *  text      the project's text styles (POST system, scope "project": one ladder from every page, `plumber census`),
+ *  text      the project's text styles (POST system, scope "project": one ladder from every page, `plumber system --url`),
  *            this page's places in each, the ones that change and by how much; distinct sizes before → after, on
  *            this page and on the site; Apply writes the theme's styles once and swaps only this page's places
  *  preview   the panel shrinks to one line, the page is drawn in the styles (typesystem.js StylePreview), held Space
@@ -522,7 +522,7 @@ export class Cleanup {
     if (s === 'reading') return `<div class="body"><div class="sub" role="status">${esc(this.#words.reading)}</div></div>`;
     if (s === 'noCensus') return `<div class="body"><div class="head">${esc(W.noCensus)}</div><div class="sub">${esc(W.noCensusWhy)}</div>`
       + (this.#site?.running ? `<div class="sub" role="status">${esc(W.siteReading(this.#site.read, this.#site.route))}</div>` : this.#site?.error ? `<div class="sub">${esc(W.siteFailed)} ${esc(this.#site.error)}</div>` : '')
-      + `<div class="cmd"><code>plumber census --url ${esc(this.#host.url?.() ?? location.origin + '/')}</code><button type="button" class="cu-btn quiet" data-cu="copy">${esc(W.copy)}</button></div></div>${acts(`<button type="button" class="cu-btn" data-cu="site"${this.#site?.running ? ' aria-busy="true"' : ''}>${esc(this.#site?.running ? W.siteBusy : W.readSite)}</button><button type="button" class="cu-btn quiet" data-cu="retry">${esc(W.retry)}</button><span class="grow"></span>${close}`)}`;
+      + `<div class="cmd"><code>plumber system --url ${esc(this.#host.url?.() ?? location.origin + '/')}</code><button type="button" class="cu-btn quiet" data-cu="copy">${esc(W.copy)}</button></div></div>${acts(`<button type="button" class="cu-btn" data-cu="site"${this.#site?.running ? ' aria-busy="true"' : ''}>${esc(this.#site?.running ? W.siteBusy : W.readSite)}</button><button type="button" class="cu-btn quiet" data-cu="retry">${esc(W.retry)}</button><span class="grow"></span>${close}`)}`;
     if (s === 'error') return `<div class="body"><div class="head">${esc(this.#words.couldNot)}</div><div class="error">${esc(this.#err ?? '')}</div></div>${acts(`<button type="button" class="cu-btn" data-cu="retry">${esc(W.retry)}</button><span class="grow"></span>${close}`)}`;
     if (s === 'writing') return `<div class="body"><div class="sub" role="status">${esc(W.writing(this.#moves()))}</div></div>`;
     if (s === 'done' && this.#pass === 0) {

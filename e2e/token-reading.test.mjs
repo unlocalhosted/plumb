@@ -84,7 +84,7 @@ test('a colour named --text-primary is read as a colour, and says why', async (t
   assert.equal(tokens.find(d => d.name === '--text-sm').family, 'type');
 });
 
-test('plumber decisions says how each token was read', async (t) => {
+test('plumber system says how each token was read', async (t) => {
   const project = await fixture(t, app(':root { --space-1: 4px; --space-2: 8px; --radius-md: 12px; }\n', '.card { gap: var(--space-1); border-radius: var(--radius-md); }\n'));
   const text = (await run(project, ['decisions'])).stdout;
   assert.match(text, /read as spacing: its name says spacing/);

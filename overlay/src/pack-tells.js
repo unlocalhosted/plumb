@@ -92,7 +92,7 @@ export function boundInSource(text, line, column = 1) {
 
 // The meaning test, for subtitle-echo (U3): whether the line under a heading says anything the heading does not. The
 // page finds the pair; a sentence-embedding model (all-MiniLM-L6-v2, unit vectors, so similarity is a dot product)
-// scores it, asked of the dev server (POST /__plumb/meaning, src/meaning.ts), so the overlay and `plumber craft`
+// scores it, asked of the dev server (POST /__plumb/meaning, src/meaning.ts), so the overlay and `plumber check --page`
 // read it alike. A line with a specific in it (a number, a date, a price, a code in
 // capitals) adds a fact and is kept without asking. Otherwise it is said when it is close to the heading, or loosely
 // close and close to stock product copy. Set on 24 hand-labelled pairs and checked on 24 held out

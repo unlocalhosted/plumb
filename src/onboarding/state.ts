@@ -262,7 +262,7 @@ async function stateOf(options: StateOptions): Promise<ProjectState> {
       const listed = apps.map(app => ({ path: app.path, kind: app.kind }));
       const names = listed.map(app => app.path);
       return blocked('workspace', `${count(listed.length, 'app')}${names.length ? `: ${names.join(', ')}` : ''}. Run in one: --root ${names[0] ?? 'path/to/app'}.`,
-        `plumber state --root ${names[0] ?? 'path/to/app'}`, empty({ apps: listed }), ['split'], [{ about: 'Apps in this workspace', files: names }]);
+        `plumber system --state --root ${names[0] ?? 'path/to/app'}`, empty({ apps: listed }), ['split'], [{ about: 'Apps in this workspace', files: names }]);
     }
   }
   const loaded = await loadConfig(root, options.config);
@@ -430,7 +430,7 @@ const flagWords: Record<Flag, string> = { conflicting: 'tokens defined twice', '
 export const describeState = (state: Pick<ProjectState, 'rung' | 'kind' | 'flags'>): string =>
   [stageWords[state.rung], kindWords[state.kind] ?? state.kind, ...state.flags.map(flag => flagWords[flag] ?? flag)].join(' · ');
 
-/** The human output of `plumber state`: the sentence, then the numbers that back it. */
+/** The human output of `plumber system --state`: the sentence, then the numbers that back it. */
 export function formatState(state: ProjectState, table: (rows: string[][]) => string[]): string {
   // One summary: the sentence. The short label is for one-line places (the check header, the overlay).
   const lines = [state.sentence];

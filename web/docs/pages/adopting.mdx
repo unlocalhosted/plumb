@@ -51,7 +51,7 @@ From here, `plumber check` passes until someone adds a new error.
 `init` marks the token sources it found as inferred. Go through them with whoever owns the design system. Check that the sources are right and that the tokens have [reasons](/docs/decisions). Then accept them:
 
 ```sh
-npx plumber accept-decisions
+npx plumber ledger accept --decisions
 ```
 
 ## 4. Check new work
@@ -74,15 +74,15 @@ npx plumber ledger --prune     # drop entries for drift and tokens that are gone
 
 ## Limits on the ledger
 
-- **Debt can’t grow by accident.** `plumber baseline` refuses to record more debt than you had, unless you pass `--force` after a review:
+- **Debt can’t grow by accident.** `plumber ledger --record` refuses to record more debt than you had, unless you pass `--force` after a review:
 
   ```text
-  ✗ Baseline refuses debt growth (1 key); fix new findings or use plumber baseline --force after review.
+  ✗ Baseline refuses debt growth (1 key); fix new findings or use plumber ledger --record --force after review.
   ```
 
-- **An exception needs a reason**, and in CI an approver: `npx plumber accept --rule <rule> --site <file:line> --why "…"`.
+- **An exception needs a reason**, and in CI an approver: `npx plumber ledger accept --rule <rule> --site <file:line> --why "…"`.
 - **Agent hooks use `--strict-ledger`**, which fails a change that adds an exception or a token or raises debt.
 
 <Callout kind="note" title="If you already have a config">
-Run `npx plumber baseline`. It records today’s findings as debt and leaves your config as it is.
+Run `npx plumber ledger --record`. It records today’s findings as debt and leaves your config as it is.
 </Callout>

@@ -234,7 +234,7 @@ export function findingContext(findings: Finding[], path: (file: string) => stri
   const first = actionable.find(finding => finding.sites.some(site => (!site.ledger || site.ledger.status === 'new') && site.inScope !== false)) ?? actionable[0];
   if (accept && first) {
     const site = first.sites.find(site => (!site.ledger || site.ledger.status === 'new') && site.inScope !== false) ?? first.sites[0]!;
-    const command = printed(`plumber accept --rule ${first.rule} --site ${JSON.stringify(`${path(site.file)}:${site.line}`)} --why "…"`);
+    const command = printed(`plumber ledger accept --rule ${first.rule} --site ${JSON.stringify(`${path(site.file)}:${site.line}`)} --why "…"`);
     // Shell continuations keep the example copyable at narrow terminal widths.
     const parts = command.match(/(?:"[^"]*"|\S)+/g) ?? [];
     let line = 'Intended?  ';

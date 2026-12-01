@@ -11,7 +11,7 @@
 //   a page already on its system offers nothing
 //   the site's icons are served over HTTP, every route
 // The renderer has the shape of crafting-ui's `Icon` (its classes joined in a template literal, as there) (20 grid, stroke 1.5, square caps, size-5). Real Vite, React,
-// Tailwind, the real CLI (`plumber census`) and Chromium.
+// Tailwind, the real CLI (`plumber system --url`) and Chromium.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

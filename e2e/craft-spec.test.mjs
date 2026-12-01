@@ -48,7 +48,7 @@ const TUNED = `export default {
 };
 `;
 
-test('plumber spec: without a config it is the standard; every value says so', { timeout: 60000 }, async (t) => {
+test('plumber system --spec: without a config it is the standard; every value says so', { timeout: 60000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
   const root = await fixture(t);
   const text = await plumber(['spec'], root);
@@ -72,7 +72,7 @@ test('plumber spec: without a config it is the standard; every value says so', {
   assert.match(spec.tokens.hash, /^[a-f0-9]+$/);
 });
 
-test('plumber spec: a project config tunes values, presets sit under them, rules go off or change tier, and each line names its source', { timeout: 60000 }, async (t) => {
+test('plumber system --spec: a project config tunes values, presets sit under them, rules go off or change tier, and each line names its source', { timeout: 60000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
   const root = await fixture(t, { config: TUNED });
   const text = await plumber(['spec'], root);
@@ -99,7 +99,7 @@ test('plumber spec: a project config tunes values, presets sit under them, rules
   assert.match(unknown.stderr, /Unknown craft rule craft\/measurr/);
 });
 
-test('plumber spec: a wrong config says what to set, where, and what it could have meant', { timeout: 60000 }, async (t) => {
+test('plumber system --spec: a wrong config says what to set, where, and what it could have meant', { timeout: 60000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
   const cases = [
     [`export default { craft: { values: { legibility: { measure: { max: '70' } } } } };`, /Set craft\.values\.legibility\.measure\.max to a number\./],
@@ -118,7 +118,7 @@ test('plumber spec: a wrong config says what to set, where, and what it could ha
   }
 });
 
-test('the page judges against the project’s spec: the overlay asks the server, and plumber craft --json says which standard it used', { timeout: 240000 }, async (t) => {
+test('the page judges against the project’s spec: the overlay asks the server, and plumber check --page --json says which standard it used', { timeout: 240000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
   const root = await fixture(t, { config: TUNED, app: `export function App() { return <main className="p-s4 text-body text-ink">Plain</main>; }\n` });
   const url = await serve(t, root);

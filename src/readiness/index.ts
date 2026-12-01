@@ -41,7 +41,7 @@ export interface ReadinessReport {
   schemaVersion: 1;
   /** Whether the running host stamps JSX: true, false through the internal switch, absent when no host is running. */
   stamping?: boolean;
-  /** The project facts (experimental for one release): the same object `plumber state --json` prints as `facts`. */
+  /** The project facts (experimental for one release): the same object `plumber system --state --json` prints as `facts`. */
   project: PublicFacts;
   capabilities: { id: Capability; label: string; status: 'full' | 'degraded' | 'off' | 'unknown'; requirements: string[]; available?: boolean }[];
   requirements: Requirement[];
@@ -137,9 +137,9 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   const support = supportSummary(facts.styling.value, facts.libraries.value);
   for (const item of [...support.skipped, ...support.partial]) {
     add(`read.${facts.libraries.value?.includes(item) ? 'library' : 'styling'}.${item.id}`, 'read', item.support === 'partial' ? 'ok' : 'missing', `${item.support === 'partial' ? 'Partly judged' : 'Not judged'}: ${describeDetected(item)}`,
-      item.evidence, `${item.skipped ?? item.label} ${item.support === 'partial' ? 'is' : 'are'} not checked.`, step(item.next ?? 'nothing to do; plumb skips it', 'plumber doctor'));
+      item.evidence, `${item.skipped ?? item.label} ${item.support === 'partial' ? 'is' : 'are'} not checked.`, step(item.next ?? 'nothing to do; plumb skips it', 'plumber --status'));
   }
-  if (!requirements.some(item => item.id === 'read.styles')) add('read.styles', 'read', 'unknown', 'Styles couldn’t be checked', configEvidence, 'Nothing can be checked.', step(`Fix the CSS entry and the errors in ${configFile}, then run plumber doctor.`, 'plumber doctor'));
+  if (!requirements.some(item => item.id === 'read.styles')) add('read.styles', 'read', 'unknown', 'Styles couldn’t be checked', configEvidence, 'Nothing can be checked.', step(`Fix the CSS entry and the errors in ${configFile}, then run plumber --status.`, 'plumber --status'));
   for (const family of ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'z'] as JudgedFamily[]) {
     const token = report ? projectDecision(report, family) : undefined;
     // The same gaps `plumber` counts (setupGapFamilies): one definition, so the counts agree.
@@ -151,14 +151,14 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
     add(`read.tokens.${family}`, 'read', report ? gap ? 'missing' : 'ok' : 'unknown',
       !report ? `${family} tokens couldn’t be checked` : gap ? `Add ${words} to your theme` : token ? `${family} tokens are ready` : `${family}: nothing to check`,
       // the command does what the step says: it builds the family's steps from the values the code uses and writes
-      // them into the theme as a proposal (plumber doctor only diagnoses)
-      evidence, `Without them, ${words} can’t be checked against your theme.`, step(`Build ${words} from the values your code already uses and write them into your theme as a proposal, to keep, rename or delete. Or point decisions.${family}.from in ${configFile} at where they live.`, `plumber propose --family ${family} --write`));
+      // them into the theme as a proposal (plumber --status only diagnoses)
+      evidence, `Without them, ${words} can’t be checked against your theme.`, step(`Build ${words} from the values your code already uses and write them into your theme as a proposal, to keep, rename or delete. Or point decisions.${family}.from in ${configFile} at where they live.`, `plumber system --propose --family ${family} --write`));
   }
   let baseline: Status = 'unknown', ledgerText = 'The record of today’s problems couldn’t be read';
   try { const ledger = await readLedger(root); baseline = ledger.exists ? 'ok' : 'missing'; ledgerText = ledger.exists ? 'Today’s problems are recorded' : 'Start from today’s problems'; } catch (error) { ledgerText = userMessage(error); }
   add('remember.baseline', 'remember', baseline, ledgerText, [{ file: relative(root, statePath(root, 'ledger.jsonl')), line: 1, text: baseline === 'ok' ? 'The record of today’s problems' : 'No record of today’s problems yet' }],
     'Every problem counts as new, so CI fails on all of them. Record today’s once you’ve looked them over, and only new ones fail.',
-    baseline === 'unknown' ? step(`Fix ${relative(root, statePath(root, 'ledger.jsonl'))}, then run plumber doctor.`, 'plumber doctor') : config ? step('Look over today’s problems, then record them.', 'plumber baseline')
+    baseline === 'unknown' ? step(`Fix ${relative(root, statePath(root, 'ledger.jsonl'))}, then run plumber --status.`, 'plumber --status') : config ? step('Look over today’s problems, then record them.', 'plumber ledger --record')
       // with no config, the page plumber opens records them along with the rules: one first step, the same everywhere
       : onboardingPage() ? step('Run this, answer four questions on the page it opens, and press Set it up: it records them with your rules. (plumber init asks the same in the terminal.)', 'plumber')
         : step('Run this and answer its questions: it writes your rules and records today’s problems with them.', 'plumber init'),
@@ -171,7 +171,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   // no config at all: the first step is choosing your rules, on the page plumber opens (the onboarding), not a speed-up
   add('fast.config', 'fast', configError || cacheUnknown ? 'unknown' : eligible ? 'ok' : 'missing', eligible ? 'Checks reuse the last result' : config ? 'Make checks faster' : 'Choose your rules', configEvidence,
     config ? 'Without a config file, every check starts from scratch.' : 'Without them, Plumber can’t tell a choice from a slip, and every check reads your app from scratch.',
-    config ? step(plain ? 'Take executable presets and CSS plugins out of the config, or accept the slower checks.' : `Export plain data from ${configFile}: no imports, calls or functions.`, 'plumber doctor')
+    config ? step(plain ? 'Take executable presets and CSS plugins out of the config, or accept the slower checks.' : `Export plain data from ${configFile}: no imports, calls or functions.`, 'plumber --status')
       : onboardingPage() ? step('Run this, answer four questions on the page it opens, and press Set it up: your answers become your rules, and today’s problems are recorded with them. (plumber init asks the same in the terminal.)', 'plumber')
         : step('Run this and answer its questions about your spacing, colours, text and corners: your answers become your rules, and today’s problems are recorded with them.', 'plumber init'));
 
@@ -181,7 +181,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   // a place only where there is one: with no dev server config found, package.json:1 pointed at a file that holds none
   // of it (U21, 2026-11-20)
   const evidence = (key: string, text: string): Evidence[] => host ? [{ file: hostFile, line: host.source.slice(0, host.offsets[key] ?? 0).split('\n').length, text }] : [];
-  const manual = (instruction: string) => step(`${instruction} Check ${host ? hostFile : 'your dev server config'}, then run plumber doctor.`, 'plumber doctor');
+  const manual = (instruction: string) => step(`${instruction} Check ${host ? hostFile : 'your dev server config'}, then run plumber --status.`, 'plumber --status');
   const configFix = async (id: string, fallback: Fix): Promise<Fix> => {
     const after = host?.changes[id];
     if (!host || !after || after === host.source) return fallback;
@@ -197,7 +197,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   const observed = await options.sourceEvidence?.() ?? [];
   const selected = loaded ? new Set(await projectSourceFiles(root, loaded.value).catch(() => [])) : new Set<string>();
   const unchecked = observed.filter(file => !selected.has(file));
-  let sourceFix: Fix = step(`Add the shared files to source in ${configFile}, inside the repository or workspace root.`, 'plumber doctor');
+  let sourceFix: Fix = step(`Add the shared files to source in ${configFile}, inside the repository or workspace root.`, 'plumber --status');
   if (config && unchecked.length) try {
     await ownConfig(root, config);
     const change = await sourceChange(options, config);
@@ -235,7 +235,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
     const state = checks.some(item => item.status === 'missing') ? 'missing' : checks.some(item => item.status === 'unknown') ? 'unknown' : 'ok';
     const blocked = state === 'ok' ? undefined : checks.find(item => item.status === state);
     const cause = blocked?.cause ?? blocked?.id;
-    add(id, capability, state, title, blocked?.evidence ?? evidence('plugin', title), loses, step(`Fix the ${labels[prefix]} steps first.`, cause ? `plumber fix ${cause}` : 'plumber doctor'), { derived: true, ...(cause ? { cause } : {}) });
+    add(id, capability, state, title, blocked?.evidence ?? evidence('plugin', title), loses, step(`Fix the ${labels[prefix]} steps first.`, cause ? `plumber fix ${cause}` : 'plumber --status'), { derived: true, ...(cause ? { cause } : {}) });
   };
   dependency('preview.locate', 'preview', 'locate', 'Preview needs places in your code', 'Tokens can’t be previewed on the selected element.');
   dependency('write.locate', 'write', 'locate', 'Applying changes needs places in your code', 'Changes can’t be applied to the selected element safely.');
@@ -244,7 +244,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   const manager = packageManager(root);
   const refreshStep = installedRefresh(join(root, 'package.json'))
     ? manual('Add the installed React Fast Refresh plugin right after plumb().')
-    : step('Install the React Fast Refresh plugin, then run plumber doctor again to see the config change.', `${manager} ${manager === 'npm' ? 'install' : 'add'} -D @vitejs/plugin-react`);
+    : step('Install the React Fast Refresh plugin, then run plumber --status again to see the config change.', `${manager} ${manager === 'npm' ? 'install' : 'add'} -D @vitejs/plugin-react`);
   add('write.refresh', 'write', status(refresh), refresh ? 'React Fast Refresh is set up' : 'React Fast Refresh is not set up', evidence('plugin', 'React Fast Refresh plugin'),
     'Every applied change reloads the whole page and loses its state, instead of swapping the component in place.', await configFix('write.refresh', refreshStep));
   const hmr = runtime?.hmr ?? host?.hmr;
@@ -264,13 +264,13 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   dependency('system.blueprint', 'system', 'blueprint', 'The system panel needs Blueprint', 'The system panel can’t connect tokens to the page.');
   const presets = report?.presets ?? loaded?.presets ?? [];
   add('system.preset', 'system', loaded ? presets.length ? 'ok' : 'missing' : 'unknown', presets.length ? 'A preset is selected' : 'No preset is selected', [{ file: configFile, line: presetLine, text: presets.length ? presets.map(item => item.name).join(', ') : 'No loaded preset' }],
-    'The system panel has no preset to review or fill.', step('Choose a preset in your React Plumber config.', 'plumber presets'));
+    'The system panel has no preset to review or fill.', step('Choose a preset in your React Plumber config.', 'plumber system --presets'));
   // Where the project starts: the sentence the CLI header, doctor and the first-open card share (docs/briefs/onboarding.md section 5).
   let started: Awaited<ReturnType<typeof readState>> | undefined;
   if (report) try { started = await readState({ root, ...(options.config ? { config: options.config } : {}), report }); } catch { /* An unreadable state is unknown, not a failure of readiness. */ }
   add('system.state', 'system', started ? 'ok' : 'unknown', started?.sentence ?? 'The project state could not be read',
     [{ file: started?.numbers.tailwind.entry ?? 'package.json', line: 1, text: started ? describeState(started) : 'No state' }],
-    'The system panel can’t say where this project starts.', step('Run plumber doctor to see what stops the project being read.', 'plumber doctor'));
+    'The system panel can’t say where this project starts.', step('Run plumber --status to see what stops the project being read.', 'plumber --status'));
   // Only a live host can show these; from the CLI they read `unknown` (verify in dev), never degraded.
   const runtimeOnly = new Set(['locate.react-dev', 'write.watcher']);
   // each step's command as this project runs it (`pnpm exec plumber init`): the setup panel's Copy gives it to a shell
@@ -294,7 +294,7 @@ export async function applyReadinessFix(options: ReadinessOptions, request: { id
   applying.add(root);
   try {
     const report = await readiness(options), requirement = report.requirements.find(item => item.id === request.id), fix = requirement?.fix;
-    if (!fix || fix.kind !== 'diff') throw new UsageError('This requirement has no applicable diff. Follow its step, then run plumber doctor.');
+    if (!fix || fix.kind !== 'diff') throw new UsageError('This requirement has no applicable diff. Follow its step, then run plumber --status.');
     if (fix.hash !== request.hash) throw new UsageError('Config changed since the diff was shown. Read readiness again.');
     const file = resolve(root, fix.file);
     await ownConfig(root, file);

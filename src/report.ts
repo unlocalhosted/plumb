@@ -88,7 +88,7 @@ export interface Finding {
   /** Where the rule is read about (craft findings only): the rules reference's entry for it. */
   docs?: string;
   /** A page check's fix that plumber writes itself (craft findings only): the classes the element loses and gains,
-   * taken with `plumber apply <key>` the way the fix bar takes it. */
+   * taken with `plumber fix <key>` the way the fix bar takes it. */
   apply?: { key: string; from: string; to: string; why?: string; at?: { file: string; line: number; column: number };
     /** the other places the same fix is written, each with its own classes: one apply, one undo */
     more?: { file: string; line: number; column: number; from: string; to: string; chain?: { file: string; line: number; column: number }[] }[] };

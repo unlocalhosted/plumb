@@ -1,4 +1,4 @@
-// `plumber doctor` is three lines: can it read your code, does it show on your page, does it guard new code. Each is a
+// `plumber --status` is three lines: can it read your code, does it show on your page, does it guard new code. Each is a
 // tick, a cross with the one command that fixes it, or a dash. The old detail is `doctor --verbose`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -63,5 +63,5 @@ test('doctor --verbose keeps the whole detail; --json is still refused', { timeo
   assert.equal(verbose.code, 1, 'its exit status is what it was: this app has no plugin and no baseline yet');
   const json = run(['doctor', '--json', '--root', root]);
   assert.equal(json.code, 2);
-  assert.match(json.stderr, /plumber doctor prints text; remove --json/);
+  assert.match(json.stderr, /plumber --status prints text; remove --json/);
 });

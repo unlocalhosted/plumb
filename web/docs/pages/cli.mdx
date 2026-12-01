@@ -2,32 +2,26 @@
 
 | Command | What it does |
 | --- | --- |
-| `plumber` | A few lines about your project, and the next step. |
-| `plumber init` | Asks for your rules, writes the config and records the baseline. |
-| `plumber check` | The report. Once set up, new errors fail. |
-| `plumber doctor` | What is set up, and the command for what isn’t. |
-| `plumber decisions` | Your tokens, where each came from and its reason. |
-| `plumber habits` | Every habit, how often it would break and whether it is on. |
-| `plumber state` | Where your project starts: no system, part of one or a whole one. |
-| `plumber propose` | Tokens drafted from the values your code already uses. |
-| `plumber try` | Judges a snippet from standard input without touching a file. |
-| `plumber baseline` | Records today’s findings as debt. |
-| `plumber accept` | Records an exception, with its reason. |
-| `plumber accept-decisions` | Accepts your current tokens. |
-| `plumber ledger` | Lowers or prunes recorded debt. |
-| `plumber install` | Adds the overlay, the GitHub Action, agent instructions or hooks. |
-| `plumber agent-docs` | Writes `PLUMBER.md` for agents. |
-| `plumber craft` | Runs the page checks in a headless browser. |
+| `plumber` | A page about your project, or with `--yes` it sets up here. `--status` shows what is set up and the command for what isn’t. |
+| `plumber init` | Asks for your rules, writes the config and records today’s state. |
+| `plumber install` | Adds the overlay, the GitHub Action, agent instructions or hooks. `--docs` writes `PLUMBER.md` for agents. |
+| `plumber check` | The report on your code. Once set up, new problems fail. `--page` checks the running page, `--stdin` a snippet, `--trend` records how the numbers move. |
+| `plumber why` | One finding, rule, file or line explained: what is declared there, which tokens fit, what is recorded. |
+| `plumber system` | Your tokens, where each came from and its reason. `--habits`, `--state`, `--propose`, `--spec`, `--compare <file>` and `--url` show the rest of your system. |
+| `plumber ledger` | What is recorded as known. `--record` saves today’s state; `accept` records an exception with its reason, `accept --decisions` your current tokens. |
+| `plumber fix` | Takes a fix the report offers, the way the fix bar does. `--undo` takes it back; `--notes` lists the notes the person left on the page. |
 | `plumber shape` | Reads one page’s layout: what it keeps, what misses it, how busy it is. |
+
+The older commands (`doctor`, `decisions`, `craft`, `apply`, `baseline` and the rest) still run, so scripts and CI written with them keep working.
 
 Exit codes are 0 for OK, 1 for failing findings and 2 for a usage or config error.
 
-## plumber craft
+## plumber check --page
 
-`plumber craft` checks the page as it renders. It opens each route of a running dev server in headless Chromium, reads the elements on it, and prints each finding at the line of JSX that made it. It also tries other widths and states, such as dark mode, hover, press and the keyboard.
+`plumber check --page` checks the page as it renders. It opens each route of a running dev server in headless Chromium, reads the elements on it, and prints each finding at the line of JSX that made it. It also tries other widths and states, such as dark mode, hover, press and the keyboard.
 
 ```sh
-npx plumber craft --url http://localhost:5173/ --routes / /settings --sarif craft.sarif
+npx plumber check --url http://localhost:5173/ --routes / /settings --sarif craft.sarif
 ```
 
 - `--url <address>` is your dev server, with Plumber’s overlay set up.
@@ -62,4 +56,4 @@ npx plumber shape --url http://localhost:5173/ settings --narrow 390
 - `--json` prints the reading as JSON.
 - `--timeout <ms>` limits the page’s load. The default is 60000.
 
-Each miss says how many bits it adds to describing the page and how likely it is a slip. Where one declaration puts it right, the miss names it: the property, its value now, the value that fixes it, and the rule that wrote it. A miss is something to look at and does not fail the run: the command exits 0 whatever it finds. It exits 2 when nothing is drawn at the address. It needs Playwright, like `plumber craft`.
+Each miss says how many bits it adds to describing the page and how likely it is a slip. Where one declaration puts it right, the miss names it: the property, its value now, the value that fixes it, and the rule that wrote it. A miss is something to look at and does not fail the run: the command exits 0 whatever it finds. It exits 2 when nothing is drawn at the address. It needs Playwright, like `plumber check --page`.

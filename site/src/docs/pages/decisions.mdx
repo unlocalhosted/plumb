@@ -43,9 +43,9 @@ Adding your own `--radius-lg` doesn't remove Tailwind's other radii. Reset a nam
 ## See what Plumber read
 
 ```sh
-npx plumber decisions                    # every token, its value, origin and reason
-npx plumber decisions --family spacing   # one family
-npx plumber decisions --json             # the same, for scripts
+npx plumber system                    # every token, its value, origin and reason
+npx plumber system --family spacing   # one family
+npx plumber system --json             # the same, for scripts
 ```
 
 A token listed with `why: (none)` has no reason yet.
@@ -55,7 +55,7 @@ A token listed with `why: (none)` has no reason yet.
 Once your project has a ledger, a new token, or a changed value, is an error in `plumber check` until someone accepts it:
 
 ```sh
-npx plumber accept-decisions
+npx plumber ledger accept --decisions
 ```
 
 That records the current decisions in the ledger, so a change to your scale is reviewed like any other change. Editing only a reason doesn't need it. A token that disappears is a warning; after reviewing the removal, `npx plumber ledger --prune` clears it.

@@ -1,5 +1,5 @@
 // Styling systems and component libraries are detected with evidence and a support level, through the real CLI
-// (`plumber state --json` → facts). Detection only: finding a system plumb cannot judge never fails the run.
+// (`plumber system --state --json` → facts). Detection only: finding a system plumb cannot judge never fails the run.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { detected, find, fixture, json, put, run } from './helpers/layouts.mjs';

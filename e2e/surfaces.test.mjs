@@ -147,7 +147,7 @@ test('agent never announces 0 new while strict config or unaccepted decisions fa
   await writeFile(css, (await readFile(css, 'utf8')).replace('--spacing: 1px;', '--spacing: 1px; --spacing-step-large: 12px;'));
   const decisionOutput = run(directory, ['--changed', '--agent'], 1).stdout;
   assert.doesNotMatch(decisionOutput, /^0 new/); assert.match(decisionOutput, /decisions\/unaccepted/);
-  assert.doesNotMatch(decisionOutput, /Edit: Run plumber accept-decisions/);
+  assert.doesNotMatch(decisionOutput, /Edit: Run plumber ledger accept --decisions/);
 });
 
 test('agent-docs derives whys from decisions, enabled habits and shared loop; absent ownership works', async t => {

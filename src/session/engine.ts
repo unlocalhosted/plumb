@@ -1193,7 +1193,7 @@ export class Session extends EventEmitter {
     return { text, location, site, decisions, unit };
   }
   /**
-   * Keep it: each site accepted as an exception in the ledger, exactly as `plumber accept --rule <rule> --site
+   * Keep it: each site accepted as an exception in the ledger, exactly as `plumber ledger accept --rule <rule> --site
    * <file:line> --why "…"` does (a ledger that does not exist yet is created the same way, with the current decisions).
    * The next read reports those sites as exceptions. The ledger lives under .plumber, which the write history never
    * touches, so this has no undo: `plumber ledger` and a text editor do.
@@ -1494,7 +1494,7 @@ export class Session extends EventEmitter {
     if (scope === 'project') {
       // one ladder for the project: every route's text as last measured, the page's own (fresher) entries over it
       const kept = await projectCensus(this.root);
-      if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber census --url <your dev server>', 'no-census');
+      if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber system --url <your dev server>', 'no-census');
       // the page's own census replaces what was kept for its route, nothing else: a header drawn on forty routes keeps
       // its other thirty-nine readings, so the ladder is the same whichever page asks
       census = [...kept.entries.filter(e => !route || (e as { route?: string }).route !== route), ...(Array.isArray(census) && route ? census : [])];
@@ -1872,13 +1872,13 @@ export class Session extends EventEmitter {
     const results: TokensResult['results'] = tokens.map(token => ({ name: String(token?.name), ok: true, written: false }));
     const refuse = (index: number, error: unknown) => { results[index] = { name: results[index]!.name, ok: false, written: false, error: error instanceof UsageError ? error.message : errorMessage(error) }; };
     for (const [index, token] of tokens.entries()) { try { if (typeof token?.name !== 'string' || typeof token?.value !== 'string') throw new UsageError('A token write requires file, hash, name and value.'); checkToken(token.name, token.value, token.why); } catch (error) { refuse(index, error); } }
-    // the server says where tokens go and whether they may be made (plumber spec): the client only repeats it
+    // the server says where tokens go and whether they may be made (plumber system --spec): the client only repeats it
     const spec = await this.request<ProjectSpec>('spec');
     if (spec.tokens.create === false) throw new UsageError('Your config forbids new tokens (craft.tokens.create). Add it to your theme by hand.');
     if (!spec.tokens.file || file.replaceAll('\\', '/') !== spec.tokens.file) throw new UsageError(`Tokens go in ${spec.tokens.file ?? 'your theme file'}, not ${file}.`);
     const path = this.file(file), shape = spec.tokens.shape ?? 'theme';
     return this.serialize(async (): Promise<TokensResult> => {
-      if (spec.tokens.new) throw new UsageError(`Create ${spec.tokens.file} first (plumber propose --write makes it), then add tokens to it.`);
+      if (spec.tokens.new) throw new UsageError(`Create ${spec.tokens.file} first (plumber system --propose --write makes it), then add tokens to it.`);
       if (!/\.css$/.test(path)) throw new UsageError('Tokens are written to a stylesheet.');
       const current = await this.readForWrite(path), before = current.text;
       if (current.hash !== hash) throw stale();
@@ -2223,15 +2223,15 @@ export class Session extends EventEmitter {
    * (the page works out its rhythm with overlay/src/stacks.js rhythmOf, the same reader that measured them). */
   async rhythm(): Promise<{ distances: number[]; gaps: { d: number; em: number | null }[]; routes: number }> {
     const kept = await projectCensus(this.root);
-    if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber census --url <your dev server>', 'no-census');
+    if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber system --url <your dev server>', 'no-census');
     return { distances: kept.gaps.map(gap => gap.d), gaps: kept.gaps.map(gap => ({ d: gap.d, em: gap.em ?? null })), routes: kept.census.routes.length };
   }
   /** The site's colours as the census read them: every place's text, background and border colour (composited over its
    * ground, in oklab) with the class that sets it and the route, on every route (overlay/src/colours.js reads them). */
   async palette(): Promise<{ colours: { prop: 'text' | 'bg' | 'border'; oklab: [number, number, number]; cls: string | null; data?: boolean; route: string }[]; routes: number }> {
     const kept = await projectCensus(this.root);
-    if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber census --url <your dev server>', 'no-census');
-    if (!kept.colours) throw new UsageError('The census was taken before colours were read.\n  → plumber census --url <your dev server>', 'no-census');
+    if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber system --url <your dev server>', 'no-census');
+    if (!kept.colours) throw new UsageError('The census was taken before colours were read.\n  → plumber system --url <your dev server>', 'no-census');
     return { colours: kept.colours.map(row => ({ prop: row.prop, oklab: row.oklab, cls: row.cls, ...(row.data ? { data: true } : {}), route: row.route ?? '' })), routes: kept.census.routes.length };
   }
   /** Colours set twice by hand at each place, light and `dark:`, read as one role per pair (src/onboarding/dark-pairs.ts). Reads only. */
@@ -2273,8 +2273,8 @@ export class Session extends EventEmitter {
    * standing in for one) on every route, and the icon sets the project has installed (overlay/src/icons.js reads them). */
   async icons(): Promise<{ icons: (CensusIcon & { route: string })[]; routes: number; installed: InstalledIconSet[] }> {
     const kept = await projectCensus(this.root);
-    if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber census --url <your dev server>', 'no-census');
-    if (!kept.icons) throw new UsageError('The census was taken before icons were read.\n  → plumber census --url <your dev server>', 'no-census');
+    if (!kept) throw new UsageError('There is no census of the project yet.\n  → plumber system --url <your dev server>', 'no-census');
+    if (!kept.icons) throw new UsageError('The census was taken before icons were read.\n  → plumber system --url <your dev server>', 'no-census');
     return { icons: kept.icons.map(row => ({ ...row, route: row.route ?? '' })), routes: kept.census.routes.length, installed: await installedIconSets(this.root) };
   }
   /** Every change written, newest first, each live, undone or changed since (by a later change or by hand). */

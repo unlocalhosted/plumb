@@ -265,7 +265,7 @@ export function systemOf(report: Report): SystemData {
   const causes = report.causes ?? causesOf(report);
   return {
     project: projectName(report.root),
-    // how this project runs a command, for a step the page names (`pnpm exec plumber propose …`)
+    // how this project runs a command, for a step the page names (`pnpm exec plumber system --propose …`)
     runner: runnerOf(report.root),
     files: typeof files === 'number' ? files : Object.values(files).reduce((sum, n) => sum + n, 0),
     size: scale('type', new Set(['font-size', 'font']), 6),

@@ -73,7 +73,7 @@ export function verdicts(items, { rules, facts, theme, memo }) {
       verify(k, item.el, byId, rules, facts, theme, marks);
     }
     // a craft mark folded under the theme's (drift outranks it on a shared facet) is still craft's to report: the
-    // element shows one verdict, but `plumber craft` names the insight with its fix tried like any other
+    // element shows one verdict, but `plumber check --page` names the insight with its fix tried like any other
     for (const k of kept) {
       if (k.family === 'craft') continue;
       const craft = under.get(k).filter((m) => m.family === 'craft');

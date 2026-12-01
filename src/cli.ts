@@ -38,47 +38,56 @@ import { commandFlags, unknownName } from './cli-flags.js';
 import { cliProject, prepareCliAnalysis } from './cli-project.js';
 import { withCliProgress } from './cli-progress.js';
 import { profileProgress } from './profile.js';
+import { publicCommands, route, said, sayCommand } from './cli-commands.js';
 
 const help = `React Plumber ${tool.version}: design decisions, habits and ledger
 
 ${onboardingPage() ? "New here? Run plumber in your app's folder, with nothing after it: it opens a page that sets you up." : "New here? Run plumber init in your app's folder: it asks about your spacing, colours, text and corners, and your answers become your rules."}
 
-Usage: plumber [check] [--json] [--verbose] [--root <dir>] [--config <path>]
-       plumber presets [--json] [--root <dir>] [--config <path>]
-       plumber serve [--port <number> | --stdio] [--overlay --origin <url> [--served-root <dir>]] [--root <dir>] [--config <path>]
-       ${onboardingPage() ? 'plumber [--yes] [--no-open]       open a page about your project; --yes sets it up here instead' : 'plumber [--yes]                   your project in a few lines; --yes sets it up here'}
-       plumber check --watch [--json|--agent] [--root <dir>]
-       plumber state [--json] [--root <dir>] [--config <path>]
-       plumber propose [--family <name>] [--write] [--roles] [--decline <scale>=<value>] [--json] [--root <dir>] [--config <path>]
-       plumber habits [--json] [--root <dir>] [--config <path>]
-       plumber decisions [--family <name>] [--json] [--root <dir>] [--config <path>]
-       plumber spec [--rule <id>] [--json] [--root <dir>] [--config <path>]
-       plumber explain <file> [--json] [--verbose] [--root <dir>] [--config <path>]
-       plumber try [--lang tsx|css] [--as <path>] [--json|--agent] < snippet
-       plumber imitation --suggest [--json] [--root <dir>] [--config <path>]
-       plumber report [--markdown] [--since <git-ref>] [--root <dir>]
-       plumber parity <tokens.json> [--format dtcg] [--strict] [--json]
+Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about your project; --yes sets it up here instead' : 'plumber [--yes]               Your project in a few lines; --yes sets it up here'}
+       plumber --status [--verbose]  What is set up, and the one command for what isn't
 
        plumber init [--yes] [--family <name>=keep|skip] [--preset <name>|none] [--force]
-       plumber baseline [--force]
-       plumber accept <key> --why "…"
-       plumber accept --rule <rule> --site <file:line> --why "…"
-       plumber accept-decisions [--why "…"]
+                                     Your rules: asks about spacing, colours, text and corners, and records today's state
+       plumber install [--ci] [--list] [--agent <name> ...] [--hooks] [--docs]
+       plumber install --overlay [--write]
+                                     Plumber on your page, in CI, for your coding agents (--docs writes PLUMBER.md)
+
+       plumber check [--changed | --base <git-ref>] [--strict-ledger] [--watch]
+       plumber check [--json | --sarif | --agent [--top <n>|all] | --format github]
+       plumber check [--all | --broken | --new | --debt | --family <name> | --file <path> | --rule <id>]
+                                     Your code against your rules; once set up, new problems fail
+       plumber check --page [--url <dev server>] [--routes / /settings] [--only <check,...>] [--sarif <file>] [--json]
+                                     Your running page, in a headless browser: every finding at its line of JSX
+       plumber check --stdin [--lang tsx|css] [--as <path>] [--json|--agent] < snippet
+                                     A snippet, judged without touching a file
+       plumber check --trend [--since <git-ref>] [--markdown]
+                                     Record today's numbers, or show how they moved
+
+       plumber why <key | rule | file[:line]>
+                                     One finding, rule, line or file explained: what is declared, what fits, what is recorded
+
+       plumber system [--family <name>]
+                                     Your tokens: where each came from, and its reason
+       plumber system --habits | --state | --presets | --spec [--rule <id>] | --imitation
+       plumber system --propose [--family <name>] [--write | --roles | --decline <scale>=<value>]
+                                     Tokens drafted from the values your code already uses
+       plumber system --compare <tokens.json> [--format dtcg] [--strict]
+       plumber system --url <dev server> [--routes ...] [--max <n>]
+                                     Your text styles, read from every page of the running site
+
        plumber ledger [--ratchet] [--prune] [--rebase]
-       plumber show <key|rule> | why <file:line>
-       plumber check [--base <git-ref>] [--changed] [--strict-ledger]
-       plumber check [--sarif | --agent [--top <n>|all] | --format github]
-       plumber census --url <dev server> [--routes / /settings] [--max <n>] [--json]
-       plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--width <width>] [--press "words"] [--wait <ms>] [--picture <name>] [--live] [--system] [--tokens] [--json]
-       plumber craft [--url <dev server>] [--routes / /settings] [--json] [--sarif <file>] [--timeout <ms>] [--only <check,check>] [--no-pairs] [--no-probe] [--probe drag] [--probe-budget <n>] [--scope <selector>] [--record-probe <dir>] [--judge]
-       plumber agent-docs
-       plumber install [--ci] [--list] [--agent <name> ...] | install --hooks [--list]
-       plumber install --overlay [--write] [--root <dir>]  Print host wiring, or apply it with --write
-       plumber apply <key> [--token <name>]   Take one problem group from check --agent, as the fix bar would
-       plumber undo [<id>]                     Take back the last apply (or that one)
-       plumber notes [--done <id>]             The person's notes for their agent, from the page
-       plumber fix <id> [--yes] [--root <dir>] [--config <path>]
-       plumber doctor [--verbose] [--root <dir>] [--config <path>]
+       plumber ledger --record [--force]
+       plumber ledger accept <key> --why "…" | accept --rule <rule> --site <file:line> --why "…" | accept --decisions
+                                     What is recorded as known: today's state, exceptions with their reasons
+
+       plumber fix <key> [--token <name>]  Take a fix from check --agent, as the fix bar would
+       plumber fix --undo [<id>]           Take back the last fix (or that one)
+       plumber fix --notes [--done <id>]   The notes the person left for their agent on the page
+       plumber fix <setup check> [--yes]   Make one setup change --status names
+
+       plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--live] [--system] [--tokens] [--json]
+                                     How one page is laid out: the lines, spaces and sizes it keeps, and what misses them
 
   --json           Print the JSON report
   --verbose        Include internal notes in text output
@@ -113,8 +122,10 @@ async function main(): Promise<void> {
       } as const;
       // Probe command with all value-taking flags known; --agent is an install
       // target only for install, and remains a boolean report flag elsewhere.
-      const probe = parseArgs({ options: { ...options, agent: { type: 'string', multiple: true } }, strict: false, allowPositionals: true });
-      return parseArgs({
+      // the commands a person writes now, turned into the ones that do the job (cli-commands.ts)
+      const argv = route(process.argv.slice(2), flag => flag === 'compare' || (flag === 'agent' ? process.argv.includes('install') : (options as Record<string, { type: string }>)[flag]?.type === 'string'));
+      const probe = parseArgs({ args: argv, options: { ...options, agent: { type: 'string', multiple: true } }, strict: false, allowPositionals: true });
+      return parseArgs({ args: argv,
         options: { ...options, agent: probe.positionals[0] === 'install' ? { type: 'string', multiple: true } : { type: 'boolean' },
           // craft writes its SARIF to a file; check prints it
           ...(probe.positionals[0] === 'craft' ? { sarif: { type: 'string' } } : {}) } as typeof options & { agent: { type: 'boolean' } },
@@ -135,7 +146,7 @@ async function main(): Promise<void> {
     const open = (await (await import('./notes.js')).openNotes(root)).length;
     if (!open) return text;
     const at = text.indexOf('\n');
-    return `${text.slice(0, at)}\nThe person left ${open === 1 ? 'a note' : `${open} notes`} for you on their page: run plumber notes.${text.slice(at)}`;
+    return `${text.slice(0, at)}\nThe person left ${open === 1 ? 'a note' : `${open} notes`} for you on their page: run plumber fix --notes.${text.slice(at)}`;
   };
   // --agent shows the most urgent problem groups first, ten at a time unless asked (`--top 25`, `--top all`)
   const agentTop = (): number => {
@@ -162,35 +173,35 @@ async function main(): Promise<void> {
   const family = familyArgs.at(-1);
   if (familyArgs.length && !(deciding || ['check', 'propose', 'init'].includes(command))) throw new UsageError('--family requires plumber check, decisions, propose or init and a known family.\n  → plumber check --help');
   if (familyArgs.length && (deciding || command === 'check') && (familyArgs.length > 1 || !families.includes(family!))) throw new UsageError('--family requires plumber check or decisions and a known family.\n  → plumber check --help');
-  if (command === 'propose' && familyArgs.length && (familyArgs.length > 1 || !proposalFamilies.includes(family as never))) throw new UsageError(`--family takes one of ${proposalFamilies.join(', ')}.\n  → plumber propose --family type`);
+  if (command === 'propose' && familyArgs.length && (familyArgs.length > 1 || !proposalFamilies.includes(family as never))) throw new UsageError(`--family takes one of ${proposalFamilies.join(', ')}.\n  → plumber system --propose --family type`);
   if (command === 'init') for (const item of familyArgs) {
     const [name, answer, ...rest] = item.split('=');
     if (!proposalFamilies.includes(name as never) || rest.length || answer !== undefined && !['keep', 'skip'].includes(answer)) throw new UsageError(`--family ${item}: use a family (${proposalFamilies.join(', ')}) with keep or skip.\n  → plumber init --family type=skip`);
   }
-  if (args.values.decline?.length && command !== 'propose') throw new UsageError('--decline requires plumber propose.\n  → plumber propose --decline spacing=13px');
-  if (args.values.decline?.length && args.values.write) throw new UsageError('Choose --decline or --write.\n  → plumber propose --write');
-  if (!Object.hasOwn(commandFlags, command)) throw new UsageError(unknownName('command', command, Object.keys(commandFlags)));
+  if (args.values.decline?.length && command !== 'propose') throw new UsageError('--decline requires plumber system --propose.\n  → plumber system --propose --decline spacing=13px');
+  if (args.values.decline?.length && args.values.write) throw new UsageError('Choose --decline or --write.\n  → plumber system --propose --write');
+  if (!Object.hasOwn(commandFlags, command)) throw new UsageError(unknownName('command', command, [...publicCommands]));
   if (command === 'craft' || command === 'census' ? false : command === 'shape' ? false : (explaining || inspecting || comparingTokens || command === 'fix' || command === 'apply') ? args.positionals.length !== 2 : command === 'accept' || command === 'undo' ? args.positionals.length > 2 : args.positionals.length > 1) {
-    throw new UsageError(`Unexpected arguments for plumber ${command}.\n  → plumber --help`);
+    throw new UsageError(`Unexpected arguments for ${sayCommand(command)}.\n  → plumber --help`);
   }
-  if (args.values.json && ['install', 'doctor'].includes(command)) throw new UsageError(`plumber ${command} prints text; remove --json.\n  → plumber ${command}`);
+  if (args.values.json && ['install', 'doctor'].includes(command)) throw new UsageError(`${sayCommand(command)} prints text; remove --json.\n  → ${sayCommand(command)}`);
   if (command === 'serve' && (args.values.json || args.values.verbose)) throw new UsageError('Serve uses JSON responses. Omit --json and --verbose.\n  → plumber serve');
   for (const flag of Object.keys(args.values)) if (!commandFlags[command]!.includes(flag) && !(bare && flag === 'yes')) {
-    const commands = Object.keys(commandFlags).filter(name => commandFlags[name]!.includes(flag));
-    throw new UsageError(`--${flag} requires plumber ${commands.join(' or ')}.\n  → plumber ${commands[0]} --help`);
+    const commands = [...new Set(Object.keys(commandFlags).filter(name => commandFlags[name]!.includes(flag)).map(name => sayCommand(name)))];
+    throw new UsageError(`--${flag} requires ${commands.join(' or ')}.\n  → plumber --help`);
   }
-  if (args.values.format !== undefined && args.values.format !== (comparingTokens ? 'dtcg' : 'github')) throw new UsageError(comparingTokens ? '--format supports dtcg for plumber parity.\n  → plumber parity tokens.json --format dtcg' : '--format supports github.\n  → plumber check --format github');
+  if (args.values.format !== undefined && args.values.format !== (comparingTokens ? 'dtcg' : 'github')) throw new UsageError(comparingTokens ? '--format supports dtcg for plumber system --compare.\n  → plumber system --compare tokens.json --format dtcg' : '--format supports github.\n  → plumber check --format github');
   if (command !== 'craft' && [args.values.json, args.values.sarif, args.values.agent, !comparingTokens && args.values.format !== undefined].filter(Boolean).length > 1) throw new UsageError('Choose one of --json, --sarif, --agent, or --format github.\n  → plumber check --json');
-  if (args.values.json && args.values.markdown) throw new UsageError('Choose --json or --markdown.\n  → plumber report --markdown');
-  if (args.values.since?.trim() === '') throw new UsageError('Provide a non-empty Git ref for --since.\n  → plumber report --since HEAD');
-  if (comparingTokens && !args.positionals[1]?.trim()) throw new UsageError('Provide a token export path for plumber parity.\n  → plumber parity tokens.json');
+  if (args.values.json && args.values.markdown) throw new UsageError('Choose --json or --markdown.\n  → plumber check --trend --markdown');
+  if (args.values.since?.trim() === '') throw new UsageError('Provide a non-empty Git ref for --since.\n  → plumber check --trend --since HEAD');
+  if (comparingTokens && !args.positionals[1]?.trim()) throw new UsageError('Provide a token export path for plumber system --compare.\n  → plumber system --compare tokens.json');
   if (args.values.changed && args.values.base !== undefined) throw new UsageError('Choose --changed (HEAD) or --base.\n  → plumber check --changed');
   const installAgents = validateAgents(Array.isArray(args.values.agent) ? args.values.agent : []);
   if (args.values.write && command !== 'propose' && (!args.values.overlay || args.values.list)) throw new UsageError('--write requires install --overlay; omit --list.\n  → plumber install --overlay --write');
   if (command === 'install' && args.values.overlay && (args.values.hooks || args.values.ci || installAgents.length)) throw new UsageError('Install --overlay sets up host wiring only; omit --hooks, --ci and --agent.\n  → plumber install --overlay');
   if (args.values.hooks && installAgents.length) throw new UsageError('Use install --agent for selected agents and their hooks; --hooks installs both hooks only.\n  → plumber install --hooks');
   if (args.values.hooks && args.values.ci) throw new UsageError('Choose install --hooks for hooks only, or install --ci for agents, docs and CI.\n  → plumber install --ci');
-  if (suggesting && !args.values.suggest) throw new UsageError('Use plumber imitation --suggest to report candidate fingerprints.\n  → plumber imitation --suggest');
+  if (suggesting && !args.values.suggest) throw new UsageError('Use plumber system --imitation to report candidate fingerprints.\n  → plumber system --imitation');
   if (args.values.base?.trim() === '') throw new UsageError('Provide a non-empty Git ref for --base.\n  → plumber check --base HEAD');
   for (const name of ['root', 'config', 'served-root'] as const) {
     if (args.values[name]?.trim() === '') throw new UsageError(`Provide a non-empty path for --${name}.\n  → plumber --help`);
@@ -242,7 +253,7 @@ async function main(): Promise<void> {
     const { projectSpec, formatSpec } = await import('./craft-spec.js');
     const spec = await projectSpec(root, loaded.value);
     const only = args.values.rule;
-    if (only !== undefined && !spec.principles.some(p => p.rules.some(r => r.id === only || r.short === only))) throw new UsageError(`Unknown craft rule ${only}.\n  → plumber spec`);
+    if (only !== undefined && !spec.principles.some(p => p.rules.some(r => r.id === only || r.short === only))) throw new UsageError(`Unknown craft rule ${only}.\n  → plumber system --spec`);
     process.stdout.write(args.values.json ? `${JSON.stringify(only ? { ...spec, principles: spec.principles.map(p => ({ ...p, rules: p.rules.filter(r => r.id === only || r.short === only) })).filter(p => p.rules.length) } : spec, null, 2)}\n`
       : formatSpec(spec, loaded.path ? relative(root, loaded.path) : null, only, new Set((loaded.value.habits ?? []).map(habit => typeof habit === 'string' ? habit : habit.id))));
     return;
@@ -292,24 +303,24 @@ async function main(): Promise<void> {
     if (!args.values.url?.trim()) {
       const { findDevServer } = await import('./dev-server.js');
       const servers = await findDevServer(options.root);
-      if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (npm run dev), then run this again, or pass its address: plumber craft --url http://localhost:5173/`);
+      if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (npm run dev), then run this again, or pass its address: plumber check --url http://localhost:5173/`);
       args.values.url = servers[0]!.url;
       process.stderr.write(`Checking ${servers[0]!.url}, the dev server running in this project${servers.length > 1 ? ` (also running: ${servers.slice(1).map(s => s.url).join(', ')}; --url picks one)` : ''}.\n`);
     }
-    try { new URL(args.values.url); } catch { throw new UsageError(`--url ${args.values.url}: not an address.\n  → plumber craft --url http://localhost:5173/`); }
+    try { new URL(args.values.url); } catch { throw new UsageError(`--url ${args.values.url}: not an address.\n  → plumber check --url http://localhost:5173/`); }
     const timeout = args.values.timeout === undefined ? 60000 : Number(args.values.timeout);
-    if (!Number.isInteger(timeout) || timeout < 1000) throw new UsageError('--timeout is milliseconds, at least 1000.\n  → plumber craft --url <address> --timeout 60000');
+    if (!Number.isInteger(timeout) || timeout < 1000) throw new UsageError('--timeout is milliseconds, at least 1000.\n  → plumber check --url <address> --timeout 60000');
     const sarifFile = (args.values.sarif as unknown as string | boolean | undefined);
-    if (sarifFile !== undefined && (typeof sarifFile !== 'string' || !sarifFile.trim())) throw new UsageError('--sarif needs a file to write.\n  → plumber craft --url <address> --sarif craft.sarif');
+    if (sarifFile !== undefined && (typeof sarifFile !== 'string' || !sarifFile.trim())) throw new UsageError('--sarif needs a file to write.\n  → plumber check --url <address> --sarif craft.sarif');
     const routes = [...(args.values.routes ?? []), ...args.positionals.slice(1)].flatMap(route => route.split(',')).filter(Boolean);
     const { craftRun, craftFindings, craftReport, formatCraft } = await import('./craft-run.js');
     const asked = args.values.probe ?? [];
-    if (asked.some(name => name !== 'drag')) throw new UsageError('--probe takes drag, the one gesture that is not tried unless asked (a drag can move things).\n  → plumber craft --url <address> --probe drag');
+    if (asked.some(name => name !== 'drag')) throw new UsageError('--probe takes drag, the one gesture that is not tried unless asked (a drag can move things).\n  → plumber check --url <address> --probe drag');
     const budget = args.values['probe-budget'] === undefined ? 24 : Number(args.values['probe-budget']);
-    if (!Number.isInteger(budget) || budget < 1) throw new UsageError('--probe-budget is how many elements to try per kind of gesture, at least 1.\n  → plumber craft --url <address> --probe-budget 24');
+    if (!Number.isInteger(budget) || budget < 1) throw new UsageError('--probe-budget is how many elements to try per kind of gesture, at least 1.\n  → plumber check --url <address> --probe-budget 24');
     const pages = await craftRun({ url: args.values.url, routes: routes.length ? routes : ['/'], root: options.root, timeout, pairs: !args.values['no-pairs'], probe: !args.values['no-probe'], ...(args.values.only?.length ? { only: args.values.only.flatMap(v => v.split(',')).filter(Boolean) } : {}), probeBudget: budget, probeDrag: (args.values.probe ?? []).includes('drag'), judge: !!args.values.judge, ...(args.values.scope ? { scope: args.values.scope } : {}), ...(args.values['record-probe'] ? { recordProbe: resolve(args.values['record-probe']) } : {}) });
     const findings = craftFindings(pages, options.root);
-    // the fixes plumber can write, kept for `plumber apply p…` (cli-apply.ts)
+    // the fixes plumber can write, kept for `plumber fix p…` (cli-apply.ts)
     if (findings.some(finding => finding.apply)) {
       // where each fix's element is, for its after picture: the page it was read on, and its place there
       const { pageFixPlaces } = await import('./craft-run.js');
@@ -390,12 +401,12 @@ async function main(): Promise<void> {
   }
   if (command === 'census') {
     // The project's text on every route, measured once and kept (src/census.ts): the type ladder is the project's
-    if (!args.values.url?.trim()) throw new UsageError('Provide the dev server address for plumber census.\n  → plumber census --url http://localhost:5173/');
-    try { new URL(args.values.url); } catch { throw new UsageError(`--url ${args.values.url}: not an address.\n  → plumber census --url http://localhost:5173/`); }
+    if (!args.values.url?.trim()) throw new UsageError('Provide the dev server address for plumber system --url.\n  → plumber system --url http://localhost:5173/');
+    try { new URL(args.values.url); } catch { throw new UsageError(`--url ${args.values.url}: not an address.\n  → plumber system --url http://localhost:5173/`); }
     const max = args.values.max === undefined ? 120 : Number(args.values.max);
-    if (!Number.isInteger(max) || max < 1) throw new UsageError('--max is how many routes to read at most, at least 1.\n  → plumber census --url <address> --max 120');
+    if (!Number.isInteger(max) || max < 1) throw new UsageError('--max is how many routes to read at most, at least 1.\n  → plumber system --url <address> --max 120');
     const timeout = args.values.timeout === undefined ? 30000 : Number(args.values.timeout);
-    if (!Number.isInteger(timeout) || timeout < 1000) throw new UsageError('--timeout is milliseconds, at least 1000.\n  → plumber census --url <address> --timeout 30000');
+    if (!Number.isInteger(timeout) || timeout < 1000) throw new UsageError('--timeout is milliseconds, at least 1000.\n  → plumber system --url <address> --timeout 30000');
     const routes = [...(args.values.routes ?? []), ...args.positionals.slice(1)].flatMap(route => route.split(',')).filter(Boolean);
     const { takeCensus } = await import('./census.js');
     const census = await takeCensus({ url: args.values.url, root: options.root, routes, max, timeout });
@@ -440,7 +451,7 @@ async function main(): Promise<void> {
   if (command === 'fix') {
     const ready = await readiness(options), id = args.positionals[1]!;
     const requirement = ready.requirements.find(item => item.id === id);
-    if (!requirement) throw new UsageError(`Unknown readiness requirement ${id}.\n  → plumber doctor`);
+    if (!requirement) throw new UsageError(`Unknown readiness requirement ${id}.\n  → plumber --status`);
     if (!requirement.fix) { process.stdout.write('No change needed.\n'); return; }
     const fix = requirement.fix;
     if (fix.kind === 'step') { process.stdout.write(`${fix.instruction}\n  ${fix.command}\n`); return; }
@@ -539,8 +550,8 @@ async function main(): Promise<void> {
     return;
   }
   if (command === 'try') {
-    if (args.values.lang !== undefined && !['tsx', 'css'].includes(args.values.lang)) throw new UsageError('--lang must be tsx or css.\n  → plumber try --lang tsx');
-    if (args.values.as?.trim() === '') throw new UsageError('Provide a non-empty path for --as.\n  → plumber try --help');
+    if (args.values.lang !== undefined && !['tsx', 'css'].includes(args.values.lang)) throw new UsageError('--lang must be tsx or css.\n  → plumber check --stdin --lang tsx');
+    if (args.values.as?.trim() === '') throw new UsageError('Provide a non-empty path for --as.\n  → plumber check --stdin --help');
     let text = '';
     for await (const chunk of process.stdin) text += chunk.toString();
     const tryOptions = { ...options,

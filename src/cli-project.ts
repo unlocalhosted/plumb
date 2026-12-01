@@ -14,7 +14,7 @@ export type WorkspaceApp = App;
 export async function workspaceApps(root: string): Promise<{ workspace: boolean; apps: WorkspaceApp[]; notice: string }> {
   const facts = await projectFacts(root);
   const unreadable = facts.workspace.source === 'unknown' ? facts.workspace.evidence[0] : undefined;
-  if (unreadable?.file === 'package.json') throw new UsageError(`Could not read package.json at ${root}.\n  ${/not valid JSON/.test(unreadable.text) ? 'The file is not valid JSON.' : unreadable.text}\n  → plumber doctor --root ${JSON.stringify(root)}`);
+  if (unreadable?.file === 'package.json') throw new UsageError(`Could not read package.json at ${root}.\n  ${/not valid JSON/.test(unreadable.text) ? 'The file is not valid JSON.' : unreadable.text}\n  → plumber --status --root ${JSON.stringify(root)}`);
   // R2: an unreadable workspace file is unknown; the folder runs as one project and the person is told once.
   const notice = unreadable ? `Could not read ${unreadable.file}:${unreadable.line} (${unreadable.text}); checking this folder as one project.\n` : '';
   return { workspace: !!facts.workspace.value, apps: facts.apps.value ?? [], notice };

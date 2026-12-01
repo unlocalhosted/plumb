@@ -9,9 +9,9 @@ import { newSites } from './surfaces/sites.js';
 import type { Finding, Report } from './report.js';
 
 /**
- * `plumber apply <key>`: an agent takes a problem group the way a person takes a fix in the fix bar. The edits are
+ * `plumber fix <key>`: an agent takes a problem group the way a person takes a fix in the fix bar. The edits are
  * re-derived from the files as they are now and written by the session engine's own `apply` (the fix bar's writer:
- * the same guards, the same spelling); nothing the agent types becomes code. Each apply is kept for `plumber undo`,
+ * the same guards, the same spelling); nothing the agent types becomes code. Each apply is kept for `plumber fix --undo`,
  * which puts the files back only while nothing has changed them since, as the fix bar's Undo does.
  */
 interface Kept { id: string; at: string; label: string; files: { file: string; before: string; hashAfter: string }[] }
@@ -32,7 +32,7 @@ async function keep(root: string, entries: Kept[]): Promise<void> {
 export interface ApplyCommand { root: string; config?: string; key: string; token?: string }
 
 /**
- * A page check's fixes (`plumber craft --url`), kept so `plumber apply p…` can take one without reading the page
+ * A page check's fixes (`plumber check --url`), kept so `plumber fix p…` can take one without reading the page
  * again (a page check takes most of a minute). The newest run wins; each fix is guarded again when it is written.
  */
 interface PageFix { file: string; line: number; column: number; from: string; to: string; title: string; rule: string; url?: string; path?: string;
@@ -62,7 +62,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
   let kept: Record<string, PageFix> = {};
   try { kept = JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>; } catch { /* none yet */ }
   const fix = kept[key];
-  if (!fix) throw new UsageError(`No page fix is called ${key}. Page fixes come from the last page check; run it again.\n  → plumber craft --url <your dev server>`, 'not-found');
+  if (!fix) throw new UsageError(`No page fix is called ${key}. Page fixes come from the last page check; run it again.\n  → plumber check --url <your dev server>`, 'not-found');
   const { Session } = await import('./session/index.js');
   const session = await Session.create({ root, ...(config === undefined ? {} : { config }) });
   try {
@@ -81,12 +81,12 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
     await writeFile(pageFixesFile(root), JSON.stringify(kept));
     const shots = await pictures(root, key, fix);
     return [`Applied ${fix.from ? `${fix.from} → ${fix.to}` : `+${fix.to}`} at ${fix.file}:${fix.line} (${fix.rule}).`,
-      ...shots, `Undo: plumber undo ${entry.id}`, 'Next: look at the pictures, or run the page check again.', ''].join('\n');
+      ...shots, `Undo: plumber fix --undo ${entry.id}`, 'Next: look at the pictures, or run the page check again.', ''].join('\n');
   } finally { await session.close(); }
 }
 
 /**
- * A fix for a habit: the same kind of swap in every place the page check found it, as one entry for `plumber undo`.
+ * A fix for a habit: the same kind of swap in every place the page check found it, as one entry for `plumber fix --undo`.
  * Each class is written where it really is (the session's class-site, as the overlay asks it): on the element's own
  * line, in the variable its className reads, or at the usage that passes it into a component. A string several places
  * read is written once. A place whose class is in no plain string, or that changed since the check, is skipped and named.
@@ -135,7 +135,7 @@ async function applyEverywhere(root: string, key: string, fix: PageFix, kept: Re
   return [`Applied for ${covered} of ${places.length} ${places.length === 1 ? 'place' : 'places'}, in ${strings} ${strings === 1 ? 'edit' : 'edits'} across ${files.length} ${files.length === 1 ? 'file' : 'files'} (${fix.rule}).`,
     ...[...kinds].map(([where, n]) => `- ${n} written on ${where}`),
     ...left,
-    `Undo: plumber undo ${entry.id}`, 'Next: run the page check again.', ''].join('\n');
+    `Undo: plumber fix --undo ${entry.id}`, 'Next: run the page check again.', ''].join('\n');
 }
 
 /**
@@ -177,8 +177,8 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
     if (!finding) throw new UsageError(`No problem group is called ${JSON.stringify(key)} now. It may be fixed already.\n  → plumber check --agent`, 'not-found');
     const choices = editChoices(finding).map(d => d.name);
     if (!choices.length) throw new UsageError(`${key} has no token close enough to write. A person has to decide it; tell them the places and the value you wanted.`);
-    if (token !== undefined && !choices.includes(token)) throw new UsageError(`${token} isn't one of the choices for ${key}: ${choices.join(', ')}.\n  → plumber apply ${quote(key)} --token ${choices[0]}`);
-    if (token === undefined && choices.length > 1) throw new UsageError(`${key} can take any of ${choices.join(', ')}. Pick one by its reason and what the element is for.\n  → plumber apply ${quote(key)} --token ${choices[0]}`);
+    if (token !== undefined && !choices.includes(token)) throw new UsageError(`${token} isn't one of the choices for ${key}: ${choices.join(', ')}.\n  → plumber fix ${quote(key)} --token ${choices[0]}`);
+    if (token === undefined && choices.length > 1) throw new UsageError(`${key} can take any of ${choices.join(', ')}. Pick one by its reason and what the element is for.\n  → plumber fix ${quote(key)} --token ${choices[0]}`);
     const chosen = token ?? choices[0]!;
     const sites = newSites(finding);
     // the file and lines each place is written at: the literal, when the class is read through a variable
@@ -206,7 +206,7 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
     await keep(root, [...await history(root), kept]);
     return [`Applied ${chosen} for “${finding.title || key}” in ${applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
       ...skipped.length ? [`Not written (change these by hand): ${skipped.join(', ')}`] : [],
-      `Undo: plumber undo ${kept.id}`, 'Next: plumber check --changed --agent', ''].join('\n');
+      `Undo: plumber fix --undo ${kept.id}`, 'Next: plumber check --changed --agent', ''].join('\n');
   } finally { await session.close(); }
 }
 

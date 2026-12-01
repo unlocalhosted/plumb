@@ -22,7 +22,7 @@ Fix first
   · 459 values off your tokens   most in color                 plumber check --rule provenance
 
 This is your first run, so all of this counts as new.
-  plumber baseline      record today's drift as debt; from then on only new drift fails
+  plumber ledger --record      record today's drift as debt; from then on only new drift fails
   Alt+B in dev          see every drift on the page and fix it there
 
 More: --all (every finding) · --family <name> · --file <path> · --json
@@ -67,7 +67,7 @@ From here, `plumber check` passes until someone adds new drift.
 `init` marks the tokens it found as inferred. Go through them with whoever owns the design system: are the sources right, do the tokens have [reasons](/docs/decisions)? Then accept them:
 
 ```sh
-npx plumber accept-decisions
+npx plumber ledger accept --decisions
 ```
 
 ## 4. Turn on the guards
@@ -98,7 +98,7 @@ Run them after a batch of fixes and commit the ledger with the fixes.
   plumb: Baseline refuses debt growth (1 keys); fix new findings or use plumb baseline --force after review.
   ```
 
-- **Exceptions need a reason**, and in CI, an approver. `plumber accept --rule <rule> --site <file:line> --why "…"`.
+- **Exceptions need a reason**, and in CI, an approver. `plumber ledger accept --rule <rule> --site <file:line> --why "…"`.
 - **`--strict-ledger` stops quiet growth.** In agent hooks it fails any change that adds an exception or a token, raises debt or adds config, while still letting debt fall.
 
 <Callout kind="note" title="Already have a config?">

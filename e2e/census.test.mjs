@@ -1,4 +1,4 @@
-// `plumber census`: the project's text on every route, measured once and kept, so the type ladder is the project's.
+// `plumber system --url`: the project's text on every route, measured once and kept, so the type ladder is the project's.
 // Found on crafting-ui (docs/briefs/page-cleanup.md): a page proposed its own ladder (Title 21px on /stickers, 19px on
 // /motion/standards); a shared component's readings were dropped by whichever page asked, so the "project" ladder
 // still moved with the page; the crawl stopped at its cap without saying so. Built from crafting-ui's standards page

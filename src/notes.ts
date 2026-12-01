@@ -7,7 +7,7 @@ import { UsageError } from './errors.js';
 
 /**
  * The person's notes for their agent: written on the page (the X-ray's ↵, about one element), read by the agent with
- * `plumber notes`, and marked done with `plumber notes --done <id>`. They live in .plumber/notes, which is never
+ * `plumber fix --notes`, and marked done with `plumber fix --notes --done <id>`. They live in .plumber/notes, which is never
  * committed: a note is between one person and their agent, not the team's.
  */
 export interface Note { id: string; at: string; text: string; element: string; source: string | null; page: string | null; done?: string }
@@ -51,7 +51,7 @@ export async function addNote(root: string, input: { text?: unknown; element?: u
 
 export async function doneNote(root: string, id: string): Promise<Note> {
   const notes = await readNotes(root), note = notes.find(n => n.id === id);
-  if (!note) throw new UsageError(`No note is called ${id}.\n  → plumber notes`, 'not-found');
+  if (!note) throw new UsageError(`No note is called ${id}.\n  → plumber fix --notes`, 'not-found');
   if (!note.done) { note.done = new Date().toISOString(); await writeNotes(root, notes); }
   return note;
 }
@@ -66,6 +66,6 @@ export function formatNotes(notes: Note[]): string {
     lines.push('', `## ${note.id}  <${note.element}> at ${note.source ?? 'a place plumber could not name (find it on the page)'}`,
       ...note.page ? [`Page: ${note.page}`] : [], `Written: ${new Date(note.at).toLocaleString('sv-SE').slice(0, 16)}`, '', note.text);
   }
-  lines.push('', 'Do what each one asks at its place. When one is done: plumber notes --done <id>. If one is unclear, ask the person.');
+  lines.push('', 'Do what each one asks at its place. When one is done: plumber fix --notes --done <id>. If one is unclear, ask the person.');
   return `${lines.join('\n')}\n`;
 }

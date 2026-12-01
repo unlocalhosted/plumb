@@ -1,4 +1,4 @@
-// Layer 5 of the craft hard rules: probes. `plumber craft` presses, hovers and types at the page, in pages of their own,
+// Layer 5 of the craft hard rules: probes. `plumber check --page` presses, hovers and types at the page, in pages of their own,
 // and reads what happened. The real CLI binary, a real Vite server with the plugin, real Chromium, fixtures that DO the
 // thing. The run must also never submit, follow or send anything: the form's counter stays 0.
 import assert from 'node:assert/strict';

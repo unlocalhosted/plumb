@@ -42,7 +42,7 @@ async function project(t) {
 }
 const at = (findings, text) => findings.filter(f => f.sites.some(s => s.text === text));
 
-test('Keep it: POST accept records each site as an exception, as plumber accept does; the next read reports them so', { timeout: 60000 }, async (t) => {
+test('Keep it: POST accept records each site as an exception, as plumber ledger accept does; the next read reports them so', { timeout: 60000 }, async (t) => {
   const api = await project(t);
   const before = await api.site('type');
   const finding = at(before.findings, 'leading-relaxed')[0];

@@ -108,7 +108,7 @@ test('all messages use relative paths including ownership definitions, and accep
   const missing=r.findings.find(f=>f.rule==='existence/dead-class');
   assert.equal(missing.title,'`missing-class` does nothing: no CSS is generated for it');
   assert.equal(missing.why,missing.because); assert.equal(missing.fix,missing.action);
-  assert.equal(missing.accept,'plumber accept --rule existence/dead-class --site src/App.tsx:1 --why "…"');
+  assert.equal(missing.accept,'plumber ledger accept --rule existence/dead-class --site src/App.tsx:1 --why "…"');
   cli(dir,['accept','--rule',missing.rule,'--site','src/App.tsx:1','--why','intentional fixture'],0);
   assert.ok(cli(dir).findings.find(f=>f.rule===missing.rule).sites.every(s=>s.ledger.status==='exception'));
 });

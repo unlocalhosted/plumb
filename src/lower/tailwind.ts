@@ -292,6 +292,6 @@ export async function lowerTailwind(root: string, entry: string | null, version:
     suggestions = suggestions?.filter(hint => !cached[hint.token]?.unreadable) ?? [];
     return { diagnostics, hoverVariants: hoverVariants ?? [], theme: theme ?? [], candidates: results, suggestions: suggestions ?? [], loadMs, compileMs, cacheHits: candidates.length - misses.length, cacheMisses: misses.length };
   } catch (error) {
-    throw new UsageError(`Could not load project Tailwind from ${dirname(entry)}: ${userMessage(error)}\n  → plumber doctor`);
+    throw new UsageError(`Could not load project Tailwind from ${dirname(entry)}: ${userMessage(error)}\n  → plumber --status`);
   }
 }

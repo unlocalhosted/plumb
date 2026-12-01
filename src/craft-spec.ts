@@ -77,7 +77,7 @@ function rows(values: Record<string, unknown>, from: Record<string, string>, pat
   return out;
 }
 
-/** `plumber spec`: the resolved spec, by principle, each value with where it came from. */
+/** `plumber system --spec`: the resolved spec, by principle, each value with where it came from. */
 export function formatSpec(spec: ProjectSpec, configPath: string | null, only?: string, habits: ReadonlySet<string> = new Set()): string {
   const lines: string[] = [];
   const where = (s: string) => (s === 'config' ? (configPath ?? 'config') : s);

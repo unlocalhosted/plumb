@@ -1,4 +1,4 @@
-// plumber craft --scope: the scripted twin of an Alt+click. Only the element the selector names, and what is inside it,
+// plumber check --page --scope: the scripted twin of an Alt+click. Only the element the selector names, and what is inside it,
 // is read, so a finding outside it is not reported. A scope that matches nothing is an error, not a whole-page read.
 // Real CLI, real Vite, real Chromium.
 import assert from 'node:assert/strict';

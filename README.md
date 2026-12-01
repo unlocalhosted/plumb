@@ -53,7 +53,7 @@
     <td width="50%" valign="top">
       <img src="https://raw.githubusercontent.com/unlocalhosted/plumb/main/docs/readme/plate-text.png" width="56" height="56" alt="">
       <h3>Agents and CI</h3>
-      <p><code>plumber check</code> fails only on new drift, with a ledger for accepted debt. Agents run <code>plumber check --agent</code> with no setup and take whole fixes with <code>plumber apply</code>.</p>
+      <p><code>plumber check</code> fails only on new drift, with a ledger for accepted debt. Agents run <code>plumber check --agent</code> with no setup and take whole fixes with <code>plumber fix</code>.</p>
     </td>
   </tr>
 </table>
@@ -70,7 +70,7 @@ Start your dev server and press **Alt+B**. In the terminal and in CI:
 
 ```sh
 npx plumber check        # the report; once set up, only new problems fail
-npx plumber craft        # the running page's craft problems, headless
+npx plumber check --page        # the running page's craft problems, headless
 npx plumber install --ci # add the GitHub Action
 ```
 

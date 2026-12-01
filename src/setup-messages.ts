@@ -19,7 +19,7 @@ export async function packageMetadata(root: string): Promise<PackageMetadata> {
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    throw new UsageError(`Could not read package.json at ${root}.\n  ${error instanceof SyntaxError ? 'The file is not valid JSON.' : userMessage(error)}\n  → plumber doctor --root ${JSON.stringify(root)}`);
+    throw new UsageError(`Could not read package.json at ${root}.\n  ${error instanceof SyntaxError ? 'The file is not valid JSON.' : userMessage(error)}\n  → plumber --status --root ${JSON.stringify(root)}`);
   }
 }
 /** The installed Tailwind version at a folder, from the styling detector's one resolve. */

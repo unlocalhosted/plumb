@@ -9574,6 +9574,55 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   reproduce. The wrapped-element place is in the code that finds an element's line, which another session is
   changing for speed today.
 
+### 221. Thirty commands become nine (2026-12-01)
+
+- **The itch:** the owner asked whether `plumber doctor` had been folded into the flow, then how many commands there
+  were. Thirty. "hey these are too many lets converge them".
+- **How we found it:** the list the CLI accepts, sorted by what each command is for. Many did one job between them:
+  `show`, `why` and `explain` all explain one thing; `decisions`, `habits`, `state`, `presets`, `spec`, `propose`,
+  `imitation`, `parity` and `census` all describe the project's system; `baseline`, `accept`, `accept-decisions` and
+  `ledger` all keep the record; `apply`, `undo`, `notes` and `fix` all take a fix.
+- **The system behind it:** each new capability was given a command of its own as it was built, and nothing ever
+  folded them back. The onboarding spec of 2026-11-03 decided `doctor` should fold into the flow. The checks did
+  (the setup page and the dock ask the same readiness rows), but the command stayed.
+- **What we chose and why:** nine commands, each named for one job a person has:
+  - `plumber` opens the project, and `--status` shows what is set up (was `doctor`).
+  - `init` sets your rules.
+  - `install` puts Plumber on the page, in CI and in agent instructions (`--docs` was `agent-docs`).
+  - `check` checks your code, the running page (`--page`, was `craft`), a snippet (`--stdin`, was `try`), and the
+    history (`--trend`, was `report`).
+  - `why` explains one finding, rule, file or line (was `show`, `why`, `explain`).
+  - `system` describes your system (was `decisions`, `habits`, `state`, `presets`, `spec`, `propose`, `imitation`,
+    `parity`, `census`).
+  - `ledger` keeps the record (`--record` was `baseline`, `accept` and `accept --decisions` were their own).
+  - `fix` takes a fix (was `apply`; `--undo` was `undo`, `--notes` was `notes`).
+  - `shape` reads a page's layout.
+
+  `serve` stays for the hosts to start, out of the help. Each new form is turned into the handler that already did
+  the job before the arguments are read (`src/cli-commands.ts`), so no behaviour changed. The thirty old names still
+  run, quietly, because CI files, agent instructions and other sessions' scripts use them. Every word printed for a
+  person, the agent instructions, the docs and the tests' expected output now use the new forms: about 250 places in
+  84 files.
+- **The fix and the proof:** on the Ledger example, every new form reached its job:
+  - `--status`, `system`, `system --habits`, `--state`, `--presets`, `--spec`, `--imitation`, `--propose` and
+    `--compare`;
+  - `why` on a file;
+  - `check --trend`, `check --stdin` with a snippet, and `check --page`, which named `plumber check --url` when no dev
+    server was running;
+  - `fix --notes`, `fix --undo`, `fix locate.plugin` and `ledger`;
+  - a misspelled `checkk`, answered with "Did you mean check?".
+
+  The old `doctor`, `decisions` and `craft` still ran. The 13 CLI test files these words touch ran: 174 of 180 passed first.
+  Four failures were patterns my rewrite missed (a `/` before `plumber`). One was the frozen-report test, because the
+  rewrite had changed command words inside its frozen input; that input is restored, and the JSON comes out byte for
+  byte as before. One was a test pinning that a config written as a function stays "can't tell", which entry 219
+  changed on purpose; its fixture is now a function with two returns, which still can't be told. The five files with
+  failures then passed, 91 of 91.
+- **Open:** five files other sessions are editing still print an old name in seven places: `plumber apply` in the
+  page check's output, `plumber craft` in a comment, and `plumber doctor --verbose` in the dock's readiness panel.
+  Each still runs. The generated command reference (`web/docs/recordings/reference/cli.json`) still lists every name
+  the CLI accepts, old ones included. No test of its own guards the routing yet.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11785,6 +11834,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Plumber has nine commands instead of thirty, each named for one job (`check`, `why`, `system`, `ledger`, `fix`…);
+  the old names still run, so CI files and agent instructions keep working. [Entry 221](#221-thirty-commands-become-nine-2026-12-01)
 - A page check stops waiting 10 s for elements React never drew: Twenty's people page reads in 15-17 s instead of
   19-22 s, with the same findings. [Entry 218](#218-a-read-waited-10-s-for-elements-react-never-drew-2026-12-01)
 - The page plumber's server shows in a browser names its commands the way the project runs them (`pnpm exec

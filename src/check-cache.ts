@@ -42,7 +42,7 @@ export class CheckCache {
   private selected = new Set<string>();
   private constructor(readonly root: string, private directory: string, private config: string, private css: string | null, private patterns: string[], private tokenPatterns: string[]) {}
   static async create(options: CheckOptions): Promise<CheckCache | undefined> {
-    // a run without the ledger (plumber decisions) is cached too, under its own key: the saved report is the one the
+    // a run without the ledger (plumber system) is cached too, under its own key: the saved report is the one the
     // ledger did not touch, so a second run reads it instead of compiling Tailwind again
     if (options.base !== undefined || options.changed || options.strictLedger || options.listHabits || options.suggestImitation || options.entry !== undefined) return;
     const root = resolve(options.root ?? process.cwd());

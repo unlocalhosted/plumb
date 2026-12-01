@@ -128,7 +128,7 @@ test('a kept analysis that is damaged, or was never asked for, is not used', { t
   assert.equal((await log(root)).length, lines); assert.equal((await stat(table)).mtimeMs, before);
 });
 
-test('plumber doctor --verbose says how the start-up check is going', { timeout: 90000 }, async t => {
+test('plumber --status --verbose says how the start-up check is going', { timeout: 90000 }, async t => {
   const root = await project(t);
   const doctor = () => spawnSync(process.execPath, [join(repo, 'dist/cli.js'), 'doctor', '--verbose', '--root', root], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', COLUMNS: '200' } }).stdout.split('\n').find(line => line.includes('Start-up:')) ?? '';
   assert.equal(doctor(), '', 'no row before any dev server has started');

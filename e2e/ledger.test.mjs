@@ -111,9 +111,9 @@ test('spacing fix groups stay identical through baseline; one new gap-10 joins t
 test('baseline records sorted authored keys, exact properties, nearest anchors and counts; check green', async t => {
   const directory = await copy(t);
   const first = run(directory, [], 1);
-  assert.match(first.ledger.message, /Run plumber baseline/);
+  assert.match(first.ledger.message, /Run plumber ledger --record/);
   const text = run(directory, [], 1, false).stdout;
-  assert.match(text, /This is your first run[\s\S]*plumber baseline/);
+  assert.match(text, /This is your first run[\s\S]*plumber ledger --record/);
   run(directory, ['baseline']);
   const entries = await ledger(directory);
   assert.deepEqual(entries.map(e => e.key), entries.map(e => e.key).sort());

@@ -1,4 +1,4 @@
-// Layer 5 of the craft engine: `plumber craft` against a running dev server, headless. The real CLI binary, a real Vite
+// Layer 5 of the craft engine: `plumber check --page` against a running dev server, headless. The real CLI binary, a real Vite
 // server with the plugin, real Chromium; findings come back as rule + source line, SARIF is written, a clean page exits 0.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -60,7 +60,7 @@ const remBody = async (root) => {
   await writeFile(css, (await readFile(css, 'utf8')).replace('--text-body: 14px;', '--text-body: 0.875rem;'));
 };
 
-test('plumber craft on a clean page prints no findings and exits 0', { timeout: 240000 }, async (t) => {
+test('plumber check --page on a clean page prints no findings and exits 0', { timeout: 240000 }, async (t) => {
   if (!await readFile(cli).then(() => true, () => false)) return t.skip('Run npm run build first.');
   const { root, url } = await fixture(t, CLEAN, { prepare: remBody });
   const result = await plumber(['--url', url, '--json', '--root', root, '--routes', '/']);
@@ -68,14 +68,14 @@ test('plumber craft on a clean page prints no findings and exits 0', { timeout: 
   assert.deepEqual(JSON.parse(result.stdout).findings, []);
 });
 
-test('plumber craft says what to do when nothing is listening', { timeout: 60000 }, async () => {
+test('plumber check --page says what to do when nothing is listening', { timeout: 60000 }, async () => {
   if (!await readFile(cli).then(() => true, () => false)) return;
   const result = await plumber(['--url', 'http://127.0.0.1:9/', '--timeout', '3000']);
   assert.equal(result.code, 2);
   assert.match(result.stderr, /dev server/);
 });
 
-test('plumber craft finds a dev server that listens on ::1 only when it is asked for at 127.0.0.1', { timeout: 240000 }, async (t) => {
+test('plumber check --page finds a dev server that listens on ::1 only when it is asked for at 127.0.0.1', { timeout: 240000 }, async (t) => {
   // crafting-ui's Vite listens on localhost, which is ::1 only on this Mac: --url http://127.0.0.1:… was told to start it
   if (!await readFile(cli).then(() => true, () => false)) return t.skip('Run npm run build first.');
   const { root, url } = await fixture(t, BROKEN, { host: '::1' });

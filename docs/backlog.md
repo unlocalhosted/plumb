@@ -76,6 +76,7 @@ engineer would do." These calls were open questions until then. Each is decided 
 | Chrome's Modern Web Guidance: copy it or call it | Call their scanner and keep only a small index of their guides | Four browser teams update it weekly; a copy is stale the day it lands (docs/briefs/platform-guidance-lld.md, not signed off) |
 | Which of its guides plumber uses | The 8 UI categories only | Plumber judges what is seen and touched; performance, security and the rest are another tool's job |
 | A button's least width (2026-12-01) | No number of its own; the 24px hit-target check covers the harm | A least width needs a ground: the project's own buttons don't set one, and Material's 64px was an earlier version's. A two-letter button that is too small to hit is already caught |
+| How many commands (2026-12-01) | Nine, one job each: `plumber` (`--status`), `init`, `install`, `check`, `why`, `system`, `ledger`, `fix`, `shape`; the thirty old names still run, unlisted | The owner: "these are too many lets converge them". Several did one job between them; old names keep CI files, agent instructions and scripts working. Journey 221 |
 | Who replaces a hand-built widget with the browser's own | The coding agent, from a brief; plumber writes only one-class or one-attribute swaps | Plumber writes classes and proves them by re-reading; it does not rewrite event handlers |
 
 ## Open questions
@@ -652,6 +653,11 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
   on their own, so the harm the check names isn't there, though hiding decorative icons is still common advice.
 
 ### The command line
+
+- Nine commands since 2026-12-01 (journey 221). Left: seven places in files other sessions were editing still print
+  an old name (`plumber apply` in the page check's output, src/craft-run.ts and overlay/src/craft-run.js; `plumber
+  doctor --verbose` in overlay/src/readiness.js); the generated reference (web/docs/recordings/reference/cli.json)
+  lists every accepted name; no test guards the routing (src/cli-commands.ts).
 
 - At 80 columns the report breaks a rule's name across two lines (`[habits/` / `focus-outline]`).
 - `plumber install --overlay --write` refuses a plugin list with a spread in it, so on a config like Twenty's with

@@ -86,7 +86,7 @@ export async function open(page: Page, url: string, timeout: number, ready: bool
   track(page);
   if (TIMING) page.on('request', count);
   try { await timed(page, 'goto', () => page.goto(url, { waitUntil: 'load', timeout })); }
-  catch (error) { throw new UsageError(`Could not open ${url}: ${(error as Error).message.split('\n')[0]}\n  → start your dev server, then: plumber craft --url <its address>`); }
+  catch (error) { throw new UsageError(`Could not open ${url}: ${(error as Error).message.split('\n')[0]}\n  → start your dev server, then: plumber check --url <its address>`); }
   // a dev server that reloads once (dependency optimizing) destroys the first context: try again
   for (let attempt = 0; ; attempt++) {
     try {

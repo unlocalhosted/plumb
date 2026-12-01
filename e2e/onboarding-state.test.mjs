@@ -143,7 +143,7 @@ test('styles that live in CSS-in-JS templates are named, and prose that mentions
   assert.deepEqual(stateOf(prose, cache).flags, []);
 });
 
-test('plumber state speaks plain words; the rung codes stay in --json', async t => {
+test('plumber system --state speaks plain words; the rung codes stay in --json', async t => {
   const cache = await scratch(t);
   const text = run(['state', '--root', fixture('onboard-chaos')], cache);
   assert.equal(text.status, 0, text.stderr);

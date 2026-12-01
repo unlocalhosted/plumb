@@ -1,5 +1,5 @@
 // Shared by the headless craft tests (pairs, probes, structure, judge): a Vite dev server with the plugin on a fixture
-// app copied from overlay/demo, and the real `plumber craft` binary run against it.
+// app copied from overlay/demo, and the real `plumber check --page` binary run against it.
 import { execFile } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';

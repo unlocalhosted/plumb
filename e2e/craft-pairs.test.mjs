@@ -1,4 +1,4 @@
-// Layer 4 of the craft hard rules: pairs. `plumber craft` renders the route again under another condition (dark, touch,
+// Layer 4 of the craft hard rules: pairs. `plumber check --page` renders the route again under another condition (dark, touch,
 // held responses) and hands the result to the rules. The real CLI binary, a real Vite server with the plugin, real
 // Chromium. Each rule has an element that breaks it and one beside it that must stay quiet.
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { at, built, fixture, hasLine, lineOf, plumber } from './helpers/craft-he
 
 import { APP, STYLES } from './helpers/pairs-app.mjs';
 
-test('plumber craft reads the page under dark, touch and held responses', { timeout: 600000 }, async (t) => {
+test('plumber check --page reads the page under dark, touch and held responses', { timeout: 600000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
   const { root, url } = await fixture(t, APP, { styles: STYLES, api: { items: [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }] } });
   const result = await plumber(['--url', url, '--json', '--root', root]);

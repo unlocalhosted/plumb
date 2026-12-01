@@ -1,4 +1,4 @@
-// `plumber census`: when one page can't be read, the crawl ends with an error and the process exits. It used to hang:
+// `plumber system --url`: when one page can't be read, the crawl ends with an error and the process exits. It used to hang:
 // the second reader waited forever for the first one's route to be counted. Real CLI and Chromium against a page
 // whose own script breaks the DOM reads the census uses.
 import assert from 'node:assert/strict';

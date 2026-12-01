@@ -2064,7 +2064,7 @@
       "split"
     ],
     "sentence": "3 apps: apps/admin, apps/web, packages/ui. Run in one: --root apps/admin.",
-    "next": "plumber state --root apps/admin",
+    "next": "plumber system --state --root apps/admin",
     "numbers": {
       "files": {
         "source": 0,

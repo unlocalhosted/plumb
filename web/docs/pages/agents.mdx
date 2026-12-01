@@ -39,10 +39,10 @@ To add only the hooks for Claude Code and Cursor, run `npx plumber install --hoo
 
 ## The loop
 
-1. **Before writing styles**, the agent looks up your tokens (`npx plumber decisions --family spacing`), and can try a snippet without touching a file:
+1. **Before writing styles**, the agent looks up your tokens (`npx plumber system --family spacing`), and can try a snippet without touching a file:
 
    ```sh
-   echo '<div className="gap-10 text-gray-500" />' | npx plumber try --agent
+   echo '<div className="gap-10 text-gray-500" />' | npx plumber check --stdin --agent
    ```
 
 2. **After each edit**, `plumber check --changed --agent` lists only new problems in the files it changed, each as one instruction. It repeats until the output is `0 new`.
@@ -81,11 +81,11 @@ The agent uses your `why:` comments to choose between tokens.
 The skill gives agents these limits, and `--agent` output repeats the main ones:
 
 - Never edit the config, the ledger or the theme to make a finding pass. A new token or an exception is your decision.
-- Never run `plumber accept`, `accept-decisions` or `baseline` unless you ask. If something should be an exception, it gives you the `plumber accept … --why` line to run.
+- Never run `plumber ledger accept` or `plumber ledger --record` unless you ask. If something should be an exception, it gives you the `plumber ledger accept … --why` line to run.
 - Never invent a nearby value, like `p-[13px]` or `p-3.25`, to get around a finding.
 
 The hook runs with `--strict-ledger`, so the check fails if an agent adds to the ledger. A hook runs after the edit and can't undo it.
 
 <Callout kind="note" title="PLUMBER.md">
-`npx plumber agent-docs` writes `PLUMBER.md`: your tokens with their reasons, what callers may set on each component, and the habits in force, in one file an agent can read before it starts. Regenerate it when your decisions change.
+`npx plumber install --docs` writes `PLUMBER.md`: your tokens with their reasons, what callers may set on each component, and the habits in force, in one file an agent can read before it starts. Regenerate it when your decisions change.
 </Callout>

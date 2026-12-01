@@ -169,7 +169,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
       const previous = accepted.get(entry.key);
       // Init can propose config again, but cannot silently grow an adopted baseline.
       if (ledger.exists && (previous?.kind !== 'debt' && previous?.kind !== 'exception' || previous && entryCount(entry) > entryCount(previous))) {
-        throw new UsageError('Init refuses new debt in an existing ledger.\n  Fix new findings, or review them before recording debt.\n  → plumber baseline --force');
+        throw new UsageError('Init refuses new debt in an existing ledger.\n  Fix new findings, or review them before recording debt.\n  → plumber ledger --record --force');
       }
       if (previous?.kind !== 'exception') accepted.set(entry.key, { ...entry, ...stamp });
     }
@@ -184,8 +184,8 @@ export async function initProject(root: string, options: InitOptions, print: (te
     undoTheme = undefined;
     const accepts = currentDecisions(adopted).length;
     const left = !skippedFamilies.length ? '' : options.unattended && !options.families?.size
-      ? `\nLeft your theme as it is (no terminal to ask): ${skippedFamilies.join(', ')}. To add them: ${skippedIds.map(id => `plumber propose --family ${id} --write`).join(' · ')}.`
-      : `\nLeft for later: ${skippedFamilies.join(', ')}. plumber propose --family <name> shows what would be written.`;
+      ? `\nLeft your theme as it is (no terminal to ask): ${skippedFamilies.join(', ')}. To add them: ${skippedIds.map(id => `plumber system --propose --family ${id} --write`).join(' · ')}.`
+      : `\nLeft for later: ${skippedFamilies.join(', ')}. plumber system --propose --family <name> shows what would be written.`;
     return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${written ? `${written}\n` : ''}Components: ${components.length} found${from && useShadcn ? ` from ${from}` : ''}.\nBaseline: ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}.\nAccepted ${count(accepts, 'token')} as inferred.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
   } catch (error) { throw withRollback(error, (await undoTheme?.())?.failed ?? []); }
   finally { await rm(scratch, { recursive: true, force: true }); }
