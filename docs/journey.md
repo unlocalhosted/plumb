@@ -8905,16 +8905,54 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** crafting-ui's /sloppy/issues before and after W, the two pieces outlined in mint; the messy
   dashboard's "What to fix first"; the F card at 390 wide, problem first.
 
+### 232. The vision run's open items fixed, and the suite run once (2026-12-01)
+
+- **The itch:** the owner: "fix open items". Entry 231 left five: the messy dashboard folded a quarter of its
+  one-off looks; a grid cell 6px off passed as a choice; a header whose current tab moves was not one component
+  across pages; fix first worked only in the `--live` window; the live view left an empty `style=""` behind. An
+  older one, from entry 229: a badge under another layer was still read.
+- **How we found it:** the open-gaps list, then the full suite on vm-agent (204 runs, 68 minutes, 1000 passed, 9
+  failed) for what today's work had broken.
+- **The system behind it:** levels were taken from whatever sizes a page used, so drift justified itself; copies in
+  a grid were held to a test of chance meant for lines nobody declared; a picked tab changes the spaces round it, so
+  the menu was grouped differently on every page; the installed overlay served the view but not what fix first reads.
+- **What we tried, what we chose and why:**
+  - A page that uses more levels than its small text has jobs now folds the surplus into the levels its own tokens
+    declare (or, with none, the most used level of each run of sizes). The body, labels over groups, hues, selected
+    text and text on a chip of its own are kept. The first version folded a page's whole body grey into near-black,
+    and in the suite moved 12px notes to the size of 13px chips; both fixed at the cause (the body is always kept; a
+    fill drawn tightly round its words is a job of its own).
+  - Grid cells are judged like known copies: off when the difference shows and the other rows agree. Header rows,
+    spanning cells and a centred last row stay quiet. A picked item (boxed among alike neighbours, or marked current)
+    is set aside before a site's pages are compared.
+  - The suite's type-scale test showed that reading a scale with the eye's 3% window loses a scale an author wrote in
+    exact steps (2.2px of a 17.6px root). Steps are read at the precision they are written in again; ratio scales,
+    which authors round, keep the window.
+  - Words an opaque layer is drawn over are not read (the browser is asked what is on top); griep's badge had already
+    gone, because it sits on a carousel slide outside the row that cuts it.
+- **The fix and the proof:**
+  - Messy dashboard: folds 5 → 13 (19 → 45 pieces); small text from six sizes to two and passing greys from five to
+    two, both the page's own tokens. The before and after pictures: one size and one grey for subtitles, hierarchy
+    intact. crafting-ui's kept choices all held; tidy portfolios unchanged.
+  - Grids: a card 6px off and a table cell indented 6px are caught, five quiet cases stay quiet, 43 saved sites keep
+    their 2 marks. crafting-ui's contents tabs are one component on 8 of 8 pages (3 or 4 before); a planted wider
+    space and a planted 12px label are named.
+  - In the messy app, Alt+D then F opens "Text is set in 15 sizes" in the installed overlay.
+  - The six shape test files pass on vm-agent, 33 of 33. The suite's other failures are outside the shape engine
+    and in files another session is changing: install's `--yes` on a host it cannot edit, the blueprint after a
+    reverted edit, a summary's wording, `--help` since the command rename, a Next timing check, and the two dock
+    tests already known.
+- **Media hooks:** the messy tasks list before and after the level folds; F open in the installed overlay.
+
 ## Open gaps
 
-- From the vision run ([entry 231](#231-the-rest-of-the-shape-engine-built-in-five-pieces-at-once-and-tried-on-real-pages-2026-12-01)):
-  the messy dashboard folds about a quarter of its one-off looks; the rest differ in hue, contrast band, case or
-  marks, and a page with too many levels for the jobs its text does is not yet judged as one. A grid cell 6px off a
-  24px gap passes as a choice. Components whose build changes with state are not matched across pages. Fix first
-  (F) works in the window `plumber shape --live` opens and not in the installed overlay: `src/hosts/client.ts` must
-  serve `story.js` and `pull.js`, an edit the permission check refused to an agent and left for the owner. The live
-  view leaves an empty `style=""` on the element it measured until Esc. Several thresholds are ours, named in the
-  code: a style's one-tenth share, two boxes for a consensus, the median as the page's step.
+- From the vision run, after [entry 232](#232-the-vision-runs-open-items-fixed-and-the-suite-run-once-2026-12-01):
+  weights are not judged as levels; links and controls are left out of the level folds; one line that draws several
+  looks (the messy page's priority badges) is not written; a token the page never draws cannot be a fold's target;
+  only one picked item per component is set aside, and a current state shown by colour alone is still compared; the
+  "halfway across the space" limit for grid cells and several other thresholds are ours, named in the code. The
+  suite's failures outside the shape engine wait for the session changing those files (install `--yes`, the
+  blueprint after a reverted edit, a summary's wording, `--help` since the rename, a Next timing check, the dock).
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -12153,6 +12191,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A page that sets its small text at more sizes and greys than its jobs need folds them into its own tokens; a grid
+  cell off its column and a header whose current tab moves are read as a designer would; fix first opens in the
+  installed overlay (Alt+D, F). [Entry 232](#232-the-vision-runs-open-items-fixed-and-the-suite-run-once-2026-12-01)
 - A component with one true/false state (a Copy button) gets its states in the row, once sm is released with
   `singles`; the fix chooser draws small rather than cover a paragraph. [Entry 229](#229-the-walks-three-open-items-a-lone-toggles-states-the-chooser-on-a-dense-page-the-hero-2026-12-01)
 - A project's first pull request with Plumber passes, with one note to review the new ledger; a fix on the page reads
