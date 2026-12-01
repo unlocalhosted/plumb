@@ -9535,6 +9535,23 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Open:** the install edit still refuses a plugin list with a spread, so on a config like Twenty's with the wrong
   order, doctor names the problem but the written fix is refused; the edit leaves a stray space before `]`.
 
+### 220. The setup page names the command the way the project runs it (2026-12-01)
+
+- **The itch:** fourth on the triage list (entry 218). A person who opens plumber's server address in a browser gets
+  a short page about the project page, with two commands to run. Both were written `npx plumber`, whatever the
+  project used.
+- **The system behind it:** the page was a fixed string. Elsewhere the CLI already writes every command the way the
+  project runs it, from its lockfile (`runnerOf`, built after the 2026-11-19 onboarding trial). The setup page never
+  used it. `npx plumber` is worse than a wrong package manager: where React Plumber isn't installed it fetches an
+  unrelated npm package named "plumber".
+- **The fix and the proof:** the page is built per request with the project's runner. Served from plumber's own
+  server on two projects: on crafting-ui (pnpm, plumber installed) it now reads `pnpm exec plumber check`; on a
+  project without plumber it reads `npx -p @unlocalhosted/react-plumber plumber check`.
+- **Triage after this:** the two items left at the top of the list are held, each for a reason. The capitals write
+  belongs to the text clean-up, a trial the owner has not taken into crafting-ui, and it needs a site reading to
+  reproduce. The wrapped-element place is in the code that finds an element's line, which another session is
+  changing for speed today.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11747,6 +11764,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The page plumber's server shows in a browser names its commands the way the project runs them (`pnpm exec
+  plumber check`), never a bare `npx plumber`. [Entry 220](#220-the-setup-page-names-the-command-the-way-the-project-runs-it-2026-12-01)
 - `plumber doctor` reads a Vite config written as a function, and a plugin list that ends in a spread: on Twenty
   it says Plumber shows on the page instead of "can't tell". [Entry 219](#219-doctor-reads-a-vite-config-written-as-a-function-2026-12-01)
 - After a Sync, one written class is one row with one Undo, and a fix that only adds a class says "Added", not

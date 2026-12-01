@@ -20,11 +20,13 @@ dock's readiness question, the shape engine, the generator.
 
 - **Done today:** Sync listing one written class once per side; a fix that only adds a class saying "Changed"; the
   button least-width question decided (journey 218). Doctor reading a Vite config written as a function (journey 219).
-- **Next, in order:**
-  2. A text style written from source without a site reading gets inherited capitals wrong: a wrong write; it
-     should refuse, or read the parents (Clean-up: text).
-  3. A finding on a wrapped element names the component's line, not where it's used (Craft suggestions).
-  4. The setup page at `/__plumb/system` names `npx` whatever the package manager (src/session/server.ts).
+  The setup page at `/__plumb/system` naming `npx` whatever the package manager (journey 220).
+- **Next, held for a reason:**
+  1. A finding on a wrapped element names the component's line, not where it's used (Craft suggestions). Held while
+     another session changes how an element's line is found (locate, for speed); take it when that lands.
+  2. A text style written from source without a site reading gets inherited capitals wrong (Clean-up: text). A wrong
+     write, but on the text clean-up, still a trial the owner hasn't taken into crafting-ui; it needs a site reading
+     to reproduce. It should refuse, or read the parents.
 - **Waiting on the owner:** the published package names a private app in code comments (13 files in 0.6.0; Tests,
   below). It is about what is published.
 - Everything else stays where it is listed, below.
@@ -360,8 +362,7 @@ and icon passes' cases, and the palette after a write, were tested again through
 - Still wrong on crafting-ui after journey entry 144 (2026-11-26): a11y/label-in-name on a timeline region that shows
   its marks; craft/contrast on lone "·" separators; craft/declared-gap on axis ticks placed by hand; craft/half-pixel on
   a part inside a scaled drawing; tells/divider on a measuring guide in the hero.
-- The 23 test files that failed on main before 0.8.0 pass since 2026-11-29 (journey entry 177). Not done: the HTML
-  page the session server shows before setup still says `npx plumber` (src/session/server.ts), whatever the project.
+- The 23 test files that failed on main before 0.8.0 pass since 2026-11-29 (journey entry 177).
 - Still wrong after journey entry 164 (2026-11-27): on crafting-ui, three lists fixed in the code read as lists that
   can grow and two ends of a scale (both need the source, which the page check cannot read), one sticker with a white
   cut line, one measuring guide in the hero, one fade caught part way; on cal.com, the larger-text check on a carousel

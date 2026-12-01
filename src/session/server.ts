@@ -21,9 +21,11 @@ import { isOverlayModule, overlayClient } from '../hosts/client.js';
 import { atomicWrite } from '../atomic-write.js';
 import { pageShell } from '../project-page/shell.js';
 import { readDiscovery } from './discovery.js';
+import { runnerOf } from '../runner.js';
 import type { ServeInfo } from './discovery.js';
 // What /__plumb/system says to a browser: what this address is, and how the page it feeds is opened.
-const SYSTEM_PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+// The commands are written the way this project runs them: a bare `npx plumber` fetches an unrelated npm package.
+const systemPage = (runner: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>React Plumber · your design system</title>
 <style>:root{color-scheme:light dark}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:Canvas;color:CanvasText}
 main{max-width:34rem;margin:12vh auto;padding:0 20px}h1{font-size:1.5rem;line-height:1.25;margin:0 0 .75rem}
@@ -31,8 +33,8 @@ p{margin:.5rem 0}code{font:.95em ui-monospace,monospace;padding:.15em .4em;borde
 <body><main><h1>This is React Plumber's reading of your design system.</h1>
 <p>It is the data behind the project page, which shows your spacing, colours, text and corners and helps you set your rules.</p>
 <p>That page is still being finished. To open it now, run this in your app's folder:</p>
-<p><code>PLUMBER_ONBOARDING=1 npx plumber</code></p>
-<p>To read the same findings in your terminal, run <code>npx plumber check</code>.</p></main></body></html>`;
+<p><code>PLUMBER_ONBOARDING=1 ${runner} plumber</code></p>
+<p>To read the same findings in your terminal, run <code>${runner} plumber check</code>.</p></main></body></html>`;
 
 export type { ServeInfo } from './discovery.js';
 export interface HandlerOptions {
@@ -395,7 +397,7 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
     // page and scripts ask for JSON and get it (owner, 2026-11-20, U38)
     const accept = request.header('accept') ?? '';
     if (method === 'system-page' && /text\/html/.test(accept) && !/application\/json/.test(accept)) {
-      return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, body: SYSTEM_PAGE };
+      return { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }, body: systemPage(runnerOf(current?.root ?? process.cwd())) };
     }
     // the overlay's recorded steps (PLUMBER_SM_TRACE, hosts/client.ts), appended for `sm conform`; from this machine only
     if (method === 'sm-trace' && process.env.PLUMBER_SM_TRACE && request.method === 'POST') {
