@@ -195,8 +195,9 @@ function join(list) {
 //   sides, so the difference is what counts.*
 //   Two kinds of fold, and what each saves is the length before less the length after, the per-use bits and the
 //   recipe's bits together:
-//     a value of a palette that one or two pieces carry, a few noticeable steps from a value the page uses a lot
-//       (three pieces or more, the tidier sheet's own bar for a style, roles.js): a size or a corner in steps of 3%
+//     a value of a palette the eye cannot tell from another (under one noticeable step), however many pieces carry
+//       it; or one that one or two pieces carry, a few noticeable steps from a value the page uses a lot (three
+//       pieces or more, the tidier sheet's own bar for a style, roles.js). A size or a corner in steps of 3%
 //       (chance.js `told`), a colour or a fill in just-noticeable differences of OKLab (roles.js `jnds`), a weight in
 //       the hundreds CSS writes (ours). It is a slip, and so said, when writing it as "that value, so many steps
 //       off" is shorter by Jeffreys' 1.66 bits than writing it as a value of its own, one of as many steps as the
@@ -211,11 +212,11 @@ const PALETTE = { text: { 1: 'size', 2: 'weight', 3: 'colour' }, box: { 1: 'fill
 const ROUND = 1000; // a corner this large is a round end, not a radius anybody chose (the reader writes 33554400)
 const px = (v) => parseFloat(v);
 const valid = (name, v) => (name === 'size' ? px(v) > 0 : name === 'weight' ? px(v) > 0 : name === 'corner' ? px(v) >= 0 && px(v) < ROUND : name === 'outline' ? /^[\d.]+px #/.test(v ?? '') : /^#[0-9a-f]{6,8}$/i.test(v ?? ''));
-function apart(name, a, b, ground) {
+function apart(name, a, b, ga, gb = ga) {
   if (name === 'size' || name === 'corner') return Math.abs(told(px(a)) - told(px(b)));
   if (name === 'weight') return Math.abs(px(a) - px(b)) / 100;
-  if (name === 'outline') { const [wa, ca] = a.split(' '), [wb, cb] = b.split(' '); return Math.max(Math.abs(told(px(wa)) - told(px(wb))), jnds(ca, cb, ground) ?? Infinity); }
-  return jnds(a, b, ground) ?? Infinity;
+  if (name === 'outline') { const [wa, ca] = a.split(' '), [wb, cb] = b.split(' '); return Math.max(Math.abs(told(px(wa)) - told(px(wb))), jnds(ca, cb, ga, gb) ?? Infinity); }
+  return jnds(a, b, ga, gb) ?? Infinity;
 }
 const grey = (hex) => { const c = rgb(hex); if (!c) return false; const [, a, b] = oklab(c); return Math.hypot(a, b) < 0.03; }; // ours: under 0.03 of OKLab chroma reads as a grey
 // A hue says something a grey does not (a red count, a pink tag), so a colour folds only into its own kind: a grey
@@ -242,32 +243,44 @@ export function drift(d, where = () => null) {
   const rows = [], ground = d.ground ?? '#ffffff';
   for (const r of d.roles?.list ?? []) {
     if (r.kind === 'picture') continue;
-    for (const l of r.looks ?? []) if (l.look && l.pieces) rows.push({ kind: r.kind === 'box' ? 'box' : 'text', parts: l.look.split('|'), n: l.pieces, role: r.name, text: l.text });
+    for (const l of r.looks ?? []) if (l.look && l.pieces) rows.push({ kind: r.kind === 'box' ? 'box' : 'text', parts: l.look.split('|'), n: l.pieces, role: r.name, text: l.text, ground: l.ground ?? d.ground ?? '#ffffff' });
   }
   if (!rows.length) return { families: [], before: 0, after: 0, ways: {} };
   const before = lookBits(rows), families = [], all = [];
   // values one or two pieces carry, a step or a few from a value the page uses a lot
   for (const [kind, parts] of Object.entries(PALETTE)) for (const [j, name] of Object.entries(parts).map(([j, n]) => [Number(j), n])) {
-    const count = new Map(); for (const r of rows) if (r.kind === kind && valid(name, r.parts[j])) count.set(r.parts[j], (count.get(r.parts[j]) ?? 0) + r.n);
+    const count = new Map(), grounds = new Map(); for (const r of rows) if (r.kind === kind && valid(name, r.parts[j])) { count.set(r.parts[j], (count.get(r.parts[j]) ?? 0) + r.n); const g = grounds.get(r.parts[j]) ?? grounds.set(r.parts[j], new Map()).get(r.parts[j]); g.set(r.ground, (g.get(r.ground) ?? 0) + r.n); }
+    // a colour is judged as it shows: over the ground most of its pieces sit on (a white at half strength on a dark
+    // card is a grey, not a white), and folds only into a colour that sits on the same ground, where the one can
+    // be written for the other
+    const on = (v) => [...(grounds.get(v) ?? new Map([[ground, 1]]))].reduce((a, b) => (b[1] > a[1] ? b : a))[0], dist = (a, b) => apart(name, a, b, on(a), on(b));
     const vals = [...count.keys()]; if (vals.length < 3) continue;
     // the page's own range of this palette, in noticeable steps: a value of its own is one of these
-    let range = 1; for (const a of vals) for (const b of vals) range = Math.max(range, apart(name, a, b, ground));
+    let range = 1; for (const a of vals) for (const b of vals) range = Math.max(range, dist(a, b));
     const own = Math.log2(Math.max(2, range)), folds = [];
-    for (const x of vals) {
-      if (count.get(x) > 2) continue;
-      const near = vals.filter((y) => y !== x && count.get(y) >= 3 && count.get(y) > count.get(x) && (name === 'size' || name === 'weight' || name === 'corner' || kin(x.split(' ').pop(), y.split(' ').pop()))).map((y) => ({ y, steps: apart(name, x, y, ground) })).filter((o) => Number.isFinite(o.steps)).sort((a, b) => a.steps - b.steps)[0];
+    // Two values the eye cannot tell apart (under one noticeable step) are one value written twice, however many
+    // pieces carry each: the less used folds into the more used. A value a step or a few away folds only where one
+    // or two pieces carry it and the other is a value the page uses a lot, and where calling it a slip is shorter.
+    const like = (x, y) => name === 'size' || name === 'weight' || name === 'corner' || kin(x.split(' ').pop(), y.split(' ').pop());
+    const more = (x, y) => count.get(y) > count.get(x) || (count.get(y) === count.get(x) && vals.indexOf(y) < vals.indexOf(x));
+    const into = new Set();
+    for (const x of [...vals].sort((a, b) => count.get(a) - count.get(b))) {
+      const near = vals.filter((y) => y !== x && more(x, y) && like(x, y) && (name === 'size' || name === 'weight' || name === 'corner' || on(x) === on(y)) && !folds.some((f) => f.from === y)).map((y) => ({ y, steps: dist(x, y) })).filter((o) => Number.isFinite(o.steps) && (o.steps < 1 || (count.get(x) <= 2 && count.get(o.y) >= 3))).sort((a, b) => a.steps - b.steps || count.get(b.y) - count.get(a.y))[0];
       if (!near) continue;
+      into.add(near.y);
       // under one step the eye takes them for one value: nothing is left to say but which
       const slipped = near.steps < 1 ? 0 : 1 + whole(Math.max(1, Math.round(near.steps))), evidence = own - slipped;
       if (evidence < WORTH) continue;
       folds.push({ kind, j, from: x, to: near.y, steps: near.steps, evidence, pieces: count.get(x), onto: count.get(near.y) });
     }
+    // a value that was folded into and folds on itself: what folded into it goes where it goes
+    for (const f of folds) for (let g = folds.find((h) => h.from === f.to), k = 0; g && k < folds.length; g = folds.find((h) => h.from === f.to), k++) { f.to = g.to; f.onto = count.get(g.to); }
     if (!folds.length) continue;
     const sizes = vals.map(px).filter((v) => v > 0), greys = name === 'colour' && folds.every((f) => grey(f.from) && grey(f.to));
     const label = name === 'size' ? `text is set in ${vals.length} sizes, from ${Math.min(...sizes)} to ${Math.max(...sizes)}px` : name === 'colour' ? `text is drawn in ${vals.length} colours` : name === 'weight' ? `text is set in ${vals.length} weights` : name === 'fill' ? `boxes are filled ${vals.length} ways` : name === 'outline' ? `boxes are outlined ${vals.length} ways` : `corners are rounded ${vals.length} ways`;
     const noun = { size: 'sizes', weight: 'weights', colour: greys ? 'greys' : 'colours', fill: 'fills', outline: 'outlines', corner: 'corners' }[name];
     const most = vals.reduce((a, b) => (count.get(b) > count.get(a) ? b : a));
-    families.push({ name: noun, kind, label, folds, said: `${label}, and ${most} carries ${count.get(most)} pieces; ${folds.length} ${folds.length === 1 ? 'is' : 'are'} one or two pieces a step or a few from one the page uses a lot` });
+    families.push({ name: noun, kind, label, folds, said: `${label}, and ${name === 'corner' ? `${most}px` : most} carries ${count.get(most)} pieces; ${folds.length} of them ${folds.length === 1 ? 'is' : 'are'} not told apart from another, or carried by one or two pieces a step from one the page uses a lot` });
     all.push(...folds);
   }
   // looks of a role that the tidier sheet folds into one of its styles, once the values are folded
@@ -284,7 +297,7 @@ export function drift(d, where = () => null) {
       const vals = new Set(rows.filter((r) => r.kind === 'text' && valid(name, r.parts[j])).map((r) => r.parts[j]));
       let range = 1; for (const a of vals) for (const b of vals) range = Math.max(range, apart(name, a, b, ground));
       if ((name === 'colour') && !kin(p.parts[j], q.parts[j])) { unknown = true; continue; }
-      const steps = apart(name, p.parts[j], q.parts[j], ground); evidence += Math.log2(Math.max(2, range)) - (steps < 1 ? 0 : 1 + whole(Math.max(1, Math.round(steps))));
+      const steps = apart(name, p.parts[j], q.parts[j], from.ground, to.ground); evidence += Math.log2(Math.max(2, range)) - (steps < 1 ? 0 : 1 + whole(Math.max(1, Math.round(steps))));
     }
     // a part with no step anybody has measured (a typeface, a case, an underline) says nothing for a slip
     if (unknown) evidence = Math.min(evidence, 0);
@@ -304,7 +317,8 @@ export function drift(d, where = () => null) {
     fam.likely = sum > 0 ? fam.folds.reduce((x, f, k) => x + each[k] * slip(f.evidence), 0) / sum : slip(Math.max(...fam.folds.map((f) => f.evidence)));
     fam.evidence = round(Math.max(...fam.folds.map((f) => f.evidence)));
     const pc = (k) => `${k} ${k === 1 ? 'piece' : 'pieces'}`;
-    fam.changes = fam.folds.map((f) => (f.look ? `${f.changes.map((c) => `${c.property} ${c.from} → ${c.to}`).join(', ')} on ${f.on}` : `${f.from} (${pc(f.pieces)}) → ${f.to} (${pc(f.onto)})`));
+    const unit = (v) => (fam.name === 'corners' ? `${v}px` : v);
+    fam.changes = fam.folds.map((f) => (f.look ? `${f.changes.map((c) => `${c.property} ${c.from} → ${c.to}`).join(', ')} on ${f.on}` : `${unit(f.from)} (${pc(f.pieces)}) → ${unit(f.to)} (${pc(f.onto)})`));
     const boxes = fam.folds.map((f) => where(f.text ?? rows.find((r) => r.kind === f.kind && r.parts[f.j] === f.from)?.text)).filter(Boolean);
     fam.at = boxes.length ? hull(boxes) : null;
   }
