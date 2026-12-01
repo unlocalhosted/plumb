@@ -2,7 +2,7 @@ import { makeFinding, count, plural } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
 import type { Declaration, Finding, Report, Site } from '../report.js';
-import { changedFiles, configGrowth, ledgerAt } from './git.js';
+import { changedFiles, configGrowth, ledgerAt, ledgerExistsAt } from './git.js';
 import { currentDecisions, decisionEntry, decisionKey, findingGroups, siteLocation } from './keys.js';
 import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
@@ -118,7 +118,13 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
         strict ? 'Do not grow the ledger to pass an agent check; fix the sites or report NEEDS-DECISION.' : 'Review the added ledger line; debt may only shrink.', `${strict ? 'HEAD' : options.base}:${entry.key}`));
     }
   };
-  if (options.base !== undefined) compare(ledgerAt(report.root, options.base), false);
+  // a base with no ledger at all: this change is the project taking Plumber on, and the ledger it adds is its baseline.
+  // Said once, for a reviewer to look over, and it fails nothing; growth is judged from the next change on
+  if (options.base !== undefined && ledger.exists && !ledgerExistsAt(report.root, options.base)) {
+    diagnostics.push(diagnostic('ledger/created', 'info', siteFor(ledger.entries[0]!),
+      `This change sets up Plumber's ledger: ${count(ledger.entries.length, 'entry', 'entries')} recorded as today's known debt and accepted tokens.`,
+      'Review it once; from the next change on, it may only shrink.', `${options.base}:ledger`));
+  } else if (options.base !== undefined) compare(ledgerAt(report.root, options.base), false);
   if (options.strictLedger) {
     compare(ledgerAt(report.root, 'HEAD'), true);
     for (const site of await configGrowth(report.root, report.config.path)) {
