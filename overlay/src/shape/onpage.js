@@ -41,7 +41,9 @@
 import { survey } from './survey.js';
 import { slip } from './chance.js';
 import { folds } from './roles.js';
-import { story, drift } from './story.js';
+// What to fix first (story.js) is loaded when the view is made by `shapeView`, which plumber shape --live serves with
+// all of the shape engine; the installed overlay makes its view with `shapeViewWith` and serves only what it reads.
+let STORY = null;
 import { Scope } from '../scope.js';
 import { LANGUAGE_CSS } from '../language.js';
 import { BEAT, SPRING } from '../motion-beats.js';
@@ -54,25 +56,27 @@ export const SHAPE_VIEW = {
   token: '#run',
   initial: 'off',
   states: {
+    // A mode's key takes you straight into it from another mode (no need to leave the one you are in first); a mode's
+    // own key takes you back to the page. Larger text and a phone's width change the window, and are left by their own key.
     off:       { on: { open: 'resting' }, ignores: ['rested', 'close', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // waiting for the page to come to rest: a page read while it fades in is read wrong
     resting:   { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     shown:     { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', roles: 'roled', first: 'first', close: 'off' }, ignores: ['open', 'rested', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     moved:     { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // every piece of text outlined in the hue of the role it plays, with a legend (section 42)
-    roled:     { on: { roles: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    roled:     { on: { roles: 'shown', close: 'off', spaces: 'spaced', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the elements whose code writes a space off the page's own spacing step, ringed (section 41)
-    spaced:    { on: { spaces: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    spaced:    { on: { spaces: 'shown', close: 'off', roles: 'roled', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the text drawn fainter than WCAG 1.4.3 asks, ringed where it is (section 41)
-    faint:     { on: { faint: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    faint:     { on: { faint: 'shown', close: 'off', roles: 'roled', spaces: 'spaced', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the page drawn with the tidier sheet (section 34): every look drawn once or twice takes the style of its role
     // it is nearest to, as a preview. W writes it into the code
-    tidied:    { on: { tidy: 'shown', eye: 'eyed', first: 'first', write: 'writing', undo: 'undoing', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'wrote', 'failed', 'undone', 'settled'] },
+    tidied:    { on: { tidy: 'shown', eye: 'eyed', first: 'first', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled'] },
     // what to fix first (story.js): one finding at a time, lit on the page with its change played as a preview;
     // → and ← walk the list, Enter puts the change back and plays it again, W writes the tidy into the code
-    first:     { on: { first: 'shown', step: 'first', press: 'first', tidy: 'tidied', write: 'writing', undo: 'undoing', close: 'off' }, ignores: ['open', 'rested', 'reread', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'wrote', 'failed', 'undone', 'settled'] },
+    first:     { on: { first: 'shown', step: 'first', press: 'first', tidy: 'tidied', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled'] },
     // where the eye goes on the first screen, numbered, and the page's main action (section 34)
-    eyed:      { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    eyed:      { on: { eye: 'shown', tidy: 'tidied', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', first: 'first', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the browser's own text size set larger, as a person can set it (section 36): waiting for the page to take it,
     // then the headings that no longer read as headings ringed
     growing:   { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
@@ -84,7 +88,7 @@ export const SHAPE_VIEW = {
     writing:   { flight: 'write', on: { wrote: 'written', failed: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'undo', 'undone', 'settled'] },
     // written: the bar says what was and was not; once the dev server's update has landed the page is read again
     // and what changed is outlined. U takes it back
-    written:   { on: { settled: 'written', undo: 'undoing', tidy: 'tidied', first: 'first', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'write', 'wrote', 'failed', 'undone'] },
+    written:   { on: { settled: 'written', undo: 'undoing', tidy: 'tidied', first: 'first', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undone'] },
     // the write being taken back, as plumber fix --undo does (src/cli-apply.ts)
     undoing:   { flight: 'undo', on: { undone: 'shown', failed: 'written', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'settled'] },
   },
@@ -172,7 +176,10 @@ const CSS = `
   @media (max-width: 600px) {
     .bar { width: calc(100vw - 32px); }
     .bar .key[aria-pressed="true"] { padding: 0 4px; } .bar .key[aria-pressed="true"] > span { display: none; }
-    .bar .line { flex-wrap: wrap; height: auto; row-gap: 4px; padding: 10px 8px 8px 16px; }
+    .bar .line { flex-wrap: wrap; height: auto; row-gap: 4px; column-gap: 6px; padding: 10px 8px 8px 16px; }
+    /* the keys, Write and Close share one row: smaller caps, and Write keeps its word (it says what it does) */
+    .bar .key { min-width: 24px; height: 28px; padding: 0 1px; } .bar .key kbd { min-width: 20px; height: 20px; }
+    .bar .modes { gap: 1px; } .bar .do { height: 28px; padding: 0 8px; } .bar .do kbd { display: none; }
     .bar .status { flex-basis: 100%; } .bar .head { max-width: none; } .bar .modes { flex: 1 1 auto; flex-wrap: wrap; }
   }
   /* written: what the dev server's update changed, outlined in mint (done, saved) */
@@ -375,8 +382,9 @@ class ShapeView {
   #rank() {
     const d = this.#last; if (!d) return [];
     let s = null, D = null;
-    try { s = story({ ...d, eye: this.#eye, tall: this.#win.innerHeight }); } catch { s = null; }
-    try { D = drift(d); } catch { D = null; }
+    if (!STORY) { this.#story = null; return []; }
+    try { s = STORY.story({ ...d, eye: this.#eye, tall: this.#win.innerHeight }); } catch { s = null; }
+    try { D = STORY.drift(d); } catch { D = null; }
     this.#story = s;
     const fams = new Map((D?.families ?? []).map((f) => [f.name, f]));
     return (s?.first ?? []).map((f) => ({ ...f, fam: f.family ? fams.get(f.family) ?? null : null }));
@@ -434,7 +442,7 @@ class ShapeView {
     layer.setAttribute('data-mode', 'first'); this.#pressed('first');
     one.open.replaceChildren(); one.el.removeAttribute('data-open');
     this.#offer(this.#win.__plumberWrite ? 'write' : null);
-    if (!f) { this.#piece = null; this.#say(this.#story ? 'Nothing here stands out to fix first' : 'This page could not be ranked', this.#story ? 'mint' : 'butter'); this.#arm(); return; }
+    if (!f) { this.#piece = null; this.#say(this.#story ? 'Nothing here stands out to fix first' : STORY ? 'This page could not be ranked' : 'What to fix first needs the window plumber shape --live opens', this.#story ? 'mint' : 'butter'); this.#arm(); return; }
     const p = this.#piece = this.#piecesOf(f);
     this.#mark(false);
     // brought into view when none of its pieces is on the screen
@@ -442,17 +450,19 @@ class ShapeView {
     if (boxes.length && !boxes.some(on)) { this.#modeScroll(); const b = [...boxes].sort((a, c) => a.y - c.y).find((b) => b.y >= win.scrollY) ?? boxes[0]; win.scrollTo({ top: Math.max(0, b.y - win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' }); }
     // The bar grows into the finding's card (one-bar.md, a cause in hand): what it is, in a sentence that wraps and is
     // never cut, and its change under it; the line keeps where you are in the list and what mending it saves
-    this.#say(`${this.#fx + 1} of ${this.#found.length} · saves ${Math.max(1, Math.round(f.adds))} bits${this.#found.length > 1 ? ' · ← → for the others' : ''}${p.sets.length || p.miss ? ' · Enter shows it as it was' : ''}`, 'coral');
+    // what it is worth, in words: the bits mending it saves rank the list, and are never shown (they are our measure)
+    const n = this.#found.length, top = this.#found[0]?.weighs || 1, worth = this.#fx === 0 && n > 1 ? ' · the biggest drift on this page' : (f.weighs ?? 0) < top / 4 ? ' · a small one' : '';
+    this.#say(`${this.#fx + 1} of ${n}${worth}${n > 1 ? ' · ← → for the others' : ''}${p.sets.length || p.miss ? ' · Enter shows it as it was' : ''}`, 'coral');
     const doc = win.document;
     one.open.append(Object.assign(doc.createElement('span'), { className: 'title', textContent: this.#title(f) }));
     const chip = (text, swatches = []) => { const c = doc.createElement('span'); c.className = 'pl-pill'; c.dataset.hue = 'coral'; for (const s of swatches) { const i = doc.createElement('i'); i.className = 'sw'; i.style.background = s; c.append(i); } c.append(text); one.open.append(c); return c; };
     const unit = (name, v) => (name === 'corners' ? `${parseFloat(v)}px` : name === 'weights' ? `weight ${v}` : String(v));
     if (f.fam) {
       const colour = /^(colours|greys|fills)$/.test(f.fam.name);
-      for (const fold of f.fam.folds.slice(0, 5)) chip(fold.look ? (fold.changes ?? []).map((c) => `${c.property} ${c.from} → ${c.to}`).join(', ') : `${unit(f.fam.name, fold.from)} → ${unit(f.fam.name, fold.to)}`, colour && !fold.look ? [fold.from, fold.to] : []);
+      for (const fold of f.fam.folds.slice(0, 5)) chip(fold.look ? (fold.changes ?? []).map((c) => `${c.property} ${this.#plain(c.from)} → ${this.#plain(c.to)}`).join(', ') : `${this.#plain(unit(f.fam.name, fold.from))} → ${this.#plain(unit(f.fam.name, fold.to))}`, colour && !fold.look ? [fold.from, fold.to] : []);
       if (f.fam.folds.length > 5) chip(`and ${f.fam.folds.length - 5} more`);
     // (a change that names no value, "build it as its copies are built", adds nothing to the line above it)
-    } else { const said = f.change ?? f.fixes?.map((x) => x.fix).join('; ') ?? ''; if (/→|\d/.test(said)) chip(said.length > 72 ? `${said.slice(0, 71)}…` : said); }
+    } else { const said = f.change ?? f.fixes?.map((x) => x.fix).join('; ') ?? ''; const plain = this.#plain(said); if (/→|\d/.test(plain)) chip(plain.length > 72 ? `${plain.slice(0, 71)}…` : plain); }
     if (one.open.children.length) one.el.setAttribute('data-open', '');
     this.#arm();
     if (p.sets.length || p.miss) this.#scope.timeout(() => this.#playFinding(), this.#calm() ? 0 : BEAT.in + 260);
@@ -466,6 +476,16 @@ class ShapeView {
     this.#found = this.#rank(); this.#fx = Math.max(0, this.#found.findIndex((f) => f.what === lit));
     this.#showFinding();
   }
+
+  // A colour as a designer writes it: hex, short where it can be, with its strength in words when it is see-through
+  // ("#000 at 62%"); never rgb() or oklch(). Anything else is left as written.
+  #plain(text) {
+    const doc = this.#win.document, ctx = this.#ink ??= Object.assign(doc.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    const hex = (c) => { const h = c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')); return `#${h.every((x) => x[0] === x[1]) ? h.map((x) => x[0]).join('') : h.join('')}`; };
+    const one = (v) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = v; ctx.fillRect(0, 0, 1, 1); const c = [...ctx.getImageData(0, 0, 1, 1).data]; return c[3] >= 254 ? hex(c) : `${hex(c)} at ${Math.round(c[3] / 2.55)}%`; };
+    return String(text).replace(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{8}\b/gi, (v) => one(v)).replace(/#([0-9a-f])\1([0-9a-f])\2([0-9a-f])\3\b/gi, '#$1$2$3');
+  }
+  #ink = null;
 
   // A finding in plain words: a family as the page draws it, an element by its words and what its reading says
   #title(f) {
@@ -1049,7 +1069,8 @@ class ShapeView {
     };
     // the outlines are drawn where the pieces land, once the change has played
     if (calm) mark(); else this.#scope.timeout(mark, BEAT.move);
-    this.#offer(this.#win.__plumberWrite ? 'write' : null);
+    // Write only when the sheet changes something: nothing to write is not a thing to press
+    this.#offer(this.#win.__plumberWrite && took.length ? 'write' : null);
     this.#say(took.length || left.length ? `Tidier sheet · ${took.length} ${took.length === 1 ? 'piece takes' : 'pieces take'} a style${left.length ? ` · ${left.length} left as drawn` : ''} · T puts it back` : 'Every piece of text is already drawn in a style of its role · T to go back');
     this.#arm();
   }
@@ -1137,5 +1158,6 @@ export function shapeViewWith(win, { tokensCss, eye = null, onClose = null }) { 
 
 export async function shapeView(win = window, { tokensCss, eye = null, onClose = null } = {}) {
   const tokens = tokensCss ?? await win.fetch(new URL('../tokens.css', import.meta.url)).then((r) => r.text());
+  STORY ??= await import('./story.js').catch(() => null);
   return new ShapeView(win, tokens, eye, onClose);
 }
