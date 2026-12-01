@@ -11928,6 +11928,14 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- `plumber install --overlay --write` moves `plumb()` first even when the plugin list has a spread, and leaves no stray
+  space. [Entry 223](#223-the-plugin-order-fix-past-a-spread-without-a-stray-space-2026-12-01)
+- A part inside a drawing scaled as a whole is no longer flagged for half pixels; four other old false alarms were
+  checked and are gone. [Entry 224](#224-five-old-false-alarms-checked-one-fixed-four-already-gone-2026-12-01)
+- The states row draws small where no spot has room, instead of squeezing between two lines of words.
+  [Entry 225](#225-a-small-row-where-there-is-no-room-2026-12-01)
+- A component drawn twice on a page plays its data states the same way they look when played.
+  [Entry 226](#226-two-of-one-component-on-a-page-2026-12-01)
 - Plumber has nine commands instead of thirty, each named for one job (`check`, `why`, `system`, `ledger`, `fix`…);
   the old names still run, so CI files and agent instructions keep working. [Entry 221](#221-thirty-commands-become-nine-2026-12-01)
 - A page check stops waiting 10 s for elements React never drew: Twenty's people page reads in 15-17 s instead of
