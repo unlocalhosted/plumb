@@ -29,35 +29,91 @@
 //     | { found: false, tried, boxes }   boxes: 'agree' when the thing's box is where the line's boxes are, else 'differ'
 //     on        the element, in words: its tag and the start of its text
 //     written   where the value comes from: { selector, sheet } for a rule, { inline: true }, or null when it is the
-//               browser's own or inherited
+//               browser's own or inherited. A rule also says what the code holds: `file` (the stylesheet's path as
+//               the dev server names it, when it does), `value` (the value as written, `var(--text-sm)`), `sets`
+//               (every property the rule sets), `match` (the selector as it applies, nesting included), `cls` (the
+//               one class the selector is, as the element's class list spells it) and `at` (the element's stamp:
+//               the file and line its JSX is written at, src/stamp.ts)
 //   declaredBy(win, el, property) → the same `written`, for any property (a font size)
+//   foldSources(win, reading) → for each fold of a live reading (survey.js, `live`), every piece and the piece drawn
+//               in the style it takes, each changed property with the `written` of both: what src/shape-write.ts
+//               turns into edits of the code
 
 const SAME = 1; // a pixel: what a browser's rounding can produce (chance.js)
 const px = (v) => parseFloat(v) || 0;
 const say = (el) => `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40))}`;
+// the stamp the build writes on each element (src/stamp.ts, STAMP_ATTRIBUTE)
+const STAMP = 'data-plumb-source', stampOf = (el) => el?.getAttribute?.(STAMP) ?? null;
+// a class as the class list spells it, from a selector that is that one class: `.text-\[12px\]` → `text-[12px]`
+const oneClass = (selector) => {
+  const m = /^\.((?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|[\w-])+)$/.exec(selector.trim());
+  return m ? m[1].replace(/\\([0-9a-fA-F]{1,6}\s?|[^0-9a-fA-F\n])/g, (_, c) => (/^[0-9a-fA-F]/.test(c) ? String.fromCodePoint(parseInt(c, 16)) : c)) : null;
+};
 
 /** Where a property's value on an element comes from: the last rule that sets it and matches, or its own style. */
 export function declaredBy(win, el, property) {
-  if (el.style.getPropertyValue(property)) return { inline: true };
+  if (el.style.getPropertyValue(property)) return { inline: true, at: stampOf(el) };
   // a side may be written by its logical name or through a shorthand; the browser keeps the longhand either way
   const side = { left: 'inline-start', right: 'inline-end', top: 'block-start', bottom: 'block-end' }, m = /^(margin|padding)-(left|right|top|bottom)$/.exec(property);
   const names = m ? [property, `${m[1]}-${side[m[2]]}`] : [property];
+  const hits = (selector) => { try { return el.matches(selector); } catch { return false; } }; // a selector this browser cannot read
   let best = null;
-  const walk = (rules, sheet) => {
+  const take = (style, top, match, sheet, file) => {
+    const name = names.find((n) => style.getPropertyValue(n)), cls = oneClass(top);
+    best = { selector: top.trim().slice(0, 120), sheet, ...(file ? { file } : {}), value: style.getPropertyValue(name).trim(), sets: [...style].slice(0, 24), match, ...(cls && el.classList.contains(cls) ? { cls } : {}), at: stampOf(el) };
+  };
+  // A rule may hold others inside it (CSS nesting: Tailwind 4 writes `md:text-sm` as `.md\:text-sm { @media … { … } }`
+  // and `hover:` as `&:hover`). What is inside applies to the enclosing selector, so it is matched as that.
+  const walk = (rules, sheet, file, outer = null, top = null) => {
     for (const rule of rules) {
-      if (rule.cssRules && !rule.selectorText) { // a media, supports or layer block: only when it applies
+      if (!rule.selectorText) {
+        // declarations inside a nested block: the enclosing rule's
+        if (rule.style && outer && !rule.cssRules) { if (names.some((n) => rule.style.getPropertyValue(n)) && hits(outer)) take(rule.style, top, outer, sheet, file); continue; }
+        if (!rule.cssRules) continue;
+        // a media, supports or layer block: only when it applies
         if (rule.media && !win.matchMedia(rule.media.mediaText).matches) continue;
-        walk(rule.cssRules, sheet); continue;
+        walk(rule.cssRules, sheet, file, outer, top); continue;
       }
-      if (!rule.selectorText || !rule.style) continue;
-      if (!names.some((n) => rule.style.getPropertyValue(n))) continue;
-      let hit = false; try { hit = el.matches(rule.selectorText); } catch { /* a selector this browser cannot read */ }
-      if (hit) best = { selector: rule.selectorText.trim().slice(0, 120), sheet };
-      if (rule.cssRules?.length) walk(rule.cssRules, sheet);
+      const own = rule.selectorText, match = outer ? (own.includes('&') ? own.replaceAll('&', `:is(${outer})`) : `:is(${outer}) ${own}`) : own;
+      if (rule.style && names.some((n) => rule.style.getPropertyValue(n)) && hits(match)) take(rule.style, top ?? own, match, sheet, file);
+      if (rule.cssRules?.length) walk(rule.cssRules, sheet, file, match, top ?? own);
     }
   };
-  for (const sheet of win.document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; } walk(rules, sheet.href ? sheet.href.split('/').pop().split('?')[0] : 'a style block on the page'); }
+  for (const sheet of win.document.styleSheets) {
+    let rules; try { rules = sheet.cssRules; } catch { continue; }
+    // a dev server that injects a stylesheet as a style block names its file on it (Vite: data-vite-dev-id)
+    const file = sheet.ownerNode?.dataset?.viteDevId ?? (sheet.href ? new URL(sheet.href).pathname : null);
+    walk(rules, sheet.href ? sheet.href.split('/').pop().split('?')[0] : file ? file.split('/').pop().split('?')[0] : 'a style block on the page', file);
+  }
   return best;
+}
+
+/** For each fold of a live reading, where the code draws each piece and the piece it is to look like. */
+export function foldSources(win, reading) {
+  const doc = win.document, style = (el) => win.getComputedStyle(el), seen = (el) => el.getClientRects().length > 0;
+  const text = (el) => (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it
+  const source = (el, property) => { for (let e = el, n = 0; e && e !== doc.documentElement && n < 12; e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
+  const stamped = [...doc.querySelectorAll(`[${STAMP}]`)];
+  // the value an element has without one of its classes: taken off, measured and put back in one task, never drawn
+  const without = (el, cls, property) => { const was = el.getAttribute('class'); el.classList.remove(cls); const v = style(el).getPropertyValue(property); el.setAttribute('class', was); return v; };
+  return (reading.folds ?? []).map((f) => {
+    const els = f.els ?? [], model = (reading.roleEls ?? []).find((x) => x.look === f.to)?.el ?? null, props = (f.changes ?? []).map((c) => c.property);
+    // what else a change would reach: the elements drawn by the same line of code, and those a rule matches, that are
+    // on the page and are not pieces of this fold
+    const mine = (e) => els.some((x) => x === e || x.contains(e) || e.contains(x));
+    const line = (at) => stamped.filter((e) => e.getAttribute(STAMP) === at && seen(e));
+    const reach = (w) => { if (!w?.match) return 0; try { return [...doc.querySelectorAll(w.match)].filter((e) => seen(e) && !mine(e)).length; } catch { return 0; } };
+    return {
+      from: f.from, to: f.to, into: f.into, style: f.style, on: f.on,
+      model: model ? { at: stampOf(model), tag: model.localName, text: text(model), changes: props.map((property) => ({ property, value: style(model).getPropertyValue(property), written: source(model, property) })) } : null,
+      pieces: els.map((el) => {
+        const at = stampOf(el), same = at ? line(at) : [];
+        return { at, tag: el.localName, text: text(el), line: same.length, others: same.filter((e) => !mine(e)).length,
+          changes: props.map((property) => { const w = source(el, property); return { property, from: style(el).getPropertyValue(property), to: model ? style(model).getPropertyValue(property) : null, written: w, reach: w && !w.from && !w.inline ? reach(w) : 0, ...(w?.cls && !w.from ? { without: without(el, w.cls, property) } : {}) }; }) };
+      }),
+    };
+  });
 }
 
 export function explain(win, { thing, line, mates = [], others, col, type, by }) {
