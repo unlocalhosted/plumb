@@ -8,7 +8,9 @@
 //   grids(tree, units, boxOf, skip, room)   a column of rows (or a row of columns) whose things also line up the
 //       other way: a card grid is read as rows and columns together. → [{ axis, box, rows, cols, cells, columns,
 //       strays: [{ kind: 'cell' | 'line' | 'gap', ... }], sets: [[node]] }]. A cell off the columns the other rows
-//       keep is a miss of the grid; a whole row off them is said once, as the row. The spaces of the grid, between
+//       keep is a miss of the grid, and so is a cell off the edge the rest of its row keeps; both are judged as a
+//       known structure is (seen, and agreed on by the rest), not by chance. A whole row off the columns is said
+//       once, as the row. The spaces of the grid, between
 //       its rows and inside its rows, are one set: a grid is mostly made with one space, and a space between two
 //       rows that the rest of the grid does not keep is a miss of the grid, not of one row.
 //   mirrors(tree, units, boxOf, width, skip) the rows that are symmetric about the middle of what holds them: the
@@ -55,7 +57,7 @@ function lines(tree, boxOf, width) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Grids
-export function grids(tree, units, boxOf, skip = (i) => !!units[i].turned, width = 1440) {
+export function grids(tree, units, boxOf, skip = (i) => !!units[i].turned, width = 1440, lookOf = () => undefined) {
   const out = [], wide = roomOf(tree, boxOf);
   for (const l of lines(tree, boxOf, width)) {
     const A = l.axis, B = A === 'y' ? 'x' : 'y';
@@ -81,20 +83,76 @@ export function grids(tree, units, boxOf, skip = (i) => !!units[i].turned, width
     // two columns at least, each kept by two rows at least: then it is read both ways
     if (columns < 2) continue;
     const strays = [];
-    // a cell off a column the other rows keep; a whole row off by one amount is the row that is off
-    // only a column most of the rows keep: two rows of nine that happen to start a word at one place are not a column
-    const offs = read.strays.filter((s) => { const rs = new Set(s.line.members.map((m) => cells[m].row)); rs.delete(cells[s.item].row); return rs.size * 2 > rows.length - 1 && rs.size >= 2; });
+    // A cell off a column the other rows keep; a whole row off by one amount is the row that is off.
+    // A grid is a known structure: its columns are witnessed by every row that keeps them, so a cell near one is
+    // judged as a copy of a known component is (copies.js `known`), not by chance and "shorter to write": it is off
+    // when the difference can be seen and the other rows agree. (Found by use: a card 6px off the column eight
+    // others keep, across a 24px gap, was let pass as a place of its own, while 2px was named.) What still has to
+    // hold, so that a choice is never taken for a slip:
+    //   - only a column most of the rows keep: two rows of nine that happen to start a word at one place are not one
+    //   - the cell is built as the column's cells are (its shape, and for one thing its look): a header row, a
+    //     picture among cards, is another kind of thing
+    //   - it is as wide (or tall) as they are, within the space beside the column: a cell spanning two is not off
+    //   - it is off by less than halfway across that space: further, it was put somewhere else on purpose (a last
+    //     row centred, an indented row)
+    //   - a block of words is placed by one edge: on a line as strong as this one, its other edges are its words
+    // *Ours:* the space beside the column as the bound, and halfway across it as "near".
+    const solid = (n) => n.type === 'box' || (n.type === 'unit' && units[n.unit].kind !== 'text') || (structural(n) && unitsIn(n).every((i) => units[i].kind !== 'text'));
+    const median = (xs) => { const v = xs.filter((g) => g > HALF).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
+    // the space beside a column (between two cells of a row) and the space between two rows
+    const gutter = median(rows.flatMap((r) => r.slice(1).map((n, c) => lo(B)(boxOf(n)) - hi(B)(boxOf(r[c])))));
+    const between = median(rows.slice(1).map((r, k) => Math.min(...r.map((n) => lo(A)(boxOf(n)))) - Math.max(...rows[k].map((n) => hi(A)(boxOf(n))))));
+    const buildOf = (c) => (c.node.type === 'unit' ? `${units[c.node.unit].kind}|${lookOf(c.node.unit) ?? ''}` : shapeOf(c.node, units));
+    // list: the cells judged (indices into `cells`), read: their lines (chance.js `aligned`, members are positions in
+    // list), P: the axis the places are read on, kept(line, k): whether the others keep it, room: the space beside
+    const judge = (list, read, P, kept, room) => {
+      const Q = P === 'x' ? 'y' : 'x', size = (b) => (P === 'x' ? b.w : b.h), out = [];
+      const AT = { start: (b) => lo(P)(b), middle: (b) => lo(P)(b) + size(b) / 2, end: (b) => hi(P)(b) };
+      if (!(room > 0)) return out;
+      const at = (k) => cells[list[k]].b, range = Math.max(...list.map((i) => AT.end(cells[i].b))) - Math.min(...list.map((i) => AT.start(cells[i].b)));
+      list.forEach((i, k) => {
+        const c = cells[i], mine = read.lines.filter((x) => x.members.includes(k)); let best = null;
+        for (const type of ['start', 'middle', 'end']) {
+          const of = read.lines.filter((x) => x.type === type && kept(x, k)); if (!of.length) continue;
+          const v = AT[type](c.b), line = of.reduce((a, x) => (Math.abs(v - x.at) < Math.abs(v - a.at) ? x : a)), by = v - line.at;
+          if (line.members.includes(k) || Math.abs(by) * 2 >= room) continue;
+          // placed by a line as strong as this one: its other edges are where its words or its content end
+          if (mine.some((x) => x.members.length >= line.members.length)) continue;
+          const peers = line.members.filter((m) => m !== k), builds = new Map(); for (const m of peers) builds.set(buildOf(cells[list[m]]), (builds.get(buildOf(cells[list[m]])) ?? 0) + 1);
+          if ((builds.get(buildOf(c)) ?? 0) * 2 <= peers.length) continue;
+          if (solid(c.node) && Math.abs(size(c.b) - median(peers.map((m) => size(at(m))))) >= room) continue;
+          const apart = Math.min(...peers.map((m) => { const p = at(m); return Math.max(0, lo(Q)(p) - hi(Q)(c.b), lo(Q)(c.b) - hi(Q)(p)); }));
+          if (Math.abs(by) <= jnd(apart)) continue;
+          const t = { item: i, type, by: tenth(by), line, keep: peers.length, nfa: near(Math.abs(by), range, of.length, list.length), saved: tenth(Math.max(0, shorter(Math.abs(by), range, of.length))), adds: adds(Math.abs(by) / jnd(apart)) };
+          // one edge said per cell: the one the most keep, then the nearest
+          if (!best || t.keep > best.keep || (t.keep === best.keep && Math.abs(t.by) < Math.abs(best.by))) best = t;
+        }
+        if (best) out.push(best);
+      });
+      return out;
+    };
+    // across the rows: the columns, kept by most of the other rows
+    const all = cells.map((_, i) => i), keptBy = (line, k) => { const rs = new Set(line.members.map((m) => cells[m].row)); rs.delete(cells[k].row); return rs.size * 2 > rows.length - 1 && rs.size >= 2; };
+    // cells that touch have no space beside their columns to bound "near": they are judged by chance, as before
+    const offs = gutter > 0 ? judge(all, read, B, keptBy, gutter) : read.strays.filter((s) => keptBy(s.line, s.item)).map((s) => ({ ...s, keep: s.line.members.length - 1 }));
+    // along each row: the edge its cells share, kept by most of the others in it
+    const along = [];
+    rows.forEach((r, row) => {
+      const list = all.filter((i) => cells[i].row === row); if (list.length < 3) return;
+      const own = aligned([{ axis: B, boxes: list.map((i) => cells[i].b) }]), others = list.length - 1;
+      along.push(...judge(list, own, A, (line, k) => { const n = line.members.filter((m) => m !== k).length; return n >= 2 && n * 2 > others; }, between));
+    });
     const byRow = new Map(); for (const s of offs) (byRow.get(cells[s.item].row) ?? byRow.set(cells[s.item].row, []).get(cells[s.item].row)).push(s);
     for (const [row, ss] of byRow) {
       const all = cells.filter((c) => c.row === row);
       if (all.length >= 2 && ss.length === all.length && ss.every((s) => Math.abs(s.by - ss[0].by) <= SAME)) strays.push({ kind: 'line', row, of: rows.length, cells: all.length, by: ss[0].by, edge: ss[0].type, keep: Math.min(...ss.map((s) => s.line.members.length)), saved: Math.min(...ss.map((s) => s.saved)), nfa: Math.max(...ss.map((s) => s.nfa)), adds: ss[0].adds, at: all.map((c) => c.node) });
-      else for (const s of ss) strays.push({ kind: 'cell', row, col: cells[s.item].col, of: rows.length, by: s.by, edge: s.type, keep: s.line.members.length, saved: s.saved, nfa: s.nfa, adds: s.adds, at: [cells[s.item].node] });
+      else for (const s of ss) strays.push({ kind: 'cell', row, col: cells[s.item].col, of: rows.length, by: s.by, edge: s.type, keep: s.keep, saved: s.saved, nfa: s.nfa, adds: s.adds, at: [cells[s.item].node] });
     }
+    for (const s of along) if (!strays.some((t) => t.at.includes(cells[s.item].node))) strays.push({ kind: 'cell', within: true, row: cells[s.item].row, col: cells[s.item].col, of: rows.length, by: s.by, edge: s.type, keep: s.keep, saved: s.saved, nfa: s.nfa, adds: s.adds, at: [cells[s.item].node] });
     // The spaces: between each two rows (from the end of the one to the start of the next) and between each two
     // cells of one row. A space that the others keep by more than chance is the grid's; one near it and off by a
     // length that can be seen is off the grid. Spaces between things whose edges are their letters are left out:
-    // where text ends inside its box depends on its font (section 21.17, cause 2).
-    const solid = (n) => n.type === 'box' || (n.type === 'unit' && units[n.unit].kind !== 'text') || (structural(n) && unitsIn(n).every((i) => units[i].kind !== 'text'));
+    // where text ends inside its box depends on its font (section 21.17, cause 2). (`solid`, above.)
     const spaces = [];
     for (let r = 1; r < rows.length; r++) if (rows[r].every(solid) && rows[r - 1].every(solid)) spaces.push({ between: 'rows', at: r, gap: Math.min(...rows[r].map((n) => lo(A)(boxOf(n)))) - Math.max(...rows[r - 1].map((n) => hi(A)(boxOf(n)))), nodes: [rows[r - 1], rows[r]] });
     rows.forEach((row, r) => { for (let c = 1; c < row.length; c++) if (solid(row[c]) && solid(row[c - 1])) spaces.push({ between: 'cells', row: r, at: c, gap: lo(B)(boxOf(row[c])) - hi(B)(boxOf(row[c - 1])), nodes: [[row[c - 1]], [row[c]]] }); });
@@ -335,21 +393,37 @@ export function say(t, recs, names, noun = copyName(recs, names)) {
 // Components across the pages of a site
 // The component candidates on one page: every split or box of three to sixty things, as a record that no longer
 // needs the page: its shape, its box, and each part's box (from the component's own corner), look and words.
-export function components(tree, units, boxOf, lookOf, says, skip = () => false) {
-  // a link that marks the page you are on is drawn apart on purpose: its look is not held against the other pages'
-  const lookAt = (i) => (units[i]?.does === 'here' ? null : lookOf[i] ?? undefined);
-  const out = [];
+// A component in a state (a menu with the current page's tab boxed, a sidebar with its open item lit) is built a
+// little differently on each page, since the item picked moves. So the part that marks the state is found and taken
+// out of the build: a box round one item of a row of three or more, where the item unboxed is built as one of its
+// neighbours is (or the page says it is picked: `chosen(unit)`, a current-page link or a selected choice), is read
+// as that item, and the component's shape is the shape it has with no item picked. That part is drawn apart on
+// purpose, so it is marked `state` and left out of what the pages are held to; so is a boxed item whose box alone
+// is drawn unlike its neighbours' (a segmented control's picked segment), and anything `chosen` marks. The box's
+// padding moves the spaces round it, and the seen picture groups the row by its spaces, so the row is first laid
+// flat (`flatten`): its things in order. (Found by use: a site's contents tabs, the current one boxed, were one
+// component on three or four of eight pages; laid flat with the pick taken off, on all eight.)
+// *Ours:* one picked item per component; a row of three or more as the place an item is picked from.
+export function components(tree, units, boxOf, lookOf, says, skip = () => false, chosen = (i) => units[i]?.does === 'here') {
+  const lookAt = (i) => (chosen(i) ? null : lookOf[i] ?? undefined);
+  // a picked item is part of what it is picked from, never a component of its own (it moves from page to page)
+  const out = [], items = new Set(), mark = (n) => { const p = picks(n, units, lookOf, chosen); [...p.found, ...p.looks].forEach((c) => items.add(c.unit)); kids(n).forEach(mark); };
+  mark(tree);
   const walk = (n) => {
+    if (n.type === 'box' && items.has(n.unit)) return;
     if (n.type !== 'unit' && kids(n).length >= 2) {
       const leaves = unitsIn(n);
       if (leaves.length >= 3 && leaves.length <= 60 && !leaves.some(skip)) {
-        const r = record(n, units, boxOf, lookAt), at = r.box;
-        const texts = r.parts.filter((p) => p.kind === 'text');
-        if (texts.length >= 2) out.push({
-          sig: shapeOf(n, units), box: at, look: n.type === 'box' ? lookOf[n.unit] ?? '' : '', variants: variants(n, units),
-          parts: r.parts.map((p) => ({ box: p.node.type === 'box' || (p.leaf && units[p.node.unit].kind === 'box') ? lookOf[p.node.unit] ?? null : undefined, path: p.path, free: p.free, kind: p.kind, leaf: p.leaf, unit: p.leaf ? p.node.unit : undefined, look: p.look, words: p.leaf ? says[p.node.unit] ?? null : null, at: p.b, b: { x: p.b.x - at.x, y: p.b.y - at.y, w: p.b.w, h: p.b.h } })),
-          gaps: r.gaps.map((g) => ({ path: g.path, gap: g.gap, axis: g.axis, ends: g.ends, next: { x: g.next.x - at.x, y: g.next.y - at.y, w: g.next.w, h: g.next.h }, at: g.nodes.map(boxOf) })),
-        });
+        const pick = picked(n, units, lookOf, chosen), state = pick.state;
+        const inState = (p) => { const us = unitsIn(p.node); return state.some((x) => p.node === x || (us.length && us.every((i) => unitsIn(x).includes(i)))) || (p.leaf && chosen(p.node.unit)); };
+        const built = (node) => {
+          const r = record(node, units, boxOf, lookAt), at = r.box;
+          return { sig: shapeOf(node, units), box: at, variants: variants(node, units),
+            parts: r.parts.map((p) => { const on = inState(p); return { box: on ? null : p.node.type === 'box' || (p.leaf && units[p.node.unit].kind === 'box') ? lookOf[p.node.unit] ?? null : undefined, path: p.path, free: p.free, kind: p.kind, leaf: p.leaf, unit: p.leaf ? p.node.unit : undefined, does: p.leaf ? units[p.node.unit].does : undefined, look: on ? null : p.look, state: on || undefined, words: p.leaf ? says[p.node.unit] ?? null : null, at: p.b, b: { x: p.b.x - at.x, y: p.b.y - at.y, w: p.b.w, h: p.b.h } }; }),
+            gaps: r.gaps.map((g) => ({ path: g.path, gap: g.gap, axis: g.axis, ends: g.ends, next: { x: g.next.x - at.x, y: g.next.y - at.y, w: g.next.w, h: g.next.h }, at: g.nodes.map(boxOf) })) };
+        };
+        const c = built(pick.node);
+        if (c.parts.filter((p) => p.kind === 'text').length >= 2) out.push({ ...c, look: n.type === 'box' ? lookOf[n.unit] ?? '' : '', picked: !!pick.picked, ...(pick.flat ? { flat: built(pick.flat) } : {}) });
       }
     }
     kids(n).forEach(walk);
@@ -357,6 +431,52 @@ export function components(tree, units, boxOf, lookOf, says, skip = () => false)
   walk(tree);
   return out;
 }
+
+// A row (or column) as the eye reads it across pages: the things in it in order. How its spaces group them (a run
+// inside a run along the same line) is about its spaces, which are compared, so it is laid flat (as `lines` does);
+// otherwise a space that drifts, or a box round one item that moves, regroups the row and hides the component.
+const flatKids = (m) => kids(m).flatMap((c) => (structural(c) && axisOf(c) && axisOf(c) === axisOf(m) ? flatKids(c) : [c]));
+function flatten(m) {
+  if (!kids(m).length) return m;
+  const cs = (axisOf(m) ? flatKids(m) : kids(m)).map(flatten);
+  return cs.length === kids(m).length && cs.every((c, k) => c === kids(m)[k]) ? m : { ...m, children: cs, bounds: undefined };
+}
+
+// The item a component has picked, if it has one: → { node, state } where `node` is the component laid flat, with
+// the box that marks the pick taken off, and `state` the nodes drawn apart for it
+function picked(n, units, lookOf, chosen) {
+  const f = flatten(n), found = [], looks = [];
+  const walk = (m) => { const p = picks(m, units, lookOf, chosen); found.push(...p.found); looks.push(...p.looks); kids(m).forEach(walk); };
+  walk(f);
+  // with no item picked the component keeps its build; laid flat, it is what a page with an item picked is held to
+  if (found.length + looks.length !== 1) return { node: n, state: [], flat: f === n ? null : f };
+  if (looks.length) return { node: f, state: looks, picked: true };
+  const box = found[0], open = kids(box).length === 1 ? kids(box)[0] : { type: 'groups', axis: axisOf(box), children: kids(box) };
+  const swap = (m) => { if (m === box) return open; if (!kids(m).length) return m; const cs = kids(m).map(swap); return cs.every((c, k) => c === kids(m)[k]) ? m : { ...m, children: cs, bounds: undefined }; };
+  return { node: flatten(swap(f)), state: [open], picked: true };
+}
+// the items of one row or column that are picked out: `found` boxed among items that are not, `looks` boxed among
+// boxed items and drawn unlike them (the row as `flatten` lays it)
+function picks(m, units, lookOf, chosen) {
+  const cs = axisOf(m) ? flatKids(m) : [], found = [], looks = [];
+  if (cs.length >= 2) cs.forEach((c, k) => {
+    if (c.type !== 'box') return;
+    const leaves = unitsIn(c), others = cs.filter((_, j) => j !== k); if (!leaves.length || leaves.length > 4) return;
+    const marked = chosen(c.unit) || leaves.some(chosen);
+    if (others.every((o) => o.type !== 'box')) {
+      // one item boxed among items that are not, built as they are once the box is off
+      const shapes = new Set(others.map((o) => shapeOf(o, units)));
+      if (marked || (cs.length >= 3 && (shapes.has(bare(c, units)) || kids(c).every((x) => shapes.has(shapeOf(x, units)))))) found.push(c);
+    } else if (cs.length >= 3 && others.every((o) => o.type === 'box')) {
+      // every item boxed, and this box alone drawn unlike the rest, which agree
+      const l = (o) => lookOf[o.unit] ?? '';
+      if (marked || (others.every((o) => l(o) === l(others[0])) && l(c) !== l(others[0]))) looks.push(c);
+    }
+  });
+  return { found, looks };
+}
+// the shape an item has with its box taken off
+const bare = (box, units) => (kids(box).length === 1 ? shapeOf(kids(box)[0], units) : `set${axisOf(box)}(${kids(box).map((c) => shapeOf(c, units)).join(',')})`);
 
 // the shapes the node would have with one of its things left out, each with the thing left out: a copy with a part
 // more or a part less than its kind
@@ -370,7 +490,9 @@ function variants(n, units) {
     return `${m.type === 'box' ? 'box' : 'set'}${axisOf(m)}(${cs.join(',')})`;
   };
   const own = shapeOf(n, units);
-  return leaves.map((drop) => ({ sig: without(n, drop), drop: units[drop].kind, unit: drop })).filter((v) => v.sig && v.sig !== own);
+  // a split left with one thing is that thing (a smaller component), not this one with a part less
+  const one = (drop) => structural(n) && kids(n).filter((c) => without(c, drop) !== null).length === 1;
+  return leaves.map((drop) => ({ sig: one(drop) ? null : without(n, drop), drop: units[drop].kind, unit: drop })).filter((v) => v.sig && v.sig !== own);
 }
 
 const textLooks = (c) => c.parts.filter((p) => p.kind === 'text').map((p) => p.look);
@@ -383,14 +505,18 @@ const most = (xs) => { const c = new Map(); for (const x of xs) c.set(x, (c.get(
 //   → { kinds: [{ sig, name, words, pages: [address], instances }], drift: [{ kind, page, said, what, by, shared, of, saved, at }] }
 export function across(pages) {
   // looks the eye takes for one are one look, on every page
-  const seen = seenAs(); for (const p of pages) for (const c of p.comps) for (const q of c.parts) q.look = seen(q.look);
-  const bySig = new Map();
-  pages.forEach((p, k) => { for (const c of p.comps) { const m = bySig.get(c.sig) ?? bySig.set(c.sig, new Map()).get(c.sig); (m.get(k) ?? m.set(k, []).get(k)).push(c); } });
+  const seen = seenAs(); for (const p of pages) for (const c of p.comps) for (const q of [...c.parts, ...(c.flat?.parts ?? [])]) q.look = seen(q.look);
   const kinds = [], drift = [];
   // where a component sits on its page: at its head, at its foot, or between
   const placeOf = (c, reach) => (c.box.y < 200 ? 'head' : reach && c.box.y + c.box.h > reach - 300 ? 'foot' : 'between');
   // the share of its text parts drawn as the other's same part is
   const posAgree = (a, b) => { const x = textLooks(a), y = textLooks(b); let hit = 0; x.forEach((l, k) => { if (l && l === y[k]) hit++; }); return hit / Math.max(1, x.filter(Boolean).length); };
+  // A component with an item picked is laid flat (`picked`). The same component on a page where nothing is picked is
+  // laid flat too, to be held to it: one built so once flat, in the same place, its text drawn as the picked one's.
+  const lit = pages.flatMap((p) => p.comps.filter((c) => c.picked).map((c) => ({ c, at: placeOf(c, p.reach) })));
+  for (const p of pages) p.comps = p.comps.map((c) => (c.flat && lit.some((x) => x.c.sig === c.flat.sig && x.at === placeOf(c, p.reach) && posAgree(c.flat, x.c) >= 0.5) ? { ...c, ...c.flat, flat: undefined } : c));
+  const bySig = new Map();
+  pages.forEach((p, k) => { for (const c of p.comps) { const m = bySig.get(c.sig) ?? bySig.set(c.sig, new Map()).get(c.sig); (m.get(k) ?? m.set(k, []).get(k)).push(c); } });
   for (const [sig, on] of bySig) {
     if (on.size < 3) continue;
     // each page's own version: where its copies agree, part by part (a page's copies among themselves are a matter
@@ -413,6 +539,9 @@ export function across(pages) {
       const byPage = new Map(); for (const y of cl.mine) (byPage.get(y.page) ?? byPage.set(y.page, []).get(y.page)).push(y.c);
       if (byPage.size < 3) continue;
       const members = [...byPage].map(([page, cs]) => ({ page, v: version(cs), cs })), typical = textLooks(cl.seed.c).filter(Boolean);
+      // a part that does something else on one page than on most (a link where the others have plain words: the crumb
+      // of the page you are on) is another thing that sits there, not the same part drawn apart: its look is not held
+      members[0].v.parts.forEach((p, k) => { const d = most(members.map((x) => x.v.parts[k].does)); for (const x of members) if (x.v.parts[k].does !== d) x.v.parts[k] = { ...x.v.parts[k], look: null }; });
       const words = members[0].v.parts.find((p) => p.kind === 'text')?.words ?? '';
       const kind = { sig, words, place: cl.seed.at, pages: members.map((x) => pages[x.page].address), instances: members.reduce((s, x) => s + x.cs.length, 0), parts: members[0].v.parts.filter((p) => p.leaf).length, at: new Map(members.map((x) => [pages[x.page].address, x.cs[0].box])) };
       kind.base = kindName(members.map((x) => ({ c: x.cs[0], reach: pages[x.page].reach })));
@@ -520,7 +649,7 @@ export function regularOf(data, boxOf) {
     recs[0].parts.forEach((p, k) => { if (p.node.type !== 'unit' && p.node.type !== 'box') return; if (units[p.node.unit].kind !== 'box') return; const part = partName(recs[0], p.path, names); ask(recs.map((r) => s.lookOf?.[r.parts[k].node.unit]), (c) => `${name(order.indexOf(c))}'s ${part}`, (c) => recs[c].parts[k].node); });
   };
   // a row of a grid is said with the whole grid, below: nine cards are better evidence than three
-  const G = grids(tree, units, boxOf, skip, W), inGrid = new Set(G.flatMap((g) => g.sets.flat()));
+  const G = grids(tree, units, boxOf, skip, W, P.look), inGrid = new Set(G.flatMap((g) => g.sets.flat()));
   same.sets.forEach((set, k) => { if (!set.nodes.every((n) => inGrid.has(n))) boxesOf(set.nodes, recsOf[k], copyName(recsOf[k], names)); });
 
   const EDGE = { y: { start: 'left edges', middle: 'middles', end: 'right edges' }, x: { start: 'tops', middle: 'middles', end: 'bottoms' } };
@@ -534,6 +663,7 @@ export function regularOf(data, boxOf) {
     for (const t of g.strays) {
       const at = round(t.at.map(boxOf)), base = { kind: 'grid', adds: t.adds, saved: t.saved, nfa: t.nfa, at, among: spot(g.box) };
       if (t.kind === 'line') misses.push({ ...base, said: `in ${head}, the ${ordinal(t.row)} ${line} sits ${Math.abs(t.by)}px ${DIR[g.axis][t.by > 0 ? 0 : 1]} of the ${EDGE[g.axis][t.edge]} the other ${line}s keep` });
+      else if (t.kind === 'cell' && t.within) { const k = g.axis === 'y' ? 'x' : 'y'; misses.push({ ...base, said: `in ${head}, ${where(t.row, t.col)} sits ${Math.abs(t.by)}px ${DIR[k][t.by > 0 ? 0 : 1]} of the ${EDGE[k][t.edge].replace(/s$/, '')} the other ${t.keep} ${noun}s in its ${line} share` }); }
       else if (t.kind === 'cell') misses.push({ ...base, said: `in ${head}, ${where(t.row, t.col)} sits ${Math.abs(t.by)}px ${DIR[g.axis][t.by > 0 ? 0 : 1]} of the ${EDGE[g.axis][t.edge].replace(/s$/, '')} ${t.keep} ${noun}s in other ${line}s share` });
       else misses.push({ ...base, said: t.between === 'rows' ? `in ${head}, the space between the ${ordinal(t.row - 1)} and ${ordinal(t.row)} ${line}s is ${t.is}px where ${t.keep} of its ${t.spaces} spaces are ${t.step}px` : `in ${head}, the space between the ${ordinal(t.at2 - 1)} and ${ordinal(t.at2)} ${noun}s of the ${ordinal(t.row)} ${line} is ${t.is}px where ${t.keep} of its ${t.spaces} spaces are ${t.step}px` });
     }
@@ -584,7 +714,8 @@ export function regularOf(data, boxOf) {
 export function kindsOf(data, boxOf) {
   if (!data.shape?.tree) return null;
   const P = page(data, boxOf);
-  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf), comps: components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip) };
+  const chosen = (i) => P.units[i]?.does === 'here' || P.s.roleOf?.[i] === 'Choice, selected';
+  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf), comps: components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip, chosen) };
 }
 
 // The lines formatShape prints for a page
@@ -596,7 +727,8 @@ export function regularLines(reg, cut = (t) => t) {
   out.push(`  Grids: ${grid.length ? `${grid.length} (${some(grid, (x) => `${x.cells} ${x.noun}s in ${count(x.rows)} ${x.line}s`)})` : 'none that chance could not have made'}. Tables (a kind of thing in each line, lined up across): ${table.length ? `${table.length} (${some(table, (x) => `${count(x.rows)} ${x.line}s, ${x.cells} entries`)})` : 'none'}.`);
   out.push(`  Symmetric rows: ${reg.mirrored.rows ? `${reg.mirrored.rows}, ${reg.mirrored.page} of them about the page's middle and the rest about the middle of their box` : 'none that chance could not have made'}.`);
   out.push(`  Alternations: ${reg.alternations.length ? reg.alternations.map((a) => `${count(a.parts)} parts in two builds, in turn, from "${cut(a.words ?? '', 30)}"`).join('; ') : 'none that chance could not have made'}.`);
-  for (const m of reg.misses) out.push(`  ${String(m.saved != null ? `${m.saved.toFixed(1)} bits` : m.kind === 'turn' ? 'a break' : 'a look').padStart(9)}  ${m.kind.padEnd(6)}  ${cut(m.said, 220)}.`);
+  // a grid's cell is held to its columns as a known structure is: seen and agreed on, whatever chance says (`grids`)
+  for (const m of reg.misses) out.push(`  ${String(m.kind === 'grid' && m.saved != null && m.saved < WORTH ? 'seen' : m.saved != null ? `${m.saved.toFixed(1)} bits` : m.kind === 'turn' ? 'a break' : 'a look').padStart(9)}  ${m.kind.padEnd(6)}  ${cut(m.said, 220)}.`);
   if (!reg.misses.length) out.push('  Nothing misses them.');
   out.push('');
   return out;

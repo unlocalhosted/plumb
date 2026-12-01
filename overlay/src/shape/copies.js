@@ -111,17 +111,29 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
   return { sets, strays: compare(sets.map((s) => s.nodes.map((c) => record(c, units, boxOf, lookOf))), { used, room: room(tree, boxOf) }) };
 }
 
+// whether a space lies beside or inside a part of the copy that is in a state (`state` on the part)
+const touches = (copy, path) => {
+  const states = copy.parts.filter((p) => p.state).map((p) => p.path); if (!states.length) return false;
+  const head = path.includes('.') ? path.slice(0, path.lastIndexOf('.') + 1) : '', ends = path.split('.').pop().split('|').map((x) => head + x);
+  return states.some((s) => path.startsWith(`${s}.`) || ends.some((e) => e === s || e.startsWith(`${s}.`)));
+};
+
 export function compare(groups, { used = () => 0, room = 0, known = false } = {}) {
   const tries = [], strays = [], seen = seenAs();
   groups.forEach((all, s) => {
     if (all.length < LEAST) return;
-    // the copies that some other measure of the same part already agrees on: `spare` is those measures
-    const held = (range, ...spare) => new Set(spare.flatMap((vs) => (vs.every(Number.isFinite) ? shared(vs, range).flatMap((l) => l.members) : [])));
-    const ask = (what, part, values, range, where, kept = new Set()) => {
-      if (values.some((v) => v === null || !Number.isFinite(v)) || !(range > 0)) return;
-      const lines = shared(values, range, what === 'gap' ? HALF : SAME); if (!lines.length) return;
+    // the copies that some other measure of the same part already agrees on: `spare` is those measures. As for what
+    // the copies share (below), only a place more than half of them keep: two that happen to agree excuse neither.
+    // A value that is `undefined` is left out: that copy's part is in a state (the item picked, drawn apart on purpose)
+    const live = (vs) => vs.map((_, i) => i).filter((i) => vs[i] !== undefined);
+    const held = (range, ...spare) => new Set(spare.flatMap((vs) => { const k = live(vs), v = k.map((i) => vs[i]); return v.every(Number.isFinite) ? shared(v, range).filter((l) => l.members.length * 2 > v.length).flatMap((l) => l.members.map((m) => k[m])) : []; }));
+    const ask = (what, part, all, range, where, kept = new Set()) => {
+      const keep = live(all), values = keep.map((i) => all[i]);
+      if (values.length < LEAST || values.some((v) => v === null || !Number.isFinite(v)) || !(range > 0)) return;
+      const lines = shared(values, range, what === 'gap' ? HALF : SAME).map((l) => ({ ...l, members: l.members.map((m) => keep[m]) })); if (!lines.length) return;
       const on = new Set([...lines.flatMap((l) => l.members), ...kept]);
-      values.forEach((v, copy) => {
+      keep.forEach((copy) => {
+        const v = all[copy];
         if (on.has(copy)) return;
         const line = lines.reduce((a, c) => (Math.abs(v - c.at) < Math.abs(v - a.at) ? c : a)), by = v - line.at;
         // what the copies share is what more than half of them have. A space that two of nine agree on is not
@@ -133,13 +145,14 @@ export function compare(groups, { used = () => 0, room = 0, known = false } = {}
     };
     const odd = []; let texts = 0;
     all[0].parts.forEach((p, k) => {
-      const each = all.map((a) => ({ a, n: a.parts[k].node, b: a.parts[k].b, look: seen(a.parts[k].look) })), text = p.kind === 'text';
+      const each = all.map((a) => ({ a, n: a.parts[k].node, b: a.parts[k].b, look: seen(a.parts[k].look), off: !!a.parts[k].state })), text = p.kind === 'text';
+      const put = (f) => each.map((e) => (e.off ? undefined : f(e)));
       const here = (copy) => [each[copy].n];
       // A part is placed from the copy's left, from its middle or from its right. One that keeps its place by any
       // of the three is where it was put: an icon centred over a label moves with the label's words.
-      if (p.free) { const wide = Math.max(...all.map((a) => a.box.w)); ask('in', p.path, each.map((e) => e.b.x - e.a.box.x), wide, here, held(wide, each.map((e) => e.b.x + e.b.w / 2 - e.a.box.x - e.a.box.w / 2), each.map((e) => e.a.box.x + e.a.box.w - e.b.x - e.b.w))); }
-      if (k === 0) ask('down', p.path, each.map((e) => e.b.y - e.a.box.y), Math.max(...all.map((a) => a.box.h)), here);
-      if (!text && p.leaf) { ask('wide', p.path, each.map((e) => e.b.w), Math.max(...all.map((a) => a.box.w)), here); ask('tall', p.path, each.map((e) => e.b.h), Math.max(...all.map((a) => a.box.h)), here); }
+      if (p.free) { const wide = Math.max(...all.map((a) => a.box.w)); ask('in', p.path, put((e) => e.b.x - e.a.box.x), wide, here, held(wide, put((e) => e.b.x + e.b.w / 2 - e.a.box.x - e.a.box.w / 2), put((e) => e.a.box.x + e.a.box.w - e.b.x - e.b.w))); }
+      if (k === 0) ask('down', p.path, put((e) => e.b.y - e.a.box.y), Math.max(...all.map((a) => a.box.h)), here);
+      if (!text && p.leaf) { ask('wide', p.path, put((e) => e.b.w), Math.max(...all.map((a) => a.box.w)), here); ask('tall', p.path, put((e) => e.b.h), Math.max(...all.map((a) => a.box.h)), here); }
       if (text) {
         const looks = each.map((e) => e.look), count = new Map(); for (const l of looks) if (l) count.set(l, (count.get(l) ?? 0) + 1);
         const [most, n] = [...count].sort((x, y) => y[1] - x[1])[0] ?? [null, 0];
@@ -159,15 +172,21 @@ export function compare(groups, { used = () => 0, room = 0, known = false } = {}
     for (const o of odd) if (texts >= 2 && perCopy.get(o.copy) < texts && used(o.by) < LEAST) strays.push(o);
     // A space in a row is what is left between where one part ends and where the next was put. When the next part
     // starts at the same place in every copy, that place is what was chosen and the space is what the words left.
+    const widths = all.map((a) => a.box.w).sort((x, y) => x - y);
     all[0].gaps.forEach((g, k) => {
       // A space after a block of text that runs to more lines in one copy than another is what its words left: the
       // block's end is where the words ran out, not where anything was put (a column whose description wraps once
       // more than its neighbour's ends lower, and so does the row it sits in).
       const ends = all.map((a) => a.gaps[k]?.ends);
       if (ends.some((e) => e?.text) && ends.some((e) => e && ends[0] && Math.abs(e.run - ends[0].run) > SAME)) return;
-      const values = all.map((a) => a.gaps[k]?.gap ?? null), wide = Math.max(...all.map((a) => a.box.w));
-      const put = g.axis === 'x' && all.every((a) => a.gaps[k]) ? held(wide, all.map((a) => a.gaps[k].next.x - a.box.x), all.map((a) => a.box.x + a.box.w - a.gaps[k].next.x)) : new Set();
-      ask('gap', g.path, values, Math.max(room, Math.max(HALF * 2, ...values.filter((v) => v !== null)) * 2), (copy) => all[copy].gaps[k].nodes, put);
+      // a space beside the item a copy has picked, or inside it, is that state's, not the component's
+      const values = all.map((a) => (touches(a, g.path) ? undefined : a.gaps[k]?.gap ?? null)), wide = Math.max(...all.map((a) => a.box.w));
+      // Measured from the right, a place is a choice only in a copy whose right edge is where the others' is. Of one
+      // component known on several pages, a box wider than on the rest grew with what it holds (a menu whose space
+      // widened carries its right edge along with the space). Copies on one page differ in width by their words.
+      const kept = (a) => !known || Math.abs(a.box.w - widths[widths.length >> 1]) <= SAME;
+      const put = g.axis === 'x' && all.every((a) => a.gaps[k]) ? held(wide, all.map((a, c) => (values[c] === undefined ? undefined : a.gaps[k].next.x - a.box.x)), all.map((a, c) => (values[c] === undefined || !kept(a) ? undefined : a.box.x + a.box.w - a.gaps[k].next.x))) : new Set();
+      ask('gap', g.path, values, Math.max(room, Math.max(HALF * 2, ...values.filter(Number.isFinite)) * 2), (copy) => all[copy].gaps[k].nodes, put);
     });
   });
   for (const t of tries) {
