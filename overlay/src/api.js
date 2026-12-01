@@ -31,6 +31,19 @@ globalThis.addEventListener?.('plumb:updated', nextGeneration);
 // a hot update loads this module again: the old copy's listener goes with it, or every update would count twice
 import.meta.hot?.dispose(() => globalThis.removeEventListener?.('plumb:updated', nextGeneration));
 export const moduleGeneration = () => generation;
+// The project's decisions (its theme's tokens), asked once per module generation and shared: a card's rows (colours,
+// radius, shadows, stacking) and the dock each asked for them, and every ask checks the whole project on disk first
+// (0.7-0.9 s on Twenty, 2026-12-01). A hot update starts a new generation, and the next ask reads them again.
+let decisionsOf = -1, decisionsKept = null;
+export function decisions() {
+  if (decisionsOf !== generation || !decisionsKept) {
+    decisionsOf = generation;
+    const asked = decisionsKept = request('decisions', {});
+    // a refusal (still starting) or an empty answer is not kept: the next ask tries again
+    asked.then((d) => { if (!Array.isArray(d) && decisionsKept === asked) decisionsKept = null; }, () => { if (decisionsKept === asked) decisionsKept = null; });
+  }
+  return decisionsKept;
+}
 const unreachable = error => Object.assign(new Error('React Plumber’s server is not reachable; if the dev server is restarting, it will be back.'), { unreachable: true, cause: error });
 
 // Resolve, site and structure questions asked with { batch: true } in the same turn of the event loop go to the server as one

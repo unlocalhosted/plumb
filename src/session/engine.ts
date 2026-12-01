@@ -265,6 +265,7 @@ export class Session extends EventEmitter {
   // write or a ledger entry changes every reading, not only its own file's) and while the file it names keeps its hash
   private pageCache = new Map<string, { file: string; hash: string; generation: number; entry: PageEntry }>();
   private pageGeneration = 0;
+  private recipeWalk: { generation: number; found: string[] } | undefined;
   /** how many times the recipes' project index was built, for health: a dial drag must not build one per tick */
   private recipeIndexes = 0;
   private unitKept: { generation: number; value: SpacingUnit | null } | undefined;
@@ -870,6 +871,15 @@ export class Session extends EventEmitter {
       for (const file of files) await this.readableSource(file).catch(() => {});
       return files.filter(file => this.sourceFiles.has(file));
     }
+    // where an element's classes are written: the element's file and the usages above it, which is all it reads. With no
+    // query it checked the whole project on disk first (610-750 ms on Twenty), twice for every card (2026-12-01)
+    if (method === 'classSite') {
+      const chain = (args[4] ?? []) as { file?: unknown }[];
+      const files = [args[0], ...(Array.isArray(chain) ? chain.map(link => link?.file) : [])].filter((f): f is string => typeof f === 'string');
+      const paths = [...new Set(files.map(f => this.file(f)))];
+      for (const path of paths) await this.readableSource(path).catch(() => {});
+      return paths;
+    }
     if (['site', 'edits', 'text', 'textAt', 'why', 'classes', 'structure'].includes(method)) {
       const file = this.file(args[0] as string); this.position(args[1] as number);
       await this.readableSource(file);
@@ -1096,7 +1106,9 @@ export class Session extends EventEmitter {
    * them, and what the element wears; then a preview of exactly what a recipe would write, and the write.
    */
   async recipes(file: string, line: number, column: number, chain: ChainLink[] = []): Promise<Record<string, unknown>> {
-    return recipesView(await this.recipeContext(file, line, column, chain));
+    const t0 = performance.now(), context = await this.recipeContext(file, line, column, chain), t1 = performance.now(), view = recipesView(context);
+    if (process.env.PLUMBER_TIME) process.stderr.write(`time recipes context ${Math.round(t1 - t0)} view ${Math.round(performance.now() - t1)}\n`);
+    return view;
   }
   async recipesPreview(params: PlanParams & { file: string; line: number; column: number; chain?: ChainLink[] }): Promise<Record<string, unknown>> {
     return recipesPreview(await this.recipeContext(params.file, params.line, params.column, params.chain), params);
@@ -1131,18 +1143,25 @@ export class Session extends EventEmitter {
   private async recipeContext(file: string, line: number, column: number, chain: ChainLink[] = []): Promise<RecipeContext> {
     if (!Array.isArray(chain) || chain.length > 32) throw new UsageError('chain is a list of at most 32 { file, line, column }.');
     const path = this.file(file); this.position(line); this.position(column);
-    const { text, location } = await this.elementFacts(path, line, column);
-    const found = await glob('**/*.{css,ts,tsx,js,jsx,mjs,mts}', { cwd: this.root, absolute: false, dot: false, followSymbolicLinks: false, ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.next/**', '**/*.d.ts', '**/*.min.*'] });
+    const { text, location } = await this.elementPlace(path, line, column);
+    // the project's files, walked once per generation of changes: every card's suggestions asked, and the walk was most of
+    // their 0.8-1.7 s on Twenty (2026-12-01). A file the session doesn't track, added since, waits for the next change.
+    const walked = this.recipeWalk?.generation === this.pageGeneration ? this.recipeWalk.found
+      : await glob('**/*.{css,ts,tsx,js,jsx,mjs,mts}', { cwd: this.root, absolute: false, dot: false, followSymbolicLinks: false, ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.next/**', '**/*.d.ts', '**/*.min.*'] });
+    this.recipeWalk = { generation: this.pageGeneration, found: walked };
+    const found = walked;
     const stats = new Map<string, string>();
-    for (const rel of found.map(f => f.replaceAll('\\', '/')).sort().slice(0, 1500)) {
-      const info = await stat(resolve(this.root, rel)).catch(() => undefined);
-      if (info?.isFile() && info.size <= 300_000) stats.set(rel, `${info.size}:${info.mtimeMs}`);
-    }
+    // checked side by side: one after another, 1,500 checks were most of each call's 850 ms on Twenty (2026-12-01)
+    const rels = found.map(f => f.replaceAll('\\', '/')).sort().slice(0, 1500);
+    const infos = await Promise.all(rels.map(rel => stat(resolve(this.root, rel)).catch(() => undefined)));
+    rels.forEach((rel, i) => { const info = infos[i]; if (info?.isFile() && info.size <= 300_000) stats.set(rel, `${info.size}:${info.mtimeMs}`); });
     const manifest = await stat(resolve(this.root, 'package.json')).then(info => `${info.size}:${info.mtimeMs}`, () => '');
     const relative_ = relative(this.root, path).replaceAll('\\', '/');
     const kept = this.recipeProject;
     const same = kept && kept.generation === this.pageGeneration && kept.manifest === manifest && kept.stats.size === stats.size && kept.texts.get(relative_) === text && [...stats].every(([rel, key]) => kept.stats.get(rel) === key);
     let project: NonNullable<typeof this.recipeProject>;
+    // PLUMBER_TIME=1: whether the kept index was used, and why not
+    if (process.env.PLUMBER_TIME) process.stderr.write(`time recipes ${same ? 'kept' : `rebuilt (${!kept ? 'none kept' : kept.generation !== this.pageGeneration ? 'generation' : kept.manifest !== manifest ? 'manifest' : kept.stats.size !== stats.size ? `files ${kept.stats.size} to ${stats.size}` : kept.texts.get(relative_) !== text ? 'element text' : 'a file changed'})`}\n`);
     if (same) project = kept;
     else {
       const texts = new Map<string, string>();
@@ -1187,12 +1206,18 @@ export class Session extends EventEmitter {
     const config = await loadConfig(this.root, this.options.config).catch(() => undefined);
     return config?.value.system?.type?.roles ?? {};
   }
-  private async elementFacts(path: string, line: number, column: number) {
+  /** The element's file and where its JSX is: all the recipes need. elementFacts adds the site, the project's decisions
+   * and the spacing unit, and its decisions check the whole project on disk (0.7-0.8 s on Twenty, every card). */
+  private async elementPlace(path: string, line: number, column: number) {
     await this.readableSource(path);
     if (!/\.[cm]?[jt]sx$/.test(path) && !/\.[cm]?jsx?$/.test(path)) throw new UsageError('Properties need a JSX source file.');
     const text = await readFile(path, 'utf8');
     const location = jsxLocation(path, text, line, column, undefined, 'any');
     if (!location) throw new UsageError('Source position does not identify an authored JSX element.');
+    return { text, location };
+  }
+  private async elementFacts(path: string, line: number, column: number) {
+    const { text, location } = await this.elementPlace(path, line, column);
     const [site, decisions, unit] = await Promise.all([this.site(path, location.line, location.column), this.decisions(), this.spacingUnit()]);
     if (sourceHash(await readFile(path, 'utf8')) !== sourceHash(text)) throw stale();
     return { text, location, site, decisions, unit };

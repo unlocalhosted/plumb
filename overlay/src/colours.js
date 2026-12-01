@@ -302,7 +302,7 @@ export function paletteOf() {
 /** The palette with the server's decisions in: awaits them once. A page with a theme written as `@theme inline` needs them. */
 export async function loadPalette(fresh = false) {
   if (!decisions || fresh) {
-    try { const { request } = await import('./api.js'); const d = await request('decisions', {}); if (Array.isArray(d)) decisions = d; } catch { /* the page's own variables are what is left */ }
+    try { const { decisions: read } = await import('./api.js'); const d = await read(); if (Array.isArray(d)) decisions = d; } catch { /* the page's own variables are what is left */ }
   }
   return paletteOf();
 }

@@ -30,7 +30,7 @@ let STEPS = [];
 export async function loadShadows(fresh = false) {
   if (STEPS.length && !fresh) return STEPS;
   try {
-    const { request } = await import('./api.js'), d = await request('decisions', {});
+    const { decisions } = await import('./api.js'), d = await decisions();
     if (Array.isArray(d)) STEPS = d.filter((x) => /^--shadow-[a-z0-9-]+$/i.test(x.name) && x.origin !== 'framework')
       .map((x) => { const short = x.name.slice(9); return { name: x.name, short, css: String(x.resolved ?? x.value), role: roleOfName(short) }; });
   } catch { /* no server: no theme to decide against */ }

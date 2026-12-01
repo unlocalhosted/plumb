@@ -9716,6 +9716,35 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   the engine's first read. The dock itself is ready at once.
 - **Media hooks:** Blueprint on Twenty's first visit, 59 s before and 16.5 s after.
 
+### 222. A card fills in within a second (2026-12-02)
+
+- **The itch:** step 3 of the plan for big apps. Alt on an element opened its card in under half a second and then
+  took 1.3-4.7 s on Twenty, and 1.6-8 s on cal.com, to fill in. The owner: "Yes, start step 3".
+- **How we found it:** the person script records every question a card sends to plumber's server: when it went,
+  how long it took, and when the card stopped changing. Then the server's own lines for those moments. A card asks
+  in three rounds, and the plainest answers (where the element is written, its text) took 40-90 ms; the rest of the
+  time was spent before answering.
+- **The system behind it:** plumber's engine answers one question at a time, so one slow question
+  holds every other question a card asks. Four of them were slow for work they did not need:
+  - where an element's classes are written (`class-site`, twice per card) had no list of the files it reads, so the
+    whole project was checked on disk before each answer: 610-750 ms;
+  - the card's suggestions (`recipes`) found the element through a helper that also read the project's decisions,
+    which checks the whole project on disk, and threw them away: 700-830 ms per call, two calls and a preview per card;
+  - the same suggestions walked the whole project for its files on every call;
+  - the project's decisions were asked by up to five parts of the page (the colour, radius, shadow and stacking rows,
+    and the dock), each paying the whole-project check.
+- **The fixes:** `class-site` checks only the element's file and the usages above it; the suggestions find the element
+  without the decisions, and walk the project once per change; the page asks for the decisions once per version of
+  the code, shares the answer, and asks as soon as the dock is ready, before anything is pointed at.
+- **The proof:** Twenty, a person's session, every card under a second: button 0.94-0.99 s (2.3-2.7 s before), link
+  0.62-0.66 s (1.3-1.4 s), field 0.50-0.72 s (2.7-4.7 s); `recipes` 87-115 ms (800-1,700 ms). cal.com after a reload:
+  button 0.39 s, heading 0.39 s, field 0.30 s, link 1.7 s (4.4-8 s in step 1).
+- **Found on the way:** on cal.com plumber's stamp loader could not be found by Turbopack in two runs out of three,
+  while the package was installed and Node found it from the same folder; with Next's build cache (`.next`) moved
+  aside it worked. A person adding plumber to an app they already run has such a cache. Not explained yet; it is in
+  the plan.
+- **Media hooks:** one card's questions on a timeline, before (three rounds behind whole-project checks) and after.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -12188,7 +12217,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
 - **Plumber in a person's browser on a big app** (2026-12-01): the dock's setup list arrives about a minute after a
-  fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards take up to 16 s to fill in; `plumber fix` reads the whole app itself
+  fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards fill in within a second on Twenty and in
+  0.3-1.7 s on cal.com ([entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)); `plumber fix` reads the whole app itself
   (43-45 s); a page check on Twenty offered a fix `plumber fix` refused; cal.com's dev server goes from 2.7 GB to a
   5.5 GB peak with plumber ([entry 219](#219-plumber-runs-inside-calcoms-dev-server-2026-12-01)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
@@ -12254,6 +12284,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Alt on an element shows its whole card within a second on Twenty (it took up to 4.7 s), and in 0.3-0.4 s for most
+  elements on cal.com (up to 8 s). [Entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)
 - Font weights, nav links and button text fold as levels; `plumber shape --write` writes a class where it is
   defined (a lookup, a ternary, a `cn` call, a cva variant, a prop), only when every element drawn from it asks the
   same change; a current nav item shown by colour alone is not drift; grouping, greys, chips and icons now rest on

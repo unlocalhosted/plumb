@@ -153,7 +153,7 @@ let STEPS = [];
 export async function loadSteps(fresh = false) {
   if (STEPS.length && !fresh) return STEPS;
   try {
-    const { request } = await import('./api.js'), d = await request('decisions', {});
+    const { decisions } = await import('./api.js'), d = await decisions();
     const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     if (Array.isArray(d)) STEPS = d.filter((x) => x.family === 'spacing' && /^--spacing-[a-z0-9-]+$/i.test(x.name) && x.origin !== 'framework')
       .map((x) => { const m = /^(-?[\d.]+)(px|rem)$/.exec(String(x.resolved ?? x.value).trim()); return m ? { name: x.name, short: x.name.slice(10), px: Number(m[1]) * (m[2] === 'rem' ? root : 1) } : null; })

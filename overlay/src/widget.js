@@ -40,7 +40,7 @@ import { markR } from './mark.js';
 import { DOCK, TAG, FIX } from './words.js'; // the dock's and the hover tag's words
 import { NAME_TAG_CSS } from './nametag.js'; // the hover tag's look, shared with the design site
 import { locate, componentOf } from './locate.js';
-import { request, post, forgetResolved } from './api.js';
+import { request, post, forgetResolved, decisions as projectDecisions } from './api.js';
 import { reading, offCount } from './model.js';
 import { GLYPH_CSS } from './glyphs.js';
 import { LANGUAGE_CSS } from './language.js';
@@ -959,7 +959,12 @@ class PlumbOverlay extends HTMLElement {
     // without React, or one that takes longer than half a minute, is shown ready as it is)
     if (next === 'ready' && !pageHydrated() && performance.now() - this.#startedAt < 30000) next = 'starting';
     if (next !== this.#health) this.#blueprint?.healthChanged(next);
-    if (next === 'ready' && this.#health !== 'ready') this.#ready?.read();
+    if (next === 'ready' && this.#health !== 'ready') {
+      this.#ready?.read();
+      // the project's decisions, read before anything is pointed at: the first card of a page waited 0.7-0.8 s for
+      // them on Twenty, with its other questions behind them (shared by every row that asks, api.js decisions)
+      if (!globalThis.__plumbCheck) projectDecisions()?.catch(() => {});
+    }
     this.#heard(next); this.#dock();
     this.#healthTimer = setTimeout(() => this.#poll(), next === 'failed' || next === 'broken' || next === 'ready' && !this.#reading ? TIMING.healthReady : TIMING.healthStarting);
   }
@@ -1473,7 +1478,7 @@ class PlumbOverlay extends HTMLElement {
     if (!this.#decisions) {
       // Plumb may still be starting: a failed or empty answer is asked again on the next call, never cached as "no scale".
       const era = this.#era;
-      this.#decisionsLoading ??= request('decisions', {}).then(d => {
+      this.#decisionsLoading ??= projectDecisions().then(d => {
         if (era !== this.#era) return;
         if (!Array.isArray(d)) throw new Error('no decisions yet');
         this.#decisions = d; this.#scales.clear();

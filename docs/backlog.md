@@ -99,11 +99,13 @@ reserved.)
   page needs is open.
 - **Plumber in a person's browser on a big app (2026-12-01).** Measured on Twenty and cal.com (journey entry 219,
   plan in `docs/briefs/big-app-release.md`): the dock's readiness question takes 24-38 s on every page load; cards
-  take up to 16 s to fill in; `plumber fix` reads the whole app itself instead of asking the dev server's session
+  fill in within a second on Twenty (entry 222); `plumber fix` reads the whole app itself instead of asking the dev server's session
   (43-45 s); a page check offers fixes `plumber fix` refuses (a class on a styled component); and cal.com's dev
   server goes from 2.7 GB to a 5.5 GB peak with plumber. The readiness answer is now reused while nothing it reads
   has changed and reads the files the session knows (entries 220, 221); on a fresh start its setup list arrives
-  behind the engine's first read (about a minute on Twenty).
+  behind the engine's first read (about a minute on Twenty). After installing plumber into a Next app that already
+  has a dev build cache (`.next`), Turbopack could not find plumber's stamp loader in two of three runs on cal.com;
+  with the cache moved aside it worked. Not explained yet.
 - **A read on a big page still waits on round trips (2026-12-01).** Class and index questions now go in batches and
   the page's code is asked once at a time (journey entry 216): Twenty's people page reads in 19 s, not 26 s, with
   13.5 s of it waiting. Each element still asks in steps (where its stamp points, what's written there, its
