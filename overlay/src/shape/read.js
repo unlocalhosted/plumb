@@ -309,13 +309,38 @@ export function pieces(win, site, seen) {
     // how strongly it is drawn: links at half strength beside labels at full are not drawn alike
     let strength = 1; for (let e = el; e && e !== doc.body; e = e.parentElement) strength *= parseFloat(win.getComputedStyle(e).opacity);
     // how far the letters stand off what is behind them (the usual contrast ratio). Only ever used to order pieces.
-    let back = [255, 255, 255, 255];
-    for (let e = el; e; e = e.parentElement) { const c = colour(win.getComputedStyle(e).backgroundColor); if (c[3] >= 128) { back = c; break; } }
+    // What is behind the letters: the nearest opaque fill, or a gradient painted as a background (a hero in two blues),
+    // whose stops are all grounds the words can sit on (found on the messy dashboard: white on an indigo gradient was
+    // judged against the page's near-white, 1.1:1)
+    let grounds = [[255, 255, 255, 255]];
+    for (let e = el; e; e = e.parentElement) {
+      const s = win.getComputedStyle(e), c = colour(s.backgroundColor);
+      if (c[3] >= 128) { grounds = [c]; break; }
+      if (/gradient\(/.test(s.backgroundImage)) {
+        const g = (s.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(colour).filter((x) => x[3] >= 128);
+        if (!g.length) continue;
+        grounds = g;
+        // a linear gradient with its stops spread evenly: the colour under the words is read where they sit along it
+        const m = /^linear-gradient\(\s*(?:to (left|right|top|bottom)|(-?[\d.]+)deg)?/.exec(s.backgroundImage);
+        if (m && g.length >= 2) {
+          const deg = m[1] ? { top: 0, right: 90, bottom: 180, left: 270 }[m[1]] : m[2] !== undefined ? Number(m[2]) : 180;
+          const r = e.getBoundingClientRect(), dx = Math.sin((deg * Math.PI) / 180), dy = -Math.cos((deg * Math.PI) / 180);
+          const half = (Math.abs(r.width * dx) + Math.abs(r.height * dy)) / 2 || 1, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          const along = (x, y) => Math.min(1, Math.max(0, ((x - cx) * dx + (y - cy) * dy) / (2 * half) + 0.5));
+          const ts = [[box.left, box.top], [box.left + box.width, box.top], [box.left, box.top + box.height], [box.left + box.width, box.top + box.height]].map(([x, y]) => along(x, y));
+          const at = (t) => { const f = t * (g.length - 1), i = Math.min(g.length - 2, Math.floor(f)), u = f - i; return g[i].map((v, k) => Math.round(v + (g[i + 1][k] - v) * u)); };
+          grounds = [at(Math.min(...ts)), at(Math.max(...ts))];
+        }
+        break;
+      }
+    }
     const lum = (c) => { const [r, g, b2] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b2; };
     // the letters as they show: their colour laid over what is behind them by their own alpha and the opacity of
     // everything round them (a row faded to half is half as dark)
-    // Gradient letters are judged at their weakest stop, where a reader meets them at their faintest (ours)
-    const ratio = (ci) => { const a = (ci[3] / 255) * strength, shows = [0, 1, 2].map((k) => ci[k] * a + back[k] * (1 - a)), l1 = lum(shows), l2 = lum(back); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    // Gradient letters, and letters on a gradient, are judged where they meet it at their faintest (ours)
+    const ratioOn = (ci, bk) => { const a = (ci[3] / 255) * strength, shows = [0, 1, 2].map((k) => ci[k] * a + bk[k] * (1 - a)), l1 = lum(shows), l2 = lum(bk); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const back = grounds.reduce((w, g) => (Math.min(...(stops.length ? stops : [fill]).map((c) => ratioOn(c, g))) < Math.min(...(stops.length ? stops : [fill]).map((c) => ratioOn(c, w))) ? g : w));
+    const ratio = (ci) => ratioOn(ci, back);
     const inks = stops.length ? stops : [fill], weakest = inks.reduce((w, c) => (ratio(c) < ratio(w) ? c : w));
     const contrast = Math.round(ratio(weakest) * 10) / 10;
     // a mark that travels with it: an icon inside the link or the block, or something the page adds before or after

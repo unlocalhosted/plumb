@@ -196,7 +196,7 @@ export function survey(win, site, { live = false } = {}) {
     // of that role (section 26)
     // and every box with its look, so a fold of boxes can find a box drawn in the style it takes (shape-write.ts)
     ...(live ? { boxEls: boxIdx.map(({ r, i }) => ({ el: found.els[i].el, look: r.look })) } : {}),
-    ...(live ? { roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, role: played.byLook.get(r.look) ?? null, look: r.look, size: r.size, weight: r.weight, contrast: r.contrast, inactive: r.inactive })).filter((x) => x.role) } : {}),
+    ...(live ? { roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, role: played.byLook.get(r.look) ?? null, look: r.look, size: r.size, weight: r.weight, contrast: r.contrast, ground: r.ground, inactive: r.inactive })).filter((x) => x.role) } : {}),
     // for the overlay: every block of text and every picture, as boxes, so a line it draws can stop short of words
     // and is not carried across something that stands in its way
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
