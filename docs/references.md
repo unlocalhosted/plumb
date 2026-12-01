@@ -678,3 +678,20 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - Why: the source for the size at which text is read as running text and not as display text.
 - What it changed: a piece at 32px or more no longer counts as running text, so a page whose only long text is a large statement has main text, not a body.
 - Used in: [journey entry 228](journey.md#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30).
+
+## 2026-12-01 · Harrison, Rensink and van de Panne, length changes during motion (found by us)
+- What: J. Harrison, R. A. Rensink, M. van de Panne, "Obscuring length changes during animated motion", ACM
+  Transactions on Graphics 23(3), 2004. Read: the abstract and introduction, from the PDF on the UBC lab site. Not
+  read: the classic length-discrimination studies it rests on.
+- Why: a published figure for the smallest change in length a person sees: about 3% with full attention.
+- What it changed: gaps, sizes and picture sizes within 3% of each other count as one step; type sizes use the same
+  figure (ours: a type size is the height of letters, a length).
+- Used in: `overlay/src/shape/chance.js` (`LENGTH`), [journey entry 231](journey.md#231-the-rest-of-the-shape-engine-built-in-five-pieces-at-once-and-tried-on-real-pages-2026-12-01).
+
+## 2026-12-01 · CSS Color Module Level 4, one JND in OKLab (found by us)
+- What: [CSS Color 4, Editor's Draft](https://drafts.csswg.org/css-color-4/). Read: section 20.3 (ΔEOK as the
+  Euclidean distance in Oklab) and section 14 (one just-noticeable difference is 0.02 in OkLCh).
+- Why: the threshold at which two colours stop being one to the eye.
+- What it changed: colours under 0.02 apart merge into one palette colour and one token; looks that differ by less
+  fold as slips; the empirical check compares token and page colours the same way.
+- Used in: `overlay/src/shape/roles.js` (`JND_OK`), `bench/judged/empirical.mjs`, [journey entry 231](journey.md#231-the-rest-of-the-shape-engine-built-in-five-pieces-at-once-and-tried-on-real-pages-2026-12-01).
