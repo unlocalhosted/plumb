@@ -177,10 +177,12 @@ function viteConfig(file: string, source: string): string {
   if (!property) text.appendLeft(config.start + 1, firstEntry(source, config.start, config.properties[0], `plugins: [${name}()]`));
   else {
     const array = unwrap(property.value);
-    if (array.type !== 'ArrayExpression' || array.elements.some(item => !item || item.type === 'SpreadElement')) refuse('plugins must be a literal array without spreads.');
+    if (array.type !== 'ArrayExpression' || array.elements.some(item => !item)) refuse('plugins must be a literal array.');
     const elements = array.elements as Node[];
     const installed = elements.filter(item => item.type === 'CallExpression' && item.callee.type === 'Identifier' && item.callee.name === name);
     if (installed.length > 1) refuse('plugins contains more than one React Plumber call.');
+    // a spread may already hold plumb(): moving a plumb() that is written in the list is safe, adding one is not
+    if (!installed.length && elements.some(item => item.type === 'SpreadElement')) refuse('plugins has a spread that may already hold plumb(); add plumb() first in the list by hand.');
     const previous = installed[0];
     if (previous !== elements[0] || !previous) {
       const call = previous ? source.slice(previous.start, previous.end) : `${name}()`;
@@ -191,6 +193,9 @@ function viteConfig(file: string, source: string): string {
         const separator = after ?? comma(source, elements[index - 1]!.end, previous.start);
         text.remove(previous.start, previous.end);
         if (separator !== undefined) text.remove(separator, separator + 1);
+        // the spaces that set the removed entry apart go with it (`[react(), plumb()]` left `react() ]`); a comment stays
+        const [from, to] = after !== undefined ? [after + 1, elements[index + 1]?.start ?? after + 1] : separator !== undefined ? [separator + 1, previous.start] : [0, 0];
+        if (to > from && /^[ \t]+$/.test(source.slice(from, to))) text.remove(from, to);
       }
     }
   }

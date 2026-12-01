@@ -658,9 +658,6 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
   name it replaced). Left: the generated reference (web/docs/recordings/reference/cli.json) lists every accepted name.
 
 - At 80 columns the report breaks a rule's name across two lines (`[habits/` / `focus-outline]`).
-- `plumber install --overlay --write` refuses a plugin list with a spread in it, so on a config like Twenty's with
-  `plumb()` in the wrong place, doctor names the problem and the written fix is refused (journey 219). The order
-  edit also leaves a stray space before `]`.
 
 ### Tests
 

@@ -9641,6 +9641,20 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   stop on an unknown flag.
 - **Open:** the generated command reference on the docs site still lists every name the CLI accepts.
 
+### 223. The plugin-order fix past a spread, without a stray space (2026-12-01)
+
+- **The itch:** left open by entry 219. On a config like Twenty's, doctor named `plumb()` in the wrong place but its
+  written fix (`plumber install --overlay --write`) refused any plugin list with a spread, and on a plain list it left
+  `react() ]`.
+- **The system behind it:** the edit refused a spread outright, though moving a `plumb()` that is written in the list
+  can't be changed by a spread. Removing the moved entry took its comma but not the spaces beside it.
+- **The fix and the proof:** a spread is refused only when `plumb()` is not written in the list (the spread might
+  already hold one, and adding a second would run it twice). The spaces that set the moved entry apart go with it; a
+  comment stays. Five lists through the real command: `[react(), plumb()]` becomes `[plumb(), react()]`; a function
+  config with a spread at the end becomes `[plumb(), react(), ...(…)]`; `[react(), ...extra]` with no `plumb()` is
+  refused, saying why; a comment before `plumb()` is kept; `[react(), plumb(), svgr()]` becomes
+  `[plumb(), react(), svgr()]`.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
