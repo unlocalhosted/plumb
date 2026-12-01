@@ -256,9 +256,8 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   checked after it's played, against what sm's table says each flag holds. Not yet: Slow's 3 s and 1 s are
   fixed; two flags kept in one custom hook that always change together can't be told apart; state kept outside React
   (a store, a class) would need sm's recorder in the served code, which isn't built.
-- One true/false state (2026-12-01, entry 228): a component whose state is one flag (crafting-ui's Copy button,
-  `copied`) gets no states row. sm drafts a table for a named phase or two or more flags, not one; the fix is in sm and
-  needs an sm release.
+- One true/false state (2026-12-01, entries 228 and 229): fixed with sm's `singles` (committed in sm, not released);
+  people get it with the next sm release and plumber's dependency on it.
 - What a press sends (2026-12-01, entry 227): Sending and Couldn't send for each request a press sent in the tab,
   judged for a second press and for nothing shown; each request failing alone for a component that loads several; a
   state reached by reading an answer's status is played again with the answer an error. Not yet: a send is known
@@ -658,9 +657,8 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
 
 ### The command line
 
-- The fix chooser on a dense page (2026-12-01, entry 228): every spot by the element covers words, so it takes the
-  one that covers least, sometimes over a paragraph. A design call between the choice on the element and nothing
-  over words.
+- The fix chooser on a dense page draws small before it covers words (entry 229). Not known: whether a person misses
+  the steps it hides there.
 
 - Nine commands since 2026-12-01 (journey 221, 222; e2e/cli-commands.test.mjs holds each new form to the job of the
   name it replaced). Left: the generated reference (web/docs/recordings/reference/cli.json) lists every accepted name.

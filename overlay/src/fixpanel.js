@@ -141,6 +141,7 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   .fx.fx-on .chips { display: inline-flex; gap: 3px; padding: 0 2px; min-width: 0; max-width: 100%; }
   /* a long class (text-box:trim-both_cap_alphabetic) stays in its chip and its button, cut with an ellipsis, whole on
      hover: spilling, it made the row wider than it measured and pushed Skip off the window (U65) */
+  .fx.fx-on[data-small] :is(.chips, .pick) { display: none; }
   .fx.fx-on .chip { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fx.fx-on .take { max-width: 240px; } .fx.fx-on .take > :not(kbd) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   /* the property and its steps are one thing (owner, 2026-11-20: "A and option should be close to each other so they
@@ -1201,6 +1202,9 @@ export class FixPanel {
   #placeOn() {
     const body = this.#onBody, at = this.#onAt;
     if (!body) { this.#choice.hidden = true; this.#onHtml = ''; return; }
+    // a new cause: the chooser is drawn whole first, and small only if every place by the element would cover words
+    const fresh = body !== this.#onHtml;
+    if (fresh) this.#choice.removeAttribute('data-small');
     if (body !== this.#onHtml) {
       const typing = this.#choice.getRootNode().activeElement, field = typing?.matches?.('input') && this.#choice.contains(typing) ? { name: typing.name, at: [typing.selectionStart, typing.selectionEnd] } : null;
       this.#choice.innerHTML = body; this.#onHtml = body;
@@ -1208,7 +1212,8 @@ export class FixPanel {
       if (field) { const f = this.#choice.querySelector(`input[name="${field.name}"]`); if (f) { f.focus(); f.setSelectionRange(...field.at); } }
     }
     this.#choice.hidden = false;
-    const bar = this.#el.getBoundingClientRect(), gap = 10, box = this.#choice.getBoundingClientRect(), w = box.width, h = box.height;
+    const bar = this.#el.getBoundingClientRect(), gap = 10, box = this.#choice.getBoundingClientRect();
+    let w = box.width, h = box.height;
     // no place of it can be seen (off screen, inside something closed, only on focus): the row waits above the bar
     // scrolled out of view: the same (it came loose and hung at the window's edge over other things)
     const gone = at && (() => { const q = at.getBoundingClientRect(); return q.bottom < 0 || q.top > innerHeight || q.right < 0 || q.left > innerWidth; })();
@@ -1220,12 +1225,21 @@ export class FixPanel {
     // the page's own header pinned over the top counts as taken too (U41)
     const head = pinnedTop(), taken = [...others, bar, r, ...(head ? [{ left: 0, top: 0, right: innerWidth, bottom: head }] : [])];
     const clamp = (x, y) => [Math.min(Math.max(gap, x), innerWidth - w - gap), Math.min(Math.max(gap, y), innerHeight - h - gap)];
-    const spots = [[r.left, r.bottom + gap], [r.right - w, r.bottom + gap], [r.left, r.top - gap - h], [r.right - w, r.top - gap - h], [r.right + gap, r.top], [r.left - gap - w, r.top]].map(([x, y]) => clamp(x, y));
+    const spotsNow = () => [[r.left, r.bottom + gap], [r.right - w, r.bottom + gap], [r.left, r.top - gap - h], [r.right - w, r.top - gap - h], [r.right + gap, r.top], [r.left - gap - w, r.top]].map(([x, y]) => clamp(x, y));
     // what it would hide: the overlay's pieces and the header by area, the page's words and controls by how many of 15
     // points across the row land on them (the row sat over the heading beside its line, U41)
     const over = ([x, y]) => taken.reduce((sum, b) => sum + Math.max(0, Math.min(b.right, x + w) - Math.max(b.left, x)) * Math.max(0, Math.min(b.bottom, y + h) - Math.max(b.top, y)), 0)
       + inkOver(x, y, w, h) * (w * h) / 15;
-    const cost = spots.map(over), [left, top] = spots[cost.indexOf(Math.min(...cost))];
+    let spots = spotsNow(), cost = spots.map(over), best = cost.indexOf(Math.min(...cost));
+    // every place by the element would cover words (a dense page): the chooser draws small, its Use and its arrows
+    // (↑ ↓ still try the other steps), and looks again; words read through are worth more than the steps shown
+    // decided one way for a cause (the page may scroll to it after it is first placed): once small, small till the next
+    if (!this.#choice.hasAttribute('data-small') && inkOver(spots[best][0], spots[best][1], w, h) > 0) {
+      this.#choice.setAttribute('data-small', '');
+      const small = this.#choice.getBoundingClientRect(); w = small.width; h = small.height;
+      spots = spotsNow(); cost = spots.map(over); best = cost.indexOf(Math.min(...cost));
+    }
+    const [left, top] = spots[best];
     this.#choice.style.top = `${Math.round(top)}px`; this.#choice.style.left = `${Math.round(left)}px`;
   }
 

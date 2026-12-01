@@ -9887,6 +9887,30 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Media hooks:** the walk's pictures (scratchpad `w1-rest.png` to `w7`): the bar after Alt+B, the chooser before and
   after the words fix, the X-ray card with the repeated reason.
 
+### 229. The walk's three open items: a lone toggle's states, the chooser on a dense page, the hero (2026-12-01)
+
+- **The itch:** the owner, on entry 228's open list: "fix".
+- **A component with one true/false state gets its states.** crafting-ui's Copy button keeps one flag, `copied`, and
+  the states row offered nothing. sm drafts a table only for what its lint calls a machine: a named phase, or two or
+  more flags. One toggle alone is left out on purpose, because flagging it in every component would make the lint
+  noise. So sm gained an option, `singles`, off for the lint. Asked for, a React component's one boolean (set true and
+  false from two or more places, read in a condition) is drafted as a two-state table, never reported. Plumber asks for
+  it when it reads a file's states. On the walk app the Copy button's row reads "Idle · Copied", and playing Copied
+  puts the button in "COPIED ✓". sm's React tests pass (9 of 9, one new for the option, which reads the lint as
+  unchanged). The sm change is committed in sm, not pushed or released; plumber installs sm from npm, so people get
+  this with the next sm release. An older sm ignores the option.
+- **The fix chooser on a dense page draws small before it covers words.** Every place beside the element covered
+  words, so the chooser sat over a paragraph. Now, once its best place covers words, it draws small (its Use button and
+  its arrows; the arrow keys still try the other steps) and looks again. The decision is one way for a cause, since the
+  page may scroll to the cause after it is first placed. The full chooser comes back for the next cause. On the walk
+  app the corner cause's chooser now sits beside the paragraph's last words, clear of them, where it had covered
+  "exact edit".
+- **The hero was not swallowing the X-ray.** Entry 228 said Alt over crafting-ui's hero showed nothing. Asked again,
+  the X-ray card opened on the heading's words, on the mode switch and on the empty grid. That picture was taken after
+  Alt was let go, which closes the card. My mistake; nothing to fix.
+- **Open:** sm's `singles` reaches people only with an sm release and plumber's dependency on it. The small chooser
+  hides the steps; whether a person misses them on a dense page is not known.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12102,6 +12126,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A component with one true/false state (a Copy button) gets its states in the row, once sm is released with
+  `singles`; the fix chooser draws small rather than cover a paragraph. [Entry 229](#229-the-walks-three-open-items-a-lone-toggles-states-the-chooser-on-a-dense-page-the-hero-2026-12-01)
 - A project's first pull request with Plumber passes, with one note to review the new ledger; a fix on the page reads
   as fixed debt, not a new finding; fix choices are said in CSS, not bracket syntax. [Entry 228](#228-a-newcomers-walk-end-to-end-2026-12-01)
 - `plumber shape --write` writes the page's tidier system into the code: each one-off look folded into the style
