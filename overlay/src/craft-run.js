@@ -1,7 +1,7 @@
 /* ─────────────────────────────────────────────────────────
  * CRAFT RUN · Plumb overlay
  *
- * The craft engine over the whole page, as plain JSON, for the headless run (`plumber craft`). It is blueprint's
+ * The craft engine over the whole page, as plain JSON, for the headless run (`plumber check --page`). It is blueprint's
  * reader doing the reading (every element it would read, off-screen too, with the same source mapping), turned on
  * without a person and left as it was found; this module only waits for the reader to run dry, then asks where in
  * the source each craft finding lives.
@@ -291,7 +291,7 @@ async function readOnce(overlay, { timeout = 60000, quiet = 600, grey = false, s
           by: m.craft?.evidence?.model ? 'model' : 'rule', suggest: m.craft?.suggest ?? null, soft: !!m.soft,
           file: site?.file ?? item.file ?? null, line: site?.line ?? null, column: site?.column ?? null,
           component: site?.component ?? null, tag: item.el.localName, count: 1,
-          // where it is on the page, so a fix can be photographed before and after (plumber apply)
+          // where it is on the page, so a fix can be photographed before and after (plumber fix)
           path: pathKey(item.el),
         });
       }

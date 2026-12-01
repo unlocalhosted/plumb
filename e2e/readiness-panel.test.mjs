@@ -107,7 +107,7 @@ test('your setup: the note, a first-time callout that stays out of the way, tick
   assert.match(copied, /^React Plumber found \d+ setup problems? in this project/);
   assert.ok(!copied.includes(first), 'an unticked cause is not handed over');
   assert.match(copied, /Why: /);
-  assert.match(copied, /Check: run `npx plumber doctor`/);
+  assert.match(copied, /Check: run `npx plumber --status`/);
 
   // Nothing ticked: both actions are off.
   for (const box of await boxes.all()) await box.uncheck();

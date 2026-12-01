@@ -495,7 +495,7 @@ export class Readiness {
       } else if (q.fix?.kind === 'step') lines.push(`   Do: ${q.fix.instruction}`, `   Run: ${q.fix.command}`);
       lines.push('');
     });
-    lines.push('Check: run `npx plumber doctor`. Each item above should be gone. Restart the dev server if a config changed.');
+    lines.push('Check: run `npx plumber --status`. Each item above should be gone. Restart the dev server if a config changed.');
     return lines.join('\n');
   }
 }

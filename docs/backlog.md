@@ -654,10 +654,8 @@ Twenty's key (`bench/verdicts/twenty.json`, 16 pages, 822 places) has 37 distinc
 
 ### The command line
 
-- Nine commands since 2026-12-01 (journey 221). Left: seven places in files other sessions were editing still print
-  an old name (`plumber apply` in the page check's output, src/craft-run.ts and overlay/src/craft-run.js; `plumber
-  doctor --verbose` in overlay/src/readiness.js); the generated reference (web/docs/recordings/reference/cli.json)
-  lists every accepted name; no test guards the routing (src/cli-commands.ts).
+- Nine commands since 2026-12-01 (journey 221, 222; e2e/cli-commands.test.mjs holds each new form to the job of the
+  name it replaced). Left: the generated reference (web/docs/recordings/reference/cli.json) lists every accepted name.
 
 - At 80 columns the report breaks a rule's name across two lines (`[habits/` / `focus-outline]`).
 - `plumber install --overlay --write` refuses a plugin list with a spread in it, so on a config like Twenty's with

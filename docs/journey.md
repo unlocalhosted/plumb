@@ -9623,6 +9623,24 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   Each still runs. The generated command reference (`web/docs/recordings/reference/cli.json`) still lists every name
   the CLI accepts, old ones included. No test of its own guards the routing yet.
 
+### 222. The last old command names, and a test that the nine do their jobs (2026-12-01)
+
+- **The itch:** two loose ends from entry 221. Seven places still printed an old command name, the most visible being
+  `Apply: plumber apply p…` under each fix the page check can write. And nothing guarded that a new form does the
+  same job as the name it replaced. The owner: "pick up next items and you can push it".
+- **What we chose and why:** the seven places sat in four files that other sessions had changed and not committed
+  (untouched for 12 to 15 hours). Only the renamed lines were changed. They were changed in the working copy, beside
+  the other session's edits, and in a copy of the last commit, which is what was committed. The other session's
+  work stays uncommitted and unchanged. The page check's fix line now reads `Apply: plumber fix p…`, and the dock's
+  readiness panel says `plumber --status`.
+- **The test:** `e2e/cli-commands.test.mjs` runs each new form and the old name through the real CLI on the Ledger
+  example and requires the same words and the same exit code: 17 pairs, from `--status` against `doctor` to
+  `check --page` against `craft`. It also checks that `check --stdin` judges a snippet as `try` did, that the help
+  lists the nine commands and none of the old names, and that a misspelt command is answered with a new name. 20
+  of 20 pass. A form that was no longer routed would fail its pair: the old name would run and the new one would
+  stop on an unknown flag.
+- **Open:** the generated command reference on the docs site still lists every name the CLI accepts.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says

@@ -405,7 +405,7 @@ export function pageFixPlaces(pages: CraftPage[], root: string): Map<string, { u
   return places;
 }
 
-/** One page finding's key, and the short key its fix is applied by (`plumber apply p…`). */
+/** One page finding's key, and the short key its fix is applied by (`plumber fix p…`). */
 const recordKey = (record: CraftRecord, root: string) => `${record.rule}:${relative(root, resolve(root, record.file!))}:${record.line ?? 1}:${record.column ?? 1}:${record.text}`;
 const fixKey = (key: string) => `p${createHash('sha256').update(key).digest('hex').slice(0, 9)}`;
 /** The CSS selector for a pathKey (`div:1>main:2` → `body > div:nth-of-type(1) > main:nth-of-type(2)`). */
@@ -426,7 +426,7 @@ export async function shoot(page: Page, path: string, file: string): Promise<voi
   finally { await hide(false); }
 }
 
-/** A picture of each element the page check has a fix for, as it is now: the "before" of `plumber apply`. */
+/** A picture of each element the page check has a fix for, as it is now: the "before" of `plumber fix`. */
 async function photograph(page: Page, records: CraftRecord[], root: string): Promise<void> {
   const writable = records.filter(r => r.file && r.path && r.suggest?.kind === 'class' && r.suggest.to?.trim());
   if (!writable.length) return;
@@ -541,7 +541,7 @@ export function formatCraft(pages: CraftPage[], findings: Finding[], root: strin
   for (const finding of findings) {
     const site = finding.sites[0]!, named = (laws.get(finding.rule) ?? []).map(law => law.name);
     lines.push('', `${relative(root, site.file)}:${site.line}:${site.column}  ${finding.rule}`, `  ${finding.title}`, `  ${finding.because}`, ...(named.length ? [`  Law: ${named.join(', ')}`] : []), ...(finding.docs ? [`  Read more: ${finding.docs}`] : []), ...(finding.action ? [`  → ${finding.action}`] : []),
-      ...(finding.apply ? [`  Apply: plumber apply ${finding.apply.key}${finding.action ? '' : `  (${finding.apply.from ? `${finding.apply.from} → ${finding.apply.to}` : `adds ${finding.apply.to}`})`}`] : []));
+      ...(finding.apply ? [`  Apply: plumber fix ${finding.apply.key}${finding.action ? '' : `  (${finding.apply.from ? `${finding.apply.from} → ${finding.apply.to}` : `adds ${finding.apply.to}`})`}`] : []));
   }
   return lines.join('\n') + '\n';
 }
