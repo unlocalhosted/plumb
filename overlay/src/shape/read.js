@@ -255,6 +255,13 @@ export function pieces(win, site, seen) {
     for (let e = el; e && e !== doc.body; e = e.parentElement) { if (!mixed.has(e)) mixed.set(e, win.getComputedStyle(e).mixBlendMode !== 'normal'); if (mixed.get(e)) return true; }
     return false;
   };
+  // the group a label heads: climb the wrappers it is the only thing in, then look at what follows
+  const heads = (el) => {
+    let b = el; while (b.parentElement && b.parentElement !== doc.body && b.parentElement.childElementCount === 1) b = b.parentElement;
+    const alike = (list) => list.length >= 2 && list.slice(0, 2).every((x) => x.localName === list[0].localName && x.className === list[0].className);
+    const next = [...(b.parentElement?.children ?? [])].slice([...(b.parentElement?.children ?? [])].indexOf(b) + 1);
+    return alike(next) || (!!next[0] && alike([...next[0].children]));
+  };
   for (const el of doc.body.querySelectorAll('*')) {
     if (NEVER.has(el.localName) || PICTURE.has(el.localName) || el.closest('svg')) continue;
     const parts = []; let text = '';
@@ -305,6 +312,10 @@ export function pieces(win, site, seen) {
     rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, leading, tracking, lines, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast, ground: hex(back), inactive: !!el.closest('[disabled], [aria-disabled="true"], [inert]'), chosen: !!el.closest(CHOSEN),
       // words set inside a sentence (a name in bold, a link in a line): they sit in a block whose own words run round them
       inline: st.display === 'inline' && !!el.parentElement && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.nodeValue.trim()),
+      // a short label that heads a group of the things it names (a section label over its nav items, a column title
+      // over its links): a few words, doing nothing itself, and followed by two or more things built alike, as the
+      // next things beside it or as the children of the next one
+      heads: role === 'plain' && text.trim().split(/\s+/).length <= 4 && heads(el),
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.

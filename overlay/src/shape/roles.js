@@ -137,7 +137,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
   const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)), ground: most(list, (t) => t.ground),
     words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + (runs(t) ? t.words ?? 0 : 0), 0),
-    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
+    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, heads: list.filter((t) => t.heads).length * 2 > list.length, running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
   // The body is the text a person reads: of the plain looks, the one carrying the most words of running text (pieces
   // that wrap, or are sentences). A page with none has no body; its main text is the plain look with the most words.
   const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
@@ -152,7 +152,7 @@ export function roles(texts, boxes = [], pictures = []) {
     const asBody = kind === 'text' && body && s !== body && !differs(s, body).length;
     const larger = body && s.size > body.size * (1 + LENGTH), smaller = body && s.size * (1 + LENGTH) < body.size;
     const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body || asBody ? (reads.length ? 'Body' : 'Main text') : larger ? `Text larger than ${B}` : smaller ? `Text smaller than ${B}` : `Text the size of ${B}`;
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline };
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline, heads: s.heads };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
@@ -165,7 +165,7 @@ export function roles(texts, boxes = [], pictures = []) {
   // of seventy-five is drift that happens to repeat, as a model writes it; three times out of nine is a style). A slip
   // is never a style. `style` on each look says it; run.js and `folds` read it.
   const styled = (looks) => { const all = looks.reduce((n, l) => n + l.pieces, 0); looks.forEach((l, k) => { l.style = !k || (!l.slip && l.pieces >= STYLE && l.pieces * 10 >= all); }); return looks; };
-  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline }))) }; })
+  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline, heads: r.heads }))) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
@@ -344,12 +344,15 @@ export function folds(list, STYLE = 3) {
       // another size or typeface than their line, they would stand out of it (found by use: a bold name in a 13.5px
       // line was folded to 14px)
       if (l.inline) { out.push({ ...base, to: null, why: 'choice', reason: 'words inside a sentence, drawn against the sentence round them' }); continue; }
+      // a label that heads a group of the things it names is a role of its own: folded into the items, it no longer
+      // reads as their label (found by use: a section label over a sidebar's nav items took their size)
+      if (l.heads) { out.push({ ...base, to: null, why: 'choice', reason: 'a label that heads the group of things below it' }); continue; }
       const alike = (a, b) => a === b || (contrast(a, b) ?? 1) < 3;
       // a style the page uses (STYLE pieces or more), or its own role's look most pieces have (the majority it drifted
       // from, in a role no look of which is drawn STYLE times), so that a look is never folded into another one-off
       // running text (sentences a person reads) and labels are two kinds of text, and one never folds into the other: a
       // lede is not a heading drawn smaller (found by use)
-      const near = styles.filter(({ l: m, k: at, role }) => alike(m.ground, l.ground) && !!m.running === !!l.running && (m.pieces >= STYLE || (role === r.name && !at && m.pieces > l.pieces))).map(({ l: m, k: at, role }) => { const apart = differs(m, l); return { k: at, m, role, apart, ...judge(m, l, apart, L, role === r.name) }; })
+      const near = styles.filter(({ l: m, k: at, role }) => alike(m.ground, l.ground) && !!m.running === !!l.running && !m.heads && (m.pieces >= STYLE || (role === r.name && !at && m.pieces > l.pieces))).map(({ l: m, k: at, role }) => { const apart = differs(m, l); return { k: at, m, role, apart, ...judge(m, l, apart, L, role === r.name) }; })
         .sort((a, b) => Number(!a.signals) - Number(!b.signals) || (a.signals ? a.apart.length - b.apart.length || (dE(seenInk(a.m) ?? [0, 0, 0], seenInk(l) ?? [0, 0, 0]) - dE(seenInk(b.m) ?? [0, 0, 0], seenInk(l) ?? [0, 0, 0])) : 0) || Math.abs(Math.log((a.m.size || 1) / (l.size || 1))) - Math.abs(Math.log((b.m.size || 1) / (l.size || 1))) || a.apart.length - b.apart.length || b.m.pieces - a.m.pieces)[0];
       if (!near) { out.push({ ...base, to: null, why: 'ground', reason: styles.some(({ l: m }) => alike(m.ground, l.ground)) ? `no style of its role is drawn ${STYLE} times or more on a ground like its own` : `drawn on ${l.ground}, where no style of its role is` }); continue; }
       const style = styles.filter((x) => x.role === near.role).findIndex((x) => x.k === near.k);
