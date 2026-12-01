@@ -9476,6 +9476,28 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   hundred.
 - **Media hooks:** the two numbers side by side, 10,941 elements read and 921 shown.
 
+### 218. A read waited 10 s for elements React never drew (2026-12-01)
+
+- **The itch:** after entry 217 the plan was to read what a library drew once per use of its component, since
+  Twenty's people page reads 10,941 such elements. The owner: "Yes, do that".
+- **How we found it was the wrong target:** two measurements first. Raising how many elements are read at once from
+  128 to 1,024 crashed the page out of memory. Then the server's log, line by line, for one warm read: its batches
+  ran from the read's start for about 6 s, and the server sat idle while the read went on to 22 s. The page was
+  not busy either; judging took 1.4 s. One element took 10.04 s to locate, and four ended "not placed" after about
+  10 s each.
+- **The system behind it:** a read is done when every element is. Locating an element with no React fiber waited up
+  to 10 s for one, since a server-rendered page is hydrated a part at a time. An element outside every React root
+  (markup another script put on the page) never gets one, so every read of that page waited the full 10 s.
+- **The fix:** the wait happens only inside a React root's container, an element `createRoot` was given or the
+  document a Next page hydrates. Anywhere else the element is answered at once.
+- **The proof:** Twenty's people page, three warm checks: read 14.8-17.1 s against 19.1-22.4 s, time waiting on
+  elements 5.9-7.2 s against 13.4-15.2 s, the same 920 elements and 55 findings. Next pages hydrate the whole
+  document, so cal.com waits as before.
+- **Not built:** grouping library-drawn elements by their use in code. With the wait gone, the remaining 6-7 s of
+  waiting is the server's busy time, which already answers each place in the code once; in a CPU profile, the
+  page's own work to find elements was 0.3 s. Grouping would save work that isn't holding the read.
+- **Media hooks:** the server's log of one read, busy for 6 s of 22.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -11700,10 +11722,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
-- **A read on a big page still waits on round trips** (2026-12-01): Twenty's people page reads in 19 s, 13.5 of them
-  waiting for answers. One question per element was built and changed nothing: the time is ten thousand
-  library-drawn elements each read on their own. Reading them once per place in the code is the next step
-  ([entry 217](#217-one-question-per-element-did-not-make-reads-faster-2026-12-01)).
+- **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
+  waiting for answers, about as long as the server is busy. The server answers each place in the code once, in
+  batches answered one after another ([entry 218](#218-a-read-waited-10-s-for-elements-react-never-drew-2026-12-01)).
 - **The dock asks for readiness on every page load** (2026-11-30): its answer needs the whole-app report, which held
   every other question for up to 165 s on Twenty and lifted the dev server's memory. Page checks skip it now; a
   person's own browser does not.
@@ -11764,6 +11785,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A page check stops waiting 10 s for elements React never drew: Twenty's people page reads in 15-17 s instead of
+  19-22 s, with the same findings. [Entry 218](#218-a-read-waited-10-s-for-elements-react-never-drew-2026-12-01)
 - The page plumber's server shows in a browser names its commands the way the project runs them (`pnpm exec
   plumber check`), never a bare `npx plumber`. [Entry 220](#220-the-setup-page-names-the-command-the-way-the-project-runs-it-2026-12-01)
 - `plumber doctor` reads a Vite config written as a function, and a plugin list that ends in a spread: on Twenty

@@ -180,7 +180,17 @@ function currentFiber(fiber) {
 }
 /** The element's fiber once React has hydrated the part of the page it is in: polled, since React attaches fibers as
  * properties, which no observer sees. Null at the timeout, or when the element leaves the page or the read is aborted. */
+// Whether React could still give this element a fiber: only inside a root's container (createRoot's element, or the
+// document a Next page hydrates), where a part React has not reached yet is waiting for it. Outside every root (markup
+// another script put on the page) no wait brings one: four such elements held each read of Twenty's people page for
+// 10 s, its server idle from its sixth second (2026-12-01).
+const containerKey = node => Object.keys(node).some(key => key.startsWith('__reactContainer$'));
+function underRoot(element) {
+  for (let node = element; node; node = node.parentElement) if (containerKey(node)) return true;
+  return containerKey(document);
+}
 async function fiberOf(element, { timeout, signal }) {
+  if (!underRoot(element)) return null;
   const until = performance.now() + timeout;
   for (;;) {
     const fiber = hostOf(element);
