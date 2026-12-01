@@ -8854,8 +8854,67 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the Framer link (grey on screen, near-black in its colour); the tall cell with its short label,
   cropped as the element and as the letters.
 
+### 231. The rest of the shape engine, built in five pieces at once and tried on real pages (2026-12-01)
+
+- **The itch:** the owner asked how much of the original vision was done, then: "plan a todo for whole task so that
+  you can orchestrate it e2e without my involvement ... work on a big chunk, implement it, then empirically use it,
+  fix the thing and move on, and eventually in the end test it". The honest answer had been: plumber reads a page
+  correctly, judges about half of an expert's points, and describes its tidier system without writing it.
+- **How we found it:** the spec's table of instruments (section 21): of eleven, four built, six in part, one tried
+  and dropped. The plan is in `docs/briefs/vision-run.md` (working notes, not committed).
+- **The system behind it:** each reading spoke alone and in fixed pixels; folds were decided by exact likeness; the
+  tidier sheet named the line of code but wrote nothing; copies were compared only among neighbours on one page.
+- **What we tried, what we chose and why:** five pieces were built at once by agents, each owning its own files in
+  the main checkout, while the work was checked on real pages between rounds (a reading of 43 saved sites taken
+  before anything changed, the messy dashboard in `bench/messy`, crafting-ui and copies of it). Each round came back
+  with something a designer would reject, and went back:
+  - **Steps the eye can tell apart.** Lengths and type sizes at 3% (Harrison, Rensink and van de Panne 2004, read),
+    colours at one OKLab JND, 0.02 (CSS Color 4, read). Greys nobody can tell apart became one colour (13 → 8 on one
+    site). The first version folded only what the eye cannot see, and then no page folded anything: the writer had
+    nothing to write.
+  - **Folds from several signals.** A look drawn once or twice, in a role whose common style it misses by less than
+    the gap between the page's own levels, folds; a link's underline, an accent hue, a selected tab, a label over its
+    group, a lede, a whole level and a site's wordmark are kept, each with its reason. The first write on a copy of
+    crafting-ui made four changes a designer would refuse (a lede to semibold 18px, a link without its underline, a
+    selected tab like its siblings, a blue status grey); the fold rule was rebuilt until all four stayed kept.
+  - **One description, one list.** The page is written down in bits with its own recipe; every miss, from every
+    reading, is priced in the bits mending it saves; misses on one element join; "What to fix first" opens the
+    report. On the messy dashboard the first version named one 2px space while the page draws 109 things 77 ways;
+    pricing the drift of the page's looks put its 15 type sizes, 12 fills and 21 colours first.
+  - **Kinds across the page and the site.** Grids read both ways, symmetric rows, alternating sections, a card that
+    lacks the shadow or corners its look-alikes have, and one component compared across a site's pages, naming the
+    page whose copy drifted.
+  - **The live view.** F walks the list on the page (ringed, the change played, the outline lands); W writes the tidy
+    into the code and the dev server's hot update shows it; U takes it back. A look at the pictures sent back "bits"
+    on screen, the problem below the numbers at phone width, and colours written as `oklch()`.
+- **The fix and the proof:**
+  - `plumber shape --write` on a copy of crafting-ui, 8 routes: 42 folds proposed, 19 edits in 10 files, the rest
+    "not written" with a reason; the undo put the copy back byte for byte. After the fold rule was rebuilt: 9 edits
+    in 3 files, the four refused changes kept. On the messy dashboard: 8 edits, text looks 54 → 50, nothing else on
+    the page moved in the screenshots.
+  - Across 41 saved designer sites the kinds reading marks 3 things (one looks real, two can't be judged), and 0 on
+    crafting-ui's 8 pages read together; a planted footer drift on one page is named with its page.
+  - The after-pass on vm-agent, 40 saved pages and the messy dashboard: every live mode puts the page back on 160 of
+    160; the tidier sheet touches only what it outlines on 40 of 40. It found two faults, both fixed: white words on
+    the dashboard's blue gradient were judged against the page's near-white (1.1:1 against 4.8 to 6.2 measured; now
+    read where the words sit on the gradient, 4.9 to 5.7), and the colour check compared six-digit hex where tokens
+    now merge colours under one JND and keep their alpha apart (49 of 49 on the two sites after).
+  - The end-to-end tests written for this (shape-folds, shape-kinds, shape-write, shape-live-write) found two bugs
+    the pieces' own runs had missed: `plumber shape --write` was refused by the command's flag list, and drift across
+    pages said "on undefined". Both fixed; those files pass.
+- **Media hooks:** crafting-ui's /sloppy/issues before and after W, the two pieces outlined in mint; the messy
+  dashboard's "What to fix first"; the F card at 390 wide, problem first.
+
 ## Open gaps
 
+- From the vision run ([entry 231](#231-the-rest-of-the-shape-engine-built-in-five-pieces-at-once-and-tried-on-real-pages-2026-12-01)):
+  the messy dashboard folds about a quarter of its one-off looks; the rest differ in hue, contrast band, case or
+  marks, and a page with too many levels for the jobs its text does is not yet judged as one. A grid cell 6px off a
+  24px gap passes as a choice. Components whose build changes with state are not matched across pages. Fix first
+  (F) works in the window `plumber shape --live` opens and not in the installed overlay: `src/hosts/client.ts` must
+  serve `story.js` and `pull.js`, an edit the permission check refused to an agent and left for the owner. The live
+  view leaves an empty `style=""` on the element it measured until Esc. Several thresholds are ours, named in the
+  code: a style's one-tenth share, two boxes for a consensus, the median as the page's step.
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -12001,6 +12060,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- `plumber shape --write` writes the page's tidier system into the code: each one-off look folded into the style
+  it drifted from, at the line that sets it, with a diff, a reason for each piece left alone, and `plumber fix --undo`.
+  In `plumber shape --live`, F walks what to fix first on the page, W writes it and the dev server shows it, U takes
+  it back. Sizes and colours are judged by what the eye can tell apart; a card missing its siblings' shadow and a
+  page whose copy of a shared component drifted are named. [Entry 231](#231-the-rest-of-the-shape-engine-built-in-five-pieces-at-once-and-tried-on-real-pages-2026-12-01)
 - Plumber runs inside a Next monorepo on React 18 (cal.com): the overlay renders with Next's own React, Turbopack
   finds the stamp loader from any folder, and install's words name the app's own config file. [Entry 219](#219-plumber-runs-inside-calcoms-dev-server-2026-12-01)
 - The states row plays what a press sends: Sending and Couldn't send, judged for a button that sends twice or a
