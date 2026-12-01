@@ -31,6 +31,8 @@ export const STATES_ROW_CSS = `
     background: var(--pl-bg-surface); box-shadow: var(--pl-shadow-tag); touch-action: none; user-select: none; pointer-events: auto;
     animation: st-pop 220ms var(--pl-spring-pop); }
   .st-row[hidden] { display: none; }
+  .st-row[data-small] { gap: 0; padding: 2px; border-radius: 13px; }
+  .st-row[data-small] button { height: 20px; padding: 0 7px; gap: 4px; border-radius: 10px; font-size: 12px; }
   .st-row button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 0; border-radius: 12px;
     background: transparent; color: var(--pl-ink-2); font: var(--pl-round-w, 600) 13px/1 var(--pl-round); white-space: nowrap; cursor: pointer;
     transition: background 160ms, color 160ms; }
@@ -489,10 +491,19 @@ export class StatesRow {
   #place() {
     const r = this.#box();
     if (!r) return;
-    const size = { w: this.#row.offsetWidth, h: this.#row.offsetHeight };
+    const measure = () => ({ w: this.#row.offsetWidth, h: this.#row.offsetHeight });
+    let size = measure();
     const inside = (b) => b.left >= 8 && b.top >= 8 && b.right <= innerWidth - 8 && b.bottom <= innerHeight - 8;
     if (!this.#side || !inside(boxOf(this.#side, r, size, this.#gap))) {
-      this.#side = this.#least(SIDES, (s) => boxOf(s, r, size), inside) ?? 'above';
+      // full size first; where no spot has room round it, the row draws small (its chips shorter, its words smaller)
+      // and looks again: a small row with room reads better than a full one squeezed between two lines of words
+      if (this.#row.hasAttribute('data-small')) { this.#row.removeAttribute('data-small'); size = measure(); }
+      let side = this.#least(SIDES, (s) => boxOf(s, r, size), inside) ?? 'above';
+      if (this.#covers(grow(boxOf(side, r, size), MARGIN))) {
+        this.#row.setAttribute('data-small', ''); size = measure();
+        side = this.#least(SIDES, (s) => boxOf(s, r, size), inside) ?? 'above';
+      }
+      this.#side = side;
       this.#gap = this.#share(this.#side, r, size);
       this.#lineAt = null;
     }

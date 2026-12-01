@@ -9682,6 +9682,18 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Open:** two crafting-ui false findings were not re-run: a label on a timeline region that shows its marks, and a
   declared gap on axis ticks placed by hand.
 
+### 225. A small row where there is no room (2026-12-01)
+
+- **The itch:** left open by entry 26. When every spot by a component was crowded, the row was squeezed between two
+  lines of words, 4px from each.
+- **What we chose and why:** a full row is tried first. Where no spot has room to spare round it, the row draws small
+  (chips 20px tall instead of 24, 12px words, less padding) and picks its spot again. A small row with room reads
+  better than a full one pressed between two lines, and a smaller row fits spots the full one didn't.
+- **The fix and the proof:** on the data fixture, with a test block over the row's roomy spot on Reviews in Nothing
+  yet, the row now draws small (24px tall, 338px wide) and fits beside Reviews in the page's margin, 8px from it.
+  Before, it sat full size 4px from the words above and below. Save, Reviews and Questions with room keep the full
+  row. No page errors.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says

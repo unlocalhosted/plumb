@@ -255,8 +255,7 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   covers nothing else on the page, its sentence picks its own spot by the row, and after each state lands the row
   moves if its spot has come to cover something (never from under the pointer). A spot with 6 px clear all round is
   taken first (entry 26); when every free spot is tight, the row comes closer to its component to share the space.
-  Not yet: when every spot is crowded the row still sits 4 px from the words on each side; a smaller row (names only)
-  would be the next step.
+  Where no spot has room at full size the row draws small and picks again (entry 225).
 
 ### Blueprint
 
