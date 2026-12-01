@@ -24,7 +24,7 @@
  * ───────────────────────────────────────────────────────── */
 import { Scope } from './scope.js';
 import { esc } from './choices.js';
-import { statesOf, requestsOf, requestsIn, go, goNet, back, forget, resuming, wanted, machinesIn, versionOf, shown, drawnBy, instant, setState, snapshot, learn, learned, lookAll, restore, fiberOf } from './every-state.js';
+import { statesOf, requestsOf, requestsIn, sendsOf, sendsIn, playSend, go, goNet, back, forget, resuming, wanted, machinesIn, versionOf, shown, drawnBy, instant, setState, snapshot, learn, learned, lookAll, restore, fiberOf } from './every-state.js';
 
 export const STATES_ROW_CSS = `
   .st-row { position: fixed; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 16px;
@@ -151,6 +151,8 @@ const lineBox = (spot, row, line, far, end, gap = 4) => {
   const top = spot === 'after' || spot === 'before' ? row.top + (row.bottom - row.top - line.h) / 2 : v === 'above' ? row.top - gap - line.h : row.bottom + gap;
   return { left, top, right: left + line.w, bottom: top + line.h };
 };
+// the last part of an address, as a person names it: `/api/price.json` is price
+const lastOf = (p) => (String(p).split('/').filter(Boolean).pop() ?? String(p)).replace(/\.\w+$/, '');
 const wordsOf = (file) => drawnBy(file).map((e) => (e.innerText ?? '').replace(/\s+/g, ' ').trim()).join(' | ');
 
 export class StatesRow {
@@ -244,18 +246,18 @@ export class StatesRow {
 
   async #ask(el) {
     const flight = (this.#flight = {});
-    let machines = [], data = null;
+    let machines = [], data = null, sends = [];
     let version = '';
     try {
-      [machines, data] = await this.#scope.wait(Promise.all([statesOf(el).catch(() => []), requestsOf(el).catch(() => null)]));
+      [machines, data, sends] = await this.#scope.wait(Promise.all([statesOf(el).catch(() => []), requestsOf(el).catch(() => null), sendsOf(el).catch(() => [])]));
       version = await this.#scope.wait(versionOf(machines[0]?.file ?? data?.file ?? ''));
     } catch { /* nothing */ }
     if (this.#flight !== flight) return;
     this.#flight = null;
     const m = nearest(el, machines.filter((x) => x.states?.filter((s) => s.reachable).length >= 2));
-    if (!m && !data) { if (this.#send('none')) this.#hide(); return; }
-    const file = m?.file ?? data.file;
-    this.#c = { file, name: data?.name ?? m?.function ?? file.split('/').pop(), m, paths: data?.paths ?? null, version };
+    if (!m && !data && !sends.length) { if (this.#send('none')) this.#hide(); return; }
+    const file = m?.file ?? data?.file ?? el.closest('[data-plumb-source]').getAttribute('data-plumb-source').replace(/:\d+:\d+(#.*)?$/, '');
+    this.#c = { file, name: data?.name ?? m?.function ?? file.split('/').pop().replace(/\.[jt]sx?$/, ''), m, paths: data?.paths ?? null, sends, version };
     this.#at = this.#start(); this.#wrong.clear();
     // the page is at its start: its values kept, for Esc and for scrubbing back to it
     const root = this.#anchor();
@@ -295,12 +297,20 @@ export class StatesRow {
       const a = this.#anchor()?.getBoundingClientRect();
       const at = a ? { x: a.left + scrollX, y: a.top + scrollY, w: a.width, h: a.height } : this.#where;
       if (instant(c, this.#seen, id)) r = await this.#scope.wait(setState(c, this.#seen, id));
-      else if (id.startsWith('net:')) {
+      else if (id.startsWith('send:')) {
+        // its button pressed with the request held or failed: nothing leaves the page, and Esc loads it again
+        const [, mode, i] = id.split(':');
+        r = await this.#scope.wait(playSend(c, c.sends[Number(i)], mode));
+      } else if (id.startsWith('net:')) {
         fiberOf(c); // its component's name, kept with what is asked for: in a state where it draws nothing it is found by it
-        r = goNet({ file: c.file, name: c.name, fn: c.fn ?? null, machine: c.m?.machine ?? null, paths: c.paths }, id.slice(4), at);
+        // `net:fail:<i>`: one of its requests failing alone, the others answered
+        const [, mode, i] = id.split(':');
+        r = goNet({ file: c.file, name: c.name, fn: c.fn ?? null, path: c.path ?? null, machine: c.m?.machine ?? null, paths: i === undefined ? c.paths : [c.paths[Number(i)]], all: c.paths, chip: id }, mode, at);
       } else {
         // from a network state, the machine's own states start from a page that loads as it is: loaded again
         r = await this.#scope.wait(go(c.m, id.slice(2), { fresh: from.startsWith('net:') && from !== 'net:through', at }));
+        // missed after an answer: played again on a fresh page with that answer an error (the page loads again)
+        if (r?.retry === 'error-answer') r = await this.#scope.wait(go(c.m, id.slice(2), { fresh: true, at, errorAnswer: true }));
       }
     } catch (e) { r = { state: id, reached: false, error: e }; }
     if (this.#flight !== flight) return;
@@ -314,7 +324,7 @@ export class StatesRow {
   // after the page loaded again for a state: the row on the same component while its steps play
   async #comeBack(want) {
     const flight = (this.#flight = {});
-    this.#at = want.net ? `net:${want.net.mode}` : `m:${want.state}`;
+    this.#at = want.net ? want.net.chip ?? `net:${want.net.mode}` : `m:${want.state}`;
     this.#where = want.at ?? null;
     const machines = want.machine ? await machinesIn(want.file).catch(() => []) : [];
     if (this.#flight !== flight) return;
@@ -323,17 +333,25 @@ export class StatesRow {
     const m = machines.find((x) => x.machine === want.machine) ?? null;
     // the component it named is gone from the code (or the page): nothing is asked for any more
     if (want.machine && !m) { this.#flight = null; forget(); if (this.#send('lost')) this.#hide(); return; }
-    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), fn: want.fn ?? null, path: want.path ?? null, m, paths: want.net?.paths ?? null, version };
+    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), fn: want.fn ?? null, path: want.path ?? null, m, paths: want.net?.all ?? want.net?.paths ?? null, version };
     this.#judge();
     this.#draw('Playing…'); this.#escape();
     let r;
     try { r = await this.#scope.wait(resuming()); } catch (e) { r = { state: want.state, reached: false, error: e }; }
+    // missed after an answer: once more on a fresh page, with that answer an error
+    if (r?.retry === 'error-answer' && m && this.#flight === flight) {
+      this.#flight = null;
+      if (this.#send('reload')) void go(m, want.state, { fresh: true, at: want.at ?? null, errorAnswer: true });
+      return;
+    }
     // the data the component asked for this time, for its network chips (a machine's state was played on a page that
     // loaded as it is)
     const data = this.#c.paths ? null : await this.#scope.wait(requestsIn(want.file).catch(() => null));
+    const sends = await this.#scope.wait(sendsIn(want.file).catch(() => []));
     if (this.#flight !== flight) return;
     this.#flight = null;
     if (data) this.#c.paths = data.paths;
+    this.#c.sends = sends;
     this.#landed({ ...(r ?? { state: want.state, reached: false }), chip: this.#at });
   }
 
@@ -347,7 +365,9 @@ export class StatesRow {
     if (!missed && chip.startsWith('net:')) keep(this.#seen, `words:${chip}`, wordsOf(this.#c.file));
     // played the honest way: its values kept, so it is shown in place from now on. Not Slow: it is a wait and an
     // answer, played each time
-    if (!missed && !r.instant && !r.landing) learn(this.#seen, chip, snapshot(this.#c)); // drawn or not: found by its name when it draws nothing
+    if (!missed && !r.instant && !r.landing && !chip.startsWith('send:')) learn(this.#seen, chip, snapshot(this.#c)); // drawn or not: found by its name when it draws nothing
+    // a press played: what the person saw (anything change? could it be pressed again?), for the judging
+    if (!missed && r.send) keep(this.#seen, `sent:${chip}`, r.send);
     this.#judge();
     if (r.landing && !missed) this.#slow(chip, r.landing);
     else this.#draw(missed ? `Couldn’t put it in ${this.#nameOf(chip)}` : this.#problems.get(chip) ?? null);
@@ -378,7 +398,8 @@ export class StatesRow {
   #back() {
     // nothing loaded again for it: the start's values set back in place, the row stays
     const start = learned(this.#seen)[this.#start()];
-    if (this.#phase === 'holding' && !wanted() && start && this.#send('restored')) {
+    // after a press, the app is wherever the press took it: only loading the page again puts it back
+    if (this.#phase === 'holding' && !wanted() && start && !this.#at?.startsWith('send:') && this.#send('restored')) {
       this.#want = null;
       const flight = (this.#flight = {});
       this.#scope.wait(restore(this.#c, start)).then(() => { if (this.#flight !== flight) return; this.#flight = null; this.#at = this.#start(); this.#draw(); this.#watch(); });
@@ -412,12 +433,25 @@ export class StatesRow {
       if (good) this.#problems.set(`m:${bad.state}`, `When it fails, it looks like it worked: the same colour as ${said(good.state)}, only the words change.`);
     }
     if (looks['net:fail'] === 'gone') this.#problems.set('net:fail', `When its data can’t load, ${this.#c.name} vanishes and nothing on the page says so.`);
+    // - one of its requests failing alone, the others answered: the same, for the part that failed
+    (this.#c?.paths ?? []).forEach((p, i) => { if (looks[`net:fail:${i}`] === 'gone') this.#problems.set(`net:fail:${i}`, `When only ${lastOf(p)} can’t load, ${this.#c.name} vanishes and nothing on the page says so.`); });
     // - a wait that says there is nothing: the same words as an empty answer, so a person waiting is told it's empty
     const empty = looks['words:net:empty'];
     for (const wait of ['net:hold', 'net:slow']) if (empty && looks[`words:${wait}`] === empty) this.#problems.set(wait, `While its data is on the way, it says there’s nothing: the same words as Nothing yet.`);
     // - an answer that lands late and pushes what's below it: the page jumps under the reader (web.dev/articles/cls).
     //   Under 4 px is rounding, not a jump
     if (looks['moved:net:slow'] >= 4) this.#problems.set('net:slow', `When its data comes late, what’s below ${this.#c.name} jumps ${looks['moved:net:slow']} px as it lands. Keep its space while it loads.`);
+    // - a press whose request is on its way: it can be pressed again (a second press sends it twice; NN/g, "Response
+    //   Times": a wait with no sign leaves the person pressing again), or nothing shows it is working
+    // - a press whose request failed with nothing on the page changed: the person believes it went through
+    for (const [key, s] of Object.entries(looks)) {
+      const chip = key.startsWith('sent:') ? key.slice(5) : null;
+      if (!chip || !s) continue;
+      if (chip.startsWith('send:hold:')) {
+        if (s.again) this.#problems.set(chip, 'While it sends, it can be pressed again: a second press sends it twice.');
+        else if (!s.shows) this.#problems.set(chip, 'While it sends, nothing shows it’s working.');
+      } else if (chip.startsWith('send:fail:') && !s.shows) this.#problems.set(chip, 'When sending fails, nothing on the page says so. The person thinks it went through.');
+    }
   }
 
   // the machine's states, the start first, then each by how far in it is; then the data's, in the order a load goes
@@ -429,8 +463,17 @@ export class StatesRow {
       const steps = (s) => (s.state === c.m.initial ? -1 : (s.path ?? []).length);
       const all = c.m.states.filter((s) => s.reachable).map((s, i) => [s, i]).sort((a, b) => steps(a[0]) - steps(b[0]) || a[1] - b[1]);
       for (const [s] of all) out.push({ id: `m:${s.state}`, name: said(s.state) });
-    } else out.push({ id: 'net:through', name: 'Loaded' });
+    } else out.push({ id: 'net:through', name: c.paths?.length ? 'Loaded' : 'Ready' });
     if (c.paths?.length) NET.forEach(([mode, name], i) => out.push({ id: `net:${mode}`, name, first: i === 0 && !!c.m }));
+    // more than one request: each failing alone, the others answered (a page most often breaks on a part, not all)
+    if (c.paths?.length > 1) c.paths.forEach((p, i) => out.push({ id: `net:fail:${i}`, name: `Only ${lastOf(p)} fails` }));
+    // what a press sends: while it is on its way, and when it fails. More than one: each named by where it goes
+    // named by where it sends when there are several, or when the component has a state of the same name
+    const taken = new Set(out.map((x) => x.name));
+    (c.sends ?? []).forEach((x, i) => {
+      const to = c.sends.length > 1 || taken.has('Sending') || taken.has('Couldn’t send') ? ` · ${lastOf(x.path)}` : '';
+      out.push({ id: `send:hold:${i}`, name: `Sending${to}`, first: true }, { id: `send:fail:${i}`, name: `Couldn’t send${to}` });
+    });
     return out;
   }
 

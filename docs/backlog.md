@@ -224,8 +224,8 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   showing the row without Alt; states an animation ends. A state's look is
   kept in the tab's session storage and goes stale if the code changes before it is played again.
 - The states row's network states (2026-11-30, entry 20): Loading, Nothing yet and Couldn't load, from a script the
-  Vite host puts first in the page. Not yet: the Next host (requests made on mount aren't seen there); Slow; a request
-  sent after a click as a chip of its own; separate chips per request when a component asks for several.
+  Vite host puts first in the page. Not yet: the Next host (requests made on mount aren't seen there); Slow. (A press's
+  request and one request failing alone: entry 227.)
 - Fixes before the states row is pushed (2026-11-30, the owner: "note down all the fixes you have to do and do it
   first before pushing and do empirical testing"):
   1. An app can't cancel a timer plumber is holding: the held timer gets the id 0, so its clearTimeout does nothing and
@@ -251,6 +251,10 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
   checked after it's played, against what sm's table says each flag holds. Not yet: Slow's 3 s and 1 s are
   fixed; two flags kept in one custom hook that always change together can't be told apart; state kept outside React
   (a store, a class) would need sm's recorder in the served code, which isn't built.
+- What a press sends (2026-12-01, entry 227): Sending and Couldn't send for each request a press sent in the tab,
+  judged for a second press and for nothing shown; each request failing alone for a component that loads several; a
+  state reached by reading an answer's status is played again with the answer an error. Not yet: a send is known
+  only after the person pressed it; a press that sends two requests holds or fails only one; the error answer is a 500.
 - The row stays off its neighbours (2026-12-01, entries 24 and 25): it picks the first spot by the component that
   covers nothing else on the page, its sentence picks its own spot by the row, and after each state lands the row
   moves if its spot has come to cover something (never from under the pointer). A spot with 6 px clear all round is

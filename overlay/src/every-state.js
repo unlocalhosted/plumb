@@ -128,12 +128,13 @@ async function use(el, attribute) {
 }
 
 /** One step: its await's outcome set up, its element (the one on the page now) used, or its timer let run. */
-async function take(step, vocabulary) {
+async function take(step, vocabulary, { errorAnswer = false } = {}) {
   const how = step.how;
   if (!how) throw new Error(`\`${step.event}\` is not tied to anything in the code`);
   if (how.wait) {
     if (/clipboard/.test(how.wait.await)) control.clipboard = how.wait.outcome;
-    else setNet(how.wait.outcome === 'failure' ? { mode: 'fail' } : null);
+    // an answer that is an error (a 500): the state the code reaches by reading the answer's status (`r.ok`)
+    else setNet(how.wait.outcome === 'failure' || (errorAnswer && how.wait.outcome === 'answer') ? { mode: 'fail' } : null);
   }
   if (!how.triggers.length && how.timer !== null) { release(); await new Promise((r) => setTimeout(r, how.timer + 150)); control.hold = true; return `let its ${how.timer} ms timer run`; }
   let t = how.triggers.find((x) => shown(x.element));
@@ -168,7 +169,7 @@ function holds(m, state) {
 }
 
 /** Plays a machine's way into `state` on this page, from where the page is now (the start). */
-async function play(m, state) {
+async function play(m, state, { errorAnswer = false } = {}) {
   await install();
   const s = m.states.find((x) => x.state === state);
   if (!s?.reachable) throw new Error(`\`${state}\` cannot be reached`);
@@ -179,7 +180,7 @@ async function play(m, state) {
   if (s.is) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const seen = s.is ? [[flagValues(m), m.initial]] : null;
   for (const step of s.path ?? []) {
-    steps.push(await take(step, m.actions ?? []));
+    steps.push(await take(step, m.actions ?? [], { errorAnswer }));
     if (seen) { await new Promise((r) => requestAnimationFrame(r)); seen.push([flagValues(m), step.to]); }
   }
   await settle(m.root ? shown(m.root) : null);
@@ -187,7 +188,10 @@ async function play(m, state) {
   // a phase is a value one hook holds (`'copied'`): read back. A state made of flags (`down over`) is read back by them
   const phase = m.states.some((s) => holds(m, s.state) === true);
   const reached = phase ? holds(m, state) : seen ? flagsHeld(m, seen) : null;
-  return { machine: m.machine, state, steps, reached };
+  // missed after a wait that the table says ends in an answer: the code may read the answer's status (`r.ok ?
+  // 'done' : 'failed'`), and an honest answer only reaches one side. Played once more, with the answer an error
+  const retry = reached === false && !errorAnswer && (s.path ?? []).some((p) => p.how?.wait?.outcome === 'answer' && !/clipboard/.test(p.how.wait.await));
+  return { machine: m.machine, state, steps, reached, ...(retry ? { retry: 'error-answer' } : {}) };
 }
 
 // The component's state values now, by hook: a useState's value, a ref's `current`. Only what a flag can hold is kept
@@ -227,10 +231,10 @@ function flagsHeld(m, seen) {
 }
 
 /** Puts the component in `state`. From its start, here and now; from anywhere else, after loading the page again. */
-export async function go(m, state, { fresh = false, at = null } = {}) {
+export async function go(m, state, { fresh = false, at = null, errorAnswer = false } = {}) {
   const now = sessionStorage.getItem(KEY);
   if (!now && !fresh && (m.states.find((x) => x.state === state)?.path ?? []).length === 0) return { machine: m.machine, state, steps: [], reached: true };
-  ask({ file: m.file, machine: m.machine, state, at });
+  ask({ file: m.file, machine: m.machine, state, at, ...(errorAnswer ? { errorAnswer } : {}) });
   if (now || fresh) { location.reload(); return null; }
   return play(m, state);
 }
@@ -274,14 +278,7 @@ export async function requestsOf(el) {
 export async function requestsIn(file) {
   const n = net();
   if (!n) return null;
-  const answer = await statesIn(file).catch(() => null);
-  // its own file and the files it imports that draw nothing on the page (its hooks, its client): a component it draws
-  // inside it has its own requests
-  const draws = (f) => !!document.querySelector(`[data-plumb-source^="${CSS.escape(f).replace(/\\\//g, '/')}:"]`);
-  const files = [file, ...(answer?.imports ?? []).filter((f) => !draws(f))];
-  // a file as the page's scripts name it: from the project root, or from the served root when the app is served from a
-  // folder of the project (its last two parts at least)
-  const tails = files.flatMap((f) => { const parts = f.split('/'); return parts.slice(0, -1).map((_, i) => `/${parts.slice(i).join('/')}`).filter((t) => t.split('/').length > 2); });
+  const tails = await tailsOf(file);
   const paths = [];
   // data, the kind a person waits for and reads: an answer in JSON or text, not a font, a picture or a sound the code
   // fetched to draw with
@@ -293,6 +290,70 @@ export async function requestsIn(file) {
     if (src && tails.some((t) => src.includes(t)) && !paths.includes(r.path)) paths.push(r.path);
   }
   return paths.length ? { file, paths, name: file.split('/').pop().replace(/\.[jt]sx?$/, '') } : null;
+}
+
+// The files a component's requests are asked from, as the page's scripts name them: its own file and the files it
+// imports that draw nothing on the page (its hooks, its client); a component it draws inside it has its own requests.
+// From the project root, or from the served root when the app is served from a folder of the project (its last two
+// parts at least)
+async function tailsOf(file) {
+  const answer = await statesIn(file).catch(() => null);
+  const draws = (f) => !!document.querySelector(`[data-plumb-source^="${CSS.escape(f).replace(/\\\//g, '/')}:"]`);
+  const files = [file, ...(answer?.imports ?? []).filter((f) => !draws(f))];
+  return files.flatMap((f) => { const parts = f.split('/'); return parts.slice(0, -1).map((_, i) => `/${parts.slice(i).join('/')}`).filter((t) => t.split('/').length > 2); });
+}
+
+// ── a request a press sends (a save, a post): what the person sees while it is on its way, and when it fails ──
+// Known only once it has been sent: plumber never presses anything to find out. The person's own press in this tab is
+// noted by the early script with the element pressed, and kept for the tab across the reloads playing asks for.
+const SENDS = 'plumb:states-sends';
+const sendsKept = () => { try { return JSON.parse(sessionStorage.getItem(SENDS) ?? '{}'); } catch { return {}; } };
+/** The requests that pressing something of the component sends: [{ method, path, press }] (press: the stamped place). */
+export async function sendsOf(el) {
+  const place = placeOf(el);
+  return place ? sendsIn(place.replace(/:\d+:\d+$/, '')) : [];
+}
+export async function sendsIn(file) {
+  const n = net(), kept = sendsKept(), out = [...(kept[file] ?? [])];
+  if (!n) return out;
+  const tails = await tailsOf(file);
+  // this page's requests, and those pressed earlier in the tab (the early script keeps them across reloads)
+  let pressed = []; try { pressed = JSON.parse(sessionStorage.getItem('plumb:states-pressed') ?? '[]'); } catch { /* none */ }
+  for (const r of [...n.requests.filter((x) => x.method !== 'GET' && x.press), ...pressed]) {
+    r.owner ??= outermost(r.stack);
+    const src = await r.owner;
+    // pressed on an element its own file draws, or sent from its own code
+    const mine = r.press.startsWith(`${file}:`) || (src && tails.some((t) => src.includes(t)));
+    if (mine && !out.some((x) => x.method === r.method && x.path === r.path)) out.push({ method: r.method, path: r.path, press: r.press.replace(/#.*$/, '') });
+  }
+  kept[file] = out;
+  try { sessionStorage.setItem(SENDS, JSON.stringify(kept)); } catch { /* kept for this page only */ }
+  return out;
+}
+
+/**
+ * Presses what sends `send` with that request held ('hold': it never leaves the page) or failed ('fail': it never
+ * leaves, and an error comes back), then reads what the person sees: whether anything on the page changed, and whether
+ * what was pressed can be pressed again while it sends. Nothing reaches the app's server either way.
+ */
+export async function playSend(c, send, mode) {
+  const n = net();
+  const el = [...document.querySelectorAll('[data-plumb-source]')].find((e) => e.getAttribute('data-plumb-source').replace(/#.*$/, '') === send.press && visible(e) && !e.closest('plumb-overlay'));
+  if (!n || !el) return { state: `send:${mode}`, reached: false, steps: [{ done: false, why: 'what sends it is not on the page' }] };
+  const root = drawnBy(c.file)[0];
+  const now = () => `${document.body.innerText}\u0000${root?.isConnected ? root.outerHTML : ''}`;
+  const before = now(), from = n.requests.length;
+  setNet({ mode, paths: [send.path], methods: [send.method] });
+  el.click();
+  let req = null;
+  for (const end = performance.now() + 2000; !req && performance.now() < end; await new Promise((r) => requestAnimationFrame(r))) req = n.requests.slice(from).find((r) => r.method === send.method && r.path === send.path) ?? null;
+  if (!req) return { state: `send:${mode}`, reached: false, steps: [{ done: false, why: 'pressing it sent nothing' }] };
+  // a held request: a moment for the page to say it is working; a failed one: the error's answer, and a moment to say so
+  await new Promise((r) => setTimeout(r, mode === 'fail' ? 800 : 400));
+  await settle(root?.isConnected ? root : null);
+  const cs = el.isConnected ? getComputedStyle(el) : null;
+  const again = !!cs && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !el.closest('[inert]') && cs.pointerEvents !== 'none';
+  return { state: `send:${mode}`, reached: true, steps: ['pressed'], send: { shows: now() !== before, again } };
 }
 
 // Whose request it is: the outermost frame of the app's own code in its stack (the component, or the hook it called),
@@ -325,7 +386,9 @@ async function outermost(stack) {
 
 /** Puts the component's requests in `mode` (hold, fail, empty, slow, through) from the page's start: the page loads again. */
 export function goNet(c, mode, at) {
-  ask({ file: c.file, name: c.name, fn: c.fn ?? null, path: c.path ?? null, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at });
+  // `paths`: the requests the rule answers (one of them, for one failing alone); `all`: every one the component asks
+  // for, so the row comes back with all its chips; `chip`: the chip it was asked from
+  ask({ file: c.file, name: c.name, fn: c.fn ?? null, path: c.path ?? null, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths, all: c.all ?? c.paths, chip: c.chip ?? null }, at });
   location.reload();
   return null;
 }
@@ -416,7 +479,7 @@ async function playAgain(ready) {
   if (want.net) return playNet(want);
   const answer = await statesIn(want.file);
   const m = (answer?.machines ?? []).find((x) => x.machine === want.machine);
-  return m ? play(m, want.state) : null;
+  return m ? play(m, want.state, { errorAnswer: !!want.errorAnswer }) : null;
 }
 
 // ── instant: a state set in place, the way the component's own setters set it ──

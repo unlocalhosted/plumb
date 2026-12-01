@@ -9717,6 +9717,44 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Open:** the place in the tree is only checked through data states here; a click state on a component that draws
   nothing, with a twin on the page, was not tried. Data states on a repeated component are slower (each is a reload).
 
+### 227. What a press sends: Sending, Couldn't send, and one request failing alone (2026-12-01)
+
+- **The itch:** after the owner's "now what": the states row played what a component looks like while its data loads,
+  but nothing about what a press sends. A Save or Post button whose request is on its way, or fails, is where pages
+  most often leave a person guessing: no sign it is working, no word that it failed, and a button that sends twice.
+  And a component that loads two things had one set of chips for both, though pages most often break on one part.
+- **The system behind it:** the row learned requests only as a page loads (GET), from their stacks. A press's request
+  has no stack that says which button sent it, and plumber had no safe way to make one fail.
+- **What we chose and why:**
+  - The early script notes what was pressed just before each request is sent, and keeps every request a press sent
+    for the tab. The row learns a component's sends from the person's own presses. Plumber never presses anything to
+    find out what it sends.
+  - Two chips per send: Sending (its request held) and Couldn't send (its request failed). Playing one presses the
+    button. A held or failed request never leaves the page, so nothing reaches the app's server. A rule can now name a
+    method, so holding a POST leaves the GET of the same address alone. Esc loads the page again, since after a press
+    the app is wherever the press took it.
+  - Judged from what the person sees. While it sends: can it be pressed again (a second press sends it twice), or does
+    nothing show it's working? When it fails: did anything on the page change? NN/g's response-times guidance: a wait
+    with no sign leaves the person pressing again.
+  - A component that loads two or more things gets a chip for each failing alone, the others answered ("Only price
+    fails"). If it vanishes, the row says which part's failure did it.
+  - Found on the way: a state whose code reads the answer's status (`r.ok ? 'done' : 'failed'`) has one step for both
+    sides in sm's draft, and an honest press reaches only one. The row now plays such a state once more, with that
+    answer an error. Before, Failed showed as "Couldn't put it in Failed" on a component that was fine.
+- **The fix and the proof:** on the data fixture with three new parts. A Note whose Post sends and says nothing,
+  a Subscribe that disables itself, says "Subscribing…" and shows an error, and a Stock line that loads two things:
+  - Note on Sending: "While it sends, it can be pressed again: a second press sends it twice." On Couldn't send:
+    "When sending fails, nothing on the page says so. The person thinks it went through."
+  - Subscribe passes both.
+  - Stock on "Only price fails": the line vanishes, and the row says "When only price can't load, Stock vanishes and
+    nothing on the page says so." After the reload the row comes back with all seven chips.
+  - None of the app's requests left the page while these played.
+  - The row check on the fixture: 20 of 20 chips landed, 17 of 17 shown in place the same as played, no page errors.
+    Subscribe's Failed is reached on its second play. The row's own test passes on Next 16 (Turbopack, webpack) and Vite, 3 of 3.
+- **Open:** a send is known only after the person has pressed it in the tab; Sending and Couldn't send are played once
+  each, never shown in place; a press that sends two requests holds or fails only the one its chip names; the error
+  answer is a 500 (a code that tells a 4xx from a 5xx is not tried).
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11928,6 +11966,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The states row plays what a press sends: Sending and Couldn't send, judged for a button that sends twice or a
+  failure nobody is told about; and each of a component's requests failing alone. [Entry 227](#227-what-a-press-sends-sending-couldnt-send-and-one-request-failing-alone-2026-12-01)
 - `plumber install --overlay --write` moves `plumb()` first even when the plugin list has a spread, and leaves no stray
   space. [Entry 223](#223-the-plugin-order-fix-past-a-spread-without-a-stray-space-2026-12-01)
 - A part inside a drawing scaled as a whole is no longer flagged for half pixels; four other old false alarms were

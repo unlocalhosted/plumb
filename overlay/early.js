@@ -7,6 +7,7 @@
  *    requests are the ones its own files asked for
  *  - a state asked for before a reload (`plumb:states` in session storage, with `net`) holds, fails, answers empty or
  *    slows the component's requests from the very first, which is when a component that loads on mount asks
+ *  - what was pressed just before a request was sent, so a request a click sends (a save) is known by its button
  * Plumber's own requests pass untouched. Loaded again as a module by every-state.js where a host can't put it first.
  * ───────────────────────────────────────────────────────── */
 (() => {
@@ -21,10 +22,21 @@
   const ours = (p) => p.startsWith('/__plumb/') || p.startsWith('/@') || p.startsWith('/node_modules/');
   // the rule for this request: { mode: 'hold' | 'fail' | 'empty' | 'slow' | 'through', paths?: [...] } (no paths: every
   // request). Slow sends it `net.slow` ms late, so its answer comes no sooner than that
-  const ruleFor = (p) => { const r = net.rule; return r && r.mode !== 'through' && (!r.paths || r.paths.includes(p)) ? r.mode : null; };
+  // `methods`, when the rule has them: only requests sent that way (a held POST leaves the GET of the same address alone)
+  const ruleFor = (p, method) => { const r = net.rule; return r && r.mode !== 'through' && (!r.paths || r.paths.includes(p)) && (!r.methods || r.methods.includes(method)) ? r.mode : null; };
+  // what was pressed last: a request sent within a moment of a press was sent by it (its place in the code, stamped)
+  const pressed = (e) => { const el = e.target?.closest?.('[data-plumb-source]'); if (el && !el.closest('plumb-overlay')) net.press = { source: el.getAttribute('data-plumb-source'), at: performance.now() }; };
+  for (const type of ['click', 'submit', 'keydown']) w.addEventListener(type, (e) => { if (type !== 'keydown' || e.key === 'Enter') pressed(e); }, true);
   const note = (p, method) => {
-    const req = { path: p, method, stack: new Error().stack ?? '', at: performance.now(), done: null, status: null, type: null };
+    const press = net.press && performance.now() - net.press.at < 1500 ? net.press.source : null;
+    const req = { path: p, method, stack: new Error().stack ?? '', at: performance.now(), done: null, status: null, type: null, press };
     if (net.requests.length < 300) net.requests.push(req);
+    // a request a press sent is kept for the tab: the row learns it from the person's own press, and playing states
+    // loads the page again
+    if (press && method !== 'GET') try {
+      const kept = JSON.parse(sessionStorage.getItem('plumb:states-pressed') ?? '[]');
+      if (!kept.some((k) => k.method === method && k.path === p && k.press === press)) sessionStorage.setItem('plumb:states-pressed', JSON.stringify([...kept, { method, path: p, press, stack: req.stack }].slice(-30)));
+    } catch { /* this page only */ }
     return req;
   };
   const failed = () => new Response('{"error":"plumber failed this request"}', { status: 500, headers: { 'content-type': 'application/json' } });
@@ -34,8 +46,9 @@
   w.fetch = function fetch(input, init) {
     const p = pathOf(typeof input === 'string' || input instanceof URL ? input : input?.url);
     if (ours(p)) return realFetch(input, init);
-    const req = note(p, String(init?.method ?? input?.method ?? 'GET').toUpperCase());
-    const mode = ruleFor(p);
+    const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
+    const req = note(p, method);
+    const mode = ruleFor(p, method);
     const done = (status, type = null) => { req.done = performance.now(); req.status = status; req.type = type; };
     if (mode === 'hold') return new Promise(() => {});
     if (mode === 'fail') { done(500); return Promise.resolve(failed()); }
@@ -52,7 +65,7 @@
     XHR.send = function (...args) {
       const at = this.__plumb;
       if (!at || ours(at.p)) return send.apply(this, args);
-      const req = note(at.p, at.method), mode = ruleFor(at.p);
+      const req = note(at.p, at.method), mode = ruleFor(at.p, at.method);
       this.addEventListener('loadend', () => { req.done = performance.now(); req.status = this.status; req.type = this.getResponseHeader('content-type'); });
       if (mode === 'hold') return undefined;
       if (mode === 'slow') { later(() => send.apply(this, args), net.slow); return undefined; }
