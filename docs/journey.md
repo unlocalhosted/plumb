@@ -9845,6 +9845,48 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   each, never shown in place; a press that sends two requests holds or fails only the one its chip names; the error
   answer is a 500 (a code that tells a 4xx from a 5xx is not tried).
 
+### 228. A newcomer's walk, end to end (2026-12-01)
+
+- **The itch:** the owner: "keep going through backlog i want a good e2e experience". The last from-scratch trial
+  (2026-11-19) had all its 19 gaps marked fixed, so the walk was done again.
+- **How we found it:** crafting-ui's clean commit "crafting-ui without React Plumber", cloned fresh. Plumber went in as
+  a person gets it, from a packed release, following the README's Get started: install, `init`, `install --overlay
+  --write`, `--status`, the dev server, Alt+B, Fix, the X-ray card, the states row, `check`, `why`, the agent view,
+  `install --ci`, and `check --base HEAD` as a pull request runs it. Every step was timed and photographed.
+- **What worked:** `init` in 15s; the overlay wired with one changed line; status green; the page ready 1.1s after load
+  and Blueprint settled in 3 to 6s; Fix took a craft fix and wrote it at its two places; the X-ray card opened; the CI
+  file pins a release tag that exists.
+- **What didn't, and the fix for each:**
+  - *The pull request that adds Plumber failed with 2,972 findings.* Its base has no ledger, so each line of the new
+    ledger was "ledger/grew". A change against a base with no Plumber at all (no ledger, no config) is now the
+    adoption: one note for a reviewer ("This change sets up Plumber's ledger: 3,102 entries… Review it once"), failing
+    nothing. A base that already has the config still judges a baseline recorded later line by line; that guard's test
+    caught a first, wider version of this fix.
+  - *A fix on the page showed up as "1 new finding".* Debt that a fix removed was listed with new problems, its key
+    wrapped over six lines. It is now "Fixed since your baseline: 1 kind of known debt. Record it, so it can't come
+    back" with `plumber ledger --ratchet`.
+  - *Raw class syntax.* The fix chooser said "Use [font-feature-settings:'case']", its chip cut off the closing
+    bracket, and the message after said "Added [font-feature-settings:'case']". A class written as an arbitrary
+    property is now said as the CSS it sets: "Use font-feature-settings: 'case'".
+  - *The X-ray card repeated a five-line refusal* for Shadow and Motion on a nav tab. A reason shared by several rows
+    is said once; the others keep it as a tooltip.
+  - *init's words:* "found from directory:src/components" is "found in src/components"; "Accepted 130 tokens as
+    inferred" is "Your 130 tokens are taken as your design decisions as they are; give each a reason when you can".
+- **The proof:** a second walk on a fresh clone with the new build: init, overlay, status, then `check --base HEAD`
+  reads "Nothing new since your baseline" and the setup note, exit 0. The CLI tests that read these words: 50 run,
+  one failure (the guard above) fixed; ledger, report and baseline tests 21 of 21.
+- **Open, found on the walk:**
+  - The states row offers nothing for a component with one true/false state (crafting-ui's Copy button, `copied`).
+    sm drafts tables for a named phase or for two or more flags, not one; the fix is in sm, which plumber installs
+    from npm, so it needs an sm release.
+  - On a dense page every spot by an element covers words, and the fix chooser takes the one that covers least
+    (it sat over a paragraph). Moving it off the element would give up the choice on the element; left as a design
+    call.
+  - The hero of crafting-ui takes the pointer, so Alt over it shows nothing there; whether the X-ray should read
+    through a page's own drawing was not looked into.
+- **Media hooks:** the walk's pictures (scratchpad `w1-rest.png` to `w7`): the bar after Alt+B, the chooser before and
+  after the words fix, the X-ray card with the repeated reason.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12060,6 +12102,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A project's first pull request with Plumber passes, with one note to review the new ledger; a fix on the page reads
+  as fixed debt, not a new finding; fix choices are said in CSS, not bracket syntax. [Entry 228](#228-a-newcomers-walk-end-to-end-2026-12-01)
 - `plumber shape --write` writes the page's tidier system into the code: each one-off look folded into the style
   it drifted from, at the line that sets it, with a diff, a reason for each piece left alone, and `plumber fix --undo`.
   In `plumber shape --live`, F walks what to fix first on the page, W writes it and the dev server shows it, U takes

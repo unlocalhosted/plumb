@@ -171,7 +171,7 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
       ['Alt+B in dev', 'see every drift on the page and fix it there']], report.root));
   } else {
     // debt that is gone is good news, not a new finding: said below, with the command that records it
-    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale');
+    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale' && finding.rule !== 'ledger/created');
     const groups = findingLines(newFindings), shownGroups = groups.slice(0, 20);
     const shown = [...new Set(shownGroups.flatMap(group => group.findings.map(finding => ({ ...finding, sites: group.sites.filter(site => finding.sites.includes(site)) }))))];
     const path = (file: string) => relative(report.root, file) || '.';
@@ -186,6 +186,9 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
     const debt = report.ledger.debt, fixed = report.ledger.stale ?? 0;
     lines.push('', ...pointing(`Known debt: ${count(debt, 'place')}${fixed ? '' : ', unchanged'}`, 'plumber check --debt', report.root));
     if (fixed) lines.push(...pointing(`Fixed since your baseline: ${count(fixed, 'kind', 'kinds')} of known debt. Record it, so it can't come back`, 'plumber ledger --ratchet', report.root));
+    // the change that sets Plumber up: its ledger is the baseline, for a reviewer to look over once
+    const created = report.findings.find(finding => finding.rule === 'ledger/created');
+    if (created) lines.push('', `${created.title} ${created.action ?? ''}`.trim());
     const example = acceptExample(report, shown);
     if (example) lines.push(example);
   }

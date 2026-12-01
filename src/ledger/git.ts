@@ -35,10 +35,14 @@ export function ledgerAt(root: string, ref: string): LedgerEntry[] {
   const exists = git(context.top, ['ls-tree', '--name-only', context.commit, '--', relative(context.top, resolve(root, '.plumber/ledger.jsonl'))]).trim();
   return parseLedger(exists ? current : refFile(context, resolve(root, '.plumb/ledger.jsonl')), `${ref}:ledger.jsonl`);
 }
-/** Whether `ref` holds a ledger at all (either name). A change that creates one is a project taking Plumber on. */
-export function ledgerExistsAt(root: string, ref: string): boolean {
+/**
+ * Whether `ref` had Plumber at all: a ledger (either name) or the config. A change against a base with neither is a
+ * project taking Plumber on; against a base with a config and no ledger, a baseline recorded later is still judged.
+ */
+export function plumberAt(root: string, ref: string, config: string | null): boolean {
   const context = gitContext(root, ref);
-  return ['.plumber/ledger.jsonl', '.plumb/ledger.jsonl'].some(name => git(context.top, ['ls-tree', '--name-only', context.commit, '--', relative(context.top, resolve(root, name))]).trim() !== '');
+  const files = ['.plumber/ledger.jsonl', '.plumb/ledger.jsonl', ...(config ? [config] : [])];
+  return files.some(name => git(context.top, ['ls-tree', '--name-only', context.commit, '--', relative(context.top, resolve(root, name))]).trim() !== '');
 }
 export function changedFiles(root: string, ref: string): Set<string> {
   const context = gitContext(root, ref);

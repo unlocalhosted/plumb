@@ -2,7 +2,7 @@ import { makeFinding, count, plural } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
 import type { Declaration, Finding, Report, Site } from '../report.js';
-import { changedFiles, configGrowth, ledgerAt, ledgerExistsAt } from './git.js';
+import { changedFiles, configGrowth, ledgerAt, plumberAt } from './git.js';
 import { currentDecisions, decisionEntry, decisionKey, findingGroups, siteLocation } from './keys.js';
 import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
@@ -12,7 +12,7 @@ export function diagnostic(rule: string, severity: Finding['severity'], site: Si
   // the line as written, which is how it is found again
   const declaration: Declaration = { prop: 'ledger', value: site.text.startsWith('{') ? key : site.text, refs: [], when: [], site, owner: { kind: 'element', name: 'ledger' }, origin: 'stylesheet' };
   const title = rule === 'ledger/no-why' ? `Exception \`${key}\` has no reason` : rule === 'decisions/unaccepted' ? `\`${site.text.split(':')[0]}\` is new in your theme and not yet accepted` : rule === 'ledger/grew' ? 'This change adds 1 ledger entry' : why.replace(/\bdecision\b(?!:)/g, 'token');
-  const because = rule === 'ledger/no-why' ? 'Every exception needs a reason a reviewer can check.' : rule === 'decisions/unaccepted' ? 'New tokens change what everyone may use.' : rule === 'ledger/grew' ? 'New exceptions and tokens are design decisions and need review.' : rule === 'decisions/vanished' ? 'Accepted tokens should stay in sync with the theme.' : 'The ledger should record only remaining exceptions and debt.';
+  const because = rule === 'ledger/created' ? '' : rule === 'ledger/no-why' ? 'Every exception needs a reason a reviewer can check.' : rule === 'decisions/unaccepted' ? 'New tokens change what everyone may use.' : rule === 'ledger/grew' ? 'New exceptions and tokens are design decisions and need review.' : rule === 'decisions/vanished' ? 'Accepted tokens should stay in sync with the theme.' : 'The ledger should record only remaining exceptions and debt.';
   const action = rule === 'ledger/no-why' ? `plumber ledger accept ${key} --why "…"` : rule === 'decisions/unaccepted' ? 'plumber ledger accept --decisions --why "…"' : fix;
   return makeFinding({ key, rule, severity, family: rule.startsWith('decisions/') ? 'decisions' : 'ledger', sites: [site], declaration, decisions: [], title, because, action });
 }
@@ -118,9 +118,10 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
         strict ? 'Do not grow the ledger to pass an agent check; fix the sites or report NEEDS-DECISION.' : 'Review the added ledger line; debt may only shrink.', `${strict ? 'HEAD' : options.base}:${entry.key}`));
     }
   };
-  // a base with no ledger at all: this change is the project taking Plumber on, and the ledger it adds is its baseline.
-  // Said once, for a reviewer to look over, and it fails nothing; growth is judged from the next change on
-  if (options.base !== undefined && ledger.exists && !ledgerExistsAt(report.root, options.base)) {
+  // a base with no Plumber at all (no ledger, no config): this change is the project taking Plumber on, and the ledger
+  // it adds is its baseline. Said once, for a reviewer to look over, and it fails nothing; growth is judged from the
+  // next change on. A base that has the config already judges a baseline recorded later line by line, as before
+  if (options.base !== undefined && ledger.exists && !plumberAt(report.root, options.base, report.config.path)) {
     diagnostics.push(diagnostic('ledger/created', 'info', siteFor(ledger.entries[0]!),
       `This change sets up Plumber's ledger: ${count(ledger.entries.length, 'entry', 'entries')} recorded as today's known debt and accepted tokens.`,
       'Review it once; from the next change on, it may only shrink.', `${options.base}:ledger`));
