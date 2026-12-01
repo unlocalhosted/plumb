@@ -41,9 +41,10 @@
 import { survey } from './survey.js';
 import { slip } from './chance.js';
 import { folds } from './roles.js';
-// What to fix first (story.js) is loaded when the view is made by `shapeView`, which plumber shape --live serves with
-// all of the shape engine; the installed overlay makes its view with `shapeViewWith` and serves only what it reads.
-let STORY = null;
+// What to fix first (story.js) is loaded when a view is made, by either door: `shapeView` (plumber shape --live) or
+// `shapeViewWith` (the installed overlay, which serves story.js and pull.js beside the view, src/hosts/client.ts).
+let STORY = null, storyLoad = null;
+const loadStory = () => (storyLoad ??= import('./story.js').then((m) => { STORY = m; }, () => {}));
 import { Scope } from '../scope.js';
 import { LANGUAGE_CSS } from '../language.js';
 import { BEAT, SPRING } from '../motion-beats.js';
@@ -442,7 +443,7 @@ class ShapeView {
     layer.setAttribute('data-mode', 'first'); this.#pressed('first');
     one.open.replaceChildren(); one.el.removeAttribute('data-open');
     this.#offer(this.#win.__plumberWrite ? 'write' : null);
-    if (!f) { this.#piece = null; this.#say(this.#story ? 'Nothing here stands out to fix first' : STORY ? 'This page could not be ranked' : 'What to fix first needs the window plumber shape --live opens', this.#story ? 'mint' : 'butter'); this.#arm(); return; }
+    if (!f) { this.#piece = null; this.#say(this.#story ? 'Nothing here stands out to fix first' : STORY ? 'This page could not be ranked' : 'What to fix first could not be loaded', this.#story ? 'mint' : 'butter'); this.#arm(); return; }
     const p = this.#piece = this.#piecesOf(f);
     this.#mark(false);
     // brought into view when none of its pieces is on the screen
@@ -1154,10 +1155,10 @@ class ShapeView {
 
 /** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
 /** The view, for a caller that already has the overlay's tokens (the installed overlay): nothing to wait for. */
-export function shapeViewWith(win, { tokensCss, eye = null, onClose = null }) { return new ShapeView(win, tokensCss, eye, onClose); }
+export function shapeViewWith(win, { tokensCss, eye = null, onClose = null }) { loadStory(); return new ShapeView(win, tokensCss, eye, onClose); }
 
 export async function shapeView(win = window, { tokensCss, eye = null, onClose = null } = {}) {
   const tokens = tokensCss ?? await win.fetch(new URL('../tokens.css', import.meta.url)).then((r) => r.text());
-  STORY ??= await import('./story.js').catch(() => null);
+  await loadStory();
   return new ShapeView(win, tokens, eye, onClose);
 }
