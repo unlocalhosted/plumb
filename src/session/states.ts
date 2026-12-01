@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
 interface Sm {
-  draftFile(file: string, text: string, mode: string, taken: Set<string>, sidecars?: unknown[]): Promise<{ drafts: { id: string; table: unknown; open: unknown[] }[] }>;
+  draftFile(file: string, text: string, mode: string, taken: Set<string>, sidecars?: unknown[], options?: { singles?: boolean }): Promise<{ drafts: { id: string; table: unknown; open: unknown[] }[] }>;
   readSidecar(path: string, text: string): Promise<{ id: string; code: string | null; canonical: unknown | null }>;
   reach(c: unknown, file: string, text: string, read: (file: string) => string | null): Promise<Record<string, unknown>>;
 }
@@ -33,7 +33,8 @@ export async function componentStates(root: string, file: string, text: string):
     if (m.canonical && m.code === file) own.push(m);
   }
   const tables: { id: string; canonical: unknown; drafted: boolean; open: unknown[] }[] = own.map((m) => ({ id: m.id, canonical: m.canonical, drafted: false, open: [] }));
-  const { drafts } = await s.draftFile(file, text, 'both', new Set(own.map((m) => m.id)), own);
+  // a component's one toggle (a copy button's `copied`) is two states to show here, though sm's lint leaves it alone
+  const { drafts } = await s.draftFile(file, text, 'both', new Set(own.map((m) => m.id)), own, { singles: true });
   for (const d of drafts) {
     const m = await s.readSidecar(`.state/machines/${d.id}.json`, JSON.stringify(d.table));
     if (m.canonical) tables.push({ id: d.id, canonical: m.canonical, drafted: true, open: d.open });
