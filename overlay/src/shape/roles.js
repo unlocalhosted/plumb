@@ -110,10 +110,12 @@ const boxName = (b) => {
 };
 
 // Pictures play roles too, read from their size against the text and their shape. An icon is drawn at about the
-// size of the words beside it, so a picture no larger than twice the body's size is an Icon (ours: twice). A square
-// picture with round ends, larger than that, is an Avatar, the way people's faces are shown. Any other is a Picture.
+// size of the words beside it: Material Symbols come in optical sizes of 20 to 48dp beside body text of 14 and 16
+// (Google's Material Symbols guide, read), so a picture up to three times the body's size is an Icon. A square picture
+// with round ends larger than twice the body is an Avatar first, the way people's faces are shown (a 40px face beside
+// 16px text). Any other is a Picture.
 //   pictures: [{ w, h, round, press }]  round: its corners are at least half its side; press: it can be pressed
-const pictureName = (p, body) => (Math.max(p.w, p.h) <= 2 * body ? 'Icon' : p.round && Math.abs(Math.log(p.w / p.h)) < Math.log(1 + 1 / 60) ? 'Avatar' : 'Picture');
+const pictureName = (p, body) => (p.round && Math.abs(Math.log(p.w / p.h)) < Math.log(1 + 1 / 60) && Math.max(p.w, p.h) > 2 * body ? 'Avatar' : Math.max(p.w, p.h) <= 3 * body ? 'Icon' : 'Picture');
 
 // Two views of the same things, compared (section 31). For two ways of sorting one set, Wikipedia's page on the
 // variation of information gives VI = H(X|Y) + H(Y|X) = H(X,Y) − I(X;Y). Each side is said as a count a person can
@@ -265,7 +267,10 @@ const MEANING = { 0: 'another typeface', 4: 'an underline', 5: 'another case', 6
 // a colour as it shows, in OKLab, and whether it is a grey: under two JNDs from the grey of its lightness (ours: twice
 // the smallest difference a person can tell, so that a grey a hair warm is still a grey)
 const seenInk = (l) => { const p = (l.look ?? '').split('|'), st = /^s\d+$/.test(p[8] ?? '') ? Number(p[8].slice(1)) / 20 : 1, c = shows(p[3], l.ground ?? '#ffffff', st); return c ? oklab(c) : null; };
-const grey = (c) => Math.hypot(c[1], c[2]) < 2 * JND_OK;
+// A grey is an ink whose OKLab chroma is under 0.05: the greys of Tailwind v4's theme reach 0.046 (slate), gray, mauve
+// and olive 0.031 to 0.034 (tailwindcss v4 theme.css, read), and the nearest hues sit well above it.
+export const GREY_C = 0.05;
+const grey = (c) => Math.hypot(c[1], c[2]) < GREY_C;
 const dE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export function folds(list, STYLE = 3) {
   const out = [], stylesOf = (r) => r.looks.map((l, k) => ({ l, k, role: r.name })).filter(({ l, k }) => !k || (l.style ?? (l.pieces >= STYLE && !r.looks.slice(0, k).some((m) => m.look === l.slip))));

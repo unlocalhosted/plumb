@@ -13,7 +13,9 @@ import { WEBER } from './chance.js';
 
 export const PICTURE = new Set(['img', 'video', 'canvas', 'svg', 'picture', 'iframe', 'object', 'embed']);
 const NEVER = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta', 'head', 'title', 'br', 'wbr', 'plumb-overlay', 'nextjs-portal']);
-const SHOWS = 6; // two fills this far apart on any channel (of 255) are two fills. Plumber's convention, not sourced.
+// Two fills are two when the eye can tell them apart: one just-noticeable difference in OKLab, 0.02 (CSS Color 4,
+// sections 14 and 20.3, read), the same step the roles judge colours by.
+const JND_OK = 0.02;
 
 export function read(win) {
   const doc = win.document, units = [], els = [];
@@ -24,7 +26,9 @@ export function read(win) {
     if (!known.has(s)) { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = s; ctx.fillRect(0, 0, 1, 1); known.set(s, [...ctx.getImageData(0, 0, 1, 1).data]); }
     return known.get(s);
   };
-  const apart = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lab = (c) => { const [R, G, B] = [c[0], c[1], c[2]].map(lin), l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), q = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B); return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q]; };
+  const shows = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) >= JND_OK; };
   // A unit is what shows. A box that clips (a scroller, a carousel, a clamped paragraph) hides what lies past its
   // edge, so each unit is cut down to the part inside every clipping box round it, and one wholly outside is not a
   // unit. `cut` keeps how much was hidden on each side, and `clips` the boxes that did it.
@@ -56,11 +60,11 @@ export function read(win) {
   const edge = (s, side, behind) => {
     if (!(parseFloat(s[`border${side}Width`]) > 0) || s[`border${side}Style`] === 'none') return false;
     const raw = colour(s[`border${side}Color`]), a = raw[3] / 255;
-    return raw[3] > 0 && apart([0, 1, 2].map((k) => raw[k] * a + behind[k] * (1 - a)), behind) > SHOWS;
+    return raw[3] > 0 && shows([0, 1, 2].map((k) => raw[k] * a + behind[k] * (1 - a)), behind);
   };
   const drawn = (s, behind) => {
     // a fill is judged as it lands on what is behind it: a card of white at 4% on a dark page is a card
-    const raw = colour(s.backgroundColor), a = raw[3] / 255, c = [0, 1, 2].map((k) => raw[k] * a + behind[k] * (1 - a)), fill = raw[3] > 0 && apart(c, behind) > SHOWS;
+    const raw = colour(s.backgroundColor), a = raw[3] / 255, c = [0, 1, 2].map((k) => raw[k] * a + behind[k] * (1 - a)), fill = raw[3] > 0 && shows(c, behind);
     let sides = 0;
     for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (edge(s, side, behind)) sides++;
     return fill || sides >= 3 || s.boxShadow !== 'none' || s.backgroundImage !== 'none' ? { fill: fill ? c : null } : null;
@@ -387,8 +391,9 @@ export function pieces(win, site, seen) {
       heads: role === 'plain' && !el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]') && text.trim().split(/\s+/).length <= 4 && heads(el),
       brand: brand(el, text, box),
       // words on a fill drawn tightly round them (a chip, a badge, a pill): the fill is theirs, and its words do a job of
-      // their own; tight is a fill under four times the letters' own area (ours)
-      pill: !!painter && painter !== doc.body && painter !== doc.documentElement && (() => { const r = painter.getBoundingClientRect(); return r.width * r.height < 4 * box.width * box.height; })(),
+      // their own. Tight is under two of its own line heights tall and holding no other words: Material 3's assist
+      // chip is a 32dp container round a 20dp line of Label Large (AssistChipTokens, androidx source, read)
+      pill: !!painter && painter !== doc.body && painter !== doc.documentElement && painter.getBoundingClientRect().height < 2 * leading && (painter.textContent ?? '').replace(/\s+/g, ' ').trim() === text.replace(/\s+/g, ' ').trim(),
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.

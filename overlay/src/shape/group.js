@@ -79,15 +79,16 @@ const ROUND = 0.5;
 // one wide gap among six is the same evidence as one among sixty.
 const wide = (logs, spread) => Math.max(spread * spread, (Math.max(...logs) - Math.min(...logs)) ** 2 / 12);
 
-// How alike the eye takes the gaps of one group to be. The measured law says that past a ratio of about 1.5 a row is "almost never" read the other way, so the floor is
-// the spread at which a gap 1.5 times its four neighbours comes out a break 19 times in 20. The 1.5 is published
-// (Kubovy and Wagemans 1995, in the 2012 review); reading "almost never" as 1 in 20 is ours. It comes to gaps
-// alike within about 5%.
+// How alike the eye takes the gaps of one group to be. The pure distance law gives the odds of the farther grouping
+// against the nearer as e^(-α(v/a - 1)), with α = 6.6 "a representative slope for our observers" (Kubovy, Holcombe
+// and Wagemans 1998, Cognitive Psychology 35, read in full): at a ratio of 1.5 that is 27 to 1. So the floor is the
+// spread at which a gap 1.5 times its four neighbours comes out a break 27 times in 28.
 let floor = null;
+const ALPHA = 6.6, ODDS = Math.exp(ALPHA * 0.5); // Kubovy, Holcombe and Wagemans 1998: 27 to 1 at a ratio of 1.5
 const eye = () => {
   if (floor !== null) return floor;
   let lo = 0.005, hi = 0.5;
-  for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (chances([1, 1, 1.5, 1, 1], mid).breaks[2] > 0.95) lo = mid; else hi = mid; }
+  for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (chances([1, 1, 1.5, 1, 1], mid).breaks[2] > ODDS / (ODDS + 1)) lo = mid; else hi = mid; }
   return (floor = (lo + hi) / 2);
 };
 

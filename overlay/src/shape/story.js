@@ -34,8 +34,8 @@
 //     it never makes a finding alone (below).
 //   a heading nearer what comes before it than what it heads (section 28): written as "the space under it is the
 //     space over it, so many steps off", 1 + R(d), d in steps of one part in sixty of the space under it. Its
-//     evidence: past a ratio of 1.5 the farther grouping is almost never seen (the pure distance law, section 13),
-//     taken as "strong" on Jeffreys' scale (3.32 bits); under it, even odds. *The mapping to "strong" is ours.*
+//     evidence: the pure distance law's odds against the farther grouping, e^(α(r - 1)) with α = 6.6 (Kubovy,
+//     Holcombe and Wagemans 1998, read in full), in bits: 9.52 (r - 1); 1.66 bits at a ratio of about 1.17, 4.76 at 1.5.
 //
 // Cues added up into one decision. Each exception sits on an element of the page. Where several readings point at
 // the same element they become one finding. Two numbers are added:
@@ -69,7 +69,7 @@
 //   storyLines(story, cut) → the "What to fix first" section, as lines of words
 
 import { bits as whole, slip, told, WORTH, WEBER, SAME } from './chance.js';
-import { jnds, rgb, oklab } from './roles.js';
+import { jnds, rgb, oklab, GREY_C } from './roles.js';
 import { within } from './pull.js';
 import { tell } from './busy.js';
 import { together } from './mend.js';
@@ -159,7 +159,7 @@ export function cues(d) {
   // a heading nearer to what is before it than to what it heads
   for (const t of d.roles?.torn ?? []) {
     const steps = Math.abs(t.below - t.above) / Math.max(SAME, WEBER * t.below);
-    out.push({ kind: 'heading', what: t.what, at: t.at, adds: round(1 + whole(Math.max(1, Math.round(steps)))), evidence: t.kind === 'nearer-before' && t.ratio >= RATIO ? TEN : 0, says: `${t.above}px from what is above it and ${t.below}px from what it heads, so it reads with what is above`, fix: `swap the spaces: less under it than over it (now ${t.below}px under, ${t.above}px over)` });
+    out.push({ kind: 'heading', what: t.what, at: t.at, adds: round(1 + whole(Math.max(1, Math.round(steps)))), evidence: t.kind === 'nearer-before' && t.ratio > 1 ? Math.round(6.6 * (t.ratio - 1) * Math.LOG2E * 100) / 100 : 0, says: `${t.above}px from what is above it and ${t.below}px from what it heads, so it reads with what is above`, fix: `swap the spaces: less under it than over it (now ${t.below}px under, ${t.above}px over)` });
   }
   // Which cues can stand as a finding on their own. A miss of an edge, a space, a size, a shape or a copy, and a
   // heading set nearer what is above it, are already said by their own readings, which test them. A deed is said
@@ -219,7 +219,7 @@ function apart(name, a, b, ga, gb = ga) {
   if (name === 'outline') { const [wa, ca] = a.split(' '), [wb, cb] = b.split(' '); return Math.max(Math.abs(told(px(wa)) - told(px(wb))), jnds(ca, cb, ga, gb) ?? Infinity); }
   return jnds(a, b, ga, gb) ?? Infinity;
 }
-const grey = (hex) => { const c = rgb(hex); if (!c) return false; const [, a, b] = oklab(c); return Math.hypot(a, b) < 0.03; }; // ours: under 0.03 of OKLab chroma reads as a grey
+const grey = (hex) => { const c = rgb(hex); if (!c) return false; const [, a, b] = oklab(c); return Math.hypot(a, b) < GREY_C; }; // under 0.05 of OKLab chroma reads as a grey
 // A hue says something a grey does not (a red count, a pink tag), so a colour folds only into its own kind: a grey
 // into a grey, a hue into a hue within a twelfth of the circle. *Both bounds are ours.*
 const hue = (hex) => { const c = rgb(hex); if (!c) return null; const [, a, b] = oklab(c); return Math.atan2(b, a); };
