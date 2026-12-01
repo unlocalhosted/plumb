@@ -137,7 +137,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
   const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)), ground: most(list, (t) => t.ground),
     words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + (runs(t) ? t.words ?? 0 : 0), 0),
-    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, heads: list.filter((t) => t.heads).length * 2 > list.length, brand: list.every((t) => t.brand), pill: list.every((t) => t.pill), running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
+    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, heads: list.filter((t) => t.heads).length * 2 > list.length, brand: list.every((t) => t.brand), pill: list.every((t) => t.pill), menu: most(list, (t) => t.menu ?? null) ?? null, running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
   // The body is the text a person reads: of the plain looks, the one carrying the most words of running text (pieces
   // that wrap, or are sentences). A page with none has no body; its main text is the plain look with the most words.
   const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
@@ -152,7 +152,7 @@ export function roles(texts, boxes = [], pictures = []) {
     const asBody = kind === 'text' && body && s !== body && !differs(s, body).length;
     const larger = body && s.size > body.size * (1 + LENGTH), smaller = body && s.size * (1 + LENGTH) < body.size;
     const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body || asBody ? (reads.length ? 'Body' : 'Main text') : larger ? `Text larger than ${B}` : smaller ? `Text smaller than ${B}` : `Text the size of ${B}`;
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline, heads: s.heads, brand: s.brand, pill: s.pill };
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline, heads: s.heads, brand: s.brand, pill: s.pill, menu: s.menu };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
@@ -165,7 +165,7 @@ export function roles(texts, boxes = [], pictures = []) {
   // of seventy-five is drift that happens to repeat, as a model writes it; three times out of nine is a style). A slip
   // is never a style. `style` on each look says it; run.js and `folds` read it.
   const styled = (looks) => { const all = looks.reduce((n, l) => n + l.pieces, 0); looks.forEach((l, k) => { l.style = !k || (!l.slip && l.pieces >= STYLE && l.pieces * 10 >= all); }); return looks; };
-  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill }))) }; })
+  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill, menu: r.menu }))) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
@@ -372,7 +372,7 @@ export function folds(list, STYLE = 3) {
   for (const [look, x] of still) {
     const k = out.findIndex((o) => o.from === look && o.to); if (k < 0) continue;
     const p = look.split('|'), q = out[k].to.split('|'), sa = parseFloat(p[1]), sb = parseFloat(q[1]);
-    const moved = (x.size && sa > 0 && sb > 0 && Math.abs(Math.log(sa / sb)) > Math.log(1 + LENGTH)) || (x.ink && (jnds(p[3], q[3], x.ground ?? '#ffffff') ?? 0) >= 1);
+    const moved = (x.size && sa > 0 && sb > 0 && Math.abs(Math.log(sa / sb)) > Math.log(1 + LENGTH)) || (x.weight && p[2] !== q[2]) || (x.ink && (jnds(p[3], q[3], x.ground ?? '#ffffff') ?? 0) >= 1);
     if (moved) out[k] = { ...out[k], to: null, why: 'choice', slip: false, signals: [], reason: `it is drawn at the levels its job takes on this page (${x.said}); the style it is nearest would move it off them` };
   }
   // Boxes, part by part (section 33's boxes). A box look's parts are read.js's: 1 fill, 2 outline (width and colour),
@@ -454,40 +454,85 @@ export function folds(list, STYLE = 3) {
   return out.sort((a, b) => Number(!a.to) - Number(!b.to) || b.pieces - a.pieces);
 }
 
+
 // A page uses more levels than the jobs its text does need (docs/PRINCIPLES.md: "if the spec has 9 text styles and the
 // LLM produced 20, the 20 fold into the 9"). The folds above judge one look against one style, and a look several
 // noticeable steps from every style, carried by four pieces, is kept: so a page that sets its small text at 11, 12, 13
-// and 13.5px in six greys keeps all of them, where a designer sees three jobs (a caption, a label, a date) and merges
-// the rest. This reads the page the way the designer does: the levels its small text is drawn at, against the jobs it
-// does, and the surplus levels folded into the kept ones.
-//   Which text   plain text no larger than the body (3% over, LENGTH), on the page's main ground (grounds told apart
-//                at 3:1, as above), in its main typeface, and none of: words inside a sentence (they follow their
-//                sentence), an underline, a gradient, the site's own name, a selected state, inactive text. A label
-//                that heads a group keeps its own size and grey; they still count as levels the page keeps.
+// and 13.5px in six greys and three weights keeps all of them, where a designer sees three jobs (a caption, a label, a
+// name) and merges the rest. This reads the page the way the designer does: the levels each family of text is drawn
+// at, against the jobs it does, and the surplus levels folded into the kept ones.
+//   Families     each judged on its own, since each does jobs of its own:
+//                  small text  plain text no larger than the body (3% over, LENGTH), on the page's main ground
+//                              (grounds told apart at 3:1, as above), with no box, fill or underline of its own
+//                  links       links no larger than the body, one family for each menu they sit in (the nearest
+//                              element round a link that holds another link or control: a nav, a footer's list, a
+//                              card's own links), and apart by underline and ground. A link in a box or on a tight
+//                              fill of its own (a current item, a count) is left as drawn
+//                  controls    buttons and the like no larger than the body, one family for each way their words
+//                              are carried: bare, in an outline, or on a fill (and each fill colour apart: a
+//                              primary's and a secondary's are two jobs), on a tight fill or not, underlined or not
+//                All of them in the page's main typeface, and none of: words inside a sentence (they follow their
+//                sentence), a gradient, the site's own name, a selected or current state, inactive text. A label that
+//                heads a group keeps its own size, weight and grey; they still count as levels the family keeps.
 //   Its jobs     each piece's job, from the signals the reading has: running text (a sentence a person reads), a
 //                label in capitals or one that heads a group (an eyebrow), text in a hue (a status, an accent), text
 //                at weight 500 or more (a name, a value), or a plain label. *Ours, and coarse: a date and a caption
 //                are both labels.*
-//   The levels   sizes the eye tells apart (3%), and greys one JND apart in OKLab, as everywhere in this file.
-//   Kept         the page's own design system first: a size or a grey the page declares as a token of its own (a
-//                custom property on :root named for a job, `--color-muted`, `--text-caption`; survey.js marks the
-//                looks drawn with one) is a level, and where the page declares any, the levels it declares are the
-//                levels. Where it declares none, the levels are as many as the jobs: the levels split into that many
-//                runs, in the order of their values, by Fisher's natural breaks (the split with the least spread,
-//                weighed by pieces; Fisher 1958, as Jenks 1967 gave it to cartography), and each run keeps the level
-//                most pieces have. The body's size is always kept, and so is a label that heads a group.
+//   The levels   sizes the eye tells apart (3%), greys one JND apart in OKLab, as everywhere in this file, and
+//                weights (below).
+//   Kept         the page's own design system first: a size, a weight or a grey the page declares as a token of
+//                its own (a custom property on :root named for a job, `--color-muted`, `--text-caption`,
+//                `--font-weight-label`; survey.js marks the looks drawn with one) is a level, and where the page
+//                declares any, the levels it declares are the levels. Where it declares none, the levels are as
+//                many as the jobs: the levels split into that many runs, in the order of their values, by Fisher's
+//                natural breaks (the split with the least spread, weighed by pieces; Fisher 1958, as Jenks 1967 gave
+//                it to cartography), and each run keeps the level most pieces have. In small text the body's size and
+//                grey are always kept, and so is a label that heads a group.
 //   Greys        within a band WCAG 2.2 draws for the text (1.4.3: 4.5:1 for small text; and 3:1), never across one: a
 //                grey that passes stays passing, one that fails is not made to pass (that is a level of emphasis
 //                the page chose, or a contrast finding of its own). A grey never folds into a hue, and a hue's
-//                colour is never changed: text in a hue folds only its size.
-//   The fold     each surplus level takes the nearest kept level (sizes by ratio, greys by ΔEOK); running text takes
-//                the body's size. A fold takes its values from a piece the page draws: drawn whole when one is (so
-//                the preview can copy it), else the parts that change, from a piece that carries them (`model`,
-//                `parts`).
-//   levelFolds(texts) → { moves, still }  moves: folds in `folds`' shape, with `level: { family, plan, evidence }`;
-//     still: Map look → { ground, said } of the looks it leaves on their levels
-const JOB = (l) => { const p = (l.look ?? '').split('|'), c = seenInk(l); return l.running ? 'reading' : p[5] === 'uppercase' || l.heads ? 'eyebrow' : c && !grey(c) ? 'hue' : l.weight >= 500 ? 'name' : 'label'; };
-const JOBS = { reading: 'running text', eyebrow: 'labels in capitals', hue: 'text in a hue', name: 'names and values', label: 'labels' };
+//                colour is never changed: text in a hue folds only its size and weight.
+//   Weights      a weight is a level of its own job, and the jobs a weight can carry are two: plain, and set bolder
+//                than plain (500 and over) to pick out a name, a value, an eyebrow. A name drawn bolder than its
+//                label is two jobs and both stay, and so does a lighter weight than plain (a lede set in 300 is a
+//                voice, not a slip). Two bolder weights for one job at one size (500 beside 600, as a model writes
+//                font-medium and font-semibold at random) are one job said twice. A weight is judged only among text
+//                of its own size: small text set a little heavier than larger text of the same job is the optical
+//                compensation type designers make, not drift (found by use: 8px chart numbers at 500 outvoted a
+//                16px name at 600). Each job keeps one weight at each size (the page's token, or the one most of its
+//                looks are set in, then the one the page sets most text in). How far apart two
+//                weights must be for the eye to tell them is from Bäuerle, Brath and El-Assady 2022 ("How Effective
+//                are Uni- and Multivariate Typographic Encodings?", EuroVis short papers, read 2026-12-01): people
+//                sorted snippets of a variable font by weight with steps of 300, 160, 100 and 70 in font-weight, at
+//                12, 20 and 28px; 70 was error-prone at every size, 100 was told at 28px, and for text under 20px
+//                they recommend four levels across 1 to 1000 (their step of 300), ten at 20px and over. So weights
+//                under 100 apart are one level (`WEIGHT_SAME`), and a fold never moves a weight by a step the eye
+//                tells reliably at its size (300 under 20px, 100 from 20px: `WEIGHT_LEVEL`): that far off, the
+//                weight is a level of its own and is kept. *Applying a sorting task's steps to a page's text is ours.*
+//   The fold     each surplus level takes the nearest kept level (sizes by ratio, greys by ΔEOK, weights in their
+//                job); running text takes the body's size. A fold takes its values from a piece the page draws:
+//                drawn whole when one is (so the preview can copy it), else the parts that change, from a piece that
+//                carries them (`model`, `parts`). Where no piece carries every part, it takes the parts that move
+//                furthest, in noticeable steps, and says why the others stay.
+//   levelFolds(texts) → { moves, still }  moves: folds in `folds`' shape, with `level: { family, plural, plan,
+//     evidence }`; still: Map look → { ground, size, weight, ink, said } of the looks it leaves on their levels
+// Among links and controls (`apart`), text in a hue that is also set bolder is a job of its own: a project's title
+// over its description in one card, both links in the accent (found by use on a portfolio). Among small text a hue is
+// one job, as it was found to read on the messy dashboard (its statuses and counts).
+const JOB = (l, apart = false) => { const p = (l.look ?? '').split('|'), c = seenInk(l); return l.running ? 'reading' : p[5] === 'uppercase' || l.heads ? 'eyebrow' : c && !grey(c) ? (apart && l.weight >= 500 ? 'hueName' : 'hue') : l.weight >= 500 ? 'name' : 'label'; };
+const JOBS = { reading: 'running text', eyebrow: 'labels in capitals', hue: 'text in a hue', hueName: 'names in a hue', name: 'names and values', label: 'labels' };
+// a weight's job is its piece's job with the weight left out, plain or bolder
+const WJOB = (l) => { const j = JOB(l); return j === 'name' ? 'label' : j === 'hueName' ? 'hue' : j; };
+const WJOBS = { reading: 'running text', eyebrow: 'labels in capitals', hue: 'text in a hue', label: 'labels' };
+export const WEIGHT_SAME = 100;
+export const WEIGHT_LEVEL = (size) => (size < 20 ? 300 : 100);
+// the three things a weight says: lighter than plain (a quiet lede, an aside), plain, and bolder than plain
+const CLASS = (w) => (w < 400 ? 'lighter' : w < 500 ? 'plain' : 'bolder');
+// two grounds one family stands on: within one JND, or both neutral and in one WCAG band against white (a white page
+// and a grey-50 card are one ground for text; a primary's blue and a secondary's grey are two)
+const groundLab = (hex) => { const c = shows(hex); return c ? oklab(c) : null; };
+const whiteBand = (hex) => { const c = contrast(hex, '#ffffff'); return c == null ? null : c >= 7 ? 3 : c >= 4.5 ? 2 : c >= 3 ? 1 : 0; };
+const sameGround = (x, y) => { if (x === y) return true; const a = groundLab(x), b = groundLab(y); if (!a || !b) return false; return dE(a, b) < JND_OK || (Math.hypot(a[1], a[2]) < JND_OK && Math.hypot(b[1], b[2]) < JND_OK && whiteBand(x) === whiteBand(y)); };
 // Fisher's natural breaks: n levels in order, into k runs with the least weighted spread → the run of each level
 function breaks(levels, k, at) {
   const n = levels.length; if (k >= n) return levels.map((_, i) => i);
@@ -503,103 +548,167 @@ function levelFolds(texts) {
   const plain = texts.filter((r) => r.kind === 'text'), body = plain.find((r) => /^(Body|Main text)$/.test(r.name));
   if (!body?.size) return none;
   const most = (list, key) => { const m = new Map(); for (const x of list) m.set(key(x), (m.get(key(x)) ?? 0) + x.l.pieces); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0]; };
-  const looks = plain.flatMap((r) => r.looks.map((l) => ({ l, r }))), every = texts.flatMap((r) => r.looks.map((l) => ({ l, r })));
+  const looksOf = (kind) => texts.filter((r) => r.kind === kind).flatMap((r) => r.looks.map((l) => ({ l, r })));
+  const looks = looksOf('text'), every = texts.flatMap((r) => r.looks.map((l) => ({ l, r })));
   const ground = most(looks, (x) => x.l.ground) ?? '#ffffff', face = most(looks, (x) => parts(x.l)[0]), band = body.size * (1 + LENGTH);
+  const base = ({ l }) => { const p = parts(l); return l.size > 0 && l.size <= band && p[0] === face && !p[10] && !l.inline && !l.brand && !l.chosen && !l.inactive; };
+  const grounds = [], groundOf = (hex) => { let k = grounds.findIndex((g) => sameGround(g, hex)); if (k < 0) k = grounds.push(hex) - 1; return k; };
+  const families = [];
   // text in a box of its own (a chip, a badge, a pill) does a job of its own, and is never one of the levels here
-  const census = looks.filter(({ l }) => { const p = parts(l); return l.size > 0 && l.size <= band && p[0] === face && !p[4] && !p[7] && !p[10] && !l.pill && !l.inline && !l.brand && !l.chosen && !l.inactive && (contrast(l.ground ?? ground, ground) ?? 1) < 3; });
-  if (census.length < 2) return none;
-  const pc = (n) => `${n} ${n === 1 ? 'piece' : 'pieces'}`, px = (v) => `${Math.round(v * 100) / 100}px`, near = (a, b) => Math.abs(Math.log(a / b)) <= Math.log(1 + LENGTH) + 1e-9;
-  const jobs = (list) => [...new Set(list.map((x) => JOB(x.l)))];
+  families.push({ name: 'small text', plural: false, body, ground, census: looks.filter((x) => { const p = parts(x.l); return base(x) && !p[4] && !p[7] && !x.l.pill && (contrast(x.l.ground ?? ground, ground) ?? 1) < 3; }) });
+  const split = (list, key, name) => { const m = new Map(); for (const x of list) { const k = key(x); (m.get(k) ?? m.set(k, []).get(k)).push(x); } for (const census of m.values()) families.push({ name, plural: true, body: null, ground: most(census, (x) => x.l.ground) ?? ground, census }); };
+  split(looksOf('link').filter((x) => base(x) && !parts(x.l)[7] && !x.l.pill), (x) => `${x.l.menu ?? ''}|${parts(x.l)[4]}|${groundOf(x.l.ground ?? ground)}`, 'links');
+  // how a control carries its words: bare, in an outline (its fill is see-through, so its words stand on what is
+  // behind it), or on a fill of its own (its words stand on that fill)
+  const carried = (l) => { const p = parts(l); return !p[7] ? 'bare' : sameGround(p[7].slice(3), l.ground ?? ground) ? 'fill' : 'edge'; };
+  split(looksOf('control').filter(base), (x) => `${carried(x.l)}|${!!x.l.pill}|${parts(x.l)[4]}|${groundOf(x.l.ground ?? ground)}`, 'controls');
 
-  // Sizes: the levels, the kept ones, and where each surplus level goes
-  const sizes = []; for (const x of [...census].sort((a, b) => a.l.size - b.l.size)) { const s = sizes[sizes.length - 1]; if (s && x.l.size / s.lo - 1 <= LENGTH) s.members.push(x); else sizes.push({ lo: x.l.size, members: [x] }); }
-  for (const s of sizes) { s.n = s.members.reduce((t, x) => t + x.l.pieces, 0); s.v = s.members.reduce((a, x) => (x.l.pieces > a.l.pieces ? x : a)).l.size; }
   const sizeTokens = new Map(); for (const { l } of every) if (l.sizeToken && l.size > 0 && l.size <= band && !sizeTokens.has(l.size)) sizeTokens.set(l.size, l.sizeToken);
-  const sizeJobs = jobs(census), keptSizes = new Map([[body.size, body.name === 'Body' ? "the body's size" : "the main text's size"]]);
-  for (const x of census) if (x.l.heads) keptSizes.set(x.l.size, 'the size of a label that heads a group');
-  if (sizeTokens.size) for (const [v, name] of sizeTokens) keptSizes.set(v, `the page's own ${name}`);
-  else { const run = breaks(sizes, sizeJobs.length, (s) => Math.log(s.v)); for (let g = 0; g <= Math.max(...run); g++) { const best = sizes.filter((_, i) => run[i] === g).reduce((a, s) => (s.n > a.n ? s : a)); if (![...keptSizes.keys()].some((v) => near(v, best.v))) keptSizes.set(best.v, 'the size most of its run is set at'); } }
-  const sizeCount = (v) => every.filter(({ l }) => near(l.size, v)).reduce((t, { l }) => t + l.pieces, 0);
-  const sizeSaid = `${sizes.length} sizes of small text (${sizes.map((s) => px(s.v)).join(', ')}), where ${sizeTokens.size ? `the page's own system has ${sizeTokens.size} (${[...sizeTokens].sort((a, b) => a[0] - b[0]).map(([v, n]) => `${n} ${px(v)}`).join(', ')})` : `its pieces do ${sizeJobs.length} ${sizeJobs.length === 1 ? 'job' : 'jobs'} (${sizeJobs.map((j) => JOBS[j]).join(', ')})`}`;
-  // only where the levels outnumber the jobs: a page that sets its small text at two sizes for two jobs keeps both,
-  // whatever its tokens say
-  const sizeSurplus = sizes.length > sizeJobs.length;
-  const sizeOf = (x) => {
-    if (!sizeSurplus || [...keptSizes.keys()].some((v) => near(v, x.l.size)) || x.l.heads) return null;
-    if (x.l.running) return { v: body.size, why: keptSizes.get(body.size) };
-    // the nearest kept size; where two are as near as the eye can tell (within a noticeable step of each other's
-    // distance, 3%), the one more pieces doing its job are set at: a label between a 12px caption and a 14px body is
-    // a caption
-    const d = (v) => Math.abs(Math.log(v / x.l.size)), job = JOB(x.l), byJob = (v) => census.filter((y) => JOB(y.l) === job && near(y.l.size, v)).reduce((t, y) => t + y.l.pieces, 0);
-    const best = Math.min(...[...keptSizes.keys()].map(d)), ties = [...keptSizes.keys()].filter((v) => d(v) - best <= Math.log(1 + LENGTH));
-    const v = ties.sort((a, b) => byJob(b) - byJob(a) || d(a) - d(b) || sizeCount(b) - sizeCount(a))[0];
-    return { v, why: keptSizes.get(v) };
-  };
-
-  // Greys: in each band, the levels, the kept ones, and where each surplus grey goes
-  const tier = (l, c = l.contrast) => (c == null ? null : c >= needs(l) ? 2 : c >= 3 ? 1 : 0), BAND = ['under 3:1', 'between 3 and 4.5 to 1', 'that pass 4.5:1 (WCAG AA)'];
-  const inked = census.map((x) => ({ ...x, c: seenInk(x.l) })).filter((x) => x.c && grey(x.c) && tier(x.l) != null);
+  const weightTokens = new Map(); for (const { l } of every) if (l.weightToken && l.weight > 0 && !weightTokens.has(l.weight)) weightTokens.set(l.weight, l.weightToken);
   const inkTokens = []; for (const { l } of every) { const c = seenInk(l), hex = parts(l)[3]; if (l.inkToken && c && grey(c) && !inkTokens.some((t) => t.hex === hex)) inkTokens.push({ hex, c, name: l.inkToken }); }
+  const sizeCount = (v) => every.filter(({ l }) => Math.abs(Math.log(l.size / v)) <= Math.log(1 + LENGTH) + 1e-9).reduce((t, { l }) => t + l.pieces, 0);
+  const weightCount = (v) => every.filter(({ l }) => l.weight === v).reduce((t, { l }) => t + l.pieces, 0), weightLooks = (v) => every.filter(({ l }) => l.weight === v).length;
   const inkCount = (hex) => every.filter(({ l }) => parts(l)[3] === hex).reduce((t, { l }) => t + l.pieces, 0);
-  const plans = new Map();
-  for (const T of [0, 1, 2]) {
-    const mine = inked.filter((x) => tier(x.l) === T); if (!mine.length) continue;
-    const levels = []; for (const x of [...mine].sort((a, b) => a.c[0] - b.c[0])) { const v = levels.find((g) => dE(g.c, x.c) < JND_OK); if (v) v.members.push(x); else levels.push({ c: x.c, members: [x] }); }
-    for (const v of levels) { v.n = v.members.reduce((t, x) => t + x.l.pieces, 0); const top = v.members.reduce((a, x) => (x.l.pieces > a.l.pieces ? x : a)); v.hex = parts(top.l)[3]; v.c = top.c; }
-    levels.sort((a, b) => a.c[0] - b.c[0]);
-    const job = jobs(mine), tokens = inkTokens.filter((t) => tier({ size: 14, weight: 400 }, contrast(t.hex, ground)) === T);
-    const kept = tokens.map((t) => ({ hex: t.hex, c: t.c, why: `the page's own ${t.name}` }));
-    for (const x of mine) if (x.l.heads && !kept.some((k) => dE(k.c, x.c) < JND_OK)) kept.push({ hex: parts(x.l)[3], c: x.c, why: 'the grey of a label that heads a group' });
-    // the body's grey is the page's reading level: kept, declared or not (found by use: a page that declares only
-    // its darkest ink folded its body, 108 pieces, into it)
-    const bodyInk = body.looks[0] && seenInk(body.looks[0]);
-    if (bodyInk && grey(bodyInk) && tier(body.looks[0]) === T && !kept.some((k) => dE(k.c, bodyInk) < JND_OK)) kept.push({ hex: parts(body.looks[0])[3], c: bodyInk, why: `the ${body.name === 'Body' ? "body's" : "main text's"} grey` });
-    // only where the levels outnumber the jobs: two greys for two jobs are both kept
-    const surplus = levels.length > job.length;
-    if (!surplus) kept.splice(0, kept.length, ...levels.map((v) => ({ hex: v.hex, c: v.c, why: 'a level of its own' })));
-    if (!tokens.length) { const run = breaks(levels, job.length, (v) => v.c[0]); for (let g = 0; g <= Math.max(...run); g++) { const best = levels.filter((_, i) => run[i] === g).reduce((a, v) => (v.n > a.n ? v : a)); if (!kept.some((k) => dE(k.c, best.c) < JND_OK)) kept.push({ hex: best.hex, c: best.c, why: 'the grey most of its run is drawn in' }); } }
-    plans.set(T, { kept, said: `${levels.length} ${levels.length === 1 ? 'grey' : 'greys'} ${BAND[T]}, where ${tokens.length ? `the page's own system has ${tokens.length} (${tokens.map((t) => `${t.name} ${t.hex}`).join(', ')})` : `its pieces do ${job.length} ${job.length === 1 ? 'job' : 'jobs'} (${job.map((j) => JOBS[j]).join(', ')})`}`, n: levels.length, k: kept.length, surplus });
+  const moves = [], still = new Map();
+  for (const fam of families) if (fam.census.length >= 2) judge(fam);
+  // The code is asked for a fold's values by the look it takes (code.js `foldSources`), so folds that take one look
+  // take their values from one piece: one that carries every part any of them changes (found by use: a title that
+  // took weight 500 read it off the site's wordmark at 600, the piece another fold to the same look had chosen for its
+  // colour). Where no piece carries them all, a fold the shared piece cannot give its values is kept.
+  const ofLook = new Map(every.map((x) => [x.l.look, x])), carries = (x, look, js) => { const q = parts({ look }); return !!x && js.every((j) => (j === 1 ? Math.abs(x.l.size - parseFloat(q[1])) < 0.01 : j === 2 ? String(x.l.weight) === q[2] : parts(x.l)[3] === q[3])); };
+  const byTo = new Map(); for (const d of moves) if (d.model) (byTo.get(d.to) ?? byTo.set(d.to, []).get(d.to)).push(d);
+  for (const [to, list] of byTo) {
+    const all = [...new Set(list.flatMap((d) => d.parts))].sort();
+    if (list.every((d) => carries(ofLook.get(d.model), to, all))) continue;
+    const m = every.filter((x) => x.l.look !== to && !list.some((d) => d.from === x.l.look) && carries(x, to, all)).sort((a, b) => b.l.pieces - a.l.pieces)[0];
+    if (m) { for (const d of list) d.model = m.l.look; continue; }
+    const shared = list.reduce((a, d) => (d.parts.length > a.parts.length ? d : a)).model;
+    for (const d of list) if (!carries(ofLook.get(shared), to, d.parts)) { d.model = shared; Object.assign(d, { to: null, why: 'choice', slip: false, signals: [], reason: `no one piece on the page carries every value its level takes together with another fold to the same look (${to.split('|').slice(1, 4).join(', ')})` }); delete d.parts; delete d.model; }
+    else d.model = shared;
   }
-  const inkOf = (x) => {
-    if (x.l.heads) return null;
-    const c = seenInk(x.l); if (!c || !grey(c)) return null;
-    const T = tier(x.l), plan = plans.get(T); if (!plan?.kept.length) return null;
-    const k = [...plan.kept].sort((a, b) => dE(a.c, c) - dE(b.c, c) || inkCount(b.hex) - inkCount(a.hex))[0];
-    if (dE(k.c, c) < JND_OK) return null;
-    // never across a line: the grey it takes, on its own ground, stays in its band
-    if (tier(x.l, contrast(k.hex, x.l.ground ?? ground)) !== T) return null;
-    return { hex: k.hex, why: k.why, plan };
-  };
-
-  // each look: the values it takes, from a piece the page draws
-  const moves = [], still = new Map(), family = 'small text';
-  // the plan, said once for the family: only the levels that fold
-  const plan = () => [moves.some((d) => d.parts?.includes(1) || (d.to && d.from.split('|')[1] !== d.to.split('|')[1])) && sizeSaid, ...[...plans.values()].filter((g) => moves.some((d) => d.grey === g)).map((g) => g.said)].filter(Boolean).join('; ');
-  for (const x of census) {
-    const s = sizeOf(x), g = inkOf(x), p = parts(x.l);
-    // a look this reading judged and left where it is: kept from moving off its levels, in the parts it judged
-    if (!s && !g) { const inks = plans.get(tier(x.l))?.surplus && grey(seenInk(x.l) ?? [0, 1, 1]); if (sizeSurplus || inks) still.set(x.l.look, { ground: x.l.ground, size: sizeSurplus, ink: !!inks, said: [sizeSurplus && `${px(x.l.size)} is a size`, inks && `${p[3]} is a grey`].filter(Boolean).join(' and ') + ' it keeps' }); continue; }
-    const holds = (m, size, hex) => (size == null || Math.abs(m.l.size - size) < 0.01) && (hex == null || parts(m.l)[3] === hex);
-    const whole = (m, size, hex) => { const q = parts(m.l); return [0, 2, 4, 5, 6, 8, 9].every((j) => (q[j] ?? '') === (p[j] ?? '')) && (size != null || q[1] === p[1]) && (hex != null || q[3] === p[3]); };
-    const pick = (size, hex) => { const c = every.filter((m) => m.l.look !== x.l.look && holds(m, size, hex)); const marks = (m) => Number(!!m.l.inkToken) + Number(!!m.l.sizeToken); return c.find((m) => whole(m, size, hex)) ?? c.sort((a, b) => Number(b.r.kind === 'text') - Number(a.r.kind === 'text') || marks(b) - marks(a) || b.l.pieces - a.l.pieces)[0]; };
-    let size = s?.v ?? null, hex = g?.hex ?? null, m = pick(size, hex), left = null;
-    if (!m && s && g) {
-      // no piece carries both: take the part that moves further, in noticeable steps, and say why the other stays
-      const sizeSteps = Math.abs(Math.log(size / x.l.size)) / Math.log(1 + LENGTH), inkSteps = dE(seenInk(x.l), plans.get(tier(x.l)).kept.find((k) => k.hex === hex).c) / JND_OK;
-      if (sizeSteps >= inkSteps) { left = `its grey stays ${p[3]}: no piece is drawn at ${px(size)} in ${hex}`; hex = null; } else { left = `its size stays ${px(x.l.size)}: no piece is drawn at ${px(size)} in ${hex}`; size = null; }
-      m = pick(size, hex);
-    }
-    if (!m) { moves.push({ role: x.r.name, pieces: x.l.pieces, text: (x.l.text ?? '').slice(0, 24), from: x.l.look, main: x.r.looks[0].look, ground: x.l.ground, to: null, why: 'choice', reason: `no piece on the page is drawn at the level it would take (${[size != null && px(size), hex].filter(Boolean).join(', ')}) to take it from` }); continue; }
-    const q = parts(m.l), full = whole(m, size, hex), to = full ? m.l.look : p.map((v, j) => (j === 1 && size != null ? q[1] : j === 3 && hex != null ? q[3] : v)).join('|');
-    const signals = [], evidence = [];
-    if (size != null) { const k = Math.max(1, keptSizes.size); signals.push(`one of ${sizeSaid}; it takes ${s.why}, ${px(size)}, which ${pc(sizeCount(size))} have`); evidence.push(Math.log2(Math.max(1, sizes.length / k)) + (sizeTokens.has(size) ? WORTH : 0)); }
-    if (hex != null) { signals.push(`one of ${g.plan.said}; it takes ${g.why}, ${hex}, which ${pc(inkCount(hex))} have`); evidence.push(Math.log2(Math.max(1, g.plan.n / g.plan.k)) + (/own/.test(g.why) ? WORTH : 0)); }
-    if (left) signals.push(left);
-    // drawn whole, it takes that look and its role; taking some parts, it stays a look of its own role
-    const into = full ? m.r.name : x.r.name, style = full ? m.r.looks.indexOf(m.l) : 0;
-    moves.push({ role: x.r.name, pieces: x.l.pieces, text: (x.l.text ?? '').slice(0, 24), from: x.l.look, main: x.r.looks[0].look, ground: x.l.ground, to, into, style, why: null, slip: false,
-      ...(full ? {} : { model: m.l.look, parts: [size != null && 1, hex != null && 3].filter(Boolean) }), signals, grey: hex != null ? g.plan : null, level: { family, evidence: Math.round(evidence.reduce((t, e) => t + e, 0) * 100) / 100 } });
-  }
-  const said = plan(); for (const d of moves) { if (d.level) d.level.plan = said; delete d.grey; }
   return { moves, still };
+
+  function judge({ name: family, plural, body: B, ground: G, census }) {
+    const pc = (n) => `${n} ${n === 1 ? 'piece' : 'pieces'}`, px = (v) => `${Math.round(v * 100) / 100}px`, near = (a, b) => Math.abs(Math.log(a / b)) <= Math.log(1 + LENGTH) + 1e-9;
+    const job = (l) => JOB(l, plural), jobs = (list) => [...new Set(list.map((x) => job(x.l)))], mine = [];
+
+    // Sizes: the levels, the kept ones, and where each surplus level goes
+    const sizes = []; for (const x of [...census].sort((a, b) => a.l.size - b.l.size)) { const s = sizes[sizes.length - 1]; if (s && x.l.size / s.lo - 1 <= LENGTH) s.members.push(x); else sizes.push({ lo: x.l.size, members: [x] }); }
+    for (const s of sizes) { s.n = s.members.reduce((t, x) => t + x.l.pieces, 0); s.v = s.members.reduce((a, x) => (x.l.pieces > a.l.pieces ? x : a)).l.size; }
+    const sizeJobs = jobs(census), keptSizes = new Map(B ? [[B.size, B.name === 'Body' ? "the body's size" : "the main text's size"]] : []);
+    for (const x of census) if (x.l.heads) keptSizes.set(x.l.size, 'the size of a label that heads a group');
+    if (sizeTokens.size) for (const [v, name] of sizeTokens) keptSizes.set(v, `the page's own ${name}`);
+    else { const run = breaks(sizes, sizeJobs.length, (s) => Math.log(s.v)); for (let g = 0; g <= Math.max(...run); g++) { const best = sizes.filter((_, i) => run[i] === g).reduce((a, s) => (s.n > a.n ? s : a)); if (![...keptSizes.keys()].some((v) => near(v, best.v))) keptSizes.set(best.v, 'the size most of its run is set at'); } }
+    const sizeSaid = `${sizes.length} sizes of ${family} (${sizes.map((s) => px(s.v)).join(', ')}), where ${sizeTokens.size ? `the page's own system has ${sizeTokens.size} (${[...sizeTokens].sort((a, b) => a[0] - b[0]).map(([v, n]) => `${n} ${px(v)}`).join(', ')})` : `${plural ? 'they do' : 'its pieces do'} ${sizeJobs.length} ${sizeJobs.length === 1 ? 'job' : 'jobs'} (${sizeJobs.map((j) => JOBS[j]).join(', ')})`}`;
+    // only where the levels outnumber the jobs: a family set at two sizes for two jobs keeps both, whatever its tokens say
+    const sizeSurplus = sizes.length > sizeJobs.length;
+    const sizeOf = (x) => {
+      if (!sizeSurplus || [...keptSizes.keys()].some((v) => near(v, x.l.size)) || x.l.heads) return null;
+      if (x.l.running && B) return { v: B.size, why: keptSizes.get(B.size) };
+      // the nearest kept size; where two are as near as the eye can tell (within a noticeable step of each other's
+      // distance, 3%), the one more pieces doing its job are set at: a label between a 12px caption and a 14px body is
+      // a caption
+      const d = (v) => Math.abs(Math.log(v / x.l.size)), its = job(x.l), byJob = (v) => census.filter((y) => job(y.l) === its && near(y.l.size, v)).reduce((t, y) => t + y.l.pieces, 0);
+      const best = Math.min(...[...keptSizes.keys()].map(d)), ties = [...keptSizes.keys()].filter((v) => d(v) - best <= Math.log(1 + LENGTH));
+      const v = ties.sort((a, b) => byJob(b) - byJob(a) || d(a) - d(b) || sizeCount(b) - sizeCount(a))[0];
+      return { v, why: keptSizes.get(v) };
+    };
+
+    // Weights: in each job, plain or bolder, the levels, the one kept, and where each surplus weight goes
+    const sizeAt = new Map(); sizes.forEach((s, k) => s.members.forEach((x) => sizeAt.set(x.l.look, k)));
+    const wkey = (l) => `${WJOB(l)}|${CLASS(l.weight)}|${sizeAt.get(l.look)}`, wplans = new Map();
+    for (const k of new Set(census.map((x) => wkey(x.l)))) {
+      const list = census.filter((x) => wkey(x.l) === k), levels = [];
+      for (const x of [...list].sort((a, b) => a.l.weight - b.l.weight)) { const v = levels.find((g) => Math.abs(g.lo - x.l.weight) < WEIGHT_SAME); if (v) v.members.push(x); else levels.push({ lo: x.l.weight, members: [x] }); }
+      if (levels.length < 2) continue;
+      // counted by looks, not pieces: a component repeated fifty times is one decision, as busy.js counts a block once
+      for (const v of levels) { v.n = v.members.length; v.v = v.members.reduce((a, x) => (x.l.pieces > a.l.pieces ? x : a)).l.weight; }
+      const cls = CLASS(list[0].l.weight), tokens = [...weightTokens].filter(([w]) => CLASS(w) === cls);
+      const kept = [];
+      for (const x of list) if (x.l.heads && !kept.some((w) => Math.abs(w.v - x.l.weight) < WEIGHT_SAME)) kept.push({ v: x.l.weight, why: 'the weight of a label that heads a group' });
+      if (tokens.length) for (const [w, name] of tokens) kept.push({ v: w, why: `the page's own ${name}` });
+      else { const best = levels.reduce((a, v) => (v.n > a.n || (v.n === a.n && weightLooks(v.v) > weightLooks(a.v)) ? v : a)); if (!kept.some((w) => Math.abs(w.v - best.v) < WEIGHT_SAME)) kept.push({ v: best.v, why: best.n > Math.min(...levels.map((v) => v.n)) ? 'the weight most of its looks are set in' : 'the weight the page sets most of its looks in' }); }
+      wplans.set(k, { kept, n: levels.length, said: `${levels.length} weights for the ${WJOBS[WJOB(list[0].l)]} of ${family} at ${px(list[0].l.size)}${cls === 'plain' ? '' : ` set ${cls} than plain`} (${levels.map((v) => v.v).join(', ')}), where they do one job${tokens.length ? ` and the page's own system has ${tokens.map(([w, n]) => `${n} ${w}`).join(', ')}` : ''}` });
+    }
+    const weightOf = (x) => {
+      const plan = wplans.get(wkey(x.l)); if (!plan || x.l.heads) return null;
+      if (plan.kept.some((w) => Math.abs(w.v - x.l.weight) < WEIGHT_SAME)) return null;
+      const k = [...plan.kept].sort((a, b) => Math.abs(a.v - x.l.weight) - Math.abs(b.v - x.l.weight) || weightCount(b.v) - weightCount(a.v))[0];
+      // a weight the eye tells reliably from the kept one at its size is a level of its own
+      if (Math.abs(k.v - x.l.weight) >= WEIGHT_LEVEL(x.l.size)) return null;
+      return { v: k.v, why: k.why, plan };
+    };
+
+    // Greys: in each band, the levels, the kept ones, and where each surplus grey goes
+    const tier = (l, c = l.contrast) => (c == null ? null : c >= needs(l) ? 2 : c >= 3 ? 1 : 0), BAND = ['under 3:1', 'between 3 and 4.5 to 1', 'that pass 4.5:1 (WCAG AA)'];
+    const inked = census.map((x) => ({ ...x, c: seenInk(x.l) })).filter((x) => x.c && grey(x.c) && tier(x.l) != null);
+    const plans = new Map();
+    for (const T of [0, 1, 2]) {
+      const these = inked.filter((x) => tier(x.l) === T); if (!these.length) continue;
+      const levels = []; for (const x of [...these].sort((a, b) => a.c[0] - b.c[0])) { const v = levels.find((g) => dE(g.c, x.c) < JND_OK); if (v) v.members.push(x); else levels.push({ c: x.c, members: [x] }); }
+      for (const v of levels) { v.n = v.members.reduce((t, x) => t + x.l.pieces, 0); const top = v.members.reduce((a, x) => (x.l.pieces > a.l.pieces ? x : a)); v.hex = parts(top.l)[3]; v.c = top.c; }
+      levels.sort((a, b) => a.c[0] - b.c[0]);
+      const did = jobs(these), tokens = inkTokens.filter((t) => tier({ size: 14, weight: 400 }, contrast(t.hex, G)) === T);
+      const kept = tokens.map((t) => ({ hex: t.hex, c: t.c, why: `the page's own ${t.name}` }));
+      for (const x of these) if (x.l.heads && !kept.some((k) => dE(k.c, x.c) < JND_OK)) kept.push({ hex: parts(x.l)[3], c: x.c, why: 'the grey of a label that heads a group' });
+      // the body's grey is the page's reading level: kept, declared or not (found by use: a page that declares only
+      // its darkest ink folded its body, 108 pieces, into it)
+      const bodyInk = B?.looks[0] && seenInk(B.looks[0]);
+      if (bodyInk && grey(bodyInk) && tier(B.looks[0]) === T && !kept.some((k) => dE(k.c, bodyInk) < JND_OK)) kept.push({ hex: parts(B.looks[0])[3], c: bodyInk, why: `the ${B.name === 'Body' ? "body's" : "main text's"} grey` });
+      // only where the levels outnumber the jobs: two greys for two jobs are both kept
+      const surplus = levels.length > did.length;
+      if (!surplus) kept.splice(0, kept.length, ...levels.map((v) => ({ hex: v.hex, c: v.c, why: 'a level of its own' })));
+      if (!tokens.length) { const run = breaks(levels, did.length, (v) => v.c[0]); for (let g = 0; g <= Math.max(...run); g++) { const best = levels.filter((_, i) => run[i] === g).reduce((a, v) => (v.n > a.n ? v : a)); if (!kept.some((k) => dE(k.c, best.c) < JND_OK)) kept.push({ hex: best.hex, c: best.c, why: 'the grey most of its run is drawn in' }); } }
+      plans.set(T, { kept, said: `${levels.length} ${levels.length === 1 ? 'grey' : 'greys'} of ${family} ${BAND[T]}, where ${tokens.length ? `the page's own system has ${tokens.length} (${tokens.map((t) => `${t.name} ${t.hex}`).join(', ')})` : `${plural ? 'they do' : 'its pieces do'} ${did.length} ${did.length === 1 ? 'job' : 'jobs'} (${did.map((j) => JOBS[j]).join(', ')})`}`, n: levels.length, k: kept.length, surplus });
+    }
+    const inkOf = (x) => {
+      if (x.l.heads) return null;
+      const c = seenInk(x.l); if (!c || !grey(c)) return null;
+      const T = tier(x.l), plan = plans.get(T); if (!plan?.kept.length) return null;
+      const k = [...plan.kept].sort((a, b) => dE(a.c, c) - dE(b.c, c) || inkCount(b.hex) - inkCount(a.hex))[0];
+      if (dE(k.c, c) < JND_OK) return null;
+      // never across a line: the grey it takes, on its own ground, stays in its band
+      if (tier(x.l, contrast(k.hex, x.l.ground ?? G)) !== T) return null;
+      return { hex: k.hex, c: k.c, why: k.why, plan };
+    };
+
+    // each look: the values it takes, from a piece the page draws
+    for (const x of census) {
+      const s = sizeOf(x), w = weightOf(x), g = inkOf(x), p = parts(x.l);
+      // a look this reading judged and left where it is: kept from moving off its levels, in the parts it judged
+      if (!s && !w && !g) {
+        const inks = plans.get(tier(x.l))?.surplus && grey(seenInk(x.l) ?? [0, 1, 1]), weights = wplans.has(wkey(x.l));
+        if (sizeSurplus || inks || weights) still.set(x.l.look, { ground: x.l.ground, size: sizeSurplus, weight: weights, ink: !!inks, said: [sizeSurplus && `${px(x.l.size)} is a size`, weights && `weight ${x.l.weight} is a weight`, inks && `${p[3]} is a grey`].filter(Boolean).join(' and ') + ` its ${family} keeps` });
+        continue;
+      }
+      // the parts that move, each with how far, in noticeable steps
+      const want = [s && { j: 1, v: s.v, steps: Math.abs(Math.log(s.v / x.l.size)) / Math.log(1 + LENGTH), say: px(s.v) }, w && { j: 2, v: w.v, steps: Math.abs(w.v - x.l.weight) / WEIGHT_SAME, say: `weight ${w.v}` }, g && { j: 3, v: g.hex, steps: dE(seenInk(x.l), g.c) / JND_OK, say: g.hex }].filter(Boolean);
+      const holds = (m, t) => t.every(({ j, v }) => (j === 1 ? Math.abs(m.l.size - v) < 0.01 : j === 2 ? m.l.weight === v : parts(m.l)[3] === v));
+      const whole = (m, t) => { const q = parts(m.l), moved = new Set(t.map(({ j }) => j)); return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every((j) => moved.has(j) || (q[j] ?? '') === (p[j] ?? '')); };
+      const pick = (t) => { const c = every.filter((m) => m.l.look !== x.l.look && holds(m, t)); const marks = (m) => Number(!!m.l.inkToken) + Number(!!m.l.sizeToken) + Number(!!m.l.weightToken); return c.find((m) => whole(m, t)) ?? c.sort((a, b) => Number(b.r.kind === x.r.kind) - Number(a.r.kind === x.r.kind) || marks(b) - marks(a) || b.l.pieces - a.l.pieces)[0]; };
+      // every part a piece on the page carries together: all of them, else the most, the ones that move furthest
+      const subsets = [];
+      for (let mask = (1 << want.length) - 1; mask > 0; mask--) subsets.push(want.filter((_, i) => mask & (1 << i)));
+      subsets.sort((a, b) => b.length - a.length || b.reduce((t, x) => t + x.steps, 0) - a.reduce((t, x) => t + x.steps, 0));
+      let take = null, m = null;
+      for (const t of subsets) { m = pick(t); if (m) { take = t; break; } }
+      if (!m) { moves.push({ role: x.r.name, pieces: x.l.pieces, text: (x.l.text ?? '').slice(0, 24), from: x.l.look, main: x.r.looks[0].look, ground: x.l.ground, to: null, why: 'choice', reason: `no piece on the page is drawn at the level it would take (${want.map((x) => x.say).join(', ')}) to take it from` }); continue; }
+      const left = want.filter((x) => !take.includes(x)).map((y) => `its ${y.j === 1 ? `size stays ${px(x.l.size)}` : y.j === 2 ? `weight stays ${x.l.weight}` : `grey stays ${p[3]}`}: no piece is drawn at ${want.map((z) => z.say).join(' and ')}`);
+      const has = (j) => take.some((t) => t.j === j), full = whole(m, take), q = parts(m.l);
+      const to = full ? m.l.look : p.map((v, j) => (has(j) ? q[j] : v)).join('|');
+      const signals = [], evidence = [];
+      if (has(1)) { const k = Math.max(1, keptSizes.size); signals.push(`one of ${sizeSaid}; it takes ${s.why}, ${px(s.v)}, which ${pc(sizeCount(s.v))} have`); evidence.push(Math.log2(Math.max(1, sizes.length / k)) + (sizeTokens.has(s.v) ? WORTH : 0)); }
+      if (has(2)) { signals.push(`one of ${w.plan.said}; it takes ${w.why}, ${w.v}, which ${pc(weightCount(w.v))} have`); evidence.push(Math.log2(Math.max(1, w.plan.n / w.plan.kept.length)) + (/own/.test(w.why) ? WORTH : 0)); }
+      if (has(3)) { signals.push(`one of ${g.plan.said}; it takes ${g.why}, ${g.hex}, which ${pc(inkCount(g.hex))} have`); evidence.push(Math.log2(Math.max(1, g.plan.n / g.plan.k)) + (/own/.test(g.why) ? WORTH : 0)); }
+      signals.push(...left);
+      // drawn whole, it takes that look and its role; taking some parts, it stays a look of its own role
+      const into = full ? m.r.name : x.r.name, style = full ? m.r.looks.indexOf(m.l) : 0;
+      mine.push({ role: x.r.name, pieces: x.l.pieces, text: (x.l.text ?? '').slice(0, 24), from: x.l.look, main: x.r.looks[0].look, ground: x.l.ground, to, into, style, why: null, slip: false,
+        ...(full ? {} : { model: m.l.look, parts: take.map((t) => t.j).sort() }), signals, said: [has(1) && sizeSaid, has(2) && w.plan.said, has(3) && g.plan.said].filter(Boolean), level: { family, plural, evidence: Math.round(evidence.reduce((t, e) => t + e, 0) * 100) / 100 } });
+    }
+    // the plan, said once for the family: only the levels that fold
+    const plan = [...new Set(mine.flatMap((d) => d.said))].join('; ');
+    for (const d of mine) { d.level.plan = plan; delete d.said; }
+    moves.push(...mine);
+  }
 }

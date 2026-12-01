@@ -309,12 +309,13 @@ export function drift(d, where = () => null) {
     if (f.level) evidence = f.level.evidence;
     else if (!(f.slip || evidence >= WORTH)) continue;
     const key = f.level ? `\u0000${f.level.family}` : from.role, list = lookFolds.get(key) ?? lookFolds.set(key, []).get(key);
-    list.push({ kind: 'text', look: true, from: f.from, to: f.to, evidence: f.slip ? Math.max(evidence, WORTH) : evidence, pieces: from.n, onto: byLook.get(f.to)?.n ?? 0, text: from.text, changes: f.changes, on: f.on, plan: f.level?.plan });
+    list.push({ kind: 'text', look: true, from: f.from, to: f.to, evidence: f.slip ? Math.max(evidence, WORTH) : evidence, pieces: from.n, onto: byLook.get(f.to)?.n ?? 0, text: from.text, changes: f.changes, on: f.on, plan: f.level?.plan, plural: !!f.level?.plural });
   }
   for (const [key, folds] of lookFolds) {
     if (key.startsWith('\u0000')) {
-      const name = key.slice(1), moved = folds.reduce((t, f) => t + f.pieces, 0);
-      families.push({ name, kind: 'text', label: `${name} is drawn at more levels than its jobs need`, folds, said: `${name} is drawn at more levels than its jobs need: ${folds[0].plan}; ${folds.length} ${folds.length === 1 ? 'look' : 'looks'} (${moved} ${moved === 1 ? 'piece' : 'pieces'}) take the levels kept` });
+      // a family of several menus (links) says each menu's plan once
+      const name = key.slice(1), moved = folds.reduce((t, f) => t + f.pieces, 0), said = `${name} ${folds[0].plural ? 'are' : 'is'} drawn at more levels than ${folds[0].plural ? 'their' : 'its'} jobs need`;
+      families.push({ name, kind: 'text', label: said, folds, said: `${said}: ${[...new Set(folds.map((f) => f.plan))].join('; ')}; ${folds.length} ${folds.length === 1 ? 'look' : 'looks'} (${moved} ${moved === 1 ? 'piece' : 'pieces'}) take the levels kept` });
       all.push(...folds); continue;
     }
     const role = key, n = new Set(rows.filter((r) => r.role === role).map((r) => r.parts.join('|'))).size;

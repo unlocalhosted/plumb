@@ -37,8 +37,11 @@ import { roles, folds, jnds, rgb, contrast } from './roles.js';
 // text or a size of text for a job (`--color-muted`, `--text-caption`). A framework's own scale (Tailwind's
 // `--color-gray-500`, `--text-sm`) is the framework's, not the page's, and so is a colour named for a surface or an
 // edge (a ground, a border, a ring): those are not text. A colour is read as #rrggbb from hex, rgb() or oklch()/oklab()
-// (Ottosson's inverse matrices, the other way from roles.js's `oklab`); a size from px, rem or em.
+// (Ottosson's inverse matrices, the other way from roles.js's `oklab`); a size from px, rem or em; a weight from a
+// number (`--font-weight-label: 500`), where a weight named for how heavy it is (Tailwind's `--font-weight-medium`) is
+// the framework's.
 const SCALE = /^--(?:color-)?[a-z]+-(?:50|[1-9]00|950)$/, LIBRARY_SIZE = /^--text-(?:xs|sm|base|lg|[2-9]?xl)$/;
+const LIBRARY_WEIGHT = /^--(?:font-)?weight-(?:thin|hairline|extralight|ultralight|light|normal|regular|book|medium|semibold|demibold|bold|extrabold|ultrabold|black|heavy|\d+)$/;
 const EDGE = /border|ring|line|outline|divider|separator|shadow|(?:^|-)bg|background|surface|ground|sunken|overlay|input|fill|track|chart|scrollbar|selection|white|black|transparent|current/;
 const hex2 = (v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0');
 const gamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
@@ -54,17 +57,18 @@ function colourOf(v) {
   return `#${[4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s].map((c) => hex2(gamma(c))).join('')}`;
 }
 function declared(win, ground) {
-  const s = win.getComputedStyle(win.document.documentElement), root = parseFloat(s.fontSize) || 16, inks = [], sizes = [];
+  const s = win.getComputedStyle(win.document.documentElement), root = parseFloat(s.fontSize) || 16, inks = [], sizes = [], weights = [];
   for (let k = 0; k < s.length; k++) {
     const name = s[k]; if (!name.startsWith('--') || name.startsWith('--tw-') || name.includes('--', 2)) continue;
     const v = s.getPropertyValue(name).trim();
     if (/^--(?:text|font-size|fs)-/.test(name) && !LIBRARY_SIZE.test(name)) { const m = /^([\d.]+)(px|rem|em)$/.exec(v); if (m) sizes.push({ name, px: Number(m[1]) * (m[2] === 'px' ? 1 : root) }); continue; }
+    if (/^--(?:font-)?weight-/.test(name)) { if (!LIBRARY_WEIGHT.test(name) && /^\d{3}$/.test(v)) weights.push({ name, weight: Number(v) }); continue; }
     if (SCALE.test(name) || EDGE.test(name.slice(2))) continue;
     const hex = colourOf(v); if (!hex) continue;
     // text: a colour that stands from the page's ground at least 2:1 (ours: a ground, a tint or a hairline does not)
     if ((contrast(hex, ground) ?? 1) >= 2) inks.push({ name, hex });
   }
-  return { inks, sizes };
+  return { inks, sizes, weights };
 }
 
 const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
@@ -150,6 +154,10 @@ export function survey(win, site, { live = false } = {}) {
   const looks = unsaid(found.rows.map((r) => (r.shown ? { ...r, look: '' } : r))), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   // The roles text plays, from how it is drawn, what it does and what the markup says it is (section 24)
   const textRows = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'text' && r.role !== 'part' && r.role !== 'here' && !r.shown && !got.units[r.unit]?.turned);
+  // the menu a link sits in: the nearest element round it that holds another link or control (a nav's list, a
+  // footer's, a card's own links), so the links of one menu are judged together (roles.js `levelFolds`)
+  const PRESS = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"]', menus = new Map(), holding = new Map();
+  const menuOf = (el) => { for (let a = (el.closest?.(PRESS) ?? el).parentElement; a && a !== win.document.body; a = a.parentElement) { if (!holding.has(a)) holding.set(a, a.querySelectorAll(PRESS).length); if (holding.get(a) >= 2) { if (!menus.has(a)) menus.set(a, menus.size); return menus.get(a); } } return null; };
   const textUnits = got.units.filter((u) => u.kind === 'text'), holds = (b) => textUnits.filter((u) => u.x + u.w / 2 >= b.x && u.x + u.w / 2 <= b.x + b.w && u.y + u.h / 2 >= b.y && u.y + u.h / 2 <= b.y + b.h).length;
   const boxRows = found.rows.filter((r) => r.kind === 'box' && r.role !== 'part' && !r.shown && r.unit >= 0 && !got.units[r.unit]?.turned);
   const boxIdx = found.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'box' && r.role !== 'part' && !r.shown && r.unit >= 0 && !got.units[r.unit]?.turned);
@@ -159,7 +167,7 @@ export function survey(win, site, { live = false } = {}) {
   const roundOf = (el, u) => { for (let e = el, n = 0; e && n < 3; e = e.parentElement, n++) { const s = win.getComputedStyle(e); if (parseFloat(s.borderTopLeftRadius) >= Math.min(u.w, u.h) / 2 - 1) return true; if (n && s.overflow === 'visible') break; } return false; };
   const picRows = picUnits.map(({ u, i }) => { const el = got.els[i].el; return { i, w: u.w, h: u.h, round: roundOf(el, u), press: !!el.closest?.('a[href], button, [role="button"]') }; });
   const picLook = new Map(picRows.map((p) => [p.i, `pic|${Math.round(p.w)}x${Math.round(p.h)}|${p.round ? 'round' : ''}`]));
-  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, ground: r.ground, contrast: r.contrast, inactive: r.inactive, chosen: r.chosen, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
+  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, ground: r.ground, contrast: r.contrast, inactive: r.inactive, chosen: r.chosen, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill, menu: ['page', 'jump', 'leaves'].includes(r.role) ? menuOf(found.els[i].el) : null, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
     boxRows.map((r) => ({ look: r.look, role: r.role, field: r.field, chosen: r.chosen, choice: r.choice, inner: holds(got.units[r.unit]), words: r.words })), picRows);
   // the page's own ground: the colour behind everything, from the body or the document, white when neither paints
   // the looks drawn with one of the page's own tokens, so the tidier sheet keeps the levels the page declares
@@ -167,14 +175,15 @@ export function survey(win, site, { live = false } = {}) {
   const ground = (() => { for (const el of [win.document.body, win.document.documentElement]) { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(win.getComputedStyle(el).backgroundColor); if (m && (m[4] == null || Number(m[4]) >= 0.5)) return `#${[m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('')}`; } return '#ffffff'; })();
   const system = declared(win, ground);
   for (const r of played.roles) for (const l of r.kind === 'box' || r.kind === 'picture' ? [] : r.looks ?? []) {
-    const p = (l.look ?? '').split('|'), ink = system.inks.find((t) => (jnds(p[3], t.hex, l.ground ?? ground) ?? Infinity) < 1), size = system.sizes.find((t) => Math.abs(t.px - l.size) < 0.01);
-    if (ink) l.inkToken = ink.name; if (size) l.sizeToken = size.name;
+    const p = (l.look ?? '').split('|'), ink = system.inks.find((t) => (jnds(p[3], t.hex, l.ground ?? ground) ?? Infinity) < 1), size = system.sizes.find((t) => Math.abs(t.px - l.size) < 0.01), weight = system.weights.find((t) => t.weight === l.weight);
+    if (ink) l.inkToken = ink.name; if (size) l.sizeToken = size.name; if (weight) l.weightToken = weight.name;
   }
   // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
   // the CSS property, its value now and in the style it would take, and the rule that writes it now (code.js).
   // A fold of boxes changes only the parts roles.js names (`parts`: 1 fill, 2 outline colour, 3 corner); a box's
   // shadow, and whether it is filled or outlined, are never changed by one. A fold of text that takes some parts of a
-  // look the page draws nowhere whole (roles.js `levelFolds`) changes only those `parts`, read off its `model`.
+  // look the page draws nowhere whole (roles.js `levelFolds`) changes only those `parts` (1 size, 2 weight, 3 colour),
+  // read off its `model`.
   const tidy = folds(played.roles).filter((f) => f.to).map((f) => {
     const rows = f.kind === 'box' ? boxIdx : textRows, at = (look) => rows.find(({ r }) => r.look === look), mine = at(f.from), theirs = at(f.model ?? f.to); if (!mine || !theirs) return null;
     const el = found.els[mine.i].el, model = found.els[theirs.i].el, a = win.getComputedStyle(el), b = win.getComputedStyle(model);
