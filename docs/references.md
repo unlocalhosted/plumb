@@ -695,3 +695,30 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: colours under 0.02 apart merge into one palette colour and one token; looks that differ by less
   fold as slips; the empirical check compares token and page colours the same way.
 - Used in: `overlay/src/shape/roles.js` (`JND_OK`), `bench/judged/empirical.mjs`, [journey entry 231](journey.md#231-the-rest-of-the-shape-engine-built-in-five-pieces-at-once-and-tried-on-real-pages-2026-12-01).
+
+## 2026-12-01 · Kubovy, Holcombe and Wagemans, the pure distance law (found by us)
+- What: M. Kubovy, A. O. Holcombe, J. Wagemans, "On the lawfulness of grouping by proximity", Cognitive Psychology 35,
+  1998, 71–98. Read: the full text. The odds of the farther grouping against the nearer fall as e^(−α(v/a−1)), with
+  α = 6.6 given as a representative slope.
+- Why: the published odds behind "a gap 1.5 times its neighbours is a break".
+- What it changed: 27 to 1 at a ratio of 1.5 in the grouping and, as continuous evidence, for a heading nearer what is
+  above it (the two had used 19:1 and 10:1).
+- Used in: `overlay/src/shape/group.js`, `overlay/src/shape/story.js`, [journey entry 233](journey.md#233-entry-232s-weak-spots-picked-up-2026-12-01).
+
+## 2026-12-01 · Bäuerle, Brath and El-Assady, typographic encodings (found by us)
+- What: A. Bäuerle, R. Brath, M. El-Assady, "How Effective are Uni- and Multivariate Typographic Encodings?", EuroVis
+  2022 short papers. Read: the paper. Weight steps of 70 were error-prone at every size; 100 was told apart at 28px;
+  four levels across the range are advised under 20px.
+- Why: a measured step for when two font weights are two levels.
+- What it changed: weights under 100 apart are one level; under 20px a fold never moves a weight 300 or more (using a
+  sorting task's steps for page text is our reading).
+- Used in: `overlay/src/shape/roles.js`, [journey entry 233](journey.md#233-entry-232s-weak-spots-picked-up-2026-12-01).
+
+## 2026-12-01 · Material 3 chips and symbols, Tailwind v4 theme (found by us)
+- What: Material 3's AssistChipTokens (androidx Compose source, read) and type scale (Flutter API docs, read); Google's
+  Material Symbols guide (optical sizes 20 to 48dp); tailwindcss v4 `theme.css` (its grey and type scales, read).
+- Why: what makers of design systems actually ship for a chip's height, an icon's size, a grey's chroma and the steps
+  between small type sizes.
+- What it changed: a chip is a fill under two of its own line heights; an icon is up to three times the body; a grey is
+  OKLab chroma under 0.05; a level fold never moves a size more than 1.2 times.
+- Used in: `overlay/src/shape/read.js`, `overlay/src/shape/roles.js`, `overlay/src/shape/story.js`, [journey entry 233](journey.md#233-entry-232s-weak-spots-picked-up-2026-12-01).

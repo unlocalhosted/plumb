@@ -8944,15 +8944,53 @@ into its own browser. Your app isn't changed.", then the findings.
     tests already known.
 - **Media hooks:** the messy tasks list before and after the level folds; F open in the installed overlay.
 
+### 233. Entry 232's weak spots picked up (2026-12-01)
+
+- **The itch:** the owner pasted entry 232's weak spots and wrote "lets pick up". Weights were not judged as levels; links
+  and controls were left out of the level folds; a line drawing several looks could not be written; a current item
+  shown by colour alone was called drift; and many of the engine's numbers were our own.
+- **How we found it:** entry 232's open gaps; a search for every constant marked "ours" (27 of them,
+  `docs/research/thresholds.md`, working notes).
+- **The system behind it:** the level folds only knew sizes and greys of plain text; the writer only edited a class
+  written on the tag itself; a current item was known only by a box or an aria mark; constants had been picked when
+  each reading was built and never gone back to.
+- **What we tried, what we chose and why:**
+  - Weights fold as levels within a job and a size; plain, bolder and lighter never merge. The step is from Bäuerle,
+    Brath and El-Assady (EuroVis 2022, read): under 100 apart is one level, and under 20px a fold never moves a
+    weight 300 or more. Links fold within their own menu, controls by how their words are carried (bare, outlined, on
+    a fill); the current item, underline, hue and chip text are kept.
+  - The writer reads the class expression (never running the project's code) and follows it into ternaries, object
+    and array lookups (also imported), `cn`/`clsx` joiners, `cva`/`tv` recipes, and props to every call site. It
+    writes only when every element drawn from that text asks the same change, and names the element that blocked it
+    otherwise.
+  - In a row of three or more alike items, one that differs only in colour or weight is the current item when the
+    odd one moves from page to page; on one page, the copy that links to the page you are on is never drift.
+  - From the thresholds research, applied: grouping odds of 27 to 1 at a gap ratio of 1.5 (Kubovy, Holcombe and
+    Wagemans 1998, read in full; two files had used 19:1 and 10:1); one grey threshold, OKLab chroma under 0.05
+    (Tailwind v4's own greys; one file had called gray-600 a hue); two fills apart by one OKLab JND; a chip as a fill
+    under two of its own line heights holding no other words (Material 3's assist chip); an icon up to three times the
+    body (Material Symbols), an avatar checked first. Reading saved sites after the batch found two folds a designer
+    would refuse (14.5px links toward 8.12px; a 4.7:1 counter toward a 10:1 near-black); a fold now never moves a size
+    further than 1.2 times (the widest neighbouring step in Tailwind's and Material 3's small sizes) and never crosses
+    WCAG's 7:1 line.
+- **The fix and the proof:** on a planted copy of the messy dashboard, nav links in three greys, buttons at 13, 13.5
+  and 14px and a too-heavy title fold and are written, the after picture one size and one weight with the hierarchy
+  intact; the real messy page and crafting-ui decide as before apart from the 7:1 line (messy folds 10, from 13). On
+  a five-case fixture the writer writes an imported map, a ternary, a `cn` variant and a cva variant, and leaves a
+  shared base alone, saying which element it would also change; the messy badges are refused with the element that blocks them. A five-page site's false drift on its
+  current link is gone and its planted drifts are named. The six shape test files pass on vm-agent, 33 of 33.
+- **Media hooks:** the planted messy copy before and after the write; the thresholds table.
+
 ## Open gaps
 
-- From the vision run, after [entry 232](#232-the-vision-runs-open-items-fixed-and-the-suite-run-once-2026-12-01):
-  weights are not judged as levels; links and controls are left out of the level folds; one line that draws several
-  looks (the messy page's priority badges) is not written; a token the page never draws cannot be a fold's target;
-  only one picked item per component is set aside, and a current state shown by colour alone is still compared; the
-  "halfway across the space" limit for grid cells and several other thresholds are ours, named in the code. The
-  suite's failures outside the shape engine wait for the session changing those files (install `--yes`, the
-  blueprint after a reverted edit, a summary's wording, `--help` since the rename, a Next timing check, the dock).
+- From the vision run, after [entry 233](#233-entry-232s-weak-spots-picked-up-2026-12-01): a link to the current
+  section (/docs/ on /docs/guide) is not the current item, since marking it as one would drop it from the reading; a
+  value handed down from a wrapper is added to the piece, not changed on the wrapper; labels that come from data
+  cannot be told apart at call sites; function results and spreads are not followed. Of the 27 numbers marked ours,
+  the sourced ones are applied; still ours: when a look counts as a style (the chance test the type scale uses would
+  replace it), the even prior odds for a slip (the page's own base rate would), words a sentence needs, and a few
+  page-size limits (docs/research/thresholds.md). The suite's failures outside the shape engine wait for the session
+  changing those files.
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -12216,6 +12254,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Font weights, nav links and button text fold as levels; `plumber shape --write` writes a class where it is
+  defined (a lookup, a ternary, a `cn` call, a cva variant, a prop), only when every element drawn from it asks the
+  same change; a current nav item shown by colour alone is not drift; grouping, greys, chips and icons now rest on
+  published values. [Entry 233](#233-entry-232s-weak-spots-picked-up-2026-12-01)
 - On a big app the dock no longer re-reads the whole project on every page load: Twenty's first visit reads the page
   with Blueprint in 16.5 s instead of about a minute, and later page loads get the setup list in milliseconds.
   [Entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)
