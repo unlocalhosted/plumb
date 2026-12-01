@@ -83,8 +83,9 @@ reserved.)
 - **A read on a big page still waits on round trips (2026-12-01).** Class and index questions now go in batches and
   the page's code is asked once at a time (journey entry 216): Twenty's people page reads in 19 s, not 26 s, with
   13.5 s of it waiting. Each element still asks in steps (where its stamp points, what's written there, its
-  classes), so a read is many small batches (37 on cal.com). Next: one question per element that answers all of
-  it, as the page request does for stamped elements (`PLUMBER_TIME=1` logs each batch's contents as `time batch`).
+  classes), so a read is many small batches (37 on cal.com). One question per element was built and measured on
+  2026-12-01 and changed nothing (journey entry 217): Twenty's people page reads 10,941 library-drawn elements one
+  by one to show 921. Next: read what a library drew once per use of its component in your code, not per element.
 - **The dock asks for readiness on every page load (2026-11-30).** Its answer needs the whole-app report and runs on
   the dev server's own thread: on Twenty one took 165 s, every other question waited behind it, and the dev server's
   memory climbed to 4.7 GB. Page checks skip it; a person's own browser still asks. Ask it once the whole-app report

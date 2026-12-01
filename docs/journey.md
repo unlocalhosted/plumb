@@ -9450,6 +9450,32 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   moments, so a read is still many small batches: 37 on cal.com.
 - **Media hooks:** the server's question log before and after, 65 single class questions against none.
 
+### 217. One question per element did not make reads faster (2026-12-01)
+
+- **The itch:** after the batching in entry 216, an element that the page request can't settle still asked in steps.
+  The owner: "do the one question per element now".
+- **How we found where the time goes:** timing marks on each element read by itself, split into finding where it's
+  written and reading the code there. Every one of them is an element a library drew, with no stamp. cal.com's
+  event setup page has 291. Twenty's people page has 10,941, mostly table cells, and only 921 end up with
+  something to show. On cal.com, finding an element took 870 ms on average and reading its code 685 ms; on Twenty,
+  42 ms and 51 ms.
+- **What we built:** a batched server question that answers an element's code and, when the code declares no
+  classes, the trace of the classes it renders, in one go. Separately, on a page check the overlay keeps each
+  module's current version for the whole read; before, every element of a Next page asked it again first.
+- **The proof, and why the first part went:** the combined question changed nothing. Twenty's warm read was 19.1 s
+  against 18.9 s, cal.com's code reading still about 700 ms an element. Almost every element there declares
+  its classes on its own line, so it was already one question. Twenty's answers were already cached on the page.
+  What an element waits for on the Next app is its turn in the server, which answers batches one at a time. On Twenty
+  it is the count: ten thousand elements each walk React's tree to land on a small number of lines. The
+  combined question was taken out, with the per-element marks (22,000 entries a read would pile up in a person's
+  browser). Kept: the module versions held for the read, which cut finding an element on cal.com from 870 ms to
+  660-690 ms, and the read to 4.9-5.4 s from 5.4-6.1 s, with the same findings (52, and 50 once, as before this
+  change).
+- **What would help instead:** read what a library drew once per place in your code, not once per element. Every
+  element under one use of a library component answers with that use, so Twenty's 10,941 reads would become a few
+  hundred.
+- **Media hooks:** the two numbers side by side, 10,941 elements read and 921 shown.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11599,9 +11625,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
   on a loaded one.
 - **A read on a big page still waits on round trips** (2026-12-01): Twenty's people page reads in 19 s, 13.5 of them
-  waiting for answers. Class and index questions now go in batches, but each element still asks in steps, so a read
-  is many small batches. One question per element, answered whole as the page request is, is the next step
-  ([entry 216](#216-a-pages-questions-go-together-2026-12-01)).
+  waiting for answers. One question per element was built and changed nothing: the time is ten thousand
+  library-drawn elements each read on their own. Reading them once per place in the code is the next step
+  ([entry 217](#217-one-question-per-element-did-not-make-reads-faster-2026-12-01)).
 - **The dock asks for readiness on every page load** (2026-11-30): its answer needs the whole-app report, which held
   every other question for up to 165 s on Twenty and lifted the dev server's memory. Page checks skip it now; a
   person's own browser does not.

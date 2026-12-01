@@ -17,11 +17,19 @@ import { STAMP_ATTRIBUTE, STAMPED, stampOf, parseStamp, sameStamp, stampNames } 
 // saves. Only new Error evidence checks its current source version; retained
 // Errors keep their old mapping. A save changes one module key, never the store.
 const nextModules = new Map();
+const snapshots = new Map();
 async function mappedFrame(url, line, column, options = {}) {
   let identity;
   try { const at = new URL(url); identity = at.pathname.startsWith('/_next/static/chunks/') && at.searchParams.has('id'); } catch {}
   let module = identity ? nextModules.get(url) : null;
-  const snapshot = source => request('resolve', { source, snapshot: '1' }, { explain: true, batch: true });
+  // a module's current version: on a page check, which edits nothing, asked once per module for the read (every
+  // element of a Next page asked it again, one round trip before each of its own questions)
+  const snapshot = source => {
+    if (!globalThis.__plumbCheck) return request('resolve', { source, snapshot: '1' }, { explain: true, batch: true });
+    let answer = snapshots.get(source);
+    if (!answer) { answer = request('resolve', { source, snapshot: '1' }, { explain: true, batch: true }); snapshots.set(source, answer); answer.catch(() => snapshots.delete(source)); }
+    return answer;
+  };
   if (module) {
     const current = await snapshot(module.source);
     if (current?.hash && current.hash !== module.hash) {
