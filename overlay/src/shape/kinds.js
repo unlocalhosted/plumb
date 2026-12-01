@@ -381,7 +381,7 @@ export function say(t, recs, names, noun = copyName(recs, names)) {
   const rec = recs[t.copy];
   if (t.what === 'gap') {
     const [head, pair] = [t.part.includes('.') ? t.part.slice(0, t.part.lastIndexOf('.') + 1) : '', t.part.split('.').pop()], [a, b] = pair.split('|');
-    return `${who} has ${px} ${t.by > 0 ? 'more' : 'less'} space between its ${partName(rec, head + a, names)} and its ${partName(rec, head + b, names)} than ${others} (${t.shared}px)`;
+    return `${who} has ${px} ${t.by > 0 ? 'more' : 'less'} space between ${between(partName(rec, head + a, names), partName(rec, head + b, names))} than ${others} (${t.shared}px)`;
   }
   const part = partName(rec, t.part, names);
   if (t.what === 'look') return `${who}'s ${part} is drawn ${lookWords(t.shared, t.by)}`;
@@ -592,6 +592,8 @@ export function across(pages) {
   return { kinds, drift: kept };
 }
 const near2 = (a, b) => a && b && Math.abs(a.x - b.x) <= SAME && Math.abs(a.y - b.y) <= SAME && Math.abs(a.w - b.w) <= SAME && Math.abs(a.h - b.h) <= SAME;
+// two parts named alike are said once: "its two labels", never "its label and its label"
+const between = (a, b) => (a === b ? `its two ${/s$/.test(a) ? a : `${a}s`}` : `its ${a} and its ${b}`);
 function gapNames(rec, path, names) { const head = path.includes('.') ? path.slice(0, path.lastIndexOf('.') + 1) : '', [a, b] = path.split('.').pop().split('|'); return [partName(rec, head + a, names), partName(rec, head + b, names)]; }
 
 // a component named by where it sits on every page that has it: at the top, at the foot, or by how it is built
@@ -746,7 +748,7 @@ export function siteLines(found, path = (a) => a, cut = (t) => t) {
     let text;
     if (d.what === 'extra') text = `${named(k)} has a ${d.thing} more ${on}${d.words ? ` ("${cut(d.words, 30)}")` : ''} than on ${others}`;
     else if (d.what === 'missing') text = `${named(k)} lacks a ${d.thing} ${on}${d.words ? ` (the others have "${cut(d.words, 30)}")` : ''} that ${others} have`;
-    else if (d.what === 'gap') text = `${named(k)} has ${Math.abs(d.by)}px ${d.by > 0 ? 'more' : 'less'} space between its ${d.gapNames[0]} and its ${d.gapNames[1]} ${on} than on ${others} (${d.shared}px)`;
+    else if (d.what === 'gap') text = `${named(k)} has ${Math.abs(d.by)}px ${d.by > 0 ? 'more' : 'less'} space between ${between(d.gapNames[0], d.gapNames[1])} ${on} than on ${others} (${d.shared}px)`;
     else if (d.what === 'box') text = `${boxWords(d.box, `${named(k)}${d.partName ? `'s ${d.partName}` : ''} ${on}`, d.of).replace(/the other (\w+)( |:|$)/, `the other $1 pages$2`)}`;
     else if (d.what === 'look') text = `${named(k)}: its ${d.partName}${d.words ? ` "${cut(d.words, 24)}"` : ''} is drawn ${lookWords(d.shared, d.by)} ${on}`;
     else { const W = { down: ['sits', 'lower', 'higher'], in: ['starts', 'further right', 'further left'], wide: ['is', 'wider', 'narrower'], tall: ['is', 'taller', 'shorter'] }[d.what]; text = `${named(k)}: its ${d.partName} ${W[0]} ${Math.abs(d.by)}px ${d.by > 0 ? W[1] : W[2]} ${on} than on ${d.of >= d.pages - 1 ? others : `${count(d.of)} of the other ${count(d.pages - 1)} pages`}`; }
