@@ -24,7 +24,11 @@
  *  view.contrast()    text under the contrast WCAG 1.4.3 asks, ringed (section 41)
  *  view.spaces()      elements whose code writes a space off the page's spacing step, ringed (section 41)
  *  view.roles()       every piece of text outlined in its role's hue, with a legend (section 42)
- *  Keys while open: → and ← step, Enter presses, T tidies, E shows the eye, C contrast, L larger text, N a phone's width, Esc closes. A miss that is off the
+ *  view.first()       what to fix first (story.js), one finding at a time: lit, its change played, said in the bar
+ *  view.write()       the tidy written into the code by the command; view.undo() takes it back
+ *  Keys while open: → and ← step, Enter presses, F what to fix first, T tidies, E shows the eye, C contrast, L larger
+ *  text, N a phone's width, Esc closes. In tidy and fix first, W writes the tidy into the code (the command lends
+ *  `__plumberWrite`); once written, U takes it back. A miss that is off the
  *  screen is gone to first.
  *  Pointing at any piece of text shows the role it plays (Heading 2, Body, Link) and outlines the pieces drawn alike.
  *
@@ -37,6 +41,7 @@
 import { survey } from './survey.js';
 import { slip } from './chance.js';
 import { folds } from './roles.js';
+import { story, drift } from './story.js';
 import { Scope } from '../scope.js';
 import { LANGUAGE_CSS } from '../language.js';
 import { BEAT, SPRING } from '../motion-beats.js';
@@ -49,31 +54,51 @@ export const SHAPE_VIEW = {
   token: '#run',
   initial: 'off',
   states: {
-    off:     { on: { open: 'resting' }, ignores: ['close', 'press', 'step', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles'] },
+    off:       { on: { open: 'resting' }, ignores: ['rested', 'close', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // waiting for the page to come to rest: a page read while it fades in is read wrong
-    resting: { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles'] },
-    shown:   { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', roles: 'roled', close: 'off' }, ignores: ['open', 'rested', 'changed'] },
-    moved:   { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles'] },
+    resting:   { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    shown:     { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', roles: 'roled', first: 'first', close: 'off' }, ignores: ['open', 'rested', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    moved:     { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // every piece of text outlined in the hue of the role it plays, with a legend (section 42)
-    roled:   { on: { roles: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces'] },
+    roled:     { on: { roles: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the elements whose code writes a space off the page's own spacing step, ringed (section 41)
-    spaced:  { on: { spaces: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'roles'] },
+    spaced:    { on: { spaces: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the text drawn fainter than WCAG 1.4.3 asks, ringed where it is (section 41)
-    faint:   { on: { faint: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'spaces', 'roles'] },
+    faint:     { on: { faint: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the page drawn with the tidier sheet (section 34): every look drawn once or twice takes the style of its role
-    // it is nearest to, as a preview
-    tidied:  { on: { tidy: 'shown', eye: 'eyed', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles'] },
+    // it is nearest to, as a preview. W writes it into the code
+    tidied:    { on: { tidy: 'shown', eye: 'eyed', first: 'first', write: 'writing', undo: 'undoing', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'wrote', 'failed', 'undone', 'settled'] },
+    // what to fix first (story.js): one finding at a time, lit on the page with its change played as a preview;
+    // → and ← walk the list, Enter puts the change back and plays it again, W writes the tidy into the code
+    first:     { on: { first: 'shown', step: 'first', press: 'first', tidy: 'tidied', write: 'writing', undo: 'undoing', close: 'off' }, ignores: ['open', 'rested', 'reread', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'wrote', 'failed', 'undone', 'settled'] },
     // where the eye goes on the first screen, numbered, and the page's main action (section 34)
-    eyed:    { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles'] },
+    eyed:      { on: { eye: 'shown', tidy: 'tidied', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the browser's own text size set larger, as a person can set it (section 36): waiting for the page to take it,
     // then the headings that no longer read as headings ringed
-    growing: { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles'] },
-    larger:  { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed', 'faint', 'spaces', 'roles'] },
+    growing:   { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    larger:    { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
     // the window as wide as a phone (section 36): the page read again there, its lines and misses drawn
-    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles'] },
-    narrow:  { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed', 'faint', 'spaces', 'roles'] },
+    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    narrow:    { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    // the tidy being written into the code by the command (src/shape-write.ts), through the function it lends
+    writing:   { flight: 'write', on: { wrote: 'written', failed: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'undo', 'undone', 'settled'] },
+    // written: the bar says what was and was not; once the dev server's update has landed the page is read again
+    // and what changed is outlined. U takes it back
+    written:   { on: { settled: 'written', undo: 'undoing', tidy: 'tidied', first: 'first', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'write', 'wrote', 'failed', 'undone'] },
+    // the write being taken back, as plumber fix --undo does (src/cli-apply.ts)
+    undoing:   { flight: 'undo', on: { undone: 'shown', failed: 'written', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'settled'] },
   },
-  flights: { rest: { ifLeft: 'drop' }, grow: { ifLeft: 'drop' }, shrink: { ifLeft: 'drop' } },
+  flights: {
+    rest: { ifLeft: 'drop' }, grow: { ifLeft: 'drop' }, shrink: { ifLeft: 'drop' },
+    // closed while the command writes: the write still lands, and the command says it in the terminal with its undo
+    write: { ifLeft: 'drop' },
+    undo: { ifLeft: 'drop' },
+  },
+  promises: {
+    writeTaken: { answered: 'write', why: 'a write that came back is always said in the bar, with what was and was not written' },
+    undoTaken: { answered: 'undo', why: 'a take-back that came back is always said in the bar' },
+    writingEnds: { settles: ['writing', 'undoing'], why: 'the bar never stays on "Writing" once the command has answered' },
+  },
 };
 
 const LEAST = 3; // a line fewer than three things keep is two things that happen to agree (the engine's own number)
@@ -110,7 +135,7 @@ const CSS = `
      bar sits, in its card. Its line says what is happening; each mode is an Action with its key; Close Esc at the end.
      It grows upward (.open) for what a mode lists. Nothing else of the view is placed at the foot. */
   .hud { position: absolute; left: 0; top: 0; pointer-events: none; }
-  .bar { position: fixed; left: 50%; bottom: 72px; translate: -50% 0; max-width: calc(100vw - 32px); box-sizing: border-box; pointer-events: auto;
+  .bar { position: fixed; left: 50%; bottom: var(--lift, 72px); translate: -50% 0; max-width: min(720px, calc(100vw - 32px)); box-sizing: border-box; pointer-events: auto;
     background: var(--pl-paper); border-radius: 25px; box-shadow: var(--pl-shadow-card); color: var(--pl-ink); font: 13px/1.35 var(--pl-sans, system-ui), sans-serif;
     transition: border-radius ${BEAT.out}ms; }
   .bar .line { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 8px 0 18px; }
@@ -118,22 +143,59 @@ const CSS = `
   .bar .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pl-sky); }
   .bar .dot[data-hue="coral"] { background: var(--pl-coral); } .bar .dot[data-hue="mint"] { background: var(--pl-mint); }
   .bar .dot[data-hue="butter"] { background: var(--pl-butter-line); }
-  .bar .head { font: 600 13.5px/1.3 var(--pl-sans); color: var(--pl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
-  .bar .modes { display: flex; gap: 4px; flex: none; }
+  .bar .head { font: 600 13.5px/1.3 var(--pl-sans); color: var(--pl-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 62ch; }
+  .bar .modes { display: flex; gap: 2px; flex: none; }
   .bar .pl-act { height: 30px; padding: 0 9px; font-size: 12.5px; }
+  /* Each mode is its key: a row of key caps, the name said in the line on pointing (feedback before the click), and
+     the mode that is on wears its name. Named in full, nine modes made the bar wider than 720px. */
+  .bar .key { min-width: 30px; padding: 0 4px; justify-content: center; gap: 6px; }
+  .bar .key > span { display: none; }
+  .bar .key[aria-pressed="true"] { padding: 0 6px 0 10px; } .bar .key[aria-pressed="true"] > span { display: inline; }
+  .bar .key.quiet { background: none; box-shadow: none; }
+  .bar .key.quiet:hover { background: var(--pl-bg-surface-hover); }
+  .bar .key kbd { min-width: 22px; height: 22px; margin: 0; }
+  .bar .key.quiet kbd { color: var(--pl-ink-2); }
+  /* short of room, the mode that is on gives up its name before the line gives up words: the line says what it shows */
+  .bar.tight .key[aria-pressed="true"] { padding: 0 4px; } .bar.tight .key[aria-pressed="true"] > span { display: none; }
+  @media (pointer: coarse) { .bar .key > span { display: inline; } }
   /* on: the action's own pink, not the paper the design system's pressed state settles to */
   .bar .pl-act[aria-pressed="true"]:not(.quiet) { background: var(--pl-action-soft); color: var(--pl-on-action); box-shadow: none; }
+  /* the one thing to do in a mode (Write, Take back): the pink action, there only while it can be done */
+  .bar .do[hidden] { display: none; }
   .bar .open { display: none; flex-wrap: wrap; gap: 6px; padding: 14px 18px 0; max-width: 640px; }
   .bar[data-open] { border-radius: 20px; } .bar[data-open] .open { display: flex; }
-  .bar .open .pl-pill { position: static; opacity: 1; }
-  @media (max-width: 760px) { .bar .modes .pl-act span { display: none; } }
+  .bar .open .pl-pill { position: static; opacity: 1; transition: background-color ${BEAT.out}ms, color ${BEAT.out}ms; }
+  .bar .open .title { flex-basis: 100%; font: 600 14px/1.35 var(--pl-sans); color: var(--pl-ink); text-wrap: pretty; }
+  .bar .open .note { flex-basis: 100%; font: 12.5px/1.4 var(--pl-sans); color: var(--pl-ink-2); }
+  .bar .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pl-ink) 22%, transparent); }
+  /* a phone's width: the line on top, the keys in a row under it */
+  @media (max-width: 600px) {
+    .bar { width: calc(100vw - 32px); }
+    .bar .key[aria-pressed="true"] { padding: 0 4px; } .bar .key[aria-pressed="true"] > span { display: none; }
+    .bar .line { flex-wrap: wrap; height: auto; row-gap: 4px; padding: 10px 8px 8px 16px; }
+    .bar .status { flex-basis: 100%; } .bar .head { max-width: none; } .bar .modes { flex: 1 1 auto; flex-wrap: wrap; }
+  }
+  /* written: what the dev server's update changed, outlined in mint (done, saved) */
+  .done { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1.5px var(--pl-mint), 0 0 0 2.5px var(--pl-halo); }
   .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.role)) { display: none; }
-  .fold, .left, .stop, .act { animation: come ${BEAT.in}ms ease-out both; }
+  .fold, .left, .stop, .act, .done { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln, .fold, .left, .stop, .act { animation: none; } .own, .ring, .pl-pill { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln, .fold, .left, .stop, .act, .done { animation: none; } .own, .ring, .pl-pill { transition: none; } }
 `;
 const px = (v) => `${Math.round(v * 10) / 10}px`;
+// each mode's name and what it shows, said in the bar's line when its key is pointed at (feedback before the click)
+const MODE_WORDS = {
+  first: ['Fix first', 'what to fix first, one at a time, with its change played'],
+  tidy: ['Tidy', 'the page drawn with fewer styles, as a preview'],
+  roles: ['Roles', 'every piece of text outlined in the colour of its role'],
+  eye: ['Eye', 'where the eye goes first on this screen'],
+  contrast: ['Contrast', 'text fainter than WCAG 1.4.3 asks'],
+  spaces: ['Spaces', 'spaces written off the page\'s own step'],
+  larger: ['Larger text', 'the page with the browser\'s text set to 24px'],
+  narrow: ['Phone', 'the page at a phone\'s width'],
+  close: ['Close', 'puts the page back as it was'],
+};
 // A line along a left or right edge is drawn just outside it, so the hairline and its halo never sit on the first
 // or last letter: two pixels to the left of a left edge, two to the right of a right one. A middle is where it is.
 const OUT = { start: -2, middle: 0, end: 1, 'left edge': -2, 'right edge': 1, top: -2, bottom: 1 };
@@ -166,6 +228,13 @@ class ShapeView {
   #moves = 0;   // scrolls, resizes and changes to the page so far: only the last of a burst reads the page again
   #count = 0;   // how many elements the page had when it was last read
   #onClose = null; // who opened the view, told when it closes (the overlay brings its dock back)
+  #found = [];  // what to fix first (story.js `first`), each with its family of folds when it is one (story.js `drift`)
+  #fx = 0;      // the finding lit
+  #piece = null; // the lit finding's pieces on the page and the declarations that preview its change
+  #story = null; // the page as one description, as last ranked
+  #said = ['', 'sky']; // what the bar's line says, put back after pointing at a key
+  #wrote = null; // the last write: { edits, files, skipped, id }
+  #before = null; // the page's looks just before a write: each piece's look, to outline what the update changed
   constructor(win, tokensCss, eye = null, onClose = null) { this.#win = win; this.#tokens = tokensCss; this.#eye = eye; this.#onClose = onClose; }
 
   /** Read the page and draw it, once it has come to rest. Resolves with what was found, as plain data. */
@@ -250,6 +319,14 @@ class ShapeView {
 
   /** The next (+1) or the last (-1) miss, by what it weighs. A preview in play is put back first. */
   step(by = 1) {
+    // in what to fix first, the arrows walk its list: the change in play is put back, the next finding lit and played
+    if (this.#phase === 'first') {
+      if (!this.#found.length || !this.#send('step')) return this.current;
+      this.#fresh(); this.#restore();
+      this.#fx = (this.#fx + by + this.#found.length) % this.#found.length;
+      this.#showFinding();
+      return this.current;
+    }
     if (!this.#misses.length || !this.#send('step')) return this.current;
     this.#fresh();
     this.#restore();
@@ -262,6 +339,14 @@ class ShapeView {
 
   /** Play the lit miss's fix as a preview, or put it back. */
   press() {
+    // in what to fix first, Enter puts the lit finding's change back, and again plays it
+    if (this.#phase === 'first') {
+      if (!this.#piece || !this.#send('press')) return this.current;
+      this.#fresh();
+      if (this.#undo) { this.#restore(true, false); this.#mark(false); } else this.#playFinding();
+      this.#arm();
+      return this.current;
+    }
     const m = this.#misses[this.#at]; if (!m) return this.current;
     // only an edge and a size have a fix to play. For a look, whether the look is wrong or the deed is, the reading
     // cannot say
@@ -274,6 +359,271 @@ class ShapeView {
     // going back relights the same miss, which listens again by itself
     if (was === 'shown') { this.#move(m); this.#arm(); } else this.#restore(true);
     return this.current;
+  }
+
+  /** What to fix first (story.js): the ranked findings one at a time, each lit on the page with its change played
+   *  as a preview; → and ← walk them. Again, to put it away. */
+  first() {
+    if (!this.#send('first')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    if (this.#phase !== 'first') { this.#light(); return; }
+    this.#found = this.#rank(); this.#fx = 0;
+    this.#showFinding();
+  }
+
+  // the findings in the order to fix them, each with its family of folds when it is the page's drift
+  #rank() {
+    const d = this.#last; if (!d) return [];
+    let s = null, D = null;
+    try { s = story({ ...d, eye: this.#eye, tall: this.#win.innerHeight }); } catch { s = null; }
+    try { D = drift(d); } catch { D = null; }
+    this.#story = s;
+    const fams = new Map((D?.families ?? []).map((f) => [f.name, f]));
+    return (s?.first ?? []).map((f) => ({ ...f, fam: f.family ? fams.get(f.family) ?? null : null }));
+  }
+
+  // The lit finding's pieces on the page and the declarations that preview its change. A family: every piece drawn
+  // with the value or look that folds, and the value it folds into. One element: the miss read on it (an edge or a
+  // size), moved as Enter moves it in the walk of misses; another kind is lit and its change said, not played.
+  #piecesOf(f) {
+    const out = { els: [], sets: [], miss: null }, texts = [...this.#roles.values()], add = (el, prop, value) => { if (!out.els.includes(el)) out.els.push(el); if (prop && value) out.sets.push([el, prop, value]); };
+    if (f.fam) {
+      for (const fold of f.fam.folds) {
+        if (fold.look) { for (const x of texts) if (x.look === fold.from) { add(x.el); for (const c of fold.changes ?? []) add(x.el, c.property, c.to); } continue; }
+        if (fold.kind === 'text') {
+          const prop = { 1: 'font-size', 2: 'font-weight', 3: 'color' }[fold.j];
+          for (const x of texts) if (x.look?.split('|')[fold.j] === fold.from) { add(x.el, prop, fold.to); if (prop === 'color') add(x.el, '-webkit-text-fill-color', fold.to); }
+          continue;
+        }
+        for (const el of this.#boxesWith(fold.j, fold.from)) {
+          if (fold.j === 1) add(el, 'background-color', fold.to);
+          else if (fold.j === 3) add(el, 'border-radius', `${parseFloat(fold.to)}px`);
+          else { const [w, c] = String(fold.to).split(' '); add(el, 'border-color', c); add(el, 'border-width', w); }
+        }
+      }
+      return out;
+    }
+    const near = (a, b) => a && b && Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) >= 0.6 * Math.min(Math.max(1, a.w * a.h), Math.max(1, b.w * b.h));
+    out.miss = this.#misses.find((m) => (m.kind === 'edge' || m.kind === 'size') && near(m.at, f.at)) ?? null;
+    // the thing itself, not the element its fix is declared on (often the box round it)
+    if (out.miss) out.els = out.miss.els?.length ? [...out.miss.els] : [out.miss.code?.el].filter(Boolean);
+    return out;
+  }
+
+  // The boxes drawn with one value of a palette, read as the page reader reads them (read.js): a fill (opaque), an
+  // outline ("1px #rrggbb"), a corner (whole px). Only boxes drawn at all: a fill, an outline or a shadow.
+  #boxesWith(j, value) {
+    const win = this.#win, doc = win.document, ctx = Object.assign(doc.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    const rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+    const hex = (c) => `#${c.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`, out = [];
+    for (const el of [...doc.body.querySelectorAll('*')].slice(0, 6000)) {
+      if (!el.getClientRects().length) continue;
+      const st = win.getComputedStyle(el), raw = rgba(st.backgroundColor), fill = raw[3] ? `${hex(raw)}${raw[3] < 250 ? `/${Math.round(raw[3] / 2.55)}%` : ''}` : '';
+      const edge = parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none' ? `${Math.round(parseFloat(st.borderTopWidth) * 10) / 10}px ${hex(rgba(st.borderTopColor))}` : '';
+      if (!fill && !edge && st.boxShadow === 'none') continue;
+      const mine = j === 1 ? fill : j === 2 ? edge : String(Math.round(parseFloat(st.borderTopLeftRadius) || 0));
+      if (mine === String(value)) out.push(el);
+      if (out.length >= 300) break;
+    }
+    return out;
+  }
+
+  // One finding lit: its pieces ringed in coral, the bar saying it, and a beat later its change played on the page
+  #showFinding() {
+    const f = this.#found[this.#fx], layer = this.#layer, one = this.#one;
+    layer.setAttribute('data-mode', 'first'); this.#pressed('first');
+    one.open.replaceChildren(); one.el.removeAttribute('data-open');
+    this.#offer(this.#win.__plumberWrite ? 'write' : null);
+    if (!f) { this.#piece = null; this.#say(this.#story ? 'Nothing here stands out to fix first' : 'This page could not be ranked', this.#story ? 'mint' : 'butter'); this.#arm(); return; }
+    const p = this.#piece = this.#piecesOf(f);
+    this.#mark(false);
+    // brought into view when none of its pieces is on the screen
+    const win = this.#win, boxes = this.#boxesOf(p, f), on = (b) => b.y + b.h > win.scrollY && b.y < win.scrollY + win.innerHeight;
+    if (boxes.length && !boxes.some(on)) { this.#modeScroll(); const b = [...boxes].sort((a, c) => a.y - c.y).find((b) => b.y >= win.scrollY) ?? boxes[0]; win.scrollTo({ top: Math.max(0, b.y - win.innerHeight / 3), behavior: this.#calm() ? 'auto' : 'smooth' }); }
+    // The bar grows into the finding's card (one-bar.md, a cause in hand): what it is, in a sentence that wraps and is
+    // never cut, and its change under it; the line keeps where you are in the list and what mending it saves
+    this.#say(`${this.#fx + 1} of ${this.#found.length} · saves ${Math.max(1, Math.round(f.adds))} bits${this.#found.length > 1 ? ' · ← → for the others' : ''}${p.sets.length || p.miss ? ' · Enter shows it as it was' : ''}`, 'coral');
+    const doc = win.document;
+    one.open.append(Object.assign(doc.createElement('span'), { className: 'title', textContent: this.#title(f) }));
+    const chip = (text, swatches = []) => { const c = doc.createElement('span'); c.className = 'pl-pill'; c.dataset.hue = 'coral'; for (const s of swatches) { const i = doc.createElement('i'); i.className = 'sw'; i.style.background = s; c.append(i); } c.append(text); one.open.append(c); return c; };
+    const unit = (name, v) => (name === 'corners' ? `${parseFloat(v)}px` : name === 'weights' ? `weight ${v}` : String(v));
+    if (f.fam) {
+      const colour = /^(colours|greys|fills)$/.test(f.fam.name);
+      for (const fold of f.fam.folds.slice(0, 5)) chip(fold.look ? (fold.changes ?? []).map((c) => `${c.property} ${c.from} → ${c.to}`).join(', ') : `${unit(f.fam.name, fold.from)} → ${unit(f.fam.name, fold.to)}`, colour && !fold.look ? [fold.from, fold.to] : []);
+      if (f.fam.folds.length > 5) chip(`and ${f.fam.folds.length - 5} more`);
+    // (a change that names no value, "build it as its copies are built", adds nothing to the line above it)
+    } else { const said = f.change ?? f.fixes?.map((x) => x.fix).join('; ') ?? ''; if (/→|\d/.test(said)) chip(said.length > 72 ? `${said.slice(0, 71)}…` : said); }
+    if (one.open.children.length) one.el.setAttribute('data-open', '');
+    this.#arm();
+    if (p.sets.length || p.miss) this.#scope.timeout(() => this.#playFinding(), this.#calm() ? 0 : BEAT.in + 260);
+  }
+
+  #rerank() {
+    const lit = this.#found[this.#fx]?.what;
+    if (!this.#send('step')) return;
+    this.#fresh(); this.#restore();
+    this.#draw();
+    this.#found = this.#rank(); this.#fx = Math.max(0, this.#found.findIndex((f) => f.what === lit));
+    this.#showFinding();
+  }
+
+  // A finding in plain words: a family as the page draws it, an element by its words and what its reading says
+  #title(f) {
+    const up = (t) => `${t[0].toUpperCase()}${t.slice(1)}`, cut = (t, n = 40) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+    if (f.fam) return up(f.fam.label);
+    const kind = f.says?.[0]?.kind, says = f.says?.[0]?.says ?? '';
+    if (kind === 'space') return `Between "${cut(f.what, 60)}": ${says.replace(/^the space between them/, 'the space')}`;
+    return `"${cut(f.what)}" ${kind === 'edge' ? 'sits ' : kind === 'shape' ? '' : 'is '}${says}`.replace(/^"(a picture [^"]+)" /, (_, w) => `${up(w)} is `);
+  }
+
+  // where the lit finding's pieces are now: each piece of a family; one element as one box round all it is made of
+  #boxesOf(p, f) {
+    const shown = p.els.filter((el) => el.isConnected && this.#shown(el)).map((el) => this.#box(el));
+    if (!shown.length) return f?.at ? [f.at] : [];
+    if (f?.fam) return shown;
+    const x = Math.min(...shown.map((b) => b.x)), y = Math.min(...shown.map((b) => b.y));
+    return [{ x, y, w: Math.max(...shown.map((b) => b.x + b.w)) - x, h: Math.max(...shown.map((b) => b.y + b.h)) - y }];
+  }
+
+  // the lit finding's marks: before the change, each piece ringed in coral; once it has landed, outlined where it is now
+  #mark(landed) {
+    const layer = this.#layer, f = this.#found[this.#fx], p = this.#piece; if (!layer || !p) return;
+    for (const e of [...layer.querySelectorAll('.fold, .left')]) e.remove();
+    const doc = this.#win.document, pad = landed ? 3 : 4;
+    for (const b of this.#boxesOf(p, f).slice(0, 300)) { const e = doc.createElement('div'); e.className = landed ? 'fold' : 'left'; e.style.cssText = `left:${px(b.x - pad)};top:${px(b.y - pad)};width:${px(b.w + 2 * pad)};height:${px(b.h + 2 * pad)}`; layer.append(e); }
+    for (const c of this.#one?.open.querySelectorAll('.pl-pill') ?? []) c.dataset.hue = landed ? 'sky' : 'coral';
+  }
+
+  // the lit finding's change played on the page, on the overlay's spring, and its marks landing where it lands
+  #playFinding() {
+    const p = this.#piece; if (!p || this.#undo || this.#phase !== 'first') return;
+    const calm = this.#calm(), undo = [];
+    if (p.miss) this.#apply(p.miss, undo, calm);
+    else { const by = new Map(); for (const [el, prop, value] of p.sets) (by.get(el) ?? by.set(el, []).get(el)).push([prop, value]); for (const [el, pairs] of by) this.#setAll(undo, el, pairs, calm); }
+    this.#undo = undo;
+    if (calm) this.#mark(true); else this.#scope.timeout(() => this.#mark(true), BEAT.move);
+  }
+
+  // several declarations on one element, carried together on the spring and put back to the letter
+  #setAll(undo, el, pairs, calm) {
+    const s = el.style, was = pairs.map(([p]) => [p, s.getPropertyValue(p)]), tr = s.getPropertyValue('transition');
+    undo.push({ back: () => { for (const [p, v] of was) s.setProperty(p, v); }, tidy: () => { s.setProperty('transition', tr); if (el.getAttribute('style') === '') el.removeAttribute('style'); } });
+    if (!calm) s.setProperty('transition', pairs.map(([p]) => `${p} ${BEAT.move}ms ${SPRING}`).join(', '));
+    for (const [p, v] of pairs) s.setProperty(p, v);
+  }
+
+  /** The tidy written into the code: the command reads the page, plans the edits and writes them (src/shape-write.ts),
+   *  through the function it lends the page. Needs `plumber shape --live`. */
+  async write() {
+    const lent = this.#win.__plumberWrite;
+    if (this.#phase !== 'tidied' && this.#phase !== 'first') return;
+    if (!lent) { this.#say('Writing needs the window plumber shape --live opens', 'butter'); return; }
+    // what each piece looks like now, to outline what the dev server's update changes
+    this.#before = { looks: new Map([...this.#roles.values()].map((x) => [x.el, x.look])), ways: this.#ways() };
+    if (!this.#send('write')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    this.#layer.setAttribute('data-mode', 'writing');
+    this.#say('Writing the tidy into your code…', 'sky');
+    this.#arm();
+    const scope = this.#scope, run = this.#run, win = this.#win;
+    const got = await scope.wait(Promise.resolve(lent({ address: win.location.href, width: win.innerWidth })).catch((e) => ({ error: String(e?.message ?? e) })));
+    if (run !== this.#run) return;
+    if (!got || got.error) {
+      if (!this.#send('failed')) return;
+      this.#fresh(); this.#light(); this.#say(`Nothing written · ${got?.error ?? 'the command did not answer'}`, 'coral'); this.#arm(); return;
+    }
+    if (!this.#send('wrote')) return;
+    this.#fresh();
+    this.#wrote = got;
+    this.#layer.setAttribute('data-mode', 'written');
+    this.#sayWritten(null);
+    this.#arm();
+    // the dev server's update, once it has landed: the page read again and what changed outlined
+    if (got.files) this.#afterUpdate(() => this.#landed()); else this.#landed();
+  }
+
+  /** The last write taken back, as `plumber fix --undo <id>` takes it back. */
+  async undo() {
+    const lent = this.#win.__plumberWrite, id = this.#wrote?.id;
+    if (!lent || !id || !this.#send('undo')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    this.#layer.setAttribute('data-mode', 'writing');
+    this.#say('Taking it back…', 'sky');
+    this.#arm();
+    const scope = this.#scope, run = this.#run;
+    const got = await scope.wait(Promise.resolve(lent({ undo: id })).catch((e) => ({ error: String(e?.message ?? e) })));
+    if (run !== this.#run) return;
+    if (!got || got.error) {
+      if (!this.#send('failed')) return;
+      this.#fresh(); this.#layer.setAttribute('data-mode', 'written'); this.#sayWritten(null, `Not taken back · ${got?.error ?? 'the command did not answer'}`); this.#arm(); return;
+    }
+    if (!this.#send('undone')) return;
+    this.#fresh();
+    this.#wrote = null;
+    const back = (ways) => { this.#say('Taken back · your code is as it was', 'mint'); if (ways != null) this.#note(`Text is drawn ${ways} ${ways === 1 ? 'way' : 'ways'} again`); };
+    this.#layer.removeAttribute('data-mode'); this.#light(); back(null); this.#arm();
+    this.#afterUpdate(() => { this.#reread(); back(this.#ways()); });
+  }
+
+  // how many ways text is drawn on the page now
+  #ways() { return new Set([...this.#roles.values()].map((x) => x.look)).size; }
+
+  // The line for a write: what was written and what was not, and why not (the commonest reasons, in the bar's grown
+  // part). `ways`: how many ways text is drawn now, once the page has been read again after the update.
+  #sayWritten(ways, error = null) {
+    const w = this.#wrote ?? { edits: 0, files: 0, skipped: [] }, n = (k, one, many) => `${k} ${k === 1 ? one : many}`, skipped = w.skipped ?? [];
+    const one = this.#one; one.open.replaceChildren(); one.el.removeAttribute('data-open');
+    const why = new Map(); for (const r of skipped) { const gist = String(r).replace(/^[\w-]+ \S+ → \S+: /, '').replace(/^[^:]*\.(?:tsx|jsx|ts|js|css):\d+: /, ''); why.set(gist, (why.get(gist) ?? 0) + 1); }
+    for (const [gist, k] of [...why].sort((a, b) => b[1] - a[1]).slice(0, 3)) { const e = this.#win.document.createElement('span'); e.className = 'note'; e.textContent = `${k > 1 ? `${k} not written: ` : 'Not written: '}${gist}`; one.open.append(e); }
+    if (one.open.children.length) one.el.setAttribute('data-open', '');
+    this.#offer(w.id ? 'undo' : null);
+    if (error) { this.#say(error, 'coral'); return; }
+    if (!w.edits) { this.#say(`Nothing written · ${skipped.length ? `${n(skipped.length, 'piece', 'pieces')} could not be` : 'the tidy changes nothing in the code'}`, 'butter'); return; }
+    this.#say(`Written · ${n(w.edits, 'edit', 'edits')} in ${n(w.files, 'file', 'files')}${skipped.length ? ` · ${skipped.length} not written` : ''}`, ways == null ? 'sky' : 'mint');
+    this.#note(ways == null ? 'Waiting for your dev server to show it' : `Text is now drawn ${n(ways, 'way', 'ways')}, ${ways === this.#before?.ways ? 'as before' : `was ${this.#before?.ways}`} · what changed is outlined`);
+  }
+
+  // After the dev server's update: the page read again, and every piece whose look changed outlined in mint
+  #landed() {
+    if (!this.#send('settled')) return;
+    this.#fresh();
+    this.#draw();
+    const layer = this.#layer, doc = this.#win.document, before = this.#before?.looks ?? new Map();
+    layer.setAttribute('data-mode', 'written');
+    for (const x of [...this.#roles.values()].filter((x) => before.has(x.el) && before.get(x.el) !== x.look).slice(0, 300)) {
+      if (!this.#shown(x.el)) continue;
+      const b = this.#box(x.el), e = doc.createElement('div'); e.className = 'done'; e.style.cssText = `left:${px(b.x - 3)};top:${px(b.y - 3)};width:${px(b.w + 6)};height:${px(b.h + 6)}`; layer.append(e);
+    }
+    this.#sayWritten(this.#ways());
+    this.#arm();
+  }
+
+  // `done` once the page has stopped changing after a write: a hot update changes classes and styles, and the page is
+  // read when nothing has changed for 400ms; at once when nothing changes in four seconds, and at ten at most
+  #afterUpdate(done) {
+    const scope = this.#scope, win = this.#win; let n = 0, over = false;
+    const end = () => { if (over) return; over = true; watch.disconnect(); done(); };
+    const watch = new win.MutationObserver(() => { const k = ++n; scope.timeout(() => { if (k === n) end(); }, 400); });
+    watch.observe(win.document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    scope.onEnd(() => watch.disconnect());
+    scope.timeout(() => { if (!n) end(); }, 4000);
+    scope.timeout(end, 10000);
+  }
+
+  // the bar's one thing to do in a mode: Write in tidy and fix first, Take back once written; none elsewhere
+  #offer(kind) {
+    const b = this.#one?.do; if (!b) return;
+    b.hidden = !kind; b.dataset.do = kind ?? '';
+    if (kind) b.innerHTML = kind === 'write' ? '<span>Write</span><kbd aria-hidden="true">W</kbd>' : '<span>Take back</span><kbd aria-hidden="true">U</kbd>';
+    if (kind) b.setAttribute('aria-keyshortcuts', kind === 'write' ? 'W' : 'U');
+  }
+
+  // a quiet line at the top of the bar's grown part: what goes with the line, said once (what a finding saves, where
+  // you are in the list, what the update changed)
+  #note(text) {
+    const one = this.#one; if (!one || !text) return;
+    const e = this.#win.document.createElement('span'); e.className = 'note'; e.textContent = text;
+    one.open.prepend(e); one.el.setAttribute('data-open', '');
   }
 
   /** The page drawn with the tidier sheet, as a preview; again, to put it back. */
@@ -545,9 +895,23 @@ class ShapeView {
     }
     // the bar's Actions do what their keys do, and Close closes
     if (this.#one) {
-      const go = { roles: () => this.roles(), tidy: () => this.tidy(), eye: () => this.eye(), contrast: () => this.contrast(), spaces: () => this.spaces(), larger: () => this.larger(), narrow: () => this.narrow() };
+      const go = { roles: () => this.roles(), tidy: () => this.tidy(), eye: () => this.eye(), first: () => this.first(), contrast: () => this.contrast(), spaces: () => this.spaces(), larger: () => this.larger(), narrow: () => this.narrow() };
       for (const [id, b] of this.#one.modes) scope.listen(b, 'click', (e) => { e.preventDefault(); go[id](); });
       scope.listen(this.#one.close, 'click', (e) => { e.preventDefault(); this.close(); });
+      scope.listen(this.#one.do, 'click', (e) => { e.preventDefault(); if (this.#one.do.dataset.do === 'undo') this.undo(); else this.write(); });
+      // Pointing at a key says in the line what it does, before the click; leaving puts the line back. A key's own
+      // name shows only on the mode that is on.
+      const peek = (b) => { const [name, does] = MODE_WORDS[b.dataset.mode] ?? []; if (!name) return; this.#one.head.title = `${name} · ${does}`; this.#one.head.replaceChildren(Object.assign(this.#win.document.createElement('span'), { textContent: `${name} · ${does}` })); this.#fit(); };
+      const unpeek = () => this.#say(...this.#said);
+      // (on a move of the pointer, not on its entering: a key that widens when its mode comes on slides under a pointer
+      // that is still, and the line must say the mode, not the key now under it)
+      let peeked = null;
+      for (const b of [...this.#one.modes.values(), this.#one.close]) {
+        scope.listen(b, 'pointermove', () => { if (peeked !== b) { peeked = b; peek(b); } });
+        scope.listen(b, 'focus', () => { peeked = b; peek(b); });
+        const leave = () => { if (peeked === b) { peeked = null; unpeek(); } };
+        scope.listen(b, 'pointerleave', leave); scope.listen(b, 'blur', leave);
+      }
       // the line is fitted again whenever its room changes (the bar settling, the window narrowing)
       const watch = new this.#win.ResizeObserver(() => this.#fit()); watch.observe(this.#one.head); scope.onEnd(() => watch.disconnect());
     }
@@ -557,6 +921,9 @@ class ShapeView {
     scope.listen(this.#win, 'scroll', settle(false), { passive: true });
     scope.listen(this.#win, 'scroll', () => this.#clip(), { passive: true });
     scope.listen(this.#win, 'resize', settle(true));
+    // In what to fix first, a window that reflows is read and ranked again, once it rests, and the same finding stays
+    // lit: where a finding is, and whether it is one, belong to a width
+    scope.listen(this.#win, 'resize', () => { const n = ++this.#moves; scope.timeout(() => { if (n === this.#moves && this.#phase === 'first') this.#rerank(); }, 250); });
     // A page that was opened on while it was still loading draws the rest later. Twice a second the number of its
     // elements is looked at; when it has changed and held for one look, the page is read again. (The count is the
     // test the command uses for a page gone quiet. A page that changes all the time, a clock or a ticker, would
@@ -589,6 +956,9 @@ class ShapeView {
       else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); this.contrast(); }
       else if (e.key === 's' || e.key === 'S') { e.preventDefault(); this.spaces(); }
       else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); this.roles(); }
+      else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); this.first(); }
+      else if ((e.key === 'w' || e.key === 'W') && (this.#phase === 'tidied' || this.#phase === 'first')) { e.preventDefault(); this.write(); }
+      else if ((e.key === 'u' || e.key === 'U') && this.#wrote?.id) { e.preventDefault(); this.undo(); }
     }, true);
   }
 
@@ -599,8 +969,9 @@ class ShapeView {
   #modeScroll() { if (this.#returnTo == null) this.#returnTo = this.#win.scrollY; }
   #clearModes() {
     if (this.#returnTo != null) { this.#win.scrollTo({ top: this.#returnTo, behavior: 'instant' }); this.#returnTo = null; }
-    this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act, .rl') ?? [])]) e.remove();
-    if (this.#one) { this.#one.open.replaceChildren(); this.#one.el.removeAttribute('data-open'); for (const b of this.#one.modes.values()) { b.setAttribute('aria-pressed', 'false'); b.classList.add('quiet'); } this.#rest(); }
+    this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act, .rl, .done') ?? [])]) e.remove();
+    this.#piece = null;
+    if (this.#one) { this.#one.open.replaceChildren(); this.#one.el.removeAttribute('data-open'); for (const b of this.#one.modes.values()) { b.setAttribute('aria-pressed', 'false'); b.classList.add('quiet'); } this.#offer(null); this.#rest(); }
   }
 
   // The one bar's parts. Each mode is an Action you can press or click; L and N only where the window is lent.
@@ -609,15 +980,20 @@ class ShapeView {
     el.innerHTML = '<div class="open"></div><div class="line"><span class="status"><i class="dot" aria-hidden="true"></i><span class="head" aria-live="polite"></span></span><span class="modes"></span></div>';
     const modes = new Map(), wrap = el.querySelector('.modes');
     // Eye needs the screen's pixels, which only the command takes (shape --live); without them it is not offered
-    const MODES = [['roles', 'Roles', 'R'], ['tidy', 'Tidy', 'T'], ...(this.#eye ? [['eye', 'Eye', 'E']] : []), ['contrast', 'Contrast', 'C'], ['spaces', 'Spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'Larger', 'L'], ['narrow', 'Phone', 'N']] : [])];
-    for (const [id, label, key] of MODES) {
-      const b = doc.createElement('button'); b.type = 'button'; b.className = 'pl-act quiet'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-keyshortcuts', key);
-      b.innerHTML = `<span>${label}</span><kbd aria-hidden="true">${key}</kbd>`; b.title = label; b.dataset.mode = id; wrap.append(b); modes.set(id, b);
+    const MODES = [['first', 'F'], ['tidy', 'T'], ['roles', 'R'], ...(this.#eye ? [['eye', 'E']] : []), ['contrast', 'C'], ['spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'L'], ['narrow', 'N']] : [])];
+    for (const [id, key] of MODES) {
+      const [label, does] = MODE_WORDS[id], b = doc.createElement('button'); b.type = 'button'; b.className = 'pl-act quiet key'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-keyshortcuts', key); b.setAttribute('aria-label', `${label}: ${does}`);
+      b.innerHTML = `<span>${label}</span><kbd aria-hidden="true">${key}</kbd>`; b.dataset.mode = id; wrap.append(b); modes.set(id, b);
     }
-    const close = doc.createElement('button'); close.type = 'button'; close.className = 'pl-act quiet close'; close.setAttribute('aria-keyshortcuts', 'Escape'); close.innerHTML = '<span>Close</span><kbd aria-hidden="true">Esc</kbd>';
-    el.querySelector('.line').append(close);
+    // the one thing to do in a mode, the pink action, there only while it can be done (#offer)
+    const act = doc.createElement('button'); act.type = 'button'; act.className = 'pl-act do'; act.hidden = true;
+    const close = doc.createElement('button'); close.type = 'button'; close.className = 'pl-act quiet key close'; close.dataset.mode = 'close'; close.setAttribute('aria-keyshortcuts', 'Escape'); close.setAttribute('aria-label', 'Close'); close.innerHTML = '<span>Close</span><kbd aria-hidden="true">Esc</kbd>';
+    el.querySelector('.line').append(act, close);
+    // A bar the page keeps at the foot of the window (a cookie banner, a tab bar) is not covered: the bar sits above it
+    const foot = Math.max(0, ...[...doc.querySelectorAll('body *')].filter((e) => { const s = this.#win.getComputedStyle(e); if (s.position !== 'fixed' && s.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.bottom >= this.#win.innerHeight - 2 && r.height > 0 && r.height < this.#win.innerHeight / 3 && r.width > this.#win.innerWidth / 2; }).map((e) => this.#win.innerHeight - e.getBoundingClientRect().top));
+    if (foot + 16 > 72) el.style.setProperty('--lift', `${Math.round(foot + 16)}px`);
     this.#hud.append(el);
-    const bar = { el, head: el.querySelector('.head'), dot: el.querySelector('.dot'), open: el.querySelector('.open'), modes, close };
+    const bar = { el, head: el.querySelector('.head'), dot: el.querySelector('.dot'), open: el.querySelector('.open'), modes, close, do: act };
     return bar;
   }
   // the bar's line at rest: what the reading found, and how to walk it
@@ -630,6 +1006,7 @@ class ShapeView {
   // a part being cut off mid-word (found by the empirical run, at 720 to 860px). All of it is there on hover.
   #say(words, hue = 'sky') {
     if (!this.#one) return;
+    this.#said = [words, hue];
     const head = this.#one.head, text = words.replace(/ · [A-Z] to go back$/, ''), doc = head.ownerDocument;
     head.title = text; this.#one.dot.dataset.hue = hue;
     head.replaceChildren(...text.split(' · ').map((p, k) => Object.assign(doc.createElement('span'), { textContent: k ? ` · ${p}` : p })));
@@ -637,7 +1014,8 @@ class ShapeView {
   }
   #fit() {
     const head = this.#one?.head; if (!head) return;
-    const parts = [...head.children]; for (const p of parts) p.hidden = false;
+    const parts = [...head.children], bar = this.#one.el; for (const p of parts) p.hidden = false;
+    bar.classList.remove('tight'); if (head.scrollWidth > head.clientWidth) bar.classList.add('tight');
     for (let k = parts.length - 1; k > 0 && head.scrollWidth > head.clientWidth; k--) parts[k].hidden = true;
   }
   // whether a thing can be seen at all: not scrolled out of a box that clips what it holds (a row that scrolls sideways)
@@ -671,6 +1049,7 @@ class ShapeView {
     };
     // the outlines are drawn where the pieces land, once the change has played
     if (calm) mark(); else this.#scope.timeout(mark, BEAT.move);
+    this.#offer(this.#win.__plumberWrite ? 'write' : null);
     this.#say(took.length || left.length ? `Tidier sheet · ${took.length} ${took.length === 1 ? 'piece takes' : 'pieces take'} a style${left.length ? ` · ${left.length} left as drawn` : ''} · T puts it back` : 'Every piece of text is already drawn in a style of its role · T to go back');
     this.#arm();
   }
@@ -713,25 +1092,33 @@ class ShapeView {
   // the fix as a move: the thing goes where the page keeps such things, on the overlay's spring, and the mark lands
   #move(m) {
     const layer = this.#layer, calm = this.#calm(), undo = [];
-    const set = (el, prop, value, moving) => this.#set(undo, el, prop, value, moving, calm);
-    if (m.kind === 'edge') {
-      const shift = m.in === 'column' ? `${px(-m.by)} 0px` : `0px ${px(-m.by)}`;
-      // The fix as it would be written (section 23): the one declaration that puts the thing on its line, set to
-      // a value the page already has. Where the reading found none, the thing is only carried there.
-      if (m.code?.found && m.code.el) set(m.code.el, m.code.property, m.code.to, m.code.property);
-      else for (const el of m.els ?? []) set(el, 'translate', shift, 'translate');
-      for (const own of layer.querySelectorAll('.own')) own.style.translate = shift;
-    } else if (m.kind === 'size') for (const el of m.els ?? []) set(el, 'font-size', `${m.near}px`, 'font-size');
+    const shift = this.#apply(m, undo, calm);
+    if (shift) for (const own of layer.querySelectorAll('.own')) own.style.translate = shift;
     this.#undo = undo;
     layer.setAttribute('data-point', '');
     const pill = layer.querySelector('.pl-pill'), land = () => { layer.setAttribute('data-landed', ''); if (pill && m.landed) { pill.dataset.hue = 'sky'; pill.textContent = m.landed; } };
     if (calm) land(); else this.#scope.timeout(land, BEAT.move);
   }
 
-  // Put the page back as it was. `again`: the same miss stays lit and the thing travels back on the spring; the
-  // transition that carries it is taken off when it has landed, or at once if the state is left before that (the
-  // state's scope sees to both). Without `again` everything is put back at once.
-  #restore(again = false) {
+  // A miss's fix set on the page, as it would be written (section 23): the one declaration that puts the thing on its
+  // line, set to a value the page already has; where the reading found none, the thing is only carried there. For
+  // an edge, the shift it travels, so its mark can travel with it.
+  #apply(m, undo, calm) {
+    const set = (el, prop, value, moving) => this.#set(undo, el, prop, value, moving, calm);
+    if (m.kind === 'edge') {
+      const shift = m.in === 'column' ? `${px(-m.by)} 0px` : `0px ${px(-m.by)}`;
+      if (m.code?.found && m.code.el) set(m.code.el, m.code.property, m.code.to, m.code.property);
+      else for (const el of m.els ?? []) set(el, 'translate', shift, 'translate');
+      return shift;
+    }
+    if (m.kind === 'size') for (const el of m.els ?? []) set(el, 'font-size', `${m.near}px`, 'font-size');
+    return null;
+  }
+
+  // Put the page back as it was. `again`: the thing travels back on the spring, and (`relight`) the same miss stays
+  // lit; the transition that carries it is taken off when it has landed, or at once if the state is left before that
+  // (the state's scope sees to both). Without `again` everything is put back at once.
+  #restore(again = false, relight = again) {
     const undo = this.#undo; this.#undo = null;
     if (undo) {
       // last set, first put back: an element given several declarations remembers, for each, what the one before left
@@ -740,7 +1127,7 @@ class ShapeView {
       let done = false; const tidy = () => { if (!done) { done = true; for (const u of back) u.tidy(); } };
       if (again) { this.#scope.timeout(tidy, BEAT.move + 40); this.#scope.onEnd(tidy); } else tidy();
     }
-    if (again && this.#layer) { this.#light(); this.#layer.setAttribute('data-point', ''); }
+    if (relight && this.#layer) { this.#light(); this.#layer.setAttribute('data-point', ''); }
   }
 }
 

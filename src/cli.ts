@@ -368,8 +368,29 @@ async function main(): Promise<void> {
       const executablePath = process.env.PLUMBER_CHROMIUM || process.env.PLUMB_CHROMIUM || undefined;
       const window = await chromium.launch({ headless: false, ...(executablePath ? { executablePath } : {}) }).catch((error: Error) => { throw new UsageError(`A browser window could not be opened: ${error.message.split('\n')[0]}\n  → npx playwright install chromium`); });
       const { shapeLive } = await import('../overlay/src/shape/run.js');
+      // W in the view writes the tidy into the code, as `plumber shape --write` does: the page is read in a headless
+      // browser of its own, so the window you are looking at is not touched; U takes it back, as `plumber fix --undo`
+      const writer = {
+        write: async (at: { address: string; width?: number }) => {
+          const { readShapeWrite, planShapeWrite, describeShapeWrite, applyShapeWrite } = await import('./shape-write.js');
+          const { launchChromium } = await import('./craft-run.js');
+          const headless = await launchChromium();
+          let reading;
+          try { reading = await readShapeWrite(headless, { address: at.address, width: at.width ?? ask.width, wait: ask.wait, timeout: ask.timeout }); } finally { await headless.close(); }
+          const plan = await planShapeWrite(options.root, reading);
+          const done = plan.files.length ? await applyShapeWrite(options.root, plan) : { id: '', files: [] as string[] };
+          process.stdout.write(`${describeShapeWrite(plan)}${done.id ? `Written to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id} (or U in the window)\n` : ''}`);
+          return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(s => s.reason), id: done.id };
+        },
+        undo: async (id: string) => {
+          const { undoApplied } = await import('./cli-apply.js');
+          const said = await undoApplied(options.root, id);
+          process.stdout.write(said);
+          return { said };
+        },
+      };
       try {
-        await shapeLive(window, { address, wait: ask.wait, timeout: ask.timeout, said: found => process.stdout.write(`${address} is open in a window, with ${found.lines} ${found.lines === 1 ? 'line' : 'lines'} it keeps drawn over it and ${found.misses} ${found.misses === 1 ? 'thing' : 'things'} worth a look.\n  → and ← walk them. Enter plays the fix as a preview, and again puts it back. Esc clears the page. Close the window to end.\n`) });
+        await shapeLive(window, { address, wait: ask.wait, timeout: ask.timeout, writer, said: found => process.stdout.write(`${address} is open in a window, with ${found.lines} ${found.lines === 1 ? 'line' : 'lines'} it keeps drawn over it and ${found.misses} ${found.misses === 1 ? 'thing' : 'things'} worth a look.\n  → and ← walk them. Enter plays the fix as a preview, and again puts it back. Esc clears the page. Close the window to end.\n`) });
       } finally { await window.close().catch(() => {}); }
       return;
     }

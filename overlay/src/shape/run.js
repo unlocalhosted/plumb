@@ -261,7 +261,10 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 // it and the first miss lit, from onpage.js. `browser` is a Chromium with a window (not headless). The overlay's
 // source is served to the page under its own path, so nothing has to be set up in the app. It resolves when the
 // window is closed, with what was found when it opened.
-export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {} }) {
+// `writer` (from the command): { write({ address, width }) → { edits, files, skipped, id }, undo(id) → { said } }.
+// It is lent to the view as `__plumberWrite`, so W in tidy and fix first writes the tidy into the code (src/shape-write.ts)
+// and U takes it back; whatever it throws comes back to the view as `{ error }`.
+export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {}, writer = null }) {
   const page = await browser.newPage({ viewport: null, bypassCSP: true });
   const src = join(here, '..');
   await page.route('**/__plumber__/**', (route) => {
@@ -273,15 +276,29 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
   await still(page, wait);
   await lend(page);
+  if (writer) await page.exposeFunction('__plumberWrite', async (ask = {}) => {
+    try {
+      if (ask.undo) return await writer.undo(String(ask.undo));
+      // only the app this window was opened on is written to
+      const at = new URL(ask.address ?? address, address);
+      if (at.origin !== new URL(address).origin) return { error: `${at.origin} is not the app this window opened` };
+      return await writer.write({ address: at.href, width: ask.width });
+    } catch (error) { return { error: String(error?.message ?? error).split('\n')[0] }; }
+  });
   // Where the eye goes on the first screen needs the screen's pixels, which a page cannot take of itself: the first
   // screen is taken here, twice a moment apart as the command does, and the stops are handed to the view.
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
   const shot = await page.screenshot({ type: 'png' }); await page.waitForTimeout(400);
   const again = await page.screenshot({ type: 'png' });
   const read = await page.evaluate(async () => { const { survey } = await import('/__plumber__/shape/survey.js'); return { ...survey(window, location.host), tall: window.innerHeight }; });
-  let eye = null; try { eye = seenAt({ ...read, shot, again }); if (eye) delete eye.map; } catch { eye = null; }
-  const found = await page.evaluate(async (eye) => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.__plumberShape = await shapeView(window, { eye }); return await window.__plumberShape.open(); }, eye);
+  // the pull map goes with the stops, as plain numbers: what to fix first weighs a finding on the first screen by it
+  let eye = null; try { eye = seenAt({ ...read, shot, again }); if (eye) eye.map = { width: eye.map.width, height: eye.map.height, cell: eye.map.cell, map: Array.from(eye.map.map, (v) => Math.round(v * 1000) / 1000) }; } catch { eye = null; }
+  const open = (eye) => page.evaluate(async (eye) => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.__plumberShape = await shapeView(window, { eye }); return await window.__plumberShape.open(); }, eye);
+  const found = await open(eye);
   said(found);
+  // A dev server that reloads the page (a change it cannot hot-update, a write it reloads on) takes the view with it:
+  // it is opened again on the page that loads, with the eye's stops only where it is the page they were read on
+  page.on('load', () => { open(page.url() === address ? eye : null).catch(() => {}); });
   await page.waitForEvent('close', { timeout: 0 }).catch(() => {});
   return found;
 }
