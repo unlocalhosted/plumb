@@ -57,7 +57,7 @@ test('three-command transcript: first look, init baseline, detected agents and C
   assert.ok(!look.findings.some(finding => finding.rule.startsWith('habits/')));
   const initialized = run(directory, ['init']).stdout;
   assert.match(initialized, /Baseline: [\d,]+ places? recorded as known debt/);
-  assert.match(initialized, /Accepted \d+ tokens as inferred/);
+  assert.match(initialized, /Your \d+ tokens are taken as your design decisions/);
   const text = await readFile(join(directory, 'plumber.config.ts'), 'utf8');
   assert.match(text, /Components: 2 found from directory:src\/components\/ui/);
   // one line for the components, not one per component (onboarding gap 20)

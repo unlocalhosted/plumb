@@ -314,6 +314,10 @@ export function xray(el, { shadow = null, motion = null, layout = null, tokenOf,
     ['type', 'Type', `${chip('font-size', tj, r1(fs))}<span style="color:var(--xr-label)">/${r1(lh)} · ${cs.fontWeight}</span>${tok(tj)}`],
     ['text colour', 'Colour', `<span class="xr-chip" style="color:${hex(fg)};background:${hex(bg)};font-family:${esc(cs.fontFamily)};font-weight:${cs.fontWeight}" title="${hex(fg)} on ${hex(bg)}">Aa</span>${ratio.toFixed(1)}<span class="xr-tok ${pass ? 'on' : 'off'}"><span class="xr-aa">${pass ? 'AA' : 'Below AA'}</span></span>`],
   ].filter(Boolean);
+  // a reason said once: rows that can't be changed here for the same reason (every class under a condition) say it on
+  // the first; the others keep it as their value's title
+  const told = new Set();
+  for (const row of rows) row[2] = row[2].replace(/<span class="xr-val0">([\s\S]*?)<\/span><span class="xr-why">([^<]*)<\/span>/, (all, val, why) => (told.has(why) ? `<span class="xr-val0" title="${why}">${val}</span>` : (told.add(why), all)));
   // a picture has no words: its rows are its shape and how it fills its box, not type and colour
   if (/^(img|picture|video|canvas)$/.test(el.localName)) {
     const g = (a, b2) => (b2 ? g(b2, a % b2) : a), w0 = Math.round(r.width), h0 = Math.round(r.height), d = g(w0, h0) || 1;

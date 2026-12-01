@@ -35,7 +35,7 @@ import { errorIs } from './api.js';
 import { LAYOUT_CSS } from './layoutcard.js'; // the column lines the X-ray's Layout row draws on a grid
 import { esc } from './choices.js';
 import { groundIsDark } from './geometry.js';
-import { FIX, CLEANUP, written } from './words.js'; // every sentence the panel says
+import { FIX, CLEANUP, written, classSaid } from './words.js'; // every sentence the panel says
 import { docsUrl } from './rule-docs.js'; // where a craft rule is read about
 import { Cleanup, CLEANUP_CSS } from './cleanup.js'; // "Clean up this page": the passes, one at a time
 import { groupsOf, isNote, placeKey } from './blueprint-panel.js';
@@ -1287,7 +1287,7 @@ export class FixPanel {
         // the suggested option is tried the moment the fix is in hand
         if (this.#previewed !== g.key && !v.code) { this.#previewed = g.key; queueMicrotask(() => this.#host.pick(v.at)); }
         const unit = kind === 'time' ? 'ms' : kind === 'type' && /weight/.test((mark.props ?? []).join()) ? '' : 'px';
-        const items = v.options.map((o, i) => ({ n: Number.isFinite(o.n) ? o.n : i, html: `<button class="sp" data-kind="${kind}" data-i="${i}" aria-pressed="${v.at === i}">${specimen(kind, mark, o.n, o.label, o.swatch)}<span class="v">${Number.isFinite(o.n) ? `${o.n}${unit}` : esc(o.label)}</span><span class="tk">${Number.isFinite(o.n) ? esc(o.label) : ''}</span></button>` }));
+        const items = v.options.map((o, i) => ({ n: Number.isFinite(o.n) ? o.n : i, html: `<button class="sp" data-kind="${kind}" data-i="${i}" aria-pressed="${v.at === i}">${specimen(kind, mark, o.n, o.label, o.swatch)}<span class="v">${Number.isFinite(o.n) ? `${o.n}${unit}` : esc(classSaid(o.label))}</span><span class="tk">${Number.isFinite(o.n) ? esc(o.label) : ''}</span></button>` }));
         if (v.now && Number.isFinite(v.now.n) && !v.options.some((o) => o.n === v.now.n)) items.push({ n: v.now.n, html: `<div class="sp off" data-kind="${kind}" aria-disabled="true" title="What it is now">${specimen(kind, mark, v.now.n, v.now.label, v.now.swatch)}<span class="v">${v.now.n}${unit}</span><span class="tk">now</span></div>` });
         if (v.options.every((o) => Number.isFinite(o.n))) items.sort((a, b) => a.n - b.n);
         middle = `<div class="specimens">${items.map((x) => x.html).join('')}</div>`;
@@ -1376,7 +1376,7 @@ export class FixPanel {
         const control = kindNow === 'radius' ? radiusControl(name, state) : kindNow === 'colour' && steps.every((x) => x.swatch) ? swatches(name, state)
           : steps.every((x) => Number.isFinite(x.n)) ? stepper(name, state) : null;
         chips = control ? `<span class="pick"><span class="ic sm" aria-hidden="true">${toyFor(mark, kindNow)}</span><span class="ctl">${control}</span></span>`
-          : `<span class="chips">${v.options.map((o, i) => `<button class="sp chip" data-i="${i}" aria-pressed="${v.at === i}" title="${esc(o.cls ?? o.label ?? '')}">${esc(unitOf(o.n) ?? o.label ?? '')}</button>`).join('')}</span>`;
+          : `<span class="chips">${v.options.map((o, i) => `<button class="sp chip" data-i="${i}" aria-pressed="${v.at === i}" title="${esc(o.cls ?? o.label ?? '')}">${esc(unitOf(o.n) ?? classSaid(o.label ?? ''))}</button>`).join('')}</span>`;
       }
       const writable = !v?.ready || v.filling || v.options.some((o) => o.ok);
       const cant = writable ? '' : `<span class="cant">${esc(FIX.cantWrite ?? 'Plumber can’t write this change in your code yet. Keep it, or change it by hand.')}</span>`;

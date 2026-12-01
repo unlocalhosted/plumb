@@ -13,6 +13,10 @@ import { PACK_DATA } from './pack-list.js';
 const px = (n) => `${Math.round(n * 10) / 10}px`;
 
 // The craft rules' words. Each takes the numbers its rule measured.
+// A class as a person reads it: an arbitrary property (`[font-feature-settings:'case']`) is said as the CSS it sets
+// (`font-feature-settings: 'case'`); every other class is its own name
+export const classSaid = (cls) => String(cls ?? '').split(/\s+/).map((c) => { const m = /^\[([a-z-]+):(.+)\]$/.exec(c); return m ? `${m[1]}: ${m[2].replace(/_/g, ' ')}` : c; }).join(' ');
+
 export const CRAFT = {
   'concentric-radius': ({ r, p, R, wanted }) => ({
     label: 'Corner doesn’t match its parent',
@@ -849,8 +853,8 @@ export const FIX = {
   writingPlaces: (n) => `Writing it to ${count(n, 'place', 'places')} in your code…`,
   added: (name, file) => `Added ${name} to ${String(file ?? '').split('/').pop()}`,
   addedUsed: (name, file, cls, n) => `Added ${name} to ${String(file ?? '').split('/').pop()} and used ${cls} at ${count(n, 'place', 'places')}`,
-  changed: (from, to, n) => `Changed ${from} to ${to} at ${count(n, 'place', 'places')}`,
-  addedBeside: (cls, n) => `Added ${cls} at ${count(n, 'place', 'places')}`,
+  changed: (from, to, n) => `Changed ${classSaid(from)} to ${classSaid(to)} at ${count(n, 'place', 'places')}`,
+  addedBeside: (cls, n) => `Added ${classSaid(cls)} at ${count(n, 'place', 'places')}`,
   kept: (n) => `Kept as is at ${count(n, 'place', 'places')}. It won’t be flagged again.`,
   undo: 'Undo',
   undoing: 'Undoing…',
@@ -920,7 +924,7 @@ export const FIX = {
   // why a Tailwind default is worth a note: it won't follow your theme
   frameworkWhy: 'Your theme has no token for it, so it won’t change when your theme does.',
   // buttons
-  use: (label) => `Use ${label}`,
+  use: (label) => `Use ${classSaid(label)}`,
   addToTheme: 'Add to theme',
   keep: 'Keep as is',
   keepWhy: 'Why keep it?',
