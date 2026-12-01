@@ -934,7 +934,7 @@ export class FixPanel {
     const c = g && !drawn(g) ? this.#fromCode.get(g.key) : null, mark = g?.members[0].mark;
     if (c?.reading) return { mark, reading: true };
     if (!c?.plan) return null;
-    return { mark, ready: true, kind: 'swap', code: true, options: c.plan.options.map((o, i) => ({ label: o.label, n: o.n, swatch: o.swatch, ok: !!c.writes[i]?.length, cls: o.write?.to ?? null })), at: c.at, now: c.plan.now };
+    return { mark, ready: true, kind: 'swap', code: true, options: c.plan.options.map((o, i) => ({ label: o.label, n: o.n, swatch: o.swatch, ok: !!c.writes[i]?.length, cls: o.write?.to ?? null, from: o.write?.from ?? null })), at: c.at, now: c.plan.now };
   }
   // a cause no element renders: its theme choices and their exact edits, read once from the code at its places
   #readFromCode(g) {
@@ -987,7 +987,13 @@ export class FixPanel {
   #saying(g, v) {
     const n = placesOf(g);
     if (this.#keeps.has(g.key)) return FIX.kept(n);
-    if (v?.ready) return FIX.changed(g.text, v.options[v.at]?.cls ?? v.options[v.at]?.label ?? '', n);
+    if (v?.ready) {
+      const o = v.options[v.at], to = o?.cls ?? o?.label ?? '';
+      // a fix that keeps what was there and puts a class beside it (from '' or a to that still holds from) added it
+      const was = String(o?.from ?? g.text).split(/\s+/).filter(Boolean), now = String(to).split(/\s+/).filter(Boolean);
+      if (o?.cls && (!was.length || was.every((c) => now.includes(c)))) return FIX.addedBeside(now.filter((c) => !was.includes(c)).join(' ') || to, n);
+      return FIX.changed(g.text, to, n);
+    }
     const t = this.#tokens.get(g.key)?.suggest;
     if (!t) return FIX.applied(1);
     return t.then?.to ? FIX.addedUsed(t.name, t.file, t.then.to, n) : FIX.added(t.name, t.file);

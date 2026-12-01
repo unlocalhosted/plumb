@@ -9476,6 +9476,40 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   hundred.
 - **Media hooks:** the two numbers side by side, 10,941 elements read and 921 shown.
 
+### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
+
+- **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
+  through on 2026-11-12 and had grown to about 780 lines, with several sessions adding to it at once.
+- **How we found it:** reading the whole list and sorting it the way the backlog rule says: wrong writes and words that
+  mislead first, then what every person meets, then rare cases, and impact over cost. Items in the hands of other
+  sessions working in the same checkout were left to them: speed on big apps, the dock's readiness question, the shape
+  engine and the generator. The ranked list is now at the top of the backlog.
+- **The system behind the two fixes:** both were the result list speaking about the internal unit of a write rather
+  than what was written.
+  - **Sync said one class four times.** Moving the four sides of a padding together in the X-ray card makes four
+    changes, one per side, and the class writer writes them as one class (`p-3.5`). The result list kept one row
+    per change, so "Synced 4 changes" showed `p-3.5 on QaBox` four times, each with its own Undo. Each Undo took
+    back the whole edit. The page reloads after a write and the list is rebuilt from the copy kept for the reload,
+    so the list had to be merged in both places.
+  - **A fix that only adds a class said "Changed".** A craft fix that adds a class beside the others (`tabular-nums`
+    on a column of prices) was described as "Changed font-variant-numeric to tabular-nums": the words put the
+    finding's own label where the replaced class goes. The option carried what it writes but not what it replaces,
+    in either of the two places that build a fix's options.
+- **The fix and the proof:**
+  - One row per written edit, merged by the write it belongs to, after Sync and after the reload. Driven on a copy
+    of the demo: padding held on a box, its sides set to move together, stepped once, synced. Before, "Synced 4
+    changes" with four `p-3.5` rows; now, "Synced 1 change · p-3.5 on QaBox · src/App.jsx:7". Its Undo puts the file
+    back exactly.
+  - A fix option now carries what it replaces. When nothing is replaced, or what was there is kept, the panel says
+    "Added tabular-nums at 1 place". The corner test that swaps `rounded-card` for `rounded-control` still reads
+    "Changed rounded-card to rounded-control at 1 place" and passes.
+- **Decided on the way:** the one open question in the backlog, a button's least width, is decided: no number of
+  its own. With no ground for a least width (the project's own buttons don't set one, and Material's 64 px is a
+  past version's), the 24 px hit-target check covers the harm.
+- **Open:** the next items on the triage list: `plumber doctor` saying "can't tell" for a Vite config written as a
+  function, a text-style write from source that gets inherited capitals wrong, the fix card naming a wrapped
+  element at the component's line, and the setup page naming `npx` whatever the package manager.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -11688,6 +11722,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- After a Sync, one written class is one row with one Undo, and a fix that only adds a class says "Added", not
+  "Changed". The backlog is triaged, with its next items ranked at the top. [Entry 218](#218-backlog-triage-sync-and-fix-words-after-a-write-2026-12-01)
 - The states row keeps room round it: it takes a spot with space to spare when there is one, and shares a tight one
   evenly. [Entry 26](#26-room-round-the-row-2026-12-01)
 - The states row's sentence finds its own free spot beside the row, and the row moves off anything it comes to cover

@@ -10,7 +10,26 @@ the same turn something is found, finished or decided. The story of how each was
   can overturn one.
 - **Open questions:** only what is destructive, outward-facing, costs money, or is taste the owner has reserved.
 
-Last gone through: 2026-11-12.
+Last gone through: 2026-12-01.
+
+## Triage (2026-12-01)
+
+Sorted by the backlog rule: wrong writes and words that mislead first, then what every person meets, then rare cases;
+impact over cost. Work another session has in hand is left to it: speed on big apps (page-first, round trips), the
+dock's readiness question, the shape engine, the generator.
+
+- **Done today (journey 218):** Sync listing one written class once per side; a fix that only adds a class saying
+  "Changed"; the button least-width question decided.
+- **Next, in order:**
+  1. `plumber doctor` says "can't tell" for a Vite config written as a function (Twenty, any app that does it): it
+     should load the config the way Vite does and read the plugin order (The command line, below).
+  2. A text style written from source without a site reading gets inherited capitals wrong: a wrong write; it
+     should refuse, or read the parents (Clean-up: text).
+  3. A finding on a wrapped element names the component's line, not where it's used (Craft suggestions).
+  4. The setup page at `/__plumb/system` names `npx` whatever the package manager (src/session/server.ts).
+- **Waiting on the owner:** the published package names a private app in code comments (13 files in 0.6.0; Tests,
+  below). It is about what is published.
+- Everything else stays where it is listed, below.
 
 ---
 
@@ -56,13 +75,10 @@ engineer would do." These calls were open questions until then. Each is decided 
 | Chrome's guidance: before or after packs | After | It adds a rule family; before packs exist every page would pay for it |
 | Chrome's Modern Web Guidance: copy it or call it | Call their scanner and keep only a small index of their guides | Four browser teams update it weekly; a copy is stale the day it lands (docs/briefs/platform-guidance-lld.md, not signed off) |
 | Which of its guides plumber uses | The 8 UI categories only | Plumber judges what is seen and touched; performance, security and the rest are another tool's job |
+| A button's least width (2026-12-01) | No number of its own; the 24px hit-target check covers the harm | A least width needs a ground: the project's own buttons don't set one, and Material's 64px was an earlier version's. A two-letter button that is too small to hit is already caught |
 | Who replaces a hand-built widget with the browser's own | The coding agent, from a brief; plumber writes only one-class or one-attribute swaps | Plumber writes classes and proves them by re-reading; it does not rewrite event handlers |
 
 ## Open questions
-
-- **Button minimum width.** A two-letter label makes a button too small (defensivecss.dev). The least width is a
-  number and needs a ground: the project's own buttons, or a published one (Material's earlier buttons used 64). Say
-  which, or leave it to the 24px hit-target check.
 
 None. (A call is brought here only when it is destructive, outward-facing, costs money, or is taste the owner has
 reserved.)
@@ -370,8 +386,7 @@ and icon passes' cases, and the palette after a write, were tested again through
 - The same page gives different craft findings on a Mac and on Linux (two of them depend on the fonts' measurements).
 - The suggestion engine's ranking and the standard's numbers name no source where they are defined
   (docs/PRINCIPLES.md, known debt).
-- A finding on a wrapped element is reported at the component's line, not where it is used; the fix card says
-  "Changed X to Y" when Y was added beside X.
+- A finding on a wrapped element is reported at the component's line, not where it is used.
 
 ### Foundations for the editor, the layout generator and more scan modes
 
@@ -423,7 +438,7 @@ Design written 2026-11-13, not signed off, nothing built: docs/briefs/platform-g
   - The left-over-space check's second form (a wrapping list spread by justify-between, 2026-11-13) has never fired on
     a real app: crafting-ui's spread rows all hold a title and its controls, not a list. Proven on a list of tags put on
     a page by hand.
-  - Open question: a button's least width (needs a number with a ground).
+  - A button's least width: decided 2026-12-01, no number of its own (Decided by Claude).
   - Will not be checks (4): auto-fit vs auto-fill, CSS variable fallback, grouping vendor selectors, image maximum width.
   - The CSS behaviour each check rests on is to be re-read and linked when the check is built; only the tip pages were read.
 - The list-wrap check finds one place on crafting-ui: the three figures on the templates page (styles, skills,

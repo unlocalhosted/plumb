@@ -305,6 +305,17 @@ const TOYS = { padding: 'padding', margin: 'margin', width: 'width', height: 'he
 const PREFIX = { 'padding-top': 'pt', 'padding-right': 'pr', 'padding-bottom': 'pb', 'padding-left': 'pl', 'margin-top': 'mt', 'margin-right': 'mr', 'margin-bottom': 'mb', 'margin-left': 'ml', gap: 'gap', width: 'w', height: 'h', 'border-radius': 'rounded', 'font-size': 'text', flex: 'flex' };
 const ICON = { ok: '✓', moved: '↪', failed: '!', undone: '↺' };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// one written edit is one row, however many properties it carries: four sides moved together write one p-3, and its
+// Undo takes back the whole edit. Said the same after Sync and after the reload a write brings
+const oneRowPerWrite = (list) => {
+  const rows = [];
+  for (const r of list) {
+    const same = r.state !== 'failed' && r.group ? rows.find((x) => x.group === r.group && x.state === r.state && x.cls === r.cls && x.name === r.name) : null;
+    if (same) { same.ids.push(r.id); for (const k of r.keys ?? []) if (!same.keys.includes(k)) same.keys.push(k); }
+    else rows.push({ ...r, ids: r.ids ?? [r.id], keys: [...(r.keys ?? [])] });
+  }
+  return rows;
+};
 export const familyOf = (prop) => (prop === 'width' || prop === 'height' ? 'size' : prop === 'border-radius' ? 'radius' : prop === 'font-size' ? 'type' : 'spacing');
 
 export function mountXray(o) {
@@ -1225,7 +1236,8 @@ export function mountXray(o) {
       for (const r of out) if (r.state !== 'failed') for (const k of r.keys) { const m = changes.get(k); m?.delete(r.prop); if (m && !m.size) changes.delete(k); if (o.dropPreviewOnWrite) { const el = elOf(k); el?.style.removeProperty(r.prop); } } markKeys();
       // written: what your code says now is read afresh
       if (out.some((r) => r.state !== 'failed')) forget();
-      results = [...(results ?? []).filter((r) => !out.some((x) => x.id === r.id)), ...out];
+      const rows = oneRowPerWrite(out);
+      results = [...(results ?? []).filter((r) => !rows.some((x) => x.ids.some((id) => (r.ids ?? [r.id]).includes(id)))), ...rows];
       refresh();
       const firstOk = out.find((r) => r.state !== 'failed'), panel = card.querySelector('.xr-res');
       if (firstOk && panel) { const b = panel.getBoundingClientRect(); burst(o.root, b.left + 24, b.top + 18, { pieces: 18 }); }
@@ -1338,7 +1350,7 @@ export function mountXray(o) {
     // something else took the screen (a card opened): out of the way at once
     hide() { card.removeAttribute('data-reach'); pinned = null; if (!changes.size) draw(null); else refresh(); markKeys(); },
     // results from before a reload (a write the dev server reloaded the page for), said again
-    showResults(list) { results = list.map((r) => ({ keys: [], els: [], befores: [], ...r })); lastCard = ''; card.hidden = false; if (shown) draw(shown); else { body.innerHTML = resultsHtml(); lastCard = ''; const s = box(); card.style.transform = `translate(${Math.max(12, s.width - (card.offsetWidth || 292) - 24)}px, 24px)`; } },
+    showResults(list) { results = oneRowPerWrite(list.map((r) => ({ keys: [], els: [], befores: [], ...r }))); lastCard = ''; card.hidden = false; if (shown) draw(shown); else { body.innerHTML = resultsHtml(); lastCard = ''; const s = box(); card.style.transform = `translate(${Math.max(12, s.width - (card.offsetWidth || 292) - 24)}px, 24px)`; } },
     get shown() { return shown; },
     putBack, sync,
     destroy() { ending = true; putBack(); o.root?.host?.removeAttribute?.('data-xr-keys'); linesOff(); life.end(); for (const f of off) f(); clearTimeout(waiting); clearTimeout(warm); clearTimeout(queued); layer.remove(); card.remove(); live.remove(); C.querySelector(':scope > .xr-list')?.remove(); C.querySelector(':scope > .xr-note')?.remove(); },

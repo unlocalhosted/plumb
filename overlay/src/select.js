@@ -106,7 +106,7 @@ export class Selection {
     // on a page with no utility classes a craft fix is written as CSS in the rule that styles the element
     // (blueprint.js #asRules): the bar names that, not a class that would never be written
     const css = (o) => (o.styles && Object.keys(o.styles).length && !pageHasUtilities() ? Object.entries(o.styles).map(([k, v]) => `${k}: ${v}`).join('; ') : null);
-    if (p.kind === 'swap') return { mark: m, ready: true, kind: 'swap', filling: !!p.filling, options: p.options.map((o) => ({ label: css(o) ?? o.label, n: o.n, swatch: o.swatch, ok: !!o.write, cls: css(o) ?? o.write?.to ?? null })), at: p.at, now: p.now, suggest };
+    if (p.kind === 'swap') return { mark: m, ready: true, kind: 'swap', filling: !!p.filling, options: p.options.map((o) => ({ label: css(o) ?? o.label, n: o.n, swatch: o.swatch, ok: !!o.write, cls: css(o) ?? o.write?.to ?? null, from: css(o) ? null : o.write?.from ?? null })), at: p.at, now: p.now, suggest };
     return { mark: m, ready: true, kind: 'space', prop: p.main.prop, options: p.steps.map((x) => ({ label: x.token, n: x.n, ok: true })), at: p.at, now: { label: `${p.main.from.n}px`, n: p.main.from.n }, suggest };
   }
   // Pick an option of the current plan by its index: the page glides to it

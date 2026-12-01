@@ -850,6 +850,7 @@ export const FIX = {
   added: (name, file) => `Added ${name} to ${String(file ?? '').split('/').pop()}`,
   addedUsed: (name, file, cls, n) => `Added ${name} to ${String(file ?? '').split('/').pop()} and used ${cls} at ${count(n, 'place', 'places')}`,
   changed: (from, to, n) => `Changed ${from} to ${to} at ${count(n, 'place', 'places')}`,
+  addedBeside: (cls, n) => `Added ${cls} at ${count(n, 'place', 'places')}`,
   kept: (n) => `Kept as is at ${count(n, 'place', 'places')}. It won’t be flagged again.`,
   undo: 'Undo',
   undoing: 'Undoing…',
