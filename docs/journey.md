@@ -9694,6 +9694,29 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   Before, it sat full size 4px from the words above and below. Save, Reviews and Questions with room keep the full
   row. No page errors.
 
+### 226. Two of one component on a page (2026-12-01)
+
+- **The itch:** from entry 22's open list: two components of the same name couldn't be told apart when one draws
+  nothing.
+- **How we found what it does:** the data fixture copied with two `Reviews` on one page, and the row check run on it.
+  It turned up more than the item said. Shown in place, Loading and Nothing yet came out different from the way they
+  were played. Couldn't load could not be shown in place at all and fell back to a reload.
+- **The system behind it:** a data state is played by answering the request, so it reaches every copy of the component
+  that asks for that data. Shown in place, plumber set the hooks of one copy. And a component that draws nothing in a
+  state was found by its name alone, which fails when there are two.
+- **What we chose and why:** where a component is drawn more than once, its data states are played the honest way each
+  time, instead of being set in place. Setting every copy would need each copy's own start kept to put it back, and
+  copies can hold different data. A component that draws nothing is now found by its place in React's tree as well as
+  its name. That place is kept while it is drawn, and with the request across a reload.
+- **The fix and the proof:** on the two-`Reviews` page, all three data states shown are now the same as played (before:
+  two differed, one could not be shown). On the usual data fixture nothing changed: 11 of 11 chips landed, 9 of 9 shown
+  in place the same as played, no page errors. The row's own test passes on Next 16 (Turbopack, webpack) and Vite, 3 of 3.
+- **Also checked:** the last two old crafting-ui false findings (a label on the timeline region, a declared gap on
+  axis ticks) are gone: a full run of `/motion` and `/motion/primitives`, where the timeline is drawn, gives 67
+  findings and neither of these.
+- **Open:** the place in the tree is only checked through data states here; a click state on a component that draws
+  nothing, with a twin on the page, was not tried. Data states on a repeated component are slower (each is a reload).
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says

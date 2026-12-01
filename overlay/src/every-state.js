@@ -325,7 +325,7 @@ async function outermost(stack) {
 
 /** Puts the component's requests in `mode` (hold, fail, empty, slow, through) from the page's start: the page loads again. */
 export function goNet(c, mode, at) {
-  ask({ file: c.file, name: c.name, fn: c.fn ?? null, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at });
+  ask({ file: c.file, name: c.name, fn: c.fn ?? null, path: c.path ?? null, machine: c.machine ?? null, state: `net:${mode}`, net: { mode, paths: c.paths }, at });
   location.reload();
   return null;
 }
@@ -442,14 +442,31 @@ export function fiberOf(c) {
   const el = (c.m?.root ? shown(c.m.root) : null) ?? drawnBy(c.file)[0];
   const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   let f = k ? el[k] : null;
-  if (!f) return byName(c.m?.function ?? c.fn ?? c.name); // it draws nothing in this state: found in React's tree by its name
-  if (c.m?.function) { for (; f; f = f.return) if (nameOf(f) === c.m.function) return latest(f); return null; }
+  // it draws nothing in this state: found in React's tree by its name, and by its place there when two share the name
+  if (!f) return byName(c.m?.function ?? c.fn ?? c.name, c.path);
+  if (c.m?.function) { for (; f; f = f.return) if (nameOf(f) === c.m.function) { c.path ??= pathOf(f); return latest(f); } return null; }
   const found = latest(component(f?._debugOwner ?? f?.return));
   if (found && !c.fn) c.fn = nameOf(found); // its name, for when it draws nothing
+  if (found) c.path ??= pathOf(found); // its place in React's tree, for the same
   return found;
 }
+// where a component sits in React's tree: each parent's kind and its place among its siblings, from the root down. Both
+// copies of a fiber give the same path, and it holds across a reload of the same page
+const pathOf = (f) => { const out = []; for (let n = f; n; n = n.return) out.push(`${typeof n.type === 'string' ? n.type : nameOf(n) ?? n.tag}:${n.index}`); return out.reverse().join('/'); };
+// every copy of this component on the page: the same function drawn more than once
+function twinsOf(f) {
+  let root = f; while (root?.return) root = root.return;
+  const out = [];
+  for (let stack = root ? [root.stateNode?.current ?? root] : [], n = 0; stack.length && n < 50000; n++) {
+    const g = stack.pop();
+    if (g.type === f.type) out.push(g);
+    if (g.sibling) stack.push(g.sibling);
+    if (g.child) stack.push(g.child);
+  }
+  return out;
+}
 // a component that draws nothing has no element to start from: React's tree is walked from its root for the one name
-function byName(name) {
+function byName(name, path) {
   if (!name) return null;
   const any = [...document.querySelectorAll('[data-plumb-source]')].find((e) => !e.closest('plumb-overlay'));
   const k = any && Object.keys(any).find((x) => x.startsWith('__reactFiber$'));
@@ -462,7 +479,10 @@ function byName(name) {
     if (g.sibling) stack.push(g.sibling);
     if (g.child) stack.push(g.child);
   }
-  return found.length === 1 ? latest(found[0]) : null; // two of the same name: which one is not known
+  if (found.length === 1) return latest(found[0]);
+  // two of the same name: the one at the place it was seen while it was drawn
+  const at = path ? found.find((g) => pathOf(g) === path) : null;
+  return at ? latest(at) : null;
 }
 const hooksOf = (f) => { const out = []; let i = 0; for (let h = f?.memoizedState; h && i < 200; h = h.next, i++) if (h.queue) out.push([i, h.memoizedState]); return out; };
 // one change to a component at a time: a look around, a state shown, the start put back each wait for the one before
@@ -510,6 +530,9 @@ export function instant(c, key, chip) {
   // the bench's switch (bench/states/row-check.mjs): every state played the honest way, to compare with shown in place
   if (sessionStorage.getItem('plumb:states-mode') === 'played') return false;
   if (!fiberOf(c)) return false;
+  // a data state reaches every copy of the component that asks for that data; set in place it would reach one. Where
+  // the component is drawn more than once, the state is played the honest way each time
+  if (chip.startsWith('net:') && twinsOf(fiberOf(c)).length > 1) return false;
   const known = learned(key)[chip];
   if (known) return known.name === nameOf(fiberOf(c)) && hooksOf(fiberOf(c)).length === known.at.length;
   return chip.startsWith('m:') && phaseHook(c) != null;

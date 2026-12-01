@@ -245,7 +245,7 @@ chapter, entries 8 to 10). `sm check` reports nothing and the baseline is empty,
 - States shown in place (2026-11-30, entry 22): set through the component's own hook setters; a state that isn't one
   named value is played once and its values kept. Not yet: a click's side effects (a timer, a request) are not started
   when a state is shown in place; flag and data states are only judged on opening once they have been played in the
-  tab; two components of the same name can't be told apart when one draws nothing.
+  tab. A component drawn more than once has its data states replayed, not set in place (entry 226).
 - Slow, and flag states checked (2026-12-01, entry 23): Slow answers a component's requests 3 s late and shows it a
   second into the wait; the row says how far the page below moved when the answer landed. A state made of flags is
   checked after it's played, against what sm's table says each flag holds. Not yet: Slow's 3 s and 1 s are
@@ -360,9 +360,6 @@ and icon passes' cases, and the palette after a write, were tested again through
 
 ### Craft suggestions
 
-- Still wrong on crafting-ui after journey entry 144 (2026-11-26): a11y/label-in-name on a timeline region that shows
-  its marks; craft/declared-gap on axis ticks placed by hand. (The "·" separators, the scaled drawing and the
-  measuring guide are fixed or were already: journey 224.)
 - The 23 test files that failed on main before 0.8.0 pass since 2026-11-29 (journey entry 177).
 - Still wrong after journey entry 164 (2026-11-27): on crafting-ui, three lists fixed in the code read as lists that
   can grow and two ends of a scale (both need the source, which the page check cannot read), one sticker with a white

@@ -323,7 +323,7 @@ export class StatesRow {
     const m = machines.find((x) => x.machine === want.machine) ?? null;
     // the component it named is gone from the code (or the page): nothing is asked for any more
     if (want.machine && !m) { this.#flight = null; forget(); if (this.#send('lost')) this.#hide(); return; }
-    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), fn: want.fn ?? null, m, paths: want.net?.paths ?? null, version };
+    this.#c = { file: want.file, name: want.name ?? m?.function ?? want.file.split('/').pop(), fn: want.fn ?? null, path: want.path ?? null, m, paths: want.net?.paths ?? null, version };
     this.#judge();
     this.#draw('Playing…'); this.#escape();
     let r;
