@@ -255,6 +255,32 @@ export function pieces(win, site, seen) {
     for (let e = el; e && e !== doc.body; e = e.parentElement) { if (!mixed.has(e)) mixed.set(e, win.getComputedStyle(e).mixBlendMode !== 'normal'); if (mixed.get(e)) return true; }
     return false;
   };
+  // the site's own name, its wordmark: a brand is drawn as a mark of its own, never as one more piece of text to fold.
+  // Read from what the page says its name is (og:site_name, or a part of its title between separators), or from a few
+  // words linking to the site's home near the top of the page.
+  const named = [doc.querySelector('meta[property="og:site_name"]')?.getAttribute('content') ?? '', ...doc.title.split(/\s+[|·•–—:-]\s+/)].map((s) => s.trim().toLowerCase()).filter((s) => s && s.split(/\s+/).length <= 4);
+  const brand = (el, text, box) => {
+    const t = text.trim().toLowerCase();
+    if (!t || t.split(/\s+/).length > 4) return false;
+    // a wordmark sits at the top left of the page: a title's page name ("Motion · Site") elsewhere is not the site's
+    if (box.top + win.scrollY > 160 || box.left > win.innerWidth / 3) return false;
+    if (named.includes(t)) return true;
+    // an app's wordmark is often no link: it is the first words of the page's outermost header or sidebar (not one
+    // inside its content), after a monogram of a letter or two drawn as its logo
+    const LAND = 'header, nav, aside, [role="banner"], [role="navigation"]';
+    let land = el.closest(LAND); while (land?.parentElement?.closest(LAND)) land = land.parentElement.closest(LAND);
+    if (land && !land.closest('main, article, section, [role="main"]')) {
+      const w = doc.createTreeWalker(land, 4), first = [];
+      for (let n = w.nextNode(); n && first.length < 2; n = w.nextNode()) if (n.nodeValue.trim()) { first.push(n); if (n.nodeValue.trim().length > 2) break; }
+      if (first.some((n) => el.contains(n))) return true;
+    }
+    const a = el.closest('a[href]');
+    if (!a) return false;
+    // one link in a run of links (a nav whose first tab is the home page) is a tab, not the site's name
+    const run = a.parentElement?.closest('ul, ol, nav, [role="tablist"], [role="navigation"]') ?? a.parentElement;
+    if (run && run.querySelectorAll('a[href]').length > 2 && !a.querySelector('svg, img')) return false;
+    try { const u = new URL(a.getAttribute('href'), win.location.href); return u.origin === win.location.origin && (u.pathname === '/' || u.pathname === '') && !u.hash; } catch { return false; }
+  };
   // the group a label heads: climb the wrappers it is the only thing in, then look at what follows
   const heads = (el) => {
     let b = el; while (b.parentElement && b.parentElement !== doc.body && b.parentElement.childElementCount === 1) b = b.parentElement;
@@ -316,6 +342,7 @@ export function pieces(win, site, seen) {
       // over its links): a few words, doing nothing itself, and followed by two or more things built alike, as the
       // next things beside it or as the children of the next one (a heading is held by its level, not by this)
       heads: role === 'plain' && !el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]') && text.trim().split(/\s+/).length <= 4 && heads(el),
+      brand: brand(el, text, box),
       kind: 'text', unit: -1, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) }); els.push({ el, parts });
   }
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
