@@ -114,9 +114,9 @@ export function busy(runs, lines, steps, looks, copyOf = new Map()) {
     if (INK[kind]?.includes(k)) { const x = ink(a), y = ink(b); return !!x && !!y && a.replace(x, '') === b.replace(y, '') && sameColour(x, y); }
     return false;
   };
-  const tell = (kind, k, vals) => { const reps = []; for (const v of vals) if (!reps.some((r) => one(kind, k, r, v))) reps.push(v); return reps.length; };
+  const distinct = (kind, k, vals) => { const reps = []; for (const v of vals) if (!reps.some((r) => one(kind, k, r, v))) reps.push(v); return reps.length; };
   for (const kind of Object.keys(made)) {
-    const list = made[kind], wide = Math.max(...list.map((f) => f.length)), values = Array.from({ length: wide }, (_, k) => tell(kind, k, [...new Set(list.map((f) => f[k] ?? ''))]));
+    const list = made[kind], wide = Math.max(...list.map((f) => f.length)), values = Array.from({ length: wide }, (_, k) => distinct(kind, k, [...new Set(list.map((f) => f[k] ?? ''))]));
     palette += list.length * values.reduce((sum, v) => sum + Math.log2(v), 0); made[kind] = { ways: list.length, values };
   }
   const drawn = { bits: first.length * entropy([...count.values()]) + palette, recipe: palette, things: first.length, ways: count.size };
