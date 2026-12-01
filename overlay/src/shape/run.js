@@ -21,7 +21,7 @@ import { slip } from './chance.js';
 import { pull, stops, shares } from './pull.js';
 import { png } from './png.js';
 import { story, storyLines } from './story.js';
-import { folds, contrast } from './roles.js';
+import { folds, contrast, sameColour } from './roles.js';
 import { scale } from './chance.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -438,8 +438,9 @@ export function formatTokens(data) {
   const dim = (pxv) => ({ value: +(pxv / root).toFixed(4), unit: 'rem' }), text = R.filter((x) => x.kind !== 'box' && x.kind !== 'picture');
   const out = { $description: `The design system ${data.address} draws, read from the page by plumber shape. Each value is the one its role uses most.`, color: {}, font: {}, fontWeight: {}, typography: {}, textColor: {} };
   // colours by job, as the sheet names them
-  const palette = new Map(), use = (hex, as, words = 1) => { if (!hex) return null; if (!palette.has(hex)) palette.set(hex, { key: hex, users: [], uses: [] }); palette.get(hex).uses.push({ as, words }); return palette.get(hex); };
-  const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3)].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
+  // two colours under one just-noticeable difference apart (ΔEOK 0.02, roles.js) are one colour of the palette
+  const palette = new Map(), use = (hex, as, words = 1) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: hex, users: [], uses: [] }); palette.get(hex).uses.push({ as, words }); return palette.get(hex); };
+  const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3 && !l.slip)].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
   const colourOf = new Map(styles.map((s) => [s.name, use((s.l.look ?? '').split('|')[3], s.x.kind === 'link' ? 'link' : s.x.kind === 'heading' ? 'heading' : 'text', s.l.pieces)]));
   for (const x of R.filter((r) => r.kind === 'box' && r.name !== 'Shape')) { const [, fill, edge] = (x.looks[0].look ?? '').split('|'); if (fill) use(fill.replace(/\/(\d+)%$/, (m2, v) => Math.round(Number(v) * 2.55).toString(16).padStart(2, '0')), x.name.startsWith('Button') ? 'accent' : 'surface', x.pieces); if (edge) use(edge.split(' ')[1], 'border', x.pieces); }
   jobs(palette);
@@ -514,11 +515,11 @@ function tidy(text, STYLE, code = []) {
   const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const TOKEN = { 'font-family': 'font', 'font-size': 'size', 'font-weight': 'weight', color: 'color', 'text-decoration-line': null, 'text-transform': null, 'font-style': null };
   return folds(text, STYLE).map((f) => {
-    if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : 'differs from every style of its role in three things or more: drawn its own way, and left' };
+    if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `is drawn on ${f.ground}, where no style of its role is: a style of its own, or a role apart` : f.why === 'choice' ? `differs from the nearest style${f.into && f.into !== f.role ? ` (${f.into})` : ''} in its ${f.apart.length > 1 ? `${f.apart.slice(0, -1).join(', ')} and ${f.apart[f.apart.length - 1]}` : f.apart[0]}, a step the eye can see: a choice, left as drawn` : 'differs from every style of its role in three things or more: drawn its own way, and left' };
     // the line to write: each changed property set to the token of the style it takes, and where it is written now
     const c = code.find((x) => x.from === f.from && x.to === f.to), name = `${slug(f.into)}${f.style ? `-${f.style + 1}` : ''}`;
     const lines = (c?.changes ?? []).map((x) => `${x.property}: ${x.from} → ${TOKEN[x.property] ? `var(--${name}-${TOKEN[x.property]})` : x.to}${x.written ? `${x.written.from ? `, handed down from ${x.written.from}` : ''}${x.written.inline ? `, on ${x.written.from ? 'its' : 'its own'} style` : `, written by ${x.written.selector} in ${x.written.sheet}`}` : ', the browser\'s own'}`);
-    return { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to), lines, on: c?.on };
+    return { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to), lines, on: c?.on, slip: !!f.slip };
   });
 }
 
@@ -540,7 +541,8 @@ export function formatSystem(data) {
   // Colours are a palette the roles share, and every role and every box points at one. A page with few colours
   // shows it at once. Each colour is named by the job it does, as a design system names it, and not by the first role
   // that happens to use it: see `jobs` below. Until all are known, a role points at a stand-in.
-  const palette = new Map(), colourOf = (hex, who, as = 'text', words = 0) => { if (!hex) return null; if (!palette.has(hex)) palette.set(hex, { key: `@@${palette.size}@@`, users: [], uses: [] }); const c = palette.get(hex); c.users.push(who); c.uses.push({ as, who, words }); return `var(${c.key})`; };
+  // two colours under one just-noticeable difference apart (ΔEOK 0.02, roles.js) are one colour of the palette
+  const palette = new Map(), colourOf = (hex, who, as = 'text', words = 0) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: `@@${palette.size}@@`, users: [], uses: [] }); const c = palette.get(hex); c.users.push(who); c.uses.push({ as, who, words }); return `var(${c.key})`; };
   const textLines = [];
   // A role's first look is its token. A second look carried by three pieces or more is a style of its own (a list of
   // titles that are links, a menu): it earns a token of its own, named as the role's second, third style. Fewer
@@ -549,14 +551,14 @@ export function formatSystem(data) {
   // The typefaces and weights the roles share (section 40). A typeface is named by its job: the body's, the
   // headings' (when it is another), one whose name says it is monospaced, then the rest by number. A weight is named
   // by its number. Every role points at one.
-  const fam = (l) => (l.look ?? '').split('|')[0], styleLooks = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3)]);
+  const fam = (l) => (l.look ?? '').split('|')[0], styleLooks = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= 3 && !l.slip)]);
   const bodyFam = fam(text.find((x) => /^(Body|Main text)$/.test(x.name))?.looks[0] ?? text[0]?.looks[0] ?? {}), headFam = fam(text.find((x) => x.kind === 'heading')?.looks[0] ?? {});
   const families = new Map(); let others = 0;
   for (const f of [bodyFam, headFam, ...styleLooks.map(fam)]) if (f && !families.has(f)) families.set(f, f === bodyFam ? 'body' : f === headFam ? 'heading' : /mono|code|consol|courier/i.test(f) && ![...families.values()].includes('mono') ? 'mono' : `${++others}`);
   const weights = [...new Set(styleLooks.map((l) => (l.look ?? '').split('|')[2]).filter(Boolean))].sort((a, b) => a - b);
   const typeTokens = [`  /* Typefaces, by their job, and the ${weights.length} weights its text is set in */`, ...[...families].map(([f, job]) => `  --font-${job}: "${f}";`), ...weights.map((w) => `  --weight-${w}: ${w};`), ''];
   for (const x of text) {
-    const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= STYLE)];
+    const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.pieces >= STYLE && !l.slip)];
     styles.forEach((l, k) => {
       const [family, , weight, ink] = (l.look ?? '').split('|'), s = `${slug(x.name)}${k ? `-${k + 1}` : ''}`, size = l.size ?? x.size;
       const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '', lead = l.leading ?? x.leading, track = l.tracking ?? x.tracking ?? 0;
@@ -647,15 +649,17 @@ export function formatSystem(data) {
   const faint = text.filter((x) => x.faint > 0);
   if (faint.length) out.push(`/* Under the contrast text needs (WCAG 2.2, 1.4.3: 4.5:1, or 3:1 at 24px or 18.67px bold): ${faint.map((x) => `${x.name.toLowerCase()}, ${x.faint} of ${x.pieces} pieces`).join('; ')}. A wordmark is exempt; the reading cannot tell one. */`);
   // how much of the page these cover, and what is off them
-  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || l.pieces >= STYLE ? l.pieces ?? 0 : 0), 0), 0);
+  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || (l.pieces >= STYLE && !l.slip) ? l.pieces ?? 0 : 0), 0), 0);
   out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);
   // A tidier sheet (section 33): every look drawn once or twice, folded into the style of its role it is nearest to
   // (the fewest of typeface, size, weight and colour to change). Then every piece is drawn with a token.
   const folds = tidy(text, STYLE, data.folds ?? []);
   if (folds.length) {
     const gain = folds.reduce((n, f) => n + (f.alone ? 0 : f.pieces), 0), into = folds.filter((f) => !f.alone).length;
-    out.push(`/* A tidier sheet: ${folds.length} ${folds.length === 1 ? 'look is' : 'looks are'} drawn once or twice. With the ${into} that are one or two changes from a style of their role folded into it, the tokens would draw ${held + gain} of ${all} pieces (${Math.floor((100 * (held + gain)) / all)}%).`);
-    for (const f of folds.slice(0, 10)) { out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") ${f.alone ? f.alone : `into ${f.into}, by changing ${f.change}`}`); for (const l of f.lines ?? []) out.push(` *       ${l}`); }
+    // a slip folds (the eye cannot tell it from a style); a look a noticeable step from every style is a choice, and stays
+    folds.sort((a, b) => Number(!!a.alone) - Number(!!b.alone) || b.pieces - a.pieces);
+    out.push(`/* A tidier sheet: ${into ? `${into} ${into === 1 ? 'look is a slip' : 'looks are slips'} the eye cannot tell from a style (a size within 3%, a colour under one just-noticeable difference), and ${into === 1 ? 'folds' : 'fold'} into it: the tokens would draw ${held + gain} of ${all} pieces (${Math.floor((100 * (held + gain)) / all)}%). ` : ''}${folds.length - into ? `${folds.length - into} ${folds.length - into === 1 ? 'look' : 'looks'} drawn once or twice ${folds.length - into === 1 ? 'differs' : 'differ'} from every style by a step the eye can see, and ${folds.length - into === 1 ? 'is' : 'are'} left as drawn.` : ''}`);
+    for (const f of folds.slice(0, 10)) { out.push(` *   ${f.role}: ${f.pieces === 1 ? '1 piece' : `${f.pieces} pieces`} ("${f.what}") ${f.alone ? f.alone : `into ${f.into}, by changing ${f.change}${f.slip ? ', a change nobody would see' : ''}`}`); for (const l of f.lines ?? []) out.push(` *       ${l}`); }
     if (folds.length > 10) out.push(` *   and ${folds.length - 10} more`);
     out.push(' * Each is a proposal: a look drawn once may be meant (an accent, a label in a corner). */');
   }
