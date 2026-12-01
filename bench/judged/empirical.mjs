@@ -90,7 +90,14 @@ try {
       row.colours = await page.evaluate(async ({ tokens, first }) => {
         const { survey } = await import('/__plumber__/shape/survey.js'); const s = survey(window, location.host, { live: true });
         const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
-        const rgb = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+        const rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); return [...ctx.getImageData(0, 0, 1, 1).data]; };
+        const rgb = (c) => rgba(c).slice(0, 3);
+        // colours compared as they show over their ground, by OKLab distance: the reading merges colours under one
+        // just-noticeable difference (0.02, CSS Color 4) into one token, and a token may carry an alpha
+        const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+        const lab = ([r, g, b]) => { const [R, G, B] = [r, g, b].map(lin); const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), q = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B); return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q]; };
+        const over = (c, g) => { const a = (c[3] ?? 255) / 255; return [0, 1, 2].map((k) => c[k] * a + g[k] * (1 - a)); };
+        const apart = (a, b, g) => { const p = lab(over(a, g)), q = lab(over(b, g)); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / 0.02; };
         const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
         const out = { checked: 0, off: [] };
         for (const x of s.roleEls) {
@@ -99,8 +106,9 @@ try {
           // letters painted with a gradient show its stops, not their colour: the token must be one of the stops
           let painted = []; const st = getComputedStyle(x.el);
           if (rgb(st.webkitTextFillColor || st.color) && /transparent|rgba\(0, 0, 0, 0\)/.test(st.webkitTextFillColor)) for (let e = x.el, k = 0; e && k < 4 && !painted.length; e = e.parentElement, k++) { const s2 = getComputedStyle(e); if (/text/.test(`${s2.backgroundClip} ${s2.webkitBackgroundClip}`) && /gradient\(/.test(s2.backgroundImage)) painted = (s2.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(rgb); }
-          const want = [1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), shows = painted.length ? painted : [rgb(st.webkitTextFillColor || st.color)], got = shows.find((g) => want.every((v, k) => Math.abs(v - g[k]) <= 1)) ?? shows[0];
-          out.checked++; if (want.some((v, k) => Math.abs(v - got[k]) > 1)) out.off.push({ role: x.role, token: tok.hex, page: got, look: x.look.split('|').slice(0, 4).join(','), text: (x.el.textContent ?? '').trim().slice(0, 30), tag: x.el.localName });
+          const want = [...[1, 3, 5].map((k) => parseInt(tok.hex.slice(k, k + 2), 16)), Math.round((tok.alpha ?? 1) * 255)], shows = painted.length ? painted.map((c) => [...c, 255]) : [rgba(st.webkitTextFillColor || st.color)];
+          const ground = rgb(x.ground ?? '#ffffff'), got = shows.reduce((b, g) => (apart(want, g, ground) < apart(want, b, ground) ? g : b));
+          out.checked++; if (apart(want, got, ground) >= 1) out.off.push({ jnds: Math.round(apart(want, got, ground) * 10) / 10, role: x.role, token: tok.hex, page: got, look: x.look.split('|').slice(0, 4).join(','), text: (x.el.textContent ?? '').trim().slice(0, 30), tag: x.el.localName });
           if (out.checked >= 40) break;
         }
         return out;
