@@ -129,6 +129,10 @@ const NET = [['hold', 'Loading'], ['empty', 'Nothing yet'], ['fail', 'Couldn’t
 // where the row can sit by a component, in the order they are tried: above or below it lined up with its left edge
 // or with its right edge, or beside it, lined up with its top
 const SIDES = ['above', 'above end', 'right', 'below', 'below end', 'left'];
+// the room a spot keeps clear round it when it can: under the gap to the component (8), so the component itself never
+// makes a spot tight
+const MARGIN = 6;
+const grow = (b, m) => ({ left: b.left - m, top: b.top - m, right: b.right + m, bottom: b.bottom + m });
 // the space the row and its line take on one side of the component (r), the room they need being { w, h }
 const boxOf = (s, r, room, gap = 8) => {
   const [y, end] = s.split(' ');
@@ -162,6 +166,7 @@ export class StatesRow {
   #want = null; // the chip under a scrubbing pointer, played once the one before it has landed
   #press = null; // a press on the row: { id, x }, until it lets go
   #side = null; // where the row sits by the component (SIDES), picked when it opens
+  #gap = 8; // how far the row sits from the component: 8, closer only to share a tight spot with what is beyond it
   #lineAt = null; // where the sentence sits by the row: { spot (LINE_SPOTS), words it was picked for }
 
   #send(event) {
@@ -459,7 +464,7 @@ export class StatesRow {
     if (!this.#side) return;
     if (this.#row.matches(':hover')) { this.#scope.listen(this.#row, 'pointerleave', () => this.#recheck(), { once: true }); return; }
     const r = this.#box(), size = { w: this.#row.offsetWidth, h: this.#row.offsetHeight };
-    if (!r || !this.#covers(boxOf(this.#side, r, size))) return;
+    if (!r || !this.#covers(boxOf(this.#side, r, size, this.#gap))) return;
     const was = this.#row.getBoundingClientRect();
     this.#side = null;
     this.#place();
@@ -486,8 +491,12 @@ export class StatesRow {
     if (!r) return;
     const size = { w: this.#row.offsetWidth, h: this.#row.offsetHeight };
     const inside = (b) => b.left >= 8 && b.top >= 8 && b.right <= innerWidth - 8 && b.bottom <= innerHeight - 8;
-    if (!this.#side || !inside(boxOf(this.#side, r, size))) { this.#side = this.#least(SIDES, (s) => boxOf(s, r, size), inside) ?? 'above'; this.#lineAt = null; }
-    const b = boxOf(this.#side, r, size);
+    if (!this.#side || !inside(boxOf(this.#side, r, size, this.#gap))) {
+      this.#side = this.#least(SIDES, (s) => boxOf(s, r, size), inside) ?? 'above';
+      this.#gap = this.#share(this.#side, r, size);
+      this.#lineAt = null;
+    }
+    const b = boxOf(this.#side, r, size, this.#gap);
     const x = Math.max(8, Math.min(b.left, innerWidth - size.w - 8)), y = Math.max(8, Math.min(b.top, innerHeight - size.h - 8));
     this.#row.style.left = `${x}px`; this.#row.style.top = `${y}px`;
     if (this.#line.hidden) return;
@@ -503,17 +512,35 @@ export class StatesRow {
     this.#line.style.top = `${Math.max(8, Math.min(l.top, innerHeight - line.h - 8))}px`;
   }
 
-  // of the spots that fit the window, the first that covers nothing, else the one that covers least
+  // of the spots that fit the window, the first with room to spare round it (nothing within MARGIN), else the first
+  // that covers nothing however tight, else the one that covers least
   #least(spots, boxAt, inside) {
-    let best = null, least = Infinity;
+    let tight = null, best = null, least = Infinity;
     for (const s of spots) {
       const b = boxAt(s);
       if (!inside(b)) continue;
+      if (!this.#covers(grow(b, MARGIN))) return s;
+      if (tight) continue;
       const n = this.#covers(b);
-      if (n < least) { least = n; best = s; }
-      if (!n) break;
+      if (!n) tight = s;
+      else if (n < least) { least = n; best = s; }
     }
-    return best;
+    return tight ?? best;
+  }
+
+  // a spot with no room to spare: the row comes closer to its own component, so the space it has is shared between the
+  // component and what lies beyond the row instead of all of it going to the component
+  #share(s, r, size) {
+    if (!this.#covers(grow(boxOf(s, r, size), MARGIN))) return 8;
+    const clear = (b, most) => { for (let m = most; m > 0; m--) if (!this.#covers(grow(b, m))) return m; return 0; };
+    let gap = 8, best = -1;
+    for (const g of [8, 6, 4, 3]) {
+      const b = boxOf(s, r, size, g);
+      if (this.#covers(b)) continue;
+      const room = Math.min(g, clear(b, g - 1));
+      if (room > best) { best = room; gap = g; }
+    }
+    return gap;
   }
 
   // how much of the page beside the component a box covers, read off the page under a grid of points the way a click
@@ -524,8 +551,10 @@ export class StatesRow {
       const e = document.elementFromPoint(x, y);
       return e && host && (e === host || host.contains(e)) ? document.elementsFromPoint(x, y).find((t) => t !== host && !host.contains(t)) ?? null : e;
     };
+    // every 10 px, and along each edge, so a box that touches its neighbour is caught
+    const along = (from, to) => { const at = []; for (let v = from + 1; v < to - 1; v += 10) at.push(v); at.push(to - 1); return at; };
     let n = 0;
-    for (let y = b.top + 2; y < b.bottom; y += 10) for (let x = b.left + 2; x < b.right; x += 10) {
+    for (const y of along(b.top, b.bottom)) for (const x of along(b.left, b.right)) {
       const e = under(x, y);
       if (!e || e === document.documentElement || e === document.body || (own && e.contains(own))) continue;
       n += own && own.contains(e) ? 10 : 1;

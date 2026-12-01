@@ -10094,6 +10094,35 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   words above and below it by a few pixels. Nothing keeps a margin around the spot yet.
 - **Media hooks:** Reviews on Slow, with the sentence in the margin; the row gliding off a block that appears over it.
 
+### 26. Room round the row (2026-12-01)
+
+- **The itch:** entry 25 left a spot that was free but tight. Moved below Reviews, the row cleared the words around
+  it by a few pixels. The owner: "okay lets pick this up".
+- **How we found it:** measuring how far the row sits from the nearest thing on the page, for each component. That
+  turned up a second case that needed no test block: on Questions the row sat above it, flush against the bottom of
+  the last review card, 0 px away. The check had called that spot free.
+- **The system behind it:** a spot counted as free if nothing was under it, read off a grid of points every 10 px
+  from just inside its top-left corner. Room round the spot was never asked about, and the grid could miss its last
+  few pixels, so a spot touching its neighbour passed.
+- **What we chose and why:** the grid now always reads each edge of the box as well. A spot has to keep 6 px clear
+  all round to be taken first. Six is under the row's 8 px gap to its own component, so the component never makes its
+  own spot tight. A spot that is free but tight is taken only when no other spot has room. In that case the row moves
+  closer to its component, to 6, 4 or 3 px, whichever leaves the most on both sides, so the space is split evenly
+  instead of all of it going to the component.
+- **The fix and the proof:** measured on the data fixture as the distance from the row and its sentence to the
+  nearest page element:
+  - Questions: before, the row sat above it at 0 px from the review card. Now it sits below it, 18 px from its last
+    answer.
+  - Save and Reviews keep their 8 px to their own component, and the sentence on Reviews on Slow is 8 px clear.
+  - The crowded case (a test block over the only roomy spot, Reviews in Nothing yet): before, 8 px above the row and
+    0 px below. Now 4 px on each side.
+  - No page errors. The row check reads the same as before: 11 of 11 chips landed, 9 of 9 shown in place
+    the same as played, Esc in place on all three.
+- **Open:** when every spot is crowded, 4 px on each side is still close; the next step would be a smaller row (names
+  only, no gaps), which nothing does yet.
+- **Media hooks:** Questions before and after (the row flush on the card, then below it with room); the crowded case
+  at 8/0 and then 4/4.
+
 ## Chapter 3 · One look, written down before it is built (2026-11-10)
 
 ### 1. "this looks really ugly": the fix card
@@ -11633,6 +11662,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The states row keeps room round it: it takes a spot with space to spare when there is one, and shares a tight one
+  evenly. [Entry 26](#26-room-round-the-row-2026-12-01)
 - The states row's sentence finds its own free spot beside the row, and the row moves off anything it comes to cover
   once the pointer leaves it. [Entry 25](#25-room-for-the-rows-sentence-and-a-row-that-moves-off-what-it-covers-2026-12-01)
 - A page check reads Twenty's people page in 19 s instead of 26 s, with the same findings: its class and index
