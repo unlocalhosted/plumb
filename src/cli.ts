@@ -88,6 +88,8 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
 
        plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--live] [--system] [--tokens] [--json]
                                      How one page is laid out: the lines, spaces and sizes it keeps, and what misses them
+       plumber shape --write [<route>...] [--tokens]
+                                     The tidier system written into your code, every route read first
 
   --json           Print the JSON report
   --verbose        Include internal notes in text output
@@ -375,6 +377,20 @@ async function main(): Promise<void> {
     const { shapeRun, shapeSite, formatShape, formatSite, formatSystem, formatSiteSystem, formatTokens, pooled } = await import('../overlay/src/shape/run.js');
     // Several routes: the site's pages read together, each as it is and what they say differently (section 25)
     const routes = args.positionals.slice(1);
+    if (args.values.write) {
+      // The tidier sheet written into the code (src/shape-write.ts): every route given is read, so a line drawn on
+      // several pages is changed only when every page asks the same of it. --tokens also writes the role tokens.
+      const { readShapeWrite, planShapeWrite, describeShapeWrite, applyShapeWrite } = await import('./shape-write.js');
+      const browser = await launchChromium();
+      const readings = [];
+      try { for (const route of routes.length ? routes : ['']) readings.push(await readShapeWrite(browser, { address: new URL(route, args.values.url).href, width: ask.width, wait: ask.wait, timeout: ask.timeout })); } finally { await browser.close(); }
+      const plan = await planShapeWrite(options.root, readings, { tokens: Boolean(args.values.tokens) });
+      process.stdout.write(describeShapeWrite(plan));
+      if (!plan.files.length) return;
+      const done = await applyShapeWrite(options.root, plan);
+      process.stdout.write(`\nWritten to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id}\n`);
+      return;
+    }
     if (routes.length > 1) {
       const browser = await launchChromium();
       let site;
