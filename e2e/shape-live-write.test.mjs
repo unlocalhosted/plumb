@@ -94,11 +94,12 @@ test('W writes the tidy into the code and the page updates with it; U takes it b
   await page.waitForFunction(() => document.querySelector('[data-plumber-shape]')?.shadowRoot?.querySelector('.layer')?.getAttribute('data-mode') === 'written', null, { timeout: 60000 });
   assert.deepEqual(await changed(root), ['src/Settings.jsx', 'src/Note.jsx']);
   assert.match(await readFile(join(root, 'src/Settings.jsx'), 'utf8'), /<span className="text-sm">Week starts on<\/span>/);
-  // the dev server's update reaches the page: the label is drawn as the others are
-  await page.waitForFunction(() => getComputedStyle([...document.querySelectorAll('span')].find((s) => s.textContent === 'Week starts on')).fontSize === '14px', null, { timeout: 20000 });
+  // the dev server's update reaches the page: the label is drawn as the others are (while the update lands, the label
+  // may be gone for a moment, so its absence is waited through)
+  await page.waitForFunction(() => { const s = [...document.querySelectorAll('span')].find((x) => x.textContent === 'Week starts on'); return !!s && getComputedStyle(s).fontSize === '14px'; }, null, { timeout: 20000 });
   // U takes it back: the files are as they were, and so is the page
   await key(page, 'u', 100);
   await page.waitForFunction(() => document.querySelector('[data-plumber-shape]')?.shadowRoot?.querySelector('.layer')?.getAttribute('data-mode') !== 'writing', null, { timeout: 60000 });
   assert.deepEqual(await changed(root), []);
-  await page.waitForFunction(() => getComputedStyle([...document.querySelectorAll('span')].find((s) => s.textContent === 'Week starts on')).fontSize === '13px', null, { timeout: 20000 });
+  await page.waitForFunction(() => { const s = [...document.querySelectorAll('span')].find((x) => x.textContent === 'Week starts on'); return !!s && getComputedStyle(s).fontSize === '13px'; }, null, { timeout: 20000 });
 });
