@@ -417,9 +417,10 @@ export function components(tree, units, boxOf, lookOf, says, skip = () => false,
         const pick = picked(n, units, lookOf, chosen), state = pick.state;
         const inState = (p) => { const us = unitsIn(p.node); return state.some((x) => p.node === x || (us.length && us.every((i) => unitsIn(x).includes(i)))) || (p.leaf && chosen(p.node.unit)); };
         const built = (node) => {
-          const r = record(node, units, boxOf, lookAt), at = r.box;
-          return { sig: shapeOf(node, units), box: at, variants: variants(node, units),
-            parts: r.parts.map((p) => { const on = inState(p); return { box: on ? null : p.node.type === 'box' || (p.leaf && units[p.node.unit].kind === 'box') ? lookOf[p.node.unit] ?? null : undefined, path: p.path, free: p.free, kind: p.kind, leaf: p.leaf, unit: p.leaf ? p.node.unit : undefined, does: p.leaf ? units[p.node.unit].does : undefined, look: on ? null : p.look, state: on || undefined, words: p.leaf ? says[p.node.unit] ?? null : null, at: p.b, b: { x: p.b.x - at.x, y: p.b.y - at.y, w: p.b.w, h: p.b.h } }; }),
+          const r = record(node, units, boxOf, lookAt), at = r.box, tints = tinted(node, units, lookOf, chosen).map((t) => ({ path: r.parts.find((p) => p.node === t.node)?.path, look: t.look })).filter((t) => t.path !== undefined);
+          return { sig: shapeOf(node, units), box: at, variants: variants(node, units), ...(tints.length ? { tints } : {}),
+            // `was`: how a picked piece of text is drawn, so that another page's item drawn that way is known as its pick
+            parts: r.parts.map((p) => { const on = inState(p); return { box: on ? null : p.node.type === 'box' || (p.leaf && units[p.node.unit].kind === 'box') ? lookOf[p.node.unit] ?? null : undefined, path: p.path, free: p.free, kind: p.kind, leaf: p.leaf, unit: p.leaf ? p.node.unit : undefined, does: p.leaf ? units[p.node.unit].does : undefined, look: on ? null : p.look, state: on || undefined, ...(on && p.leaf && p.kind === 'text' ? { was: lookOf[p.node.unit] ?? null } : {}), words: p.leaf ? says[p.node.unit] ?? null : null, at: p.b, b: { x: p.b.x - at.x, y: p.b.y - at.y, w: p.b.w, h: p.b.h } }; }),
             gaps: r.gaps.map((g) => ({ path: g.path, gap: g.gap, axis: g.axis, ends: g.ends, next: { x: g.next.x - at.x, y: g.next.y - at.y, w: g.next.w, h: g.next.h }, at: g.nodes.map(boxOf) })) };
         };
         const c = built(pick.node);
@@ -475,6 +476,42 @@ function picks(m, units, lookOf, chosen) {
   });
   return { found, looks };
 }
+// The item a row picks by colour alone: among three items or more built alike, whose text is drawn alike, one drawn
+// apart in its colour (by a noticeable step or more: ΔEOK 0.02, CSS Color 4 as roles.js reads it) or its weight, and
+// in nothing else. Whether that is the pick or a slip one page cannot say: across a site's pages it is the pick when
+// the pick moves (`across`). A row that holds the link to the page you are on has its pick already, and is not asked.
+// The row is read as the items in it drawn alike but for such a colour (a wordmark at the head of a menu is not one
+// of its items). → [{ node, look }] (the look of its first piece of text drawn apart), one for each row that has one:
+// a page can mark where you are twice, in its menu and in its sidebar.
+// *Ours:* colour and weight (and the strength they make) as the only ways a pick by colour may differ.
+const TINT = new Set([2, 3, 8]);
+const tintOnly = (a, b) => { const p = (a ?? '').split('|'), q = (b ?? '').split('|'); if (!a || !b || p.length !== q.length || p.some((v, k) => !TINT.has(k) && v !== q[k])) return false; return p[2] !== q[2] || (apart(p[3], q[3]) ?? 0) >= 0.02; };
+function tinted(n, units, lookOf, chosen) {
+  const found = [];
+  const walk = (m, above) => {
+    const A = axisOf(m);
+    if (A && !(structural(m) && A === above)) {
+      const row = flatKids(m), all = row.map((c) => unitsIn(c).filter((i) => units[i].kind === 'text'));
+      const near = (j, k) => shapeOf(row[j], units) === shapeOf(row[k], units) && all[j].length > 0 && all[j].every((i, t) => sameLook(lookOf[i], lookOf[all[k][t]]) || tintOnly(lookOf[i], lookOf[all[k][t]]));
+      // the items of the row: the most things in it drawn alike but for a colour
+      const items = row.map((_, k) => row.map((__, j) => j).filter((j) => near(j, k))).sort((a, b) => b.length - a.length)[0] ?? [];
+      const cs = items.map((j) => row[j]), texts = items.map((j) => all[j]);
+      if (cs.length >= 3 && !row.some((c) => unitsIn(c).some(chosen))) {
+        const alike = (j, k) => texts[j].every((i, t) => sameLook(lookOf[i], lookOf[texts[k][t]]));
+        cs.forEach((c, k) => {
+          const others = cs.map((_, j) => j).filter((j) => j !== k);
+          if (alike(k, others[0]) || !others.every((j) => alike(j, others[0]))) return;
+          if (!texts[k].every((i, t) => sameLook(lookOf[i], lookOf[texts[others[0]][t]]) || tintOnly(lookOf[i], lookOf[texts[others[0]][t]]))) return;
+          found.push({ node: c, look: lookOf[texts[k].find((i, t) => !sameLook(lookOf[i], lookOf[texts[others[0]][t]]))] });
+        });
+      }
+    }
+    kids(m).forEach((c) => walk(c, A));
+  };
+  walk(n, undefined);
+  return found;
+}
+
 // the shape an item has with its box taken off
 const bare = (box, units) => (kids(box).length === 1 ? shapeOf(kids(box)[0], units) : `set${axisOf(box)}(${kids(box).map((c) => shapeOf(c, units)).join(',')})`);
 
@@ -538,6 +575,17 @@ export function across(pages) {
     for (const cl of clusters) {
       const byPage = new Map(); for (const y of cl.mine) (byPage.get(y.page) ?? byPage.set(y.page, []).get(y.page)).push(y.c);
       if (byPage.size < 3) continue;
+      // An item drawn apart by colour alone (`tinted`) is the pick when the pick moves: another page draws an item in
+      // another place the same way, as its pick (the link to that page) or as its own one item drawn apart. A menu
+      // whose current link is only drawn in the accent is the same menu on every page, and that link is not drift.
+      // An item drawn apart that no other page draws so, elsewhere in the row, is a slip, and is compared.
+      const marks = [...byPage].flatMap(([page, cs]) => cs.flatMap((c) => [...c.parts.filter((q) => q.was).map((q) => ({ page, path: q.path, look: q.was })), ...(c.tints ?? []).map((t) => ({ page, path: t.path, look: t.look }))]));
+      const elsewhere = (a, b) => !(a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`));
+      for (const [page, cs] of byPage) for (const c of cs) for (const t of c.tints ?? []) {
+        if (!marks.some((m) => m.page !== page && elsewhere(m.path, t.path) && sameLook(m.look, t.look))) continue;
+        const under = (path) => path === t.path || path.startsWith(`${t.path}.`);
+        c.parts = c.parts.map((q) => (under(q.path) ? { ...q, look: null, box: q.box === undefined ? undefined : null, state: true } : q));
+      }
       const members = [...byPage].map(([page, cs]) => ({ page, v: version(cs), cs })), typical = textLooks(cl.seed.c).filter(Boolean);
       // a part that does something else on one page than on most (a link where the others have plain words: the crumb
       // of the page you are on) is another thing that sits there, not the same part drawn apart: its look is not held
@@ -621,7 +669,9 @@ function page(data, boxOf) {
   const turned = new Set(s.turned ?? []), out = new Set(units.map((u, i) => (u.turned || turned.has(i) || inShown(u) ? i : -1)).filter((i) => i >= 0));
   const names = { words: (i) => s.says?.[i] ?? s.texts?.[i] ?? null, does: (i) => units[i]?.does ?? 'plain' };
   const wordsOf = (n) => { const u = unitsIn(n).find((i) => units[i].kind === 'text'); return u === undefined ? null : names.words(u); };
-  return { s, units, skip: (i) => out.has(i), names, wordsOf, look: (i) => s.lookOf?.[i] ?? undefined, textLook: (i) => (units[i].kind === 'text' ? s.lookOf?.[i] ?? undefined : undefined), W: data.width ?? 1440, boxOf };
+  // `chosen`: the page's own pick, drawn apart on purpose: a link to the page you are on, or a choice the page says is selected
+  const chosen = (i) => units[i]?.does === 'here' || s.roleOf?.[i] === 'Choice, selected';
+  return { s, units, skip: (i) => out.has(i), names, wordsOf, chosen, look: (i) => s.lookOf?.[i] ?? undefined, textLook: (i) => (units[i].kind === 'text' ? s.lookOf?.[i] ?? undefined : undefined), W: data.width ?? 1440, boxOf };
 }
 
 export function regularOf(data, boxOf) {
@@ -630,8 +680,8 @@ export function regularOf(data, boxOf) {
   const misses = [];
   // the copies of one page, again, to say their drift in a designer's words (survey.js finds them in the page)
   const used = new Map(); units.forEach((u, i) => { const l = P.textLook(i); if (l) used.set(l, (used.get(l) ?? 0) + 1); });
-  const same = findCopies(tree, units, boxOf, P.textLook, (l) => used.get(l) ?? 0);
-  const recsOf = same.sets.map((set) => set.nodes.map((n) => record(n, units, boxOf, P.textLook)));
+  const same = findCopies(tree, units, boxOf, P.textLook, (l) => used.get(l) ?? 0, P.chosen);
+  const recsOf = same.sets.map((set) => set.nodes.map((n) => record(n, units, boxOf, P.textLook, P.chosen)));
   const said = same.strays.map((t) => ({ said: say(t, recsOf[t.set], names), at: round(t.at.map(boxOf)), what: t.what }));
   for (const c of data.misses?.copies ?? []) { const m = said.find((x) => near2(x.at, c.at)); if (m) c.said = m.said; }
   const seenAt = new Set(same.strays.flatMap((t) => t.at.flatMap((n) => unitsIn(n))));
@@ -672,7 +722,7 @@ export function regularOf(data, boxOf) {
     // the cells built alike, compared part for part across every row; what the copies of one row already said is
     // not said again
     for (const set of g.sets) {
-      const rs = set.map((n) => record(n, units, boxOf, P.textLook)), pos = set.map((n) => cellsOf.find((c) => c.node === n));
+      const rs = set.map((n) => record(n, units, boxOf, P.textLook, P.chosen)), pos = set.map((n) => cellsOf.find((c) => c.node === n));
       for (const t of compare([rs], { used: (l) => used.get(l) ?? 0, room: roomOf(tree, boxOf) })) {
         if (t.at.some((n) => unitsIn(n).some((i) => seenAt.has(i)))) continue;
         const text = say(t, rs, names, noun).replace(/^the \w+ \w+/, where(pos[t.copy].row, pos[t.copy].col));
@@ -716,8 +766,7 @@ export function regularOf(data, boxOf) {
 export function kindsOf(data, boxOf) {
   if (!data.shape?.tree) return null;
   const P = page(data, boxOf);
-  const chosen = (i) => P.units[i]?.does === 'here' || P.s.roleOf?.[i] === 'Choice, selected';
-  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf), comps: components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip, chosen) };
+  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf), comps: components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip, P.chosen) };
 }
 
 // The lines formatShape prints for a page

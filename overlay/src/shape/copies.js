@@ -7,9 +7,11 @@
 // answer to each other, part for part, so each part can be set against the same part of every other copy. A copy
 // whose part differs a little from what the others share is where the reuse breaks: drift in a component.
 //
-//   copies(tree, units, boxOf, lookOf, used)
+//   copies(tree, units, boxOf, lookOf, used, chosen)
 //     tree     the seen picture (seen.js), boxOf its box for a node, lookOf(unit) → how a block of text is drawn, as
-//              one string, or undefined; used(look) → how many pieces of text on the page are drawn that way
+//              one string, or undefined; used(look) → how many pieces of text on the page are drawn that way;
+//              chosen(unit) → whether it is the page's own pick (a link to the page you are on), left out of the
+//              comparison
 //     → { sets, strays }
 //       sets    [{ nodes: [node], parts }]  three or more neighbours of one row or column built the same way
 //               (the same kinds of thing nested the same way), each of more than one part
@@ -28,7 +30,7 @@
 // the cells of a grid across its rows, every other section of a page that alternates (kinds.js), and one
 // component as several pages of a site draw it. A copy there is a `record`: its box, and each part's box and look.
 //   shapeOf(node, units)          the string two things built the same way share
-//   record(node, units, boxOf, lookOf)  → { node, box, parts: [{ node, path, free, b, kind, leaf, look }], gaps }
+//   record(node, units, boxOf, lookOf, chosen)  → { node, box, parts: [{ node, path, free, b, kind, leaf, look, state }], gaps }
 //   compare(groups, { used, room })  groups: [[record]], three or more records of one shape in each → strays as above,
 //                                 `set` the group's number; `room` the range a space of its own could take (`room`)
 
@@ -79,8 +81,10 @@ const gapsOf = (n, boxOf, units, path = '', out = []) => {
   return out;
 };
 
-export function record(node, units, boxOf, lookOf = () => undefined) {
-  return { node, box: boxOf(node), parts: partsOf(node).map((p) => ({ ...p, b: boxOf(p.node), kind: kind(p.node, units), leaf: p.node.type === 'unit', look: p.node.type === 'unit' ? lookOf(p.node.unit) : undefined })), gaps: gapsOf(node, boxOf, units) };
+// `chosen(unit)`: whether a thing is the page's own pick (a link to the page you are on, a selected choice). Such a
+// part is marked `state`: it is drawn apart on purpose, and is left out of what the copies are held to.
+export function record(node, units, boxOf, lookOf = () => undefined, chosen = () => false) {
+  return { node, box: boxOf(node), parts: partsOf(node).map((p) => { const leaf = p.node.type === 'unit', on = leaf && chosen(p.node.unit); return { ...p, b: boxOf(p.node), kind: kind(p.node, units), leaf, look: leaf ? lookOf(p.node.unit) : undefined, ...(on ? { state: true } : {}) }; }), gaps: gapsOf(node, boxOf, units) };
 }
 
 // The widest space between two neighbours on the page that a person sets beside another (under a screen's height):
@@ -98,7 +102,9 @@ export function room(tree, boxOf) {
   return most;
 }
 
-export function copies(tree, units, boxOf, lookOf = () => undefined, used = () => 0) {
+// `chosen(unit)`: the page's own pick (see `record`). By default a link to the page you are on, when the units say
+// what they do (`does`, as the seen picture's units do): the current item of a list drawn in the accent is not drift.
+export function copies(tree, units, boxOf, lookOf = () => undefined, used = () => 0, chosen = (i) => units[i]?.does === 'here') {
   const sets = [];
   const walk = (n) => {
     const by = new Map();
@@ -108,7 +114,7 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
     kids(n).forEach(walk);
   };
   walk(tree);
-  return { sets, strays: compare(sets.map((s) => s.nodes.map((c) => record(c, units, boxOf, lookOf))), { used, room: room(tree, boxOf) }) };
+  return { sets, strays: compare(sets.map((s) => s.nodes.map((c) => record(c, units, boxOf, lookOf, chosen))), { used, room: room(tree, boxOf) }) };
 }
 
 // whether a space lies beside or inside a part of the copy that is in a state (`state` on the part)
@@ -145,7 +151,8 @@ export function compare(groups, { used = () => 0, room = 0, known = false } = {}
     };
     const odd = []; let texts = 0;
     all[0].parts.forEach((p, k) => {
-      const each = all.map((a) => ({ a, n: a.parts[k].node, b: a.parts[k].b, look: seen(a.parts[k].look), off: !!a.parts[k].state })), text = p.kind === 'text';
+      // a part in a state has no look to hold the others to, nor a look to be held to
+      const each = all.map((a) => ({ a, n: a.parts[k].node, b: a.parts[k].b, look: a.parts[k].state ? null : seen(a.parts[k].look), off: !!a.parts[k].state })), text = p.kind === 'text';
       const put = (f) => each.map((e) => (e.off ? undefined : f(e)));
       const here = (copy) => [each[copy].n];
       // A part is placed from the copy's left, from its middle or from its right. One that keeps its place by any
