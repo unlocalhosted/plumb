@@ -94,3 +94,36 @@ export function mend(tree, units, face = () => '', most = 24) {
   ];
   return { before: first.n, after: cur.n, moves, bound };
 }
+
+// The moves above, given to findings (story.js), on plain data: a reading's `mend` as the survey hands it out, and
+// findings with a box each (`at`). A move belongs to the findings whose box it is on (`same`, the test story.js uses
+// for one element). Findings one move puts right are one cause: they become one finding, whose bits are the sum of
+// theirs (mending saves each) and whose evidence is the strongest of theirs (one cause, seen more than once, is not
+// more evidence). A finding on a miss no move clears says so: two of the page's habits disagree there.
+//   together(findings, { moves, bound }, same) → { findings, changes }
+//     findings  each with `change` (the move, in words) and `clears` where a move is its own; `held` where it is bound
+//     changes   how many changes put every finding right: a move counts once however many findings it clears, and a
+//               finding with no move needs one change for each part of it that is off (where it sits, how it is
+//               drawn, what it does, how it is grouped)
+export function together(findings, plain = {}, same = () => false) {
+  const DIR = { x: ['left', 'right'], y: ['up', 'down'] }, way = (v) => `${Math.abs(v.by)}px ${DIR[v.along]?.[v.by < 0 ? 0 : 1] ?? ''}`;
+  const words = (v) => (v.kind === 'close' ? `the space between "${v.what[0]}" and "${v.what[1]}" ${v.by < 0 ? 'closed' : 'opened'} by ${Math.abs(v.by)}px` : v.kind === 'stretch' ? `one edge of "${v.what[0]}" moved ${way(v)}` : `"${v.what[0]}" moved ${way(v)}`);
+  const on = (f, at) => same(f.at, at);
+  let left = [...findings]; const out = []; let changes = 0;
+  for (const v of plain.moves ?? []) {
+    const mine = left.filter((f) => f.parts?.includes('place') && on(f, v.at)); if (!mine.length) continue;
+    left = left.filter((f) => !mine.includes(f)); changes++;
+    const lead = mine.reduce((a, f) => (f.adds * f.likely > a.adds * a.likely ? f : a));
+    const merged = mine.length === 1 ? { ...lead } : { ...lead, what: lead.what, at: { x: Math.min(...mine.map((f) => f.at.x)), y: Math.min(...mine.map((f) => f.at.y)), w: Math.max(...mine.map((f) => f.at.x + f.at.w)) - Math.min(...mine.map((f) => f.at.x)), h: Math.max(...mine.map((f) => f.at.y + f.at.h)) - Math.min(...mine.map((f) => f.at.y)) }, parts: [...new Set(mine.flatMap((f) => f.parts))], kinds: [...new Set(mine.flatMap((f) => f.kinds))], cues: mine.reduce((s, f) => s + f.cues, 0), says: mine.flatMap((f) => f.says), fixes: mine.flatMap((f) => f.fixes).filter((x, k, all) => all.findIndex((y) => y.fix === x.fix) === k), adds: Math.round(mine.reduce((s, f) => s + f.adds, 0) * 10) / 10, evidence: Math.max(...mine.map((f) => f.evidence)), agree: Math.max(...mine.map((f) => f.agree ?? 0)), likely: Math.max(...mine.map((f) => f.likely)) };
+    // the move is the change for where it sits; the other parts keep their own
+    const rest = merged.fixes.filter((x) => x.part !== 'place').map((x) => x.fix);
+    merged.change = [words(v), ...rest].join('; '); merged.clears = v.clears; changes += merged.parts.filter((p) => p !== 'place').length;
+    out.push(merged);
+  }
+  for (const f of left) {
+    const held = (plain.bound ?? []).find((b) => on(f, b.at));
+    out.push(held ? { ...f, held: true, change: `${f.fixes.map((x) => x.fix).join('; ')}; but putting it right ${held.costs > 0 ? `makes ${held.costs} new ${held.costs === 1 ? 'miss' : 'misses'}` : 'trades it for another'}: two of the page's habits disagree here` } : { ...f });
+    changes += f.parts?.length ?? 1;
+  }
+  return { findings: out, changes };
+}

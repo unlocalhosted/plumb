@@ -20,6 +20,7 @@ import { survives } from './change.js';
 import { slip } from './chance.js';
 import { pull, stops, shares } from './pull.js';
 import { png } from './png.js';
+import { story, storyLines } from './story.js';
 import { folds, contrast } from './roles.js';
 import { scale } from './chance.js';
 
@@ -239,6 +240,9 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   // every piece of text with its role, size and look, for a reading of several pages together
   if (pieces) data.pieces = data.shape?.sized ?? [];
   if (kept) data.narrow = { width: narrow.width, things: narrow.things, shown: narrow.shown, reach: narrow.reach, screen: narrow.screen, kept, recipe: narrow.recipe, misses: narrow.misses, busy: narrow.busy };
+  // the page as one description, and what to fix first (story.js); it needs the units and the eye's map, so it is
+  // read before they are let go
+  data.story = story(data);
   delete data.shape;
   if (data.eye) data.eye.map = { width: data.eye.map.width, height: data.eye.map.height, cell: data.eye.map.cell, values: Array.from(data.eye.map.map, (v) => Math.round(v * 1000) / 1000) };
   data.address = address;
@@ -847,5 +851,7 @@ export function formatShape(data) {
   if (data.larger) { const L = data.larger; short.push(L.under.length || L.swapped.length ? `  With the text size set to ${L.size}px, ${[...L.under.map((u) => `${u.name} becomes ${u.same ? 'the same size as' : 'smaller than'} the body`), ...L.swapped.map(([a, b]) => `${a} becomes smaller than ${b}`)].join('; ')}.` : `  With the text size set to ${L.size}px, the order of its roles holds.`); }
   if (kept) { const n = kept.order.same + kept.order.swapped; short.push(`  At ${narrow.width} wide, ${kept.gone ? `${many(kept.gone, 'block of text is', 'blocks of text are')} gone` : 'no text is gone'}${n ? ` and ${kept.order.swapped ? `${(100 * kept.order.same / n).toFixed(1)}% of pairs are` : 'everything is'} read in the same order` : ''}.`); }
   out.splice(out.indexOf('') + 1, 0, 'IN SHORT', ...short, '');
+  // what to fix first, above everything else (story.js)
+  if (data.story) out.splice(out.indexOf('IN SHORT'), 0, ...storyLines(data.story, cut));
   return out.join('\n') + '\n';
 }

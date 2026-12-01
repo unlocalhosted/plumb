@@ -116,3 +116,18 @@ export function stops(p, things, most = 5) {
   }
   return out;
 }
+
+// How much of the screen's whole pull lies inside each box: every square whose middle the box holds, counted for each
+// box that holds it (boxes may overlap, so these shares need not add up to one). For a box anywhere on the page;
+// what is below the screen gets nothing.
+//   within(pulled, boxes) → [share]
+export function within(p, boxes) {
+  let all = 0; for (const v of p.map) all += v;
+  if (!(all > 0)) return boxes.map(() => 0);
+  return boxes.map((b) => {
+    let s = 0;
+    const x0 = Math.max(0, Math.floor(b.x / p.cell)), x1 = Math.min(p.width - 1, Math.floor((b.x + b.w) / p.cell)), y0 = Math.max(0, Math.floor(b.y / p.cell)), y1 = Math.min(p.height - 1, Math.floor((b.y + b.h) / p.cell));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const cx = (x + 0.5) * p.cell, cy = (y + 0.5) * p.cell; if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) s += p.map[y * p.width + x]; }
+    return s / all;
+  });
+}
