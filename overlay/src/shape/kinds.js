@@ -577,11 +577,19 @@ export function across(pages) {
     // component sits in the same place on its pages (the head, the foot, between) and has its text drawn the same
     // way in half of its parts or more. A page's menu at its head and the row of links at its foot are two.
     const all = [...on].flatMap(([page, cs]) => cs.map((c) => ({ page, c, at: placeOf(c, pages[page].reach) })));
-    const score = all.map((x) => all.filter((y) => y.page !== x.page && y.at === x.at && posAgree(x.c, y.c) >= 0.5).length);
+    // A build of words alone (lines of text one under another, no box, no picture) is the most common build a page
+    // has: three paragraphs, a list, a label over two lines. Two of them on two pages are the same component only when
+    // they also say the same things (a footer's column of links, a menu): half of their words in the same places. Found
+    // by use: with the page read as what is drawn, a bulleted list on one page, a stat column on another and a
+    // caption stack on a third were taken for one component, and the list's indent was called drift.
+    const plain = !/box|picture/.test(sig);
+    const said = (a, b) => { const x = a.parts.filter((q) => q.kind === 'text').map((q) => q.words), y = b.parts.filter((q) => q.kind === 'text').map((q) => q.words); let hit = 0; x.forEach((w, k) => { if (w && w === y[k]) hit++; }); return hit / Math.max(1, x.length); };
+    const one = (a, b) => posAgree(a, b) >= 0.5 && (!plain || said(a, b) >= 0.5);
+    const score = all.map((x) => all.filter((y) => y.page !== x.page && y.at === x.at && one(x.c, y.c)).length);
     const taken = new Set(), clusters = [];
     for (const i of all.map((_, i) => i).sort((a, b) => score[b] - score[a])) {
       if (taken.has(i)) continue;
-      const seed = all[i], mine = all.map((y, j) => j).filter((j) => !taken.has(j) && all[j].at === seed.at && posAgree(seed.c, all[j].c) >= 0.5);
+      const seed = all[i], mine = all.map((y, j) => j).filter((j) => !taken.has(j) && all[j].at === seed.at && (j === i || one(seed.c, all[j].c)));
       mine.forEach((j) => taken.add(j)); clusters.push({ seed, mine: mine.map((j) => all[j]) });
     }
     for (const cl of clusters) {
@@ -670,9 +678,11 @@ export function across(pages) {
   const kept = [];
   // and the spaces of one component on one page that all grew or shrank by one amount from one value are one change
   // (a menu set with a wider gap): said once, with how many spaces it reaches
+  // (and so are its parts that all moved, or grew, by one amount: a block of three lines set further in on one page)
   for (const d of drift.filter((x) => !theirs(x))) {
-    const same = d.what === 'gap' && kept.find((e) => e.what === 'gap' && e.kind === d.kind && e.page === d.page && Math.abs(e.by - d.by) <= SAME && Math.abs(e.shared - d.shared) <= SAME);
-    if (same) { same.spaces = (same.spaces ?? 1) + 1; if (same.gapNames && d.gapNames && same.gapNames.join() !== d.gapNames.join()) same.mixed = true; } else kept.push(d);
+    const same = GEO.has(d.what) && kept.find((e) => e.what === d.what && e.kind === d.kind && e.page === d.page && Math.abs(e.by - d.by) <= SAME && (d.what !== 'gap' || Math.abs(e.shared - d.shared) <= SAME));
+    if (!same) { kept.push(d); continue; }
+    if (d.what === 'gap') { same.spaces = (same.spaces ?? 1) + 1; if (same.gapNames && d.gapNames && same.gapNames.join() !== d.gapNames.join()) same.mixed = true; } else { same.more = (same.more ?? 0) + 1; if (d.partName !== same.partName) same.mixed = true; }
   }
   for (const k of kinds) { k.at = Object.fromEntries(k.at); }
   for (const d of kept) delete d.around;
@@ -840,6 +850,7 @@ export function siteLines(found, path = (a) => a, cut = (t) => t) {
     else if (d.what === 'gap') text = `${named(k)} has ${Math.abs(d.by)}px ${d.by > 0 ? 'more' : 'less'} space between ${between(d.gapNames[0], d.gapNames[1])} ${on} than on ${others} (${d.shared}px)`;
     else if (d.what === 'box') text = `${boxWords(d.box, `${named(k)}${d.partName ? `'s ${d.partName}` : ''} ${on}`, d.of).replace(/the other (\w+)( |:|$)/, `the other $1 pages$2`)}`;
     else if (d.what === 'look') text = `${named(k)}: its ${d.partName}${d.words ? ` "${cut(d.words, 24)}"` : ''} is drawn ${lookWords(d.shared, d.by)} ${on}`;
+    else if (d.more) { const W = { down: ['sit', 'lower', 'higher'], in: ['start', 'further right', 'further left'], wide: ['are', 'wider', 'narrower'], tall: ['are', 'taller', 'shorter'] }[d.what]; text = `${named(k)}: ${d.mixed ? `${count(d.more + 1)} of its parts` : `its ${count(d.more + 1)} ${/s$/.test(d.partName) ? d.partName : `${d.partName}s`}`} ${W[0]} ${Math.abs(d.by)}px ${d.by > 0 ? W[1] : W[2]} ${on} than on ${d.of >= d.pages - 1 ? others : `${count(d.of)} of the other ${count(d.pages - 1)} pages`}`; }
     else { const W = { down: ['sits', 'lower', 'higher'], in: ['starts', 'further right', 'further left'], wide: ['is', 'wider', 'narrower'], tall: ['is', 'taller', 'shorter'] }[d.what]; text = `${named(k)}: its ${d.partName} ${W[0]} ${Math.abs(d.by)}px ${d.by > 0 ? W[1] : W[2]} ${on} than on ${d.of >= d.pages - 1 ? others : `${count(d.of)} of the other ${count(d.pages - 1)} pages`}`; }
     out.push(`  Drift: ${text}.`);
   }
