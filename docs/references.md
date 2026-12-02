@@ -722,3 +722,15 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: a chip is a fill under two of its own line heights; an icon is up to three times the body; a grey is
   OKLab chroma under 0.05; a level fold never moves a size more than 1.2 times.
 - Used in: `overlay/src/shape/read.js`, `overlay/src/shape/roles.js`, `overlay/src/shape/story.js`, [journey entry 233](journey.md#233-entry-232s-weak-spots-picked-up-2026-12-01).
+
+## 2026-12-02 · Sources for the shape engine's last own numbers (found by us)
+- What: Adobe Commerce's content style guide (headings "50 characters, maximum"), Peter Norvig's English letter
+  frequency counts from Google Books (4.79 letters a word), the text-colour tokens of Primer, Atlassian, Radix and
+  Material 3 (read from their token packages), Tailwind v4's theme.css and Material 3's type scale, and Bäuerle, Brath
+  and El-Assady (EuroVis 2022) for weight steps. Read first-hand by the agent building part 1 of the finish.
+- Why: the three numbers still the engine's own (words a sentence needs, the lightness between two text emphases, the
+  furthest a fold may move a size) needed a principle and a source.
+- What it changed: 9 words make a sentence (50 / 5.79 characters); 0.153 OKLab lightness separates two emphases
+  (Atlassian text/subtle 0.153, Material on-surface/variant 0.172); a fold moves a size at most 14/12. The old 1.2
+  cited Tailwind's 20→24 step, which is not a small-text step.
+- Used in: `overlay/src/shape/roles.js`, [journey entry 238](journey.md#238-the-shape-engines-open-list-finished-and-tested-once-2026-12-02).
