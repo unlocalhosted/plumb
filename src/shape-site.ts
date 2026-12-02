@@ -299,6 +299,7 @@ export async function readSite(browser: Browser, ask: { root: string; origin: st
     const batch = take(loose);
     if (!batch.length) { if (loose || !queue.length) break; loose = true; continue; }
     total += batch.length;
+    ask.said?.(`  ${loose ? 'more pages of templates' : batch[0]!.depth ? `${batch[0]!.depth === 1 ? 'one link' : `${batch[0]!.depth} links`} from the first routes` : 'the home page and the routes the code names'}: ${plural(batch.length, 'route')}`);
     const got: (RouteRead | { error: string })[] = new Array(batch.length), list = batch.map((c, i) => ({ c, i }));
     await Promise.all(Array.from({ length: Math.min(ask.jobs, list.length) }, async () => {
       for (let x = list.shift(); x; x = list.shift()) {
@@ -414,7 +415,7 @@ function reasonOf(reason: string): string {
   if (/also sets/.test(r)) return 'Its class sets more than the change would touch';
   if (/written whole or not at all/.test(r)) return 'The rest of its fold could not be written, and a fold is written whole or not at all';
   if (/never makes words harder to read/.test(r)) return 'It would make its words harder to read on their ground';
-  if (/never trades a token/.test(r)) return 'It is drawn with a token, and the style it would take is a hard-coded value';
+  if (/never trades a token/.test(r)) return 'It is drawn with a project token, and the style it would take is a hard-coded value or a Tailwind default';
   if (/style attribute/.test(r)) return 'It is set in a style attribute';
   if (/a rule and not a class|no class to give it|the browser’s own/.test(r)) return 'The style it would take has no class to give it';
   if (/not a file of this project|whose file the page does not name|not in the project/.test(r)) return 'Its style is written outside the project';
@@ -438,8 +439,11 @@ const foldName = (fold: FoldCode, reading: ShapeWriteReading, many: boolean) => 
  */
 export function tradesTokens(readings: ShapeWriteReading[]): ShapeWritePlan['skipped'] {
   const skipped: ShapeWritePlan['skipped'] = [];
-  const literal = (cls: string | undefined) => !!cls && /\[(?!var\()[^\]]*\]/.test(cls) && !/\[(?:length:|color:)?var\(/.test(cls);
-  const token = (cls: string | undefined) => !!cls && !literal(cls);
+  // a value written by hand in the class (`text-[#666666]`), or a colour of Tailwind's own palette (`bg-gray-100`):
+  // neither is one of the project's tokens
+  const PALETTE = /(?:^|:)(?:bg|text|border(?:-[trblxy])?|ring|outline|decoration|fill|stroke|from|via|to|divide|placeholder|caret|accent|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:\/\d+)?$/;
+  const literal = (cls: string | undefined) => !!cls && ((/\[(?!var\()[^\]]*\]/.test(cls) && !/\[(?:length:|color:)?var\(/.test(cls)) || PALETTE.test(cls));
+  const token = (cls: string | undefined) => !!cls && !literal(cls) && !/^(?:bg|text|border)-(?:white|black|transparent|current|inherit)$/.test(cls);
   for (const reading of readings) for (const fold of reading.folds) {
     if (!fold.model) continue;
     const model = new Map(fold.model.changes.map(c => [c.property, c.written]));
@@ -449,7 +453,7 @@ export function tradesTokens(readings: ShapeWriteReading[]): ShapeWritePlan['ski
         if (token(w?.cls) && literal(m?.cls)) return true;
         return !!w?.value && /var\(--/.test(w.value) && !!m && !m.cls && !!m.value && !/var\(--/.test(m.value);
       });
-      if (bad) skipped.push({ fold: foldName(fold, reading, readings.length > 1), piece: `<${piece.tag}> "${piece.text}"`, reason: `${bad.property} ${bad.from} → ${bad.to}: it is drawn with a token (${bad.written?.cls ?? bad.written?.value}), and the style it would take is a hard-coded value (${model.get(bad.property)?.cls ?? model.get(bad.property)?.value}); a tidy never trades a token for a hard-coded value` });
+      if (bad) skipped.push({ fold: foldName(fold, reading, readings.length > 1), piece: `<${piece.tag}> "${piece.text}"`, reason: `${bad.property} ${bad.from} → ${bad.to}: it is drawn with a token (${bad.written?.cls ?? bad.written?.value}), and the style it would take is not one of the project's tokens (${model.get(bad.property)?.cls ?? model.get(bad.property)?.value}); a tidy never trades a token for a hard-coded value` });
     }
   }
   return skipped;
@@ -555,16 +559,20 @@ function cropsOf(changes: Change[], tall: number, width: number): { rects: Rect[
       }
     }
   }
-  groups = groups.map((g) => {
-    // at least 420 by 160, within the page, at most 1400 tall
+  // Each place is shown near life size, side by side (about three quarters of it at a page's width): at least 720 by
+  // 200 round what changed, so there is something to read it against. A place larger than that (a grid of a hundred
+  // captions) is shown by its first corner, 720 by 520, and the rest is counted.
+  const rects = groups.map((g) => {
     let { x, y, w, h } = g;
-    if (w < 420) { x -= (420 - w) / 2; w = 420; }
-    if (h < 160) { y -= (160 - h) / 2; h = 160; }
-    x = Math.max(0, Math.min(x, width - w)); w = Math.min(w, width);
-    y = Math.max(0, y); h = Math.min(h, 1400, tall - y);
+    if (w > 760 || h > 760) { w = Math.min(w, 720); h = Math.min(h, 520); }
+    if (w < 720) { x -= (720 - w) / 2; w = 720; }
+    if (h < 200) { y -= (200 - h) / 2; h = 200; }
+    w = Math.min(w, width); x = Math.max(0, Math.min(x, width - w));
+    y = Math.max(0, y); h = Math.min(h, tall - y);
     return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
-  }).filter(g => g.h > 20).sort((a, b) => a.y - b.y || a.x - b.x);
-  return { rects: groups.slice(0, 6), more: Math.max(0, groups.length - 6) };
+  }).filter(g => g.h > 20).sort((a, b) => a.y - b.y || a.x - b.x).slice(0, 6);
+  const shown = (b: Look['box']) => rects.some(r => b[0] < r.x + r.w && r.x < b[0] + b[2] && b[1] < r.y + r.h && r.y < b[1] + b[3]);
+  return { rects, more: changes.filter(c => !shown(c.after)).length };
 }
 
 /** Crops of a picture, cut in the browser: JPEG data URLs, at most `scale` of their size. */
@@ -657,7 +665,7 @@ function proofHtml(p: {
     ].join('');
     const pairs = r.crops.map(c => `<div class="pair"><figure><figcaption>Before</figcaption><div class="shot"><img src="${c.before}" width="${c.rect.w}" height="${c.rect.h}" alt="">${marks(r, c.rect, 'before')}</div></figure><figure><figcaption>After</figcaption><div class="shot"><img src="${c.after}" width="${c.rect.w}" height="${c.rect.h}" alt="">${marks(r, c.rect, 'after')}</div></figure></div>`).join('');
     const edits = r.edits.length ? `<ul class="edits">${r.edits.map(e => `<li><code class="at">${esc(e.file)}:${e.line}</code><code class="ch">${changeHtml(e.change)}</code><span class="piece">${esc(e.piece)}</span></li>`).join('')}</ul>` : '';
-    return `<section class="route" id="r${esc(r.path)}"><header><h3><a href="${esc(r.address)}">${esc(shown(r.path))}</a></h3><div class="chips">${chips}</div><p class="how">${esc(r.found)}${r.folds ? ` · ${plural(r.folds, 'fold')} proposed here` : ''}</p></header>${pairs}${r.more ? `<p class="how">and ${plural(r.more, 'more place')} on this page</p>` : ''}${edits}</section>`;
+    return `<section class="route" id="r${esc(r.path)}"><header><h3><a href="${esc(r.address)}">${esc(shown(r.path))}</a></h3><div class="chips">${chips}</div><p class="how">${esc(r.found)}${r.folds ? ` · ${plural(r.folds, 'fold')} proposed here` : ''}</p></header>${pairs}${r.more ? `<p class="how">and ${plural(r.more, 'more element')} changed outside the places shown</p>` : ''}${edits}</section>`;
   };
   const toy = `<svg viewBox="0 0 24 24" width="56" height="56" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="var(--pl-mint)"/><path d="M6.5 15.2h11M6.5 11.6h7.5M6.5 8h11" stroke="var(--pl-cut)" stroke-width="2.1" stroke-linecap="round"/><circle cx="17" cy="11.6" r="1.6" fill="var(--pl-cut)"/></svg>`;
   const lede = p.dry
