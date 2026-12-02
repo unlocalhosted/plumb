@@ -395,7 +395,9 @@ export function pieces(win, site, seen) {
     const lines = Math.max(1, Math.round(box.height / leading));
     rows.push({ look, words, role: role === 'plain' && level ? 'heading' : role, level, leading, tracking, lines, ...(role === 'leaves' ? gone(carrier, text) : role === 'page' ? { at: `/${new URL(carrier.getAttribute('href'), win.location.href).pathname.split('/')[1] ?? ''}` } : {}), carrier: carrier ? carriers.get(carrier) : -1, size: parseFloat(st.fontSize), weight: Number(st.fontWeight) || 400, contrast, ground: hex(back), inactive: !!el.closest('[disabled], [aria-disabled="true"], [inert]'), chosen: !!el.closest(CHOSEN),
       // words set inside a sentence (a name in bold, a link in a line): they sit in a block whose own words run round them
-      inline: st.display === 'inline' && !!el.parentElement && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.nodeValue.trim()),
+      // (the rest of the sentence may be bare words beside it or words in a sibling set inline: a name in bold, then the
+      // sentence in a span of its own, as crafting-ui's stop notes are written; found by the site tidy)
+      inline: st.display === 'inline' && !!el.parentElement && [...el.parentElement.childNodes].some((n) => n !== el && ((n.nodeType === 3 && n.nodeValue.trim()) || (n.nodeType === 1 && n.textContent.trim() && win.getComputedStyle(n).display === 'inline' && !n.matches('a, button, [role="link"], [role="button"]') && !n.querySelector('a, button')))),
       // a short label that heads a group of the things it names (a section label over its nav items, a column title
       // over its links): a few words, doing nothing itself, and followed by two or more things built alike, as the
       // next things beside it or as the children of the next one (a heading is held by its level, not by this)
