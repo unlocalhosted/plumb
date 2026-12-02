@@ -348,7 +348,8 @@ export function lookWords(from, to) {
 // What a part of a copy is, as a designer calls it. `names`: { kind(unit), words(unit), does(unit) }.
 export function partName(rec, path, names) {
   const p = rec.parts.find((q) => q.path === path); if (!p) return 'part';
-  const texts = rec.parts.filter((q) => q.kind === 'text');
+  // (a part in a state, the item picked, has no look to set against the others: its size says nothing)
+  const texts = rec.parts.filter((q) => q.kind === 'text' && (q.look || q === p));
   if (p.kind === 'text') {
     // what its words are, as a designer reads them (names.js): a figure, a change, a price, a date
     const said = names.words(p.node?.unit) ?? '';
@@ -586,11 +587,17 @@ export function across(pages) {
     for (const cl of clusters) {
       const byPage = new Map(); for (const y of cl.mine) (byPage.get(y.page) ?? byPage.set(y.page, []).get(y.page)).push(y.c);
       if (byPage.size < 3) continue;
-      // An item drawn apart by colour alone (`tinted`) is the pick when the pick moves: another page draws an item in
-      // another place the same way, as its pick (the link to that page) or as its own one item drawn apart. A menu
-      // whose current link is only drawn in the accent is the same menu on every page, and that link is not drift.
-      // An item drawn apart that no other page draws so, elsewhere in the row, is a slip, and is compared.
-      const marks = [...byPage].flatMap(([page, cs]) => cs.flatMap((c) => [...c.parts.filter((q) => q.was).map((q) => ({ page, path: q.path, look: q.was })), ...(c.tints ?? []).map((t) => ({ page, path: t.path, look: t.look }))]));
+      // An item drawn apart by colour alone (`tinted`) is the pick when the pick moves: another page draws another of
+      // its items apart the same way, by colour alone too. A menu whose current link is only drawn in the accent is
+      // the same menu on every page, and that link is not drift. An item drawn apart that no other page draws so,
+      // elsewhere in the row, is a slip, and is compared.
+      // A tinted item carries no mark of its own (a row with a marked item is not asked: `tinted`), so what excuses it is
+      // the pick moving: another page drawing another of its items apart the same way by colour alone. A page whose
+      // current link is marked (a link to itself, aria-current, the section it is in) says how that site marks where
+      // you are, and an unmarked item on another page that only happens to share its accent is not thereby current
+      // (found by a plant: a lone accent link on a page outside the menu was excused as "current" by the other pages'
+      // marked links, and its drift was never said).
+      const marks = [...byPage].flatMap(([page, cs]) => cs.flatMap((c) => (c.tints ?? []).map((t) => ({ page, path: t.path, look: t.look }))));
       const elsewhere = (a, b) => !(a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`));
       for (const [page, cs] of byPage) for (const c of cs) for (const t of c.tints ?? []) {
         if (!marks.some((m) => m.page !== page && elsewhere(m.path, t.path) && sameLook(m.look, t.look))) continue;
@@ -619,7 +626,7 @@ export function across(pages) {
         const m = members[t.copy], rec = { parts: m.v.parts.map((p) => ({ ...p, node: { unit: p.path } })) }, said = new Map(m.v.parts.map((p) => [p.path, p.words]));
         const names = { words: (path) => said.get(path), does: () => 'plain' };
         const part = t.what === 'gap' ? null : partName(rec, t.part, names), inst = m.cs[0], p = inst.parts.find((q) => q.path === t.part), g = inst.gaps.find((q) => q.path === t.part);
-        drift.push({ kind: kinds.length - 1, page: pages[m.page].address, what: t.what, part: t.part, partName: part, gapNames: t.what === 'gap' ? gapNames(rec, t.part, names) : null, by: t.by, shared: t.shared, of: t.of, pages: members.length, saved: t.saved ?? null, nfa: t.nfa ?? null, at: p?.at ?? (g ? g.at[0] : inst.box), words: p?.words ?? null });
+        drift.push({ kind: kinds.length - 1, page: pages[m.page].address, what: t.what, part: t.part, partName: part, gapNames: t.what === 'gap' ? gapNames(rec, t.part, names) : null, by: t.by, shared: t.shared, of: t.of, pages: members.length, saved: t.saved ?? null, nfa: t.nfa ?? null, at: p?.at ?? (g ? g.at[0] : inst.box), around: g ? g.at : null, words: p?.words ?? null });
       }
       // a page that builds it with a part more or a part less: with one of its things left out it is the component,
       // in the component's place, with its text drawn the way the component's is
@@ -645,9 +652,30 @@ export function across(pages) {
     k.within = kinds.indexOf(outer[0]);
     const top = outer[outer.length - 1]; if (/^(header|footer)$/.test(top.name)) k.name = `${top.name}'s ${/^(header|footer)$/.test(k.base) ? 'row' : k.base}`;
   }
+  // One difference said once, by the smallest component that holds it. A header that spans the page holds its menu,
+  // and a menu whose spaces grew on one page moves inside the header too: the header's own reading then says its
+  // menu sits further left, its spaces round the menu are smaller, its menu is wider. Each is the menu's one drift
+  // seen from outside. So a drift of a larger component that lies on or beside a smaller one inside it (on that
+  // page), where the smaller one has drifted too, is the smaller one's: in where things are and how large, any of
+  // them; in a look, a box, or a part more or less, the same kind of difference on a thing inside the smaller one.
+  const GEO = new Set(['in', 'down', 'wide', 'tall', 'gap']);
+  const meets = (a, b) => a && b && a.x < b.x + b.w + SAME && b.x < a.x + a.w + SAME && a.y < b.y + b.h + SAME && b.y < a.y + a.h + SAME;
+  const holds = (outerK, innerK, page) => { const o = outerK.at.get(page), i = innerK.at.get(page); return !!o && !!i && outerK !== innerK && innerK.parts < outerK.parts && inside(i, o); };
+  const theirs = (d) => drift.some((e) => {
+    if (e === d || e.page !== d.page || !holds(kinds[d.kind], kinds[e.kind], d.page)) return false;
+    const box = kinds[e.kind].at.get(d.page), region = d.around ?? [d.at];
+    if (GEO.has(d.what)) return GEO.has(e.what) && region.some((b) => meets(b, box));
+    return e.what === d.what && region.every((b) => b && inside(b, box));
+  });
+  const kept = [];
+  // and the spaces of one component on one page that all grew or shrank by one amount from one value are one change
+  // (a menu set with a wider gap): said once, with how many spaces it reaches
+  for (const d of drift.filter((x) => !theirs(x))) {
+    const same = d.what === 'gap' && kept.find((e) => e.what === 'gap' && e.kind === d.kind && e.page === d.page && Math.abs(e.by - d.by) <= SAME && Math.abs(e.shared - d.shared) <= SAME);
+    if (same) { same.spaces = (same.spaces ?? 1) + 1; if (same.gapNames && d.gapNames && same.gapNames.join() !== d.gapNames.join()) same.mixed = true; } else kept.push(d);
+  }
   for (const k of kinds) { k.at = Object.fromEntries(k.at); }
-  // one difference said once: a part of a larger component that is off is said by the larger one
-  const kept = drift.filter((d) => !drift.some((e) => e !== d && e.page === d.page && e.what === d.what && e.by === d.by && kinds[e.kind].parts > kinds[d.kind].parts && near2(e.at, d.at)));
+  for (const d of kept) delete d.around;
   return { kinds, drift: kept };
 }
 const near2 = (a, b) => a && b && Math.abs(a.x - b.x) <= SAME && Math.abs(a.y - b.y) <= SAME && Math.abs(a.w - b.w) <= SAME && Math.abs(a.h - b.h) <= SAME;
@@ -808,6 +836,7 @@ export function siteLines(found, path = (a) => a, cut = (t) => t) {
     let text;
     if (d.what === 'extra') text = `${named(k)} has a ${d.thing} more ${on}${d.words ? ` ("${cut(d.words, 30)}")` : ''} than on ${others}`;
     else if (d.what === 'missing') text = `${named(k)} lacks a ${d.thing} ${on}${d.words ? ` (the others have "${cut(d.words, 30)}")` : ''} that ${others} have`;
+    else if (d.what === 'gap' && d.spaces > 1) text = `${named(k)} has ${Math.abs(d.by)}px ${d.by > 0 ? 'more' : 'less'} space at each of ${count(d.spaces)} of its spaces${d.mixed ? '' : ` (between ${between(d.gapNames[0], d.gapNames[1])})`} ${on} than on ${others} (${d.shared}px)`;
     else if (d.what === 'gap') text = `${named(k)} has ${Math.abs(d.by)}px ${d.by > 0 ? 'more' : 'less'} space between ${between(d.gapNames[0], d.gapNames[1])} ${on} than on ${others} (${d.shared}px)`;
     else if (d.what === 'box') text = `${boxWords(d.box, `${named(k)}${d.partName ? `'s ${d.partName}` : ''} ${on}`, d.of).replace(/the other (\w+)( |:|$)/, `the other $1 pages$2`)}`;
     else if (d.what === 'look') text = `${named(k)}: its ${d.partName}${d.words ? ` "${cut(d.words, 24)}"` : ''} is drawn ${lookWords(d.shared, d.by)} ${on}`;
