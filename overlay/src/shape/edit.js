@@ -488,8 +488,13 @@ class EditMode {
   #pill(text, b, cls = '', hue = 'sky') {
     const doc = this.#win.document, p = doc.createElement('span'), wide = doc.documentElement.scrollWidth;
     p.className = `pl-pill role ed ed-tip ${cls}`; p.dataset.hue = hue; p.textContent = text;
-    const w = 16 + text.length * 6.6;
-    p.style.cssText = `left:${r1(Math.max(4, Math.min(b.x, wide - w - 4)))}px;top:${r1(b.y - 26 < this.#win.scrollY + 2 ? b.y + b.h + 6 : b.y - 26)}px;opacity:1`;
+    // above it, else below, else to its left or right: the first place that sits on no words (the part's own aside).
+    // Its width is guessed from its letters until it is drawn.
+    const w = 16 + text.length * 6.6, h = 20, top = this.#win.scrollY + 2;
+    const clear = (x, y) => x >= 0 && x + w <= wide && y >= top && !(this.#reading?.solid ?? []).some((u) => u.words && x + w > u.x && x < u.x + u.w && y + h > u.y && y < u.y + u.h && !(u.x >= b.x - 1 && u.y >= b.y - 1 && u.x + u.w <= b.x + b.w + 1 && u.y + u.h <= b.y + b.h + 1));
+    const tries = [[b.x, b.y - h - 6], [b.x, b.y + b.h + 6], [b.x - w - 8, b.y], [b.x + b.w + 8, b.y]].map(([x, y]) => [Math.max(4, Math.min(x, wide - w - 4)), y]);
+    const [x, y] = tries.find(([x, y]) => clear(x, y)) ?? tries[b.y - h - 6 < top ? 1 : 0];
+    p.style.cssText = `left:${r1(x)}px;top:${r1(y)}px;opacity:1`;
     this.#layer.append(p); return p;
   }
 
@@ -896,17 +901,18 @@ class EditMode {
   }
   #fadeChip() { const c = this.#chip; if (!c) return; c.setAttribute('data-gone', ''); this.#chip = null; this.#scope.timeout(() => c.remove(), BEAT.out + 20); this.#scope.onEnd(() => c.remove()); }
 
-  // Pointing at a handle: what it is and its value now, in one pill beside it
+  // Pointing at a handle: it lights up, and the bar's line says what it is and its value now, before the press. The
+  // words go in the bar, not in a pill on the page: a pill beside a side would sit on the words of the part next to it.
   #tip(h) {
-    this.#clear('.ed-tip.handle');
-    if (!h || this.#drag) return;
+    if (this.#drag || this.#phase !== 'chosen') return;
     const S = this.#sel; if (!S) return;
-    const id = h.dataset.handle, s = this.#win.getComputedStyle(S.el), b = this.#box(h);
+    if (!h) { this.#sayChosen(); return; }
+    const id = h.dataset.handle, s = this.#win.getComputedStyle(S.el), n = S.copies.length;
     let text = '';
-    if (id.startsWith('pad-')) { const side = Number(id.slice(4)); text = `padding ${SIDES[side]} · ${r1(px(s.getPropertyValue(PAD[side])))}`; }
-    else if (id.startsWith('gap-')) { const g = this.#gaps(S.el).find((x) => x.id === id); if (g) { const p = g.prop.replace('@self', ''), o = g.prop.endsWith('@self') ? S.el : g.owner; text = `${p.startsWith('margin') ? 'space' : 'gap'} · ${r1(px(this.#win.getComputedStyle(o).getPropertyValue(p)))}`; } }
-    else if (id.startsWith('size-')) { const p = id.slice(5); text = `${p} · ${r1(p === 'width' ? this.#box(S.el).w : this.#box(S.el).h)}`; }
-    if (text) this.#pill(text, b, 'handle', 'mint');
+    if (id.startsWith('pad-')) { const side = Number(id.slice(4)); text = `Padding, ${SIDES[side]} · ${r1(px(s.getPropertyValue(PAD[side])))}px · drag it · ⇧ both sides · ⌘ all four`; }
+    else if (id.startsWith('gap-')) { const g = this.#gaps(S.el).find((x) => x.id === id); if (g) { const p = g.prop.replace('@self', ''), o = g.prop.endsWith('@self') ? S.el : g.owner; text = `${p.startsWith('margin') ? 'Space under it' : id === 'gap-after' ? 'Gap after it' : 'Gap between its parts'} · ${r1(px(this.#win.getComputedStyle(o).getPropertyValue(p)))}px · drag it`; } }
+    else if (id.startsWith('size-')) { const p = id.slice(5); text = `${p === 'width' ? 'Width' : 'Height'} · ${r1(p === 'width' ? this.#box(S.el).w : this.#box(S.el).h)}px · drag its edge`; }
+    if (text) this.#io.say(`${text}${n > 1 ? ` · all ${n} change` : ''}`, 'sky');
   }
 
   // drag-only chrome: the page's steps as ticks along the side in hand, the one it lands on lit; a line lit when the
