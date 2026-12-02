@@ -867,6 +867,18 @@ export class Session extends EventEmitter {
       return typeof file === 'string' ? [file] : [];
     }
     if (method === 'focusOn') return []; // it grows the working set itself; nothing to check before
+    // a page's elements, and a type census of them: the files their stamps name. With no query a page-first session
+    // grew nothing before answering, so a page read that came before the page's focus was judged on an empty working
+    // set, and those empty answers were kept until the file changed (e2e/type-roles, 2026-12-02)
+    if (method === 'page' || method === 'system' && Array.isArray((args[0] as SystemOptions | undefined)?.census)) {
+      const items = (method === 'page' ? args[0] : (args[0] as SystemOptions).census) as { stamp?: unknown }[];
+      if (!Array.isArray(items)) return undefined;
+      const sources = new Set<string>();
+      for (const item of items) { const at = typeof item?.stamp === 'string' ? parseStamp(item.stamp) : undefined; if (at?.source) sources.add(at.source); }
+      const paths = new Set<string>();
+      for (const source of sources) { try { const file = await this.resolveFile(source, undefined, true); if (typeof file === 'string') paths.add(file); } catch { /* not one of the project's files */ } }
+      return [...paths];
+    }
     if (method === 'places') {
       const files = (args[0] as string[]).map(file => this.placeFile(file));
       for (const file of files) await this.readableSource(file).catch(() => {});
