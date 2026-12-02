@@ -1,4 +1,6 @@
 import { runningSession, type FixSession } from './running-session.js';
+import { cssOf, styledRefusal } from './session/styled-css.js';
+import { jsxLocation } from './session/source-location.js';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -79,22 +81,30 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
   try {
     const path = join(root, fix.file), before = await readSource(root, path);
     if (fix.more?.length) return await applyEverywhere(root, key, fix, kept, session);
+    let written = fix.from ? `${fix.from} → ${fix.to}` : `+${fix.to}`;
     try { await session.swap({ file: path, hash: before.hash, line: fix.line, column: fix.column, from: fix.from, to: fix.to }); }
     catch (error) {
-      // its class is written in a string the element reads (a variable, a cn() call, a component's usage): written there
-      if (error instanceof UsageError && /is a component|no static className|built at runtime/.test(error.message))
-        return await applyEverywhere(root, key, { ...fix, more: [{ file: fix.file, line: fix.line, column: fix.column, from: fix.from, to: fix.to }] }, kept, session);
-      // the element moved or changed since the page was read: say so, and how to get a fresh fix
-      if (error instanceof UsageError && /does not identify|is not written on this element|no longer|changed since/i.test(error.message)) throw new UsageError(`${fix.file}:${fix.line} changed since the page check, so nothing was written (${error.message.replace(/\.$/, '')}). Run the page check again for a fresh fix.`, 'stale-file');
-      throw error;
+      // a styled component (CSS-in-JS): the class's CSS, written into the block that draws it (styled-css.ts)
+      const at = error instanceof UsageError && /is a component/.test(error.message) && !fix.from.trim() ? jsxLocation(path, before.text, fix.line, fix.column, undefined, 'any') : undefined;
+      if (at && styledRefusal(path, before.text, at.tag, fix.to) === null) {
+        await session.styledWrite({ file: path, hash: before.hash, line: fix.line, column: fix.column, to: fix.to });
+        written = `${cssOf(fix.to)!.map(([prop, value]) => `${prop}: ${value}`).join('; ')} in <${at.tag}>`;
+      } else {
+        // its class is written in a string the element reads (a variable, a cn() call, a component's usage): written there
+        if (error instanceof UsageError && /is a component|no static className|built at runtime/.test(error.message))
+          return await applyEverywhere(root, key, { ...fix, more: [{ file: fix.file, line: fix.line, column: fix.column, from: fix.from, to: fix.to }] }, kept, session);
+        // the element moved or changed since the page was read: say so, and how to get a fresh fix
+        if (error instanceof UsageError && /does not identify|is not written on this element|no longer|changed since/i.test(error.message)) throw new UsageError(`${fix.file}:${fix.line} changed since the page check, so nothing was written (${error.message.replace(/\.$/, '')}). Run the page check again for a fresh fix.`, 'stale-file');
+        throw error;
+      }
     }
     const after = await readSource(root, path);
-    const entry: Kept = { id: randomBytes(4).toString('hex'), at: new Date().toISOString(), label: `${fix.from ? `${fix.from} → ${fix.to}` : `+${fix.to}`} at ${fix.file}:${fix.line}`, files: [{ file: fix.file, before: before.text, hashAfter: after.hash }] };
+    const entry: Kept = { id: randomBytes(4).toString('hex'), at: new Date().toISOString(), label: `${written} at ${fix.file}:${fix.line}`, files: [{ file: fix.file, before: before.text, hashAfter: after.hash }] };
     await keep(root, [...await history(root), entry]);
     delete kept[key];
     await writeFile(pageFixesFile(root), JSON.stringify(kept));
     const shots = await pictures(root, key, fix);
-    return [`Applied ${fix.from ? `${fix.from} → ${fix.to}` : `+${fix.to}`} at ${fix.file}:${fix.line} (${fix.rule}).`,
+    return [`Applied ${written} at ${fix.file}:${fix.line} (${fix.rule}).`,
       ...shots, `Undo: plumber fix --undo ${entry.id}`, 'Next: look at the pictures, or run the page check again.', ''].join('\n');
   } finally { await session.close(); }
 }

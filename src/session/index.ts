@@ -153,6 +153,7 @@ export class Session extends EventEmitter {
   recipesApply(...args: Parameters<Engine['recipesApply']>) { return this.call('recipesApply', args); }
   set(...args: Parameters<Engine['set']>) { return this.call('set', args); }
   swap(...args: Parameters<Engine['swap']>) { return this.call('swap', args); }
+  styledWrite(...args: Parameters<Engine['styledWrite']>) { return this.call('styledWrite', args); }
   styleWrite(...args: Parameters<Engine['styleWrite']>) { return this.call('styleWrite', args); }
   styleProperties(...args: Parameters<Engine['styleProperties']>) { return this.call('styleProperties', args); }
   stylePlace(...args: Parameters<Engine['stylePlace']>) { return this.call('stylePlace', args); }

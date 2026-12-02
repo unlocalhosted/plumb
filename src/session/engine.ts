@@ -42,6 +42,7 @@ import { isComponentJSX, jsxLocation, jsxAuthoredOwner, positionKind, sourcePath
 import type { PositionKind } from './source-location.js';
 import { parseStamp, stampHash } from '../stamp.js';
 import { elementProps, setJsxProp, setProp, swapClasses } from './props.js';
+import { styledEdit, type StyledEdit } from './styled-css.js';
 import { classSites, pinWrite, pinnedString } from './class-site.js';
 import type { Located, ModuleFacts, PinWrite } from './class-site.js';
 import { projectModules } from './modules.js';
@@ -1736,6 +1737,22 @@ export class Session extends EventEmitter {
     const pin = place.at ? await this.pinned(path, facts, { line: place.line, column: place.column, at: place.at, ...(place.of ? { of: place.of } : {}) }, pinWrite(names(place.from), names(place.to))) : undefined;
     const change = swapClasses(path, facts.text, facts.location.start, names(place.from), names(place.to), pin);
     return { file: path, hash: place.hash, start: change.start, end: change.end, replacement: change.replacement };
+  }
+  /** A class fix written as the CSS it stands for, into the styled block that draws the element (styled-css.ts): the
+   * way to fix an element styled with CSS-in-JS, which has no class string to change. One write, one undo. */
+  async styledWrite(options: { file: string; hash: string; line: number; column: number; to: string }): Promise<ApplyResult> {
+    const { file, hash, line, column, to } = options ?? {} as { file: string; hash: string; line: number; column: number; to: string };
+    if (typeof file !== 'string' || !file.trim() || typeof hash !== 'string' || !hash.trim() || typeof to !== 'string' || !to.trim()) throw new UsageError('A styled write requires file, hash, line, column and to.');
+    const path = this.file(file); this.position(line); this.position(column);
+    const { text, location } = await this.elementPlace(path, line, column);
+    if (sourceHash(text) !== hash) throw stale();
+    let planned: StyledEdit;
+    try { planned = styledEdit(path, text, location.tag, to); } catch (error) { throw new UsageError((error as Error).message); }
+    return this.writeText(path, hash, `styled:${to}`, '∅', to, (_file, source) => {
+      if (sourceHash(source) !== hash) throw stale();
+      const edit = styledEdit(_file, source, location.tag, to);
+      return { start: edit.start, end: edit.end, replacement: edit.replacement, at: edit.start };
+    }, planned.added.join('; '));
   }
   /** Swap classes on an element (a craft suggestion): take `from` out of its static className, put `to` in its place. */
   async swap(options: SwapOptions): Promise<ApplyResult> {

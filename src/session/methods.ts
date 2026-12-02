@@ -61,6 +61,8 @@ export const methods = [
   { http: 'undo-changes', engine: 'undoChanges', post: true, traced: true, patient: true },
   { http: 'set', engine: 'set', post: true, traced: true, patient: true },
   { http: 'swap', engine: 'swap', post: true, traced: true, patient: true },
+  // a class fix written as the CSS it stands for, into the styled block that draws the element (styled-css.ts)
+  { http: 'styled', engine: 'styledWrite', post: true, traced: true, patient: true },
   // style changes in neutral terms, placed by the project's style systems (src/styles) from what the page saw
   { http: 'style', engine: 'styleWrite', post: true, traced: true, patient: true },
   { http: 'style-properties', engine: 'styleProperties', read: true, json: true },

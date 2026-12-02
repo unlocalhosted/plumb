@@ -105,6 +105,7 @@ export const shapes: Record<string, Check<Record<string, unknown>>> = {
   style: object({ changes: list(object({ prop: str, value: str, token: optional(str), evidence: object({ file: optional(str), selector: optional(str), carriers: optional(list(str, 1, 8)), computed: optional(text), media: optional(text), layer: optional(text), hash: optional(str), classes: optional(list(any, 1, 40)) }) }), 1, 32), ...trace }),
   set: object({ file: str, hash: str, ...lineColumn, key: str, token: str, at: optional(place), ...trace }),
   swap: object({ file: str, hash: str, ...lineColumn, from: optional(text), to: str, at: optional(place), of: optional(object({ ...position, chain })), ...trace }),
+  styled: object({ file: str, hash: str, ...lineColumn, to: str, ...trace }),
   swaps: object({ file: str, hash: str, edits: list(swapEdit, 1, 200), ...trace }),
   prop: object({ file: str, hash: str, ...lineColumn, name: str, value: (v, at) => { if (!['string', 'number', 'boolean'].includes(typeof v)) throw bad(at, 'a string, a number or true/false'); return v; }, ...trace }),
   token: object({ file: str, hash: str, name: str, value: str, why: optional(str), then: optional(object({ file: str, hash: str, ...lineColumn, from: optional(text), to: str })), ...trace }),

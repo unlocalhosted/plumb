@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { makeFinding } from './messages.js';
 import { isComponentJSX, jsxLocation } from './session/source-location.js';
 import { swapClasses } from './session/props.js';
+import { styledRefusal } from './session/styled-css.js';
 import { tool } from './report.js';
 import type { Declaration, Finding, Report, Site } from './report.js';
 
@@ -506,7 +507,8 @@ function refusal(root: string, file: string, line: number, column: number, from:
   const location = jsxLocation(file, text, line, column, undefined, 'any');
   if (!location) return 'no JSX element there';
   const names = (v: string) => v.split(/\s+/).filter(Boolean);
-  if (!names(from).length && isComponentJSX(location.tag)) return `<${location.tag}> is a component`;
+  // a styled component (CSS-in-JS) whose block is in this file: the fix is its CSS, written there (styled-css.ts)
+  if (!names(from).length && isComponentJSX(location.tag)) return styledRefusal(file, text, location.tag, to) === null ? null : `<${location.tag}> is a component`;
   try { swapClasses(file, text, location.start, names(from), names(to)); return null; }
   catch (error) { return error instanceof Error ? error.message : 'refused'; }
 }

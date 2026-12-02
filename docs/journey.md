@@ -9843,6 +9843,30 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   refused at the write. Twenty's styled components stay words until step 6b.
 - **Media hooks:** the list of offered fixes on Twenty, 48 refused against 3 offered.
 
+### 226. Fixes written as CSS into a styled block (2026-12-02)
+
+- **The itch:** step 6b. Twenty styles with Linaria (`styled.div` blocks of plain CSS) and has no class strings, so
+  every class fix plumber offered it was refused as "a component": 48 before step 6, and after step 6 they were left
+  as words. The owner: "Yes, start step 6b".
+- **How we found what to write:** Twenty's offered fixes, by class: the touch fix (`touch-manipulation` with the tap
+  highlight off) 16 of 30, then `[scrollbar-gutter:stable]`, `flex-wrap`, `self-start`, `box-border`, `min-w-0`,
+  `bg-no-repeat bg-cover`, and a few that take a value from a scale (`gap-2`, `outline-black/10`). Its blocks keep
+  their properties in alphabetical order and use theme values through `${…}`.
+- **What we built:** a writer that turns a fix's classes into the CSS they stand for (an arbitrary `[property:value]`
+  class as written, and a fixed table for the rest) and adds it to the styled block that draws the element, found
+  in the same file: at the top level of the block, where each property sorts, at the block's indentation, with
+  every `${…}` left as it is. A property the block already sets to something else is refused (which one the element
+  should have is a person's call); a class that needs a value from a scale stays words, since the right value is
+  the project's own theme token. The page check offers such a fix when the writer can write it, and `plumber fix`
+  writes it through the running plumber like any other, as one write with one undo.
+- **The proof:** Twenty's people page: 13 fixes offered (48 before step 6, 3 after it), 12 written and undone: 10 as
+  CSS in a styled block, 2 through the class finder. `<StyledPanel>` gets `box-sizing: border-box;` between
+  `border-radius` and `display`, its theme values untouched. The one refused is the case step 6 left: confirmed at
+  the check, refused at the write.
+- **Not covered yet:** a styled block defined in another file, `css` helpers and mixins, and classes with variants
+  (`hover:`, `sm:`), which need a nested rule or a media query.
+- **Media hooks:** a styled block before and after, the new line in its alphabetical place.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -12368,7 +12392,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards fill in within a second on Twenty and in
   0.3-1.7 s on cal.com ([entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)); `plumber fix` asks the running plumber (1 s,
   [entry 224](#224-plumber-fix-asks-the-plumber-that-is-already-running-2026-12-02)); a page check offers only fixes plumber can write (cal.com 6 of
-  6 written, Twenty 2 of 3; [entry 225](#225-a-page-check-offers-the-fixes-plumber-can-write-2026-12-02)), and styled components get none yet; plumber adds about 1.0 GB at rest and 2.0 GB at the
+  6 written, Twenty 2 of 3; [entry 225](#225-a-page-check-offers-the-fixes-plumber-can-write-2026-12-02)), and a styled component's fix is written as CSS into its block
+  ([entry 226](#226-fixes-written-as-css-into-a-styled-block-2026-12-02)); plumber adds about 1.0 GB at rest and 2.0 GB at the
   peak to cal.com's dev server, 0.76 GB of it in 8 more Turbopack loader processes ([entry 223](#223-what-plumber-adds-to-calcoms-dev-server-2026-12-02)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
   waiting for answers, about as long as the server is busy. The server answers each place in the code once, in
@@ -12433,6 +12458,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- An app styled with CSS-in-JS gets fixes it can take: plumber writes a class fix as the CSS it stands for into the
+  element's styled block. Twenty's people page: 12 of 13 offered fixes written, where none could be before.
+  [Entry 226](#226-fixes-written-as-css-into-a-styled-block-2026-12-02)
 - The shape engine takes its last guesses from the page itself (when a look is a style, how likely a miss is a slip,
   size limits), keeps a muted grey apart from the primary ink on dark pages, writes a class through a wrapper, a
   function or a spread, and treats a link to the current section as current; the whole write, reread and undo is

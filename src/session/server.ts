@@ -245,6 +245,7 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
       ...(then ? { then: { file: text(then, 'file')!, hash: text(then, 'hash')!, line: position(then, 'line')!, column: position(then, 'column')!, from: text(then, 'from', true) ?? '', to: text(then, 'to')! } } : {}) });
   }
   if (method === 'swap') return session.swap({ file: text(params, 'file')!, hash: text(params, 'hash')!, line: position(params, 'line')!, column: position(params, 'column')!, from: text(params, 'from', true) ?? '', to: text(params, 'to')!, ...pinOf(params) });
+  if (method === 'styled') return session.styledWrite({ file: text(params, 'file')!, hash: text(params, 'hash')!, line: position(params, 'line')!, column: position(params, 'column')!, to: text(params, 'to')! });
   if (method === 'style-properties') return read('styleProperties', []);
   if (method === 'style-place') return session.stylePlace({ prop: text(params, 'prop')!, evidence: (params as { evidence: Parameters<Session['stylePlace']>[0]['evidence'] }).evidence });
   if (method === 'style') return session.styleWrite({ changes: (params as { changes: Parameters<Session['styleWrite']>[0]['changes'] }).changes });

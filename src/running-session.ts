@@ -4,7 +4,7 @@ import { UsageError, type ErrorCode } from './errors.js';
 import type { Session } from './session/index.js';
 
 /** What `plumber fix` asks of a session: the same five questions, from its own session or from one already running. */
-export type FixSession = Pick<Session, 'report' | 'edits' | 'apply' | 'swap' | 'classSite' | 'close'>;
+export type FixSession = Pick<Session, 'report' | 'edits' | 'apply' | 'swap' | 'styledWrite' | 'classSite' | 'close'>;
 
 /**
  * A plumber already running for this project, asked over HTTP. A session of its own reads the whole project before it
@@ -28,6 +28,7 @@ class RunningSession implements FixSession {
   edits(...[file, line, column]: Parameters<Session['edits']>) { return this.call('edits', { file, line, column }) as ReturnType<Session['edits']>; }
   apply(...[options]: Parameters<Session['apply']>) { return this.call('apply', { ...options }, true) as ReturnType<Session['apply']>; }
   swap(...[options]: Parameters<Session['swap']>) { return this.call('swap', { ...options }, true) as ReturnType<Session['swap']>; }
+  styledWrite(...[options]: Parameters<Session['styledWrite']>) { return this.call('styled', { ...options }, true) as ReturnType<Session['styledWrite']>; }
   classSite(...[file, line, column, classes, chain]: Parameters<Session['classSite']>) { return this.call('class-site', { file, line, column, classes, ...(chain?.length ? { chain } : {}) }) as ReturnType<Session['classSite']>; }
   async close(): Promise<void> { /* it is the dev server's, or the page check's: it stays */ }
 }
