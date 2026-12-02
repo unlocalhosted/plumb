@@ -106,15 +106,22 @@ export function differs(a, b) {
   if (!!a.chosen !== !!b.chosen) out.push(11);
   return out;
 }
-// Running text: a piece long enough to be a sentence (eight words), or one that runs to three lines, so a page of short
-// one-line paragraphs still has a body and a page of titles and labels does not. Wrapping once is not enough: a
-// six-word tagline in a narrow column wraps once (found by the empirical run, on two portfolios).
-// *Ours, still:* eight words. Plain-language guides give averages of 15 to 20 words and no floor
-// (docs/research/thresholds.md). The page's own split was tried (2026-12-02): its blocks of plain text by word count,
-// in logs, cut in two by Fisher's natural breaks (`breaks`). On 20 pages it put the bar at 3 words on two, and at 21
-// and 24 on two others: a page's word counts have three modes, not two (labels, one-line sentences, paragraphs), and a
-// cut in two lands in either gap. Until something tells the middle mode's side, the bar is eight.
-const SENTENCE = 8, RUNS = 3;
+// Running text: a piece long enough to be a sentence, or one that runs to three lines, so a page of short one-line
+// paragraphs still has a body and a page of titles and labels does not. Wrapping once is not enough: a six-word
+// tagline in a narrow column wraps once (found by the empirical run, on two portfolios).
+// Long enough to be a sentence: longer than the longest heading a style guide allows. Adobe's Commerce admin style
+// guide (headings and organization, read 2026-12-02): "stay within 50 characters, maximum"; KDE's HIG (text and
+// labels, read) puts a control's limit at "Configure Keyboard Shortcuts", 29 characters. Words in English average 4.79
+// letters (Norvig's count over the Google Books 1-grams, 743 billion words, norvig.com/mayzner.html, read), so 50
+// characters hold 50 / 5.79 = 8.6 words with their spaces, and a piece of 9 words or more is longer than any heading
+// or label those guides allow: it is a sentence. (It was eight, ours. Plain-language guides give averages of 15 to 20
+// words a sentence and no floor, Flesch's "How to Write Plain English" among them, re-read: its scores combine sentence
+// and word length and draw no line between a label and a sentence.) The page's own split was tried (2026-12-02): its
+// blocks of plain text by word count, in logs, cut in two by Fisher's natural breaks (`breaks`). On 20 pages it put
+// the bar at 3 words on two, and at 21 and 24 on two others: a page's word counts have three modes (labels, one-line
+// sentences, paragraphs), and a cut in two lands in either gap.
+export const SENTENCE = Math.ceil(50 / (4.79 + 1));
+const RUNS = 3;
 // Running text is read at reading size. Butterick's Practical Typography (point size): body text on the web is 15 to
 // 25px. A browser draws its top heading at 2em, 32px; text that large or larger is display text, however many words
 // it has (found by the empirical run: a ten-word statement at 75px was named the body)
@@ -311,10 +318,28 @@ const seenInk = (l) => { const p = (l.look ?? '').split('|'), st = /^s\d+$/.test
 // A grey is an ink whose OKLab chroma is under 0.05: the greys of Tailwind v4's theme reach 0.046 (slate), gray, mauve
 // and olive 0.031 to 0.034 (tailwindcss v4 theme.css, read), and the nearest hues sit well above it.
 export const GREY_C = 0.05;
-// Two greys more than 0.2 apart in OKLab lightness are two levels of emphasis, whatever their contrast: about two
-// shades of a design system's grey ramp (Tailwind v4's neighbouring grey shades sit 0.07 to 0.17 apart, theme.css,
-// read). Ours, from that ramp. Found by use: on a dark page a 7.7:1 grey and 21:1 white were one band of WCAG's.
-const EMPHASIS_L = 0.2;
+// Two greys in one WCAG band are two levels of emphasis when they sit as far apart in OKLab lightness as the nearest
+// two text levels a design system documents in one band; a fold never moves a grey that far. The text levels, read
+// first-hand on 2026-12-02 from each system's token source:
+//   Primer       fgColor.default #1f2328 ("primary content and headings"), fgColor.muted #59636e ("secondary content")
+//                (primer/primitives, src/tokens/functional/color/fgColor.json5 and base/color/light/light.json5)
+//   Atlassian    color.text #292A2E, color.text.subtle #505258 (secondary text), color.text.subtlest #6B6E76
+//                (tertiary text) (@atlaskit/tokens, dist/esm/artifacts/themes/atlassian-light.js)
+//   Radix        slate-12 #1c2024 "high-contrast text", slate-11 #60646c "low-contrast text"; gray-12 #202020,
+//                gray-11 #646464 (@radix-ui/colors slate.css, gray.css)
+//   Material 3   on-surface = neutral10 #1d1b20, on-surface-variant = neutral-variant30 #49454f (@material/web tokens
+//                v0_192, _md-sys-color.scss and _md-ref-palette.scss)
+// On white, the pairs that share a band (7:1 and over, as `tier` below draws them) are Atlassian's text and subtle
+// (14.3:1 and 7.8:1, 0.153 apart in OKLab L) and Material's on-surface and its variant (17.1:1 and 9.3:1, 0.172 apart);
+// every other neighbouring pair crosses a band, which the band rule already keeps apart (Primer's 15.8:1 and 6.1:1,
+// Atlassian's subtle and subtlest at 7.8:1 and 5.1:1). So the line is the nearer of the two, computed here from the
+// hex values (0.153). It was 0.2, ours, from Tailwind's ramp: that let a fold merge Atlassian's primary and secondary
+// text. Found by use: on a dark page a 7.7:1 grey and 21:1 white were one band of WCAG's.
+export const EMPHASIS_L = (() => {
+  const L = (hex) => oklab(rgb(hex))[0], band = (hex) => { const c = contrast(hex, '#ffffff'); return c >= 7 ? 3 : c >= 4.5 ? 2 : c >= 3 ? 1 : 0; };
+  const systems = [['#1f2328', '#59636e'], ['#292a2e', '#505258', '#6b6e76'], ['#1c2024', '#60646c'], ['#202020', '#646464'], ['#1d1b20', '#49454f']];
+  return Math.min(...systems.flatMap((s) => s.slice(1).map((h, k) => (band(h) === band(s[k]) ? Math.abs(L(h) - L(s[k])) : Infinity))));
+})();
 const grey = (c) => Math.hypot(c[1], c[2]) < GREY_C;
 const dE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export function folds(list) {
@@ -369,7 +394,7 @@ export function folds(list) {
     // are one level of emphasis said twice; which grey it takes is the nearest of its styles (the order of `near`).
     const band = (c) => (c == null ? null : c >= 7 ? 3 : c >= 4.5 ? 2 : c >= 3 ? 1 : 0);
     if (band(l.contrast) != null && band(m.contrast) != null && band(l.contrast) !== band(m.contrast)) return `${grey(a) ? 'a grey' : 'a hue'} at ${l.contrast}:1 where its style is at ${m.contrast}:1, across a line WCAG draws (3, 4.5 or 7 to 1): another level of emphasis`;
-    if (grey(a) && grey(b) && Math.abs(a[0] - b[0]) > EMPHASIS_L) return `a grey ${Math.round(Math.abs(a[0] - b[0]) * 100)} points of lightness from its style's: a muted ink and a primary one are two levels of emphasis`;
+    if (grey(a) && grey(b) && Math.abs(a[0] - b[0]) >= EMPHASIS_L) return `a grey ${Math.round(Math.abs(a[0] - b[0]) * 100)} points of lightness from its style's: a muted ink and a primary one are two levels of emphasis`;
     if (grey(a) && band(l.contrast) != null) return null;
     const rival = L.inks.filter((x) => dE(x.c, b) >= JND_OK && grey(x.c) === grey(a) && dE(a, x.c) < dE(a, b))[0];
     if (rival) return `its colour is nearer its role's ${rival.hex} than its style's`;
@@ -604,6 +629,15 @@ export function folds(list) {
 // starts there; from memory, not re-read). Nearer than that it is no step any scale draws: the body set a little small (found by use: a model's
 // 13.5px activity line beside a 14px body is drift; crafting-ui's 15px notes beside its 16px prose are a choice).
 export const NOTE = 16 / 15;
+// The furthest a level fold may move a size: the widest step between neighbouring sizes of small text (the body's
+// size and under) in the type scales people build with, read first-hand on 2026-12-02. Tailwind v4 (theme.css:
+// --text-xs 0.75rem, --text-sm 0.875rem, --text-base 1rem) and Material 3 (@material/web tokens v0_192,
+// _md-sys-typescale.scss: label-small 0.6875rem, body-small and label-medium 0.75rem, body-medium, label-large and
+// title-small 0.875rem, body-large and title-medium 1rem). Both step widest from 12 to 14px, 1.167; nearer steps are
+// 1.143 (14 to 16) and 1.091 (11 to 12). A size that far from every kept size is a whole level away. (It was 1.2,
+// said to be the same reading; 1.2 is Tailwind's 20 to 24px, a step of display sizes, not of small text.)
+const SMALL_SCALES = [[12, 14, 16], [11, 12, 14, 16]];
+export const LEVEL_STEP = Math.max(...SMALL_SCALES.flatMap((s) => s.slice(1).map((v, k) => v / s[k])));
 // A look any piece of which is such a sentence is a note's look: moved, the note moves with it (found by use: a 15px
 // grey look on crafting-ui's template pages carries a definition list's terms, a video's caption and a note under a
 // button; folding it to 16px moved the caption and the note into the prose)
@@ -639,13 +673,23 @@ function levelFolds(texts) {
   const most = (list, key) => { const m = new Map(); for (const x of list) m.set(key(x), (m.get(key(x)) ?? 0) + x.l.pieces); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0]; };
   const looksOf = (kind) => texts.filter((r) => r.kind === kind).flatMap((r) => r.looks.map((l) => ({ l, r })));
   const looks = looksOf('text'), every = texts.flatMap((r) => r.looks.map((l) => ({ l, r })));
-  const ground = most(looks, (x) => x.l.ground) ?? '#ffffff', face = most(looks, (x) => parts(x.l)[0]), band = body.size * (1 + LENGTH);
-  const base = ({ l }) => { const p = parts(l); return l.size > 0 && l.size <= band && p[0] === face && !p[10] && !l.inline && !l.brand && !l.chosen && !l.inactive; };
+  // Each typeface is read on its own: a page's mono labels are levels among its mono labels, whatever face its body
+  // is set in. A face is a voice (section 21.25: mono against sans is another voice), so a 13px mono index number is
+  // never folded toward a 12px sans caption, and is judged among the 12px mono labels the same way on every kind of
+  // page. (Before, only the page's most used face was read, so a mono label shared by two kinds of page was judged on
+  // the page where mono was the main face and left out on the other, and the site's write refused it: crafting-ui's
+  // 01–05 index numbers.) The body's size and grey are levels of the body's own face only.
+  const ground = most(looks, (x) => x.l.ground) ?? '#ffffff', bodyFace = parts(body.looks?.[0] ?? {})[0] ?? most(looks, (x) => parts(x.l)[0]), band = body.size * (1 + LENGTH);
+  const base = ({ l }) => { const p = parts(l); return l.size > 0 && l.size <= band && !p[10] && !l.inline && !l.brand && !l.chosen && !l.inactive; };
+  const faceName = (f) => (f ?? '').split(',')[0].replace(/["']/g, '').trim() || 'another face', faceOf = (x) => parts(x.l)[0];
+  const named = (name, f) => (f === bodyFace ? name : `${name} in ${faceName(f)}`);
   const grounds = [], groundOf = (hex) => { let k = grounds.findIndex((g) => sameGround(g, hex)); if (k < 0) k = grounds.push(hex) - 1; return k; };
   const families = [];
   // text in a box of its own (a chip, a badge, a pill) does a job of its own, and is never one of the levels here
-  families.push({ name: 'small text', plural: false, body, ground, census: looks.filter((x) => { const p = parts(x.l); return base(x) && !p[4] && !p[7] && !x.l.pill && (contrast(x.l.ground ?? ground, ground) ?? 1) < 3; }) });
-  const split = (list, key, name) => { const m = new Map(); for (const x of list) { const k = key(x); (m.get(k) ?? m.set(k, []).get(k)).push(x); } for (const census of m.values()) families.push({ name, plural: true, body: null, ground: most(census, (x) => x.l.ground) ?? ground, census }); };
+  { const small = looks.filter((x) => { const p = parts(x.l); return base(x) && !p[4] && !p[7] && !x.l.pill && (contrast(x.l.ground ?? ground, ground) ?? 1) < 3; }), m = new Map();
+    for (const x of small) (m.get(faceOf(x)) ?? m.set(faceOf(x), []).get(faceOf(x))).push(x);
+    for (const [f, census] of m) families.push({ name: named('small text', f), plural: false, body: f === bodyFace ? body : null, ground, census }); }
+  const split = (list, key, name) => { const m = new Map(); for (const x of list) { const k = `${faceOf(x)}|${key(x)}`; (m.get(k) ?? m.set(k, []).get(k)).push(x); } for (const census of m.values()) families.push({ name: named(name, faceOf(census[0])), plural: true, body: null, ground: most(census, (x) => x.l.ground) ?? ground, census }); };
   split(looksOf('link').filter((x) => base(x) && !parts(x.l)[7] && !x.l.pill), (x) => `${x.l.menu ?? ''}|${parts(x.l)[4]}|${groundOf(x.l.ground ?? ground)}`, 'links');
   // how a control carries its words: bare, in an outline (its fill is see-through, so its words stand on what is
   // behind it), or on a fill of its own (its words stand on that fill)
@@ -694,8 +738,13 @@ function levelFolds(texts) {
     if (sizeTokens.size) for (const [v, name] of sizeTokens) keptSizes.set(v, `the page's own ${name}`);
     else { const run = breaks(sizes, sizeJobs.length, (s) => Math.log(s.v)); for (let g = 0; g <= Math.max(...run); g++) { const best = sizes.filter((_, i) => run[i] === g).reduce((a, s) => (s.n > a.n ? s : a)); if (![...keptSizes.keys()].some((v) => near(v, best.v))) keptSizes.set(best.v, 'the size most of its run is set at'); } }
     const sizeSaid = `${sizes.length} sizes of ${family} (${sizes.map((s) => px(s.v)).join(', ')}), where ${sizeTokens.size ? `the page's own system has ${sizeTokens.size} (${[...sizeTokens].sort((a, b) => a[0] - b[0]).map(([v, n]) => `${n} ${px(v)}`).join(', ')})` : `${plural ? 'they do' : 'its pieces do'} ${sizeJobs.length} ${sizeJobs.length === 1 ? 'job' : 'jobs'} (${sizeJobs.map((j) => JOBS[j]).join(', ')})`}`;
-    // only where the levels outnumber the jobs: a family set at two sizes for two jobs keeps both, whatever its tokens say
-    const sizeSurplus = sizes.length > sizeJobs.length;
+    // Where the page declares its sizes, a size on none of them (nor the body's, nor a group label's) is off its system
+    // and folds, however many jobs the family does: the declared levels are the levels, on every page of the site
+    // alike. (Counting levels against jobs here made one page keep a 13px mono index number, where its family did as
+    // many jobs as it had sizes, and another fold it, where it had more: crafting-ui's 01–05, refused by the site's
+    // write because its pages disagreed.) Where the page declares none, only where the levels outnumber the jobs: a
+    // family set at two sizes for two jobs keeps both.
+    const sizeSurplus = sizeTokens.size ? sizes.some((z) => ![...keptSizes.keys()].some((v) => near(v, z.v))) : sizes.length > sizeJobs.length;
     const sizeOf = (x) => {
       // a note or a caption a minor second or more under the body is a second size for reading, and stays where it is
       // (`NOTE`); its size is no level for other text, which may share it by chance (found by use: 13px notes kept a
@@ -708,17 +757,19 @@ function levelFolds(texts) {
       // a caption
       const d = (v) => Math.abs(Math.log(v / x.l.size)), its = job(x.l), byJob = (v) => census.filter((y) => job(y.l) === its && near(y.l.size, v)).reduce((t, y) => t + y.l.pieces, 0);
       const best = Math.min(...[...keptSizes.keys()].map(d)), ties = [...keptSizes.keys()].filter((v) => d(v) - best <= Math.log(1 + LENGTH));
-      // never across a whole level: a size further than 1.2 times from every kept size is another level, not drift. 1.2
-      // is the widest step between neighbouring sizes of small text in Tailwind's scale (12, 14, 16, 18, 20, 24px) and
-      // Material 3's (11 to 16), both read for docs/research/thresholds.md (found by use: 14.5px links folded to 8.12px)
-      if (best > Math.log(1.2)) return null;
-      const v = ties.sort((a, b) => byJob(b) - byJob(a) || d(a) - d(b) || sizeCount(b) - sizeCount(a))[0];
+      // never across a whole level: a size a whole step of a type scale from every kept size is another level, not
+      // drift (found by use: 14.5px links folded to 8.12px). `LEVEL_STEP`, below.
+      if (best >= Math.log(LEVEL_STEP) - 1e-9) return null;
+      // then the level its own family draws (a 13px mono index number between the page's 12 and 14px takes 12, where the
+      // page's mono labels are; on a page whose 14px is only in its sans text, 14 is no level of the mono family's)
+      const byFamily = (v) => census.filter((y) => near(y.l.size, v)).reduce((t, y) => t + y.l.pieces, 0);
+      const v = ties.sort((a, b) => byJob(b) - byJob(a) || byFamily(b) - byFamily(a) || d(a) - d(b) || sizeCount(b) - sizeCount(a))[0];
       // two levels as near as each other are told apart only by its job, where clearly more of it is set at one: by
       // substantial odds (WORTH), else nothing says which it was aimed at (`odds` says so, and the site does not write it)
       // Where its job only leans one way, the page's own count of each level may settle it: a near miss is likelier of
       // the level the page sets far more of (by the same odds), when that is the level its job leans to
       const other = ties.find((u) => u !== v), clear = (a, b) => Math.log2((a + 1) / (b + 1)) >= WORTH;
-      const tie = other !== undefined && !clear(byJob(v), byJob(other)) && !(byJob(v) > byJob(other) && clear(sizeCount(v), sizeCount(other))) ? other : undefined;
+      const tie = other !== undefined && !clear(byJob(v), byJob(other)) && !clear(byFamily(v), byFamily(other)) && !(byJob(v) > byJob(other) && clear(sizeCount(v), sizeCount(other))) ? other : undefined;
       return { v, why: keptSizes.get(v), ...(tie !== undefined ? { tie, jobAt: [byJob(v), byJob(tie)], its } : {}) };
     };
 
@@ -781,7 +832,7 @@ function levelFolds(texts) {
       // never across a line: the grey it takes, on its own ground, stays in its band
       if (tier(x.l, contrast(k.hex, x.l.ground ?? G)) !== T) return null;
       // nor two shades of a grey ramp apart: a muted ink and the primary ink are two emphases even above 7:1
-      if (Math.abs(k.c[0] - c[0]) > EMPHASIS_L) return null;
+      if (Math.abs(k.c[0] - c[0]) >= EMPHASIS_L) return null;
       return { hex: k.hex, c: k.c, why: k.why, plan };
     };
 

@@ -310,7 +310,16 @@ export function pieces(win, site, seen) {
     let b = el; while (b.parentElement && b.parentElement !== doc.body && b.parentElement.childElementCount === 1) b = b.parentElement;
     const alike = (list) => list.length >= 2 && list.slice(0, 2).every((x) => x.localName === list[0].localName && x.className === list[0].className);
     const next = [...(b.parentElement?.children ?? [])].slice([...(b.parentElement?.children ?? [])].indexOf(b) + 1);
-    return alike(next) || (!!next[0] && alike([...next[0].children]));
+    if (alike(next) || (!!next[0] && alike([...next[0].children]))) return true;
+    // or the words of a row that heads a group of rows, beside its dot or count ("● In progress 2" over its issues):
+    // the row, a short line of three pieces or fewer, is followed by the rows it heads (names.js, Group heading)
+    for (let r = el.parentElement, k = 0; r && r !== doc.body && k < 2; r = r.parentElement, k++) {
+      const n = r.nextElementSibling; if (!n || (r.textContent ?? '').trim().split(/\s+/).length > 6 || r.childElementCount > 4) continue;
+      const marked = [...r.children].some((c) => { const b = c.getBoundingClientRect(), t = (c.textContent ?? '').trim(); return (!t && b.width >= 4 && b.width <= 14 && Math.abs(b.width - b.height) <= 1) || /^\d[\d,.]*$/.test(t); });
+      if (!marked) continue;
+      if (n.matches('ul, ol, [role="list"]') ? n.childElementCount >= 1 : alike([...n.children])) return true;
+    }
+    return false;
   };
   for (const el of doc.body.querySelectorAll('*')) {
     if (NEVER.has(el.localName) || PICTURE.has(el.localName) || el.closest('svg')) continue;
