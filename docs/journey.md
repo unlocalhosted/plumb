@@ -9015,15 +9015,54 @@ into its own browser. Your app isn't changed.", then the findings.
   had held which finding came first, which the page's own odds now decide, and walks to its finding instead.
 - **Media hooks:** the round trip's line for the messy dashboard; the dark portfolio's grey kept apart from its white.
 
+### 235. Three layouts for a card, and the whole site tidied in one touch (2026-12-02)
+
+- **The itch:** the owner: "sub agent seems to be done and suggesting weak stuff". Three rounds had each been planned
+  from the last agents' list of their own weak spots, so every round was smaller than the one before. The vision's big
+  pieces had not started: "pick one card and say show me 3 different layouts" (the owner, 2026-11-13) and "one touch
+  cascades across all instances and routes with before/after proof" (2026-11-05).
+- **How we found it:** the owner's message; the plan's log showed the shrinking rounds.
+- **The system behind it:** orchestrating by the agents' weakness lists turns ambition into polish. Replaced: those
+  lists go to the backlog, and the next round is the vision's biggest unbuilt piece (memory, and the plan).
+- **What we tried, what we chose and why:**
+  - **G, three layouts.** Point at a component in the live view; every copy of it is outlined. Layouts are built from
+    a small set of moves over its parts (stack or row, picture beside or after the words, the figure first, details
+    under the title, the page's own tighter or looser step, the copies more or fewer to a row on the page's columns),
+    and each candidate is judged by setting it on every copy and reading the page again: it loses if parts overlap or
+    are cut, if copies stop lining up, if a copy is left alone on the last row, or if the page takes longer to
+    describe. Three that differ are played in place; W writes the chosen one whole, U takes it back. A component with
+    nothing better says so.
+  - **The site in one touch.** `plumber shape --site --write` finds the routes itself (router files of Next, SvelteKit,
+    Astro, Remix and route tables in code, then links), reads them in one browser, writes the tidy as one change with
+    one undo, reads every route again to catch any change nobody asked for, and makes a before/after proof page per
+    route.
+  - **Writes a designer would take.** The first site run on crafting-ui wrote 11 edits and a designer would take 4.
+    The causes were fixed in the fold rules: text in a picture of an interface built in HTML (phones built large and
+    zoomed down) is never folded; a fold takes its colour only from a piece on a like ground; a note under the body
+    and a lede over it keep their size; a size between two levels is settled only by its job. And a confidence gate:
+    a fold is written only at about 3 to 1 or better with no doubt against it; the rest are listed on the proof page
+    as proposed, with their odds and the reason.
+- **The fix and the proof:**
+  - Looked at: on the messy dashboard G gives the stat cards "the figure first", "centred" and "label and figure on
+    one line", and the hero "the other way round" (the 78% first): layouts a designer would offer, in the page's own
+    style. crafting-ui's template cards get acceptable ones; a feed, an 80-row register and a carousel get none, and
+    the bar says why. Written and undone cleanly on the messy app and a crafting-ui copy.
+  - The site tidy on a copy of crafting-ui, 80 routes: 4 edits, the same on two runs, each one I'd take (icon captions
+    to the page's 11px token, a loop button, a caption to the body size, a grey to the muted token); 22 proposed with
+    reasons; one undo puts the copy back byte for byte. The messy dashboard: 11 edits, all good. Kept choices held.
+  - The end-to-end tests found one more fault: after G and Esc, 17 elements kept `style=""`. Chromium writes an inline
+    style back to its attribute lazily, so an attribute removed while that is pending came back when the markup was
+    read; reading it first settles it. The eight shape test files pass on vm-agent, 38 of 38.
+- **Media hooks:** the messy stat cards' three layouts; the crafting-ui proof page with its proposed list.
+
 ## Open gaps
 
-- From the vision run, after [entry 234](#234-the-page-supplies-its-own-odds-and-the-write-tried-end-to-end-2026-12-02):
-  still ours: the 8 words a sentence needs, the 0.2 of lightness between two emphases (from Tailwind's ramp), and
-  the 1.2 a level fold may move a size. The writer's new cases are proved on fixtures only; places inside a `.map` or
-  wrapped by another component stay uncertain; crafting-ui's volume tabs cannot be written (their class is an empty
-  string from a function, and the link's class draws the other tabs too). The messy dashboard's badges are not
-  written: their size sits in a base every badge shares. The suite's failures outside the shape engine wait for the
-  session changing those files, as do two new state findings in its files (fixpanel.js, history.js).
+- From the vision run, after [entry 235](#235-three-layouts-for-a-card-and-the-whole-site-tidied-in-one-touch-2026-12-02):
+  G has no "picture as background" (contrast on an image cannot be judged yet), and unstamped or Framer pages often
+  read as one pile, so their copies are not found; U is lost after a full reload. The site tidy reads 3 pages a
+  template, and its route set can change at the default cap of 40. The level reading takes one typeface a page, so a
+  mono label shared by two kinds of page is never written (crafting-ui's 01–05). The 3-to-1 bar, the judge's weights
+  and two cited sources not re-read are ours. `plumber fix --undo` refuses in a folder with no package.json.
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -12476,6 +12515,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Press G in the live view and point at a card: three layouts built from the page's own columns, steps and type,
+  judged on every copy, played in place, written on W. `plumber shape --site --write` tidies every route of an app in
+  one change, writes only what it is sure of, lists the rest with reasons, and makes a before/after proof page; one
+  undo takes it all back. [Entry 235](#235-three-layouts-for-a-card-and-the-whole-site-tidied-in-one-touch-2026-12-02)
 - After you edit a file and undo it with Blueprint open, Blueprint shows the page's problems again instead of none.
   [Entry 235](#235-after-an-edit-and-its-undo-blueprint-showed-nothing-2026-12-02)
 - An app styled with CSS-in-JS gets fixes it can take: plumber writes a class fix as the CSS it stands for into the
