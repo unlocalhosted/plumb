@@ -11,6 +11,8 @@ Plumber uses those tables for the [states row](/docs/states-row): hold Alt over 
 | A value picked by a condition: `setTheme(t => t === 'dark' ? 'light' : 'dark')` | A phase with both names | Dark, Light |
 | Two or more true/false values that move together (`over` and `down`) | Their combinations | Over, Down, Down over |
 
+sm counts a value as state when the component tests it somewhere: `copied ? 'Copied' : 'Copy'`, `phase === 'sending' ? … : …`. A value that is only printed (`{phase}`) is data, and gets no table.
+
 A state that starts as `null` until the component reads it (a theme from storage) starts at the first value it is given. The row opens on whichever state your page is in now.
 
 sm reads React's own state only. `useReducer`, and state kept in a store (Redux, Zustand) or a class, have no table yet, so those components get no states of their own in the row. Their data still has its states: Loading, Nothing yet and the rest come from the requests a component makes, which Plumber watches itself.
