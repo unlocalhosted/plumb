@@ -34,7 +34,7 @@
 //   compare(groups, { used, room })  groups: [[record]], three or more records of one shape in each → strays as above,
 //                                 `set` the group's number; `room` the range a space of its own could take (`room`)
 
-import { shared, near, shorter, adds, SAME, WEBER, HALF, WORTH } from './chance.js';
+import { shared, near, shorter, adds, jnd, SAME, WEBER, HALF, WORTH } from './chance.js';
 
 const LEAST = 3;
 
@@ -56,6 +56,12 @@ export const sameLook = (a, b) => {
 };
 // how far apart two colours are, as ΔEOK (one just-noticeable difference is 0.02); null if one is not a colour
 export const apart = (a, b) => { const x = lab(a), y = lab(b); return x && y ? Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) : null; };
+// A look with its mark left out (the tenth part: a picture that travels with the words, inside their link). Between
+// copies a picture beside the words is a part of the copy and is compared as a part; a link that happens to wrap the
+// card's picture marks its title without anything showing (found on a portfolio: the first of six tiles is a link round
+// its picture and title, the rest are not, and its title was "drawn with a mark"). *Lost:* a mark the page adds in CSS
+// before or after the words (an arrow), which is drawn and is no part.
+const unmarked = (l) => (l ? l.split('|').map((v, k) => (k === 9 ? '' : v)).join('|') : l);
 export const seenAs = () => { const kept = []; return (l) => (l ? kept.find((k) => sameLook(k, l)) ?? (kept.push(l), l) : l); };
 const kids = (n) => n.children ?? [];
 export const axisOf = (n) => (n.type === 'box' ? n.how?.axis : n.axis) ?? '';
@@ -134,11 +140,16 @@ export function compare(groups, { used = () => 0, room = 0, known = false } = {}
     // the copies share (below), only a place more than half of them keep: two that happen to agree excuse neither.
     // A value that is `undefined` is left out: that copy's part is in a state (the item picked, drawn apart on purpose)
     const live = (vs) => vs.map((_, i) => i).filter((i) => vs[i] !== undefined);
-    const held = (range, ...spare) => new Set(spare.flatMap((vs) => { const k = live(vs), v = k.map((i) => vs[i]); return v.every(Number.isFinite) ? shared(v, range).filter((l) => l.members.length * 2 > v.length).flatMap((l) => l.members.map((m) => k[m])) : []; }));
+    // Of one component already known (`known`: the same thing on several pages), what the copies agree on is read to a
+    // browser's rounding (half a pixel either way), not to the pixel: a window as wide as a step the eye can see takes
+    // a copy 2px off into the agreement it drifted from (found by a plant: a menu's space 2px wider on one page of
+    // five was read as the others' value). The difference is then judged by the eye's step for a length (`jnd`).
+    const exact = known ? HALF : SAME;
+    const held = (range, ...spare) => new Set(spare.flatMap((vs) => { const k = live(vs), v = k.map((i) => vs[i]); return v.every(Number.isFinite) ? shared(v, range, exact).filter((l) => l.members.length * 2 > v.length).flatMap((l) => l.members.map((m) => k[m])) : []; }));
     const ask = (what, part, all, range, where, kept = new Set()) => {
       const keep = live(all), values = keep.map((i) => all[i]);
       if (values.length < LEAST || values.some((v) => v === null || !Number.isFinite(v)) || !(range > 0)) return;
-      const lines = shared(values, range, what === 'gap' ? HALF : SAME).map((l) => ({ ...l, members: l.members.map((m) => keep[m]) })); if (!lines.length) return;
+      const lines = shared(values, range, what === 'gap' || known ? HALF : SAME).map((l) => ({ ...l, members: l.members.map((m) => keep[m]) })); if (!lines.length) return;
       const on = new Set([...lines.flatMap((l) => l.members), ...kept]);
       keep.forEach((copy) => {
         const v = all[copy];
@@ -148,13 +159,15 @@ export function compare(groups, { used = () => 0, room = 0, known = false } = {}
         // the component's: in a row spread to both edges it is whatever the words left over.
         if (line.members.length * 2 <= values.length) return;
         // a size or a space is told from another by proportion (one part in sixty), wherever the two are
-        tries.push({ set: s, copy, part, what, by, at: where(copy), shared: line.at, of: line.members.length, range, lines: lines.length, visible: Math.abs(by) > Math.max(SAME, Math.abs(line.at) * WEBER) });
+        // Of one component known across pages, a space, a size or a place inside it is a length from its corner, and is
+        // told from the others' as lengths are: by 3% of it, never under a pixel (chance.js `jnd`)
+        tries.push({ set: s, copy, part, what, by, at: where(copy), shared: line.at, of: line.members.length, range, lines: lines.length, visible: Math.abs(by) > (known ? jnd(line.at) : Math.max(SAME, Math.abs(line.at) * WEBER)) });
       });
     };
     const odd = []; let texts = 0;
     all[0].parts.forEach((p, k) => {
       // a part in a state has no look to hold the others to, nor a look to be held to
-      const each = all.map((a) => ({ a, n: a.parts[k].node, b: a.parts[k].b, look: a.parts[k].state ? null : seen(a.parts[k].look), off: !!a.parts[k].state })), text = p.kind === 'text';
+      const each = all.map((a) => ({ a, n: a.parts[k].node, b: a.parts[k].b, look: a.parts[k].state ? null : seen(unmarked(a.parts[k].look)), off: !!a.parts[k].state })), text = p.kind === 'text';
       const put = (f) => each.map((e) => (e.off ? undefined : f(e)));
       const here = (copy) => [each[copy].n];
       // A part is placed from the copy's left, from its middle or from its right. One that keeps its place by any
