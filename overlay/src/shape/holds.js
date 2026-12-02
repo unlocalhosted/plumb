@@ -53,9 +53,19 @@ const cut = (t, n = 28) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 // ── reading one element ─────────────────────────────────────────────────────
 
 const css = (el) => el.ownerDocument.defaultView.getComputedStyle(el);
+// a box that paints something a person sees: a fill unlike what is behind it, a border set with a style and a colour
+// that shows, a shadow of a colour that shows, or a picture (found by looking: Framer's text frames carry borders and
+// fills that draw nothing, and an emptied title was called a box gone flat)
+const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c ?? ''); return m ? parseFloat(m[1].split(/[,/]/)[3] ?? 1) : (c && c !== 'transparent' ? 1 : 0); };
+const behind = (el) => { for (let e = el.parentElement; e; e = e.parentElement) { const b = css(e).backgroundColor; if (alpha(b) > 0.5) return b; } return 'rgb(255, 255, 255)'; };
 const drawn = (el) => {
-  const cs = css(el), bg = /rgba?\(([^)]+)\)/.exec(cs.backgroundColor), a = bg ? parseFloat(bg[1].split(/[,/]/)[3] ?? 1) : 0;
-  return a > 0.05 || px(cs.borderLeftWidth) + px(cs.borderRightWidth) + px(cs.borderTopWidth) + px(cs.borderBottomWidth) > 0 || cs.boxShadow !== 'none' || /url\(|gradient/.test(cs.backgroundImage);
+  const cs = css(el), a = alpha(cs.backgroundColor);
+  const fill = a > 0.05 && cs.backgroundColor.replace(/\s/g, '') !== behind(el).replace(/\s/g, '');
+  const side = (s) => px(cs[`border${s}Width`]) > 0 && cs[`border${s}Style`] !== 'none' && cs[`border${s}Style`] !== 'hidden' && alpha(cs[`border${s}Color`]) > 0.05;
+  const shadow = cs.boxShadow !== 'none' && /rgba?\(/.test(cs.boxShadow) && [...cs.boxShadow.matchAll(/rgba?\([^)]+\)/g)].some((m) => alpha(m[0]) > 0.05);
+  // a gradient clipped to the letters is their ink, not a box (Framer's gradient titles)
+  const picture = /url\(|gradient/.test(cs.backgroundImage) && !/text/.test(`${cs.backgroundClip} ${cs.webkitBackgroundClip}`);
+  return fill || ['Left', 'Right', 'Top', 'Bottom'].some(side) || shadow || picture;
 };
 // a letter or digit set on its own among others set the same way (a heading set letter by letter, a rolling figure's
 // reels): a piece of a drawing, not words of their own
@@ -445,7 +455,7 @@ export async function changesOf(win, { window: setWindow = win.__plumberWindow, 
     const part = (el) => c.partOf.get(el) ?? c.parts.find((p) => p.el === el || p.el.contains(el) || el.contains(p.el))?.name ?? null;
     const whose = (el) => { const owner = comps.filter((o) => o.copies.some((x) => x.contains(el))).sort((x, y) => area(x.root) - area(y.root))[0]; return owner; };
     const copies = c.copies.filter((x) => x.contains(b.el)).length ? c.copies.length : 1;
-    c.breaks.push({ cond: cd.key, condWords: cd.words, kind: b.kind, el: b.el, other: b.other ?? null, part: b.el ? part(b.el) : null, otherPart: b.other ? part(b.other) : null, otherComp: b.other && whose(b.other) !== c ? whose(b.other)?.name ?? null : null, text: b.el && b.kind !== 'offscreen' && b.kind !== 'tall' ? cut(textOf(b.el) || clean(b.el.textContent)) : null, otherText: b.other ? cut(textOf(b.other)) : null, by: b.by ?? null, h: b.h ?? null, H: b.H ?? null, copies, how: b.how ?? null, list: b.list ?? null, lines: b.lines ?? null, edge: b.edge === 'screen' ? 'screen' : null });
+    c.breaks.push({ cond: cd.key, condWords: cd.words, kind: b.kind, el: b.el, other: b.other ?? null, part: b.el ? part(b.el) : null, otherPart: b.other ? part(b.other) : null, otherComp: b.other && whose(b.other) !== c ? whose(b.other)?.name ?? null : null, text: b.el && b.kind !== 'offscreen' && b.kind !== 'tall' ? cut(textOf(b.el) || clean(b.el.textContent)) : null, otherText: b.other ? cut(textOf(b.other)) : null, by: b.by ?? null, flat: !!b.flat, tall: b.tall ?? null, h: b.h ?? null, H: b.H ?? null, copies, how: b.how ?? null, list: b.list ?? null, lines: b.lines ?? null, edge: b.edge === 'screen' ? 'screen' : null });
   };
   // the same break seen from two components (a header holds its nav) is said by the smallest that holds it
   const owner = (el) => comps.filter((o) => o.copies.some((x) => x.contains(el))).sort((x, y) => area(x.root) - area(y.root))[0];
@@ -548,7 +558,7 @@ function sliver(win, c, d, cd, note) {
   for (let e = d.el, k = 0; e && k < 3 && c.copies[0].contains(e); e = e.parentElement, k++) {
     if (!drawn(e)) continue;
     const r = e.getBoundingClientRect();
-    if ((r.width < 10 || r.height < 6) && r.width > 0) note(c, cd, { kind: 'sliver', el: d.el, rect: r, by: Math.round(r.width) });
+    if ((r.width < 10 || r.height < 6) && r.width > 0) note(c, cd, { kind: 'sliver', el: d.el, rect: r, by: Math.round(r.width), flat: r.width >= 10, tall: Math.round(r.height) });
     break;
   }
 }
@@ -652,7 +662,7 @@ function sentence(b, n = 1) {
     overlap: `${part}${q} ${n > 1 ? 'run' : 'runs'} into ${other}`,
     offscreen: b.list ? `the ${plural(comp)} run ${b.by}px off the screen` : `${c.copies.length > 1 ? `the ${plural(comp)} run` : `${the} runs`} ${b.by}px off the screen`,
     tall: `one ${comp} is taller than the screen (${b.h}px on a ${b.H}px screen)`,
-    sliver: `${part.replace(/ \(\d+\)$/, '')} shrinks to a sliver ${b.by}px wide`,
+    sliver: b.flat ? `${part.replace(/ \(\d+\)$/, '')} collapses to a flat strip ${b.tall}px tall` : `${part.replace(/ \(\d+\)$/, '')} shrinks to a sliver ${b.by}px wide`,
     emptyBox: `the ${plural(comp)}' list leaves an empty box`,
     bare: `the ${plural(comp)}' list leaves “${cut(b.text ?? '', 30)}” over nothing, and nothing says it is empty`,
     stretched: `the one ${comp} stretches across the row`,
