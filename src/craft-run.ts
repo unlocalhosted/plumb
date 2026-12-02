@@ -196,10 +196,30 @@ async function liveConditions(main: Page, url: string, timeout: number, needs: {
 }
 
 /** The pairs this page gives a reason to take, handed to the page that is read. A pair that fails is a rule that stays quiet. */
-async function takePairs(browser: Browser, url: string, main: Page, timeout: number): Promise<void> {
+type Needs = { dark: boolean; scrolled: boolean; held: boolean; bigtext?: boolean; data?: boolean };
+type PageTakes = Map<string, Promise<unknown>>;
+/** The conditions taken on a page of their own (scrolled, which needs a phone, the held responses, other data), started
+ *  for whatever the page already says it needs. Started as the main page opens, they load beside its settling instead
+ *  of after it (Twenty: 6.8 s of settling, then 12-14 s of loading, 2026-12-02); one only seen to be needed once the
+ *  page has settled starts then. */
+function startPageTakes(browser: Browser, url: string, timeout: number, needs: Partial<Needs>, takes: PageTakes = new Map()): PageTakes {
+  if (needs.scrolled && !takes.has('scrolled')) takes.set('scrolled', takeScrolled(browser, url, timeout).catch(quiet('scrolled')));
+  if (needs.held && !takes.has('held')) takes.set('held', takeHeld(browser, url, timeout).catch(quiet('held')));
+  // other data: the page opened once more, only when it has a table; the page itself stretches a column and puts it back
+  if (needs.data && !takes.has('data')) takes.set('data', inside(browser, url, { viewport: desktop }, timeout, async page => {
+    await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
+  }).catch(quiet('data')));
+  return takes;
+}
+async function earlyPageTakes(browser: Browser, url: string, main: Page, timeout: number): Promise<PageTakes> {
+  const needs = await ask<Needs>(main, { op: 'needs' }).catch(() => null);
+  return needs ? startPageTakes(browser, url, timeout, needs) : new Map();
+}
+async function takePairs(browser: Browser, url: string, main: Page, timeout: number, early: PageTakes = new Map()): Promise<void> {
   // asked once the page has settled: what it fetches on mount (a list loading its rows) comes after the overlay is ready
   await settle(main);
-  const needs = await ask<{ dark: boolean; scrolled: boolean; held: boolean; bigtext?: boolean; data?: boolean }>(main, { op: 'needs' });
+  const needs = await ask<Needs>(main, { op: 'needs' });
+  const pages = startPageTakes(browser, url, timeout, needs, early);
   const give = async (condition: string, data: unknown) => { if (process.env.PLUMBER_TIME) process.stderr.write(`time main pair-done ${condition}\n`); if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: ${condition} pair ${JSON.stringify(data)?.slice(0, 600)}\n`); if (data) await ask(main, { op: 'pair', condition, data }); };
   // each condition is a page of its own: taken side by side, handed over in the same order (taken one after another
   // they were 45 s of cal.com's 109 s apps page, 2026-11-29)
@@ -214,16 +234,13 @@ async function takePairs(browser: Browser, url: string, main: Page, timeout: num
   if (needs.dark && !darkLive) takes.push(['dark', inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'snapshot' });
   }).catch(quiet('dark'))]);
-  if (needs.scrolled) takes.push(['scrolled', takeScrolled(browser, url, timeout).catch(quiet('scrolled'))]);
-  if (needs.held) takes.push(['held', takeHeld(browser, url, timeout).catch(quiet('held'))]);
+  // one started early that the settled page no longer needs is waited for and left out
+  for (const condition of ['scrolled', 'held']) if (pages.has(condition)) takes.push([condition, needs[condition as keyof Needs] ? pages.get(condition)! : pages.get(condition)!.then(() => null)]);
   const live = liveConditions(main, url, timeout, { dark: needs.dark && darkLive, bigtext: !!needs.bigtext && environment('LIVE_PAIRS') !== '0' });
   if (needs.dark && darkLive) takes.push(['dark', live.then(found => found.dark)]);
   // larger text that didn't take on the open page is opened on a page of its own
   if (needs.bigtext) takes.push(['bigtext', live.then(found => found.bigtext !== undefined ? found.bigtext : takeLargerText(browser, url, timeout).catch(quiet('bigtext')))]);
-  // other data: the page opened once more, only when it has a table; the page itself stretches a column and puts it back
-  if (needs.data) takes.push(['data', inside(browser, url, { viewport: desktop }, timeout, async page => {
-    await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
-  }).catch(quiet('data'))]);
+  if (pages.has('data')) takes.push(['data', needs.data ? pages.get('data')! : pages.get('data')!.then(() => null)]);
   const started = Date.now();
   for (const [condition, taken] of takes) { await give(condition, await taken); if (process.env.PLUMBER_TIME) process.stderr.write(`time pair ${condition} ready at ${Date.now() - started} ms\n`); }
 }
@@ -312,12 +329,9 @@ async function loadsOverlay(browser: Browser, url: string): Promise<boolean> {
   // (a single-page app's fallback). That is known in one request, not after a page load and a 5 s wait (cal.com, 2026-11-29)
   const served = await fetch(new URL('/__plumb/client.js?direct=1', url), { signal: AbortSignal.timeout(10000) })
     .then((r) => r.ok && /javascript/.test(r.headers.get('content-type') ?? ''), () => true);
-  if (!served) return false;
-  const page = await browser.newPage();
-  try {
-    await page.goto(url, { waitUntil: 'load', timeout: 30000 }).catch(() => {});
-    return await page.waitForFunction(() => !!(window as unknown as { __plumb?: { overlay?: unknown } }).__plumb?.overlay, undefined, { timeout: 5000 }).then(() => true, () => false);
-  } finally { await page.close(); }
+  // served: the main page shows whether it really loads (craftRun brings plumber's own copy if it doesn't). Opening a
+  // page here only to see it cost 5.6 s of Twenty's 52 s check (2026-12-02).
+  return served;
 }
 
 /**
@@ -368,9 +382,9 @@ async function carryOverlay(browser: Browser, root: string, base: string): Promi
  * readiness list, is not asked for. Its answer needs the whole-app report, and while that was built every question the
  * read asked waited behind it (33 s inside Twenty's dev server, 2026-11-30).
  */
-function stampsKnown(browser: Browser, stamps: boolean): void {
+function stampsKnown(browser: Browser, stamps: () => boolean): void {
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript(`globalThis.__plumbStamps = ${stamps};`); return context; };
+  browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript(`globalThis.__plumbStamps = ${stamps()};`); return context; };
   browser.newPage = async (options = {}) => { const context = await browser.newContext(options), page = await context.newPage(); page.once('close', () => { context.close().catch(() => {}); }); return page; };
 }
 /**
@@ -417,21 +431,33 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
     // whether the host stamps JSX, which readiness used to tell the overlay: its own copy here never does, an installed
     // plumber does. Untold, every unstamped element waited 3 s and was read as a stamping host's library element:
     // cal.com's event setup read 36 elements, not 88 (2026-11-30)
-    stampsKnown(browser, !stopOwn);
+    stampsKnown(browser, () => !stopOwn);
     if (options.proof || options.only?.length) proofRun(browser, options.proof?.without ?? [], options.only);
     for (const route of options.routes) {
       const url = new URL(route, base).href;
       // motion on: a page loaded with reduced motion hides every animation from every rule
-      const page = await browser.newPage({ reducedMotion: 'no-preference', viewport: options.viewport ?? desktop });
+      let page = await browser.newPage({ reducedMotion: 'no-preference', viewport: options.viewport ?? desktop });
       tag(page, 'main');
       try {
-        await open(page, url, options.timeout, true);
+        try { await open(page, url, options.timeout, true); }
+        catch (error) {
+          // the dev server answers plumber's client but the page doesn't load it (a Next app wired only halfway): the
+          // check brings its own copy, as for an app without plumber, and opens the page again
+          if (stopOwn || !(error instanceof UsageError) || !/has no React Plumber overlay/.test(error.message)) throw error;
+          process.stderr.write('Plumber isn\'t set up in this app\'s pages, so the check brings its own copy into its own browser. Your app isn\'t changed.\n');
+          stopOwn = await timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base));
+          await page.close().catch(() => {});
+          page = await browser.newPage({ reducedMotion: 'no-preference', viewport: options.viewport ?? desktop });
+          tag(page, 'main');
+          await open(page, url, options.timeout, true);
+        }
+        const early = options.pairs !== false ? await earlyPageTakes(browser, url, page, options.timeout) : new Map<string, Promise<unknown>>();
         // the route's own code and data first: a page judged while its route was still being fetched (a dev server
         // compiles a route on its first visit) was judged as its loading screen (algorecall's /login: 14 elements of 118)
         // a page still loading at the limit is read as it stands, and said to be (a dev server's first compile of a
         // data route took longer than the limit on cal.com, and the half-drawn page was read in silence, 2026-11-26)
         const settled = await settle(page, Math.min(options.timeout, 30000));
-        if (options.pairs !== false) await timed(page, 'pairs', () => takePairs(browser, url, page, options.timeout));
+        if (options.pairs !== false) await timed(page, 'pairs', () => takePairs(browser, url, page, options.timeout, early));
         if (options.probe !== false && (!options.only?.length || (await ask<{ probe?: boolean }>(page, { op: 'needs' })).probe)) {
           const list = await takeProbes(browser, url, options.timeout, { budget: options.probeBudget ?? 24, drag: options.probeDrag === true, ...(options.scope ? { scope: options.scope } : {}), ...(options.recordProbe ? { record: options.recordProbe } : {}) }).catch(quiet('probes'));
           if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: probes ${JSON.stringify(list)?.slice(0, 1500)}\n`);

@@ -122,7 +122,7 @@ async function settling(page: Page, network: number): Promise<boolean> {
   // /__plumb/readiness), so on any app with plumber installed that never came and every wait ran its whole limit
   // (Twenty: 50 s of a 167 s page, 2026-11-28). The page's own requests are counted instead, from when it was opened.
   const flight = track(page);
-  let settled = false, why = '';
+  let settled = false, why = '', idled = false;
   while (Date.now() < end) {
     // the page's own changes for one window: elements added or removed, words changed, a placeholder still up
     const left = Math.max(0, end - Date.now());
@@ -135,7 +135,23 @@ async function settling(page: Page, network: number): Promise<boolean> {
       watch.observe(document.body, { subtree: true, childList: true, characterData: true });
       setTimeout(() => { watch.disconnect(); resolve(!changed && !waiting()); }, ms);
     }), { window: Math.min(STILL, left), placeholder: PLACEHOLDER }).catch(() => true);
-    if (still && flight.out.size === 0 && Date.now() - flight.last >= STILL) { settled = true; break; }
+    if (still && flight.out.size === 0 && Date.now() - flight.last >= STILL) {
+      // the page's first settling (a long limit): what it does when idle gets its turn, then it is looked at once more.
+      // cal.com's event setup loads its editor and selects lazily; one read in ten came 0.8 s too early and read 88
+      // elements of 101 (2026-12-02)
+      if (network >= 10000 && !idled) {
+        idled = true;
+        const moved = await page.evaluate(() => new Promise<boolean>((resolve) => {
+          let changed = false;
+          const watch = new MutationObserver((list) => { if (list.some((m) => m.addedNodes.length || m.removedNodes.length)) changed = true; });
+          watch.observe(document.body, { subtree: true, childList: true });
+          const idle = (globalThis as unknown as { requestIdleCallback?: (fn: () => void, o: { timeout: number }) => void }).requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 200));
+          idle(() => setTimeout(() => { watch.disconnect(); resolve(changed); }, 400), { timeout: 1500 });
+        })).catch(() => false);
+        if (moved || flight.out.size > 0) continue;
+      }
+      settled = true; break;
+    }
     if (TIMING) why = !still ? await page.evaluate((placeholder) => [...document.querySelectorAll(placeholder)].filter((el) => { const b = el.getBoundingClientRect(); return b.width > 16 || b.height > 16; }).slice(0, 3).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)}`).join(' ') || 'changing', PLACEHOLDER).catch(() => '?') : `requests out=${flight.out.size} ${[...flight.out].slice(0, 2).map((r) => r.url().slice(-60)).join(' ')}`;
     if (!left) break;
   }

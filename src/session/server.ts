@@ -363,7 +363,22 @@ async function dispatchOnce(session: Session, method: string, params: Record<str
 // (setupPrint), and only for a session that watches, whose revision moves with every edit. Anything else asks afresh
 // and waits, so an answer is never older than the project it describes.
 const READINESS_FRESH_MS = 5 * 60_000;
-type KeptReadiness = { revision: number; setup: string; at: number; answer: Promise<unknown> };
+type KeptReadiness = { revision: number; setup: string; at: number; answer: Promise<unknown>; settings: number; renewing?: boolean };
+// Edits that only touched scripts (a component, a hook) since an answer was made: that answer is given at once and a
+// new one is made behind it, for the next ask. The rows such an edit can move are the report's counts; working them
+// out again took 3.6-7.3 s of every page load after a fix on Twenty and cal.com (2026-12-02). A stylesheet, a config,
+// a package or any other file waits for a fresh answer, as before.
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+const settingsChanges = new WeakMap<object, { count: number }>();
+function settingsChanged(session: Session): number {
+  let seen = settingsChanges.get(session);
+  if (!seen) {
+    const counter = { count: 0 };
+    settingsChanges.set(session, seen = counter);
+    session.on('change', (paths: unknown) => { if (!Array.isArray(paths) || paths.some(path => typeof path !== 'string' || !SCRIPT.test(path))) counter.count++; });
+  }
+  return seen.count;
+}
 const readinessKept = new WeakMap<object, Map<string, KeptReadiness>>();
 // the heavy reads behind an answer, shared by the asks of one revision (readiness's `memo`): the two asks of one page
 // load differ only in what the page showed
@@ -405,9 +420,17 @@ async function keptReadiness(session: Session, key: string, ask: () => Promise<u
   if (!state) return ask();
   let kept = readinessKept.get(session);
   if (!kept) readinessKept.set(session, kept = new Map());
-  const hit = kept.get(key);
+  const hit = kept.get(key), settings = settingsChanged(session);
   if (hit && hit.revision === state.revision && hit.setup === state.setup && Date.now() - hit.at <= READINESS_FRESH_MS) return hit.answer;
-  const entry: KeptReadiness = { ...state, at: Date.now(), answer: ask() };
+  if (hit && hit.setup === state.setup && hit.settings === settings && Date.now() - hit.at <= READINESS_FRESH_MS) {
+    if (!hit.renewing) {
+      hit.renewing = true;
+      const next: KeptReadiness = { ...state, settings, at: Date.now(), answer: ask() };
+      next.answer.then(() => { if (kept.get(key) === hit) kept.set(key, next); }, () => { hit.renewing = false; });
+    }
+    return hit.answer;
+  }
+  const entry: KeptReadiness = { ...state, settings, at: Date.now(), answer: ask() };
   kept.set(key, entry);
   entry.answer.catch(() => { if (kept.get(key) === entry) kept.delete(key); });
   return entry.answer;
