@@ -27,6 +27,7 @@ import { readSource, Transaction } from './write/source-file.js';
 import { traceClasses } from './shape-write-classes.js';
 import type { ClassLeaf, ClassTrace } from './shape-write-classes.js';
 import type { Drawn } from './shape-write.js';
+import { appendClasses, emptyWhy } from './shape-write-tag.js';
 
 export type LayoutOp = { kind: 'swap'; from: string; to: string[] } | { kind: 'add'; to: string[] };
 /** One element the layout moves: its place in `drawn`, its stamp, and the class changes it asks. */
@@ -98,6 +99,13 @@ export async function planLayoutWrite(rootIn: string, ask: LayoutAsk): Promise<L
         // into the text every element of this line is drawn with: the tag's own first
         const fit = t.trace.leaves.filter(l => l.always && !l.shared && !l.quasi || l.always && !l.shared && (!l.before || !l.after)).sort((a, b) => Number(b.where === "the tag's own classes") - Number(a.where === "the tag's own classes"));
         const good = fit.find(l => !others(l).length);
+        // no text it always has (a className worked out by code, which gives this element no class here): on the tag
+        // itself, beside what the code works out, when every element the tag draws takes it
+        if (!good && !fit.length && !t.trace.open.some(o => /spread/.test(o))) {
+          const bad = others(null);
+          if (!bad.length) { steps.push({ tag: e.at, op }); continue; }
+          why = emptyWhy(t.trace, parseStamp(e.at)!.line, `"${bad[0]!.text}"`); break;
+        }
         if (!good) { why = fit.length ? `${op.to.join(' ')} would go into ${fit[0]!.where}, which also draws "${others(fit[0]!)[0]?.text}", which keeps its layout` : 'its classes are not written as text it always has'; break; }
         steps.push({ leaf: good, op });
       }
@@ -197,7 +205,8 @@ function addClass(tag: string, to: string[]): string | { why: string } {
     const name = /^<[\w.:-]+/.exec(tag);
     return name ? `${name[0]} className="${put.join(' ')}"${tag.slice(name[0].length)}` : { why: 'the tag has no name to put a className after' };
   }
-  return { why: 'its className is worked out by an expression' };
+  // (reached only when every element the tag draws takes the class: beside what its code works out)
+  return appendClasses(tag, put);
 }
 
 /** Each changed line before and after, then what was written and what was not, with why. */

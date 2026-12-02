@@ -50,6 +50,7 @@ import { readSource, Transaction } from './write/source-file.js';
 import { addTokens } from './onboarding/write.js';
 import { tailwindEntryCandidates } from './project.js';
 import { traceClasses } from './shape-write-classes.js';
+import { appendClasses, emptyWhy } from './shape-write-tag.js';
 import type { ClassLeaf, ClassTrace } from './shape-write-classes.js';
 import type { Token } from './onboarding/ladder.js';
 
@@ -364,6 +365,12 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
       const fit = trace.leaves.filter(l => l.classes.length && uses(l, e.at, e)).map(l => ({ l, us: users(l, e.at) }));
       const good = fit.filter(f => f.us.every(u => takes(u, op))).sort((a, b) => b.us.length - a.us.length || Number(b.l.always) - Number(a.l.always))[0];
       if (good) return { leaf: good.l, op };
+      // a className worked out by code that gives this element no class here (a function returning ''): on the tag
+      // itself, beside what the code works out, when every element the tag draws takes it
+      if (!fit.length && !trace.open.some(o => /spread/.test(o))) {
+        const bad = line.filter(u => u !== e && !takes(u, op));
+        return bad.length ? { why: emptyWhy(trace, parseStamp(e.at)!.line, others(bad)) } : { tag: e.at, op };
+      }
       const near = fit.sort((a, b) => Number(b.l.always) - Number(a.l.always))[0];
       const maybe = [...new Set(trace.leaves.filter(l => !l.always).map(l => l.where))];
       return { why: near ? `${op.to.join(' ')} would go into ${near.l.where} (${rel(near.l.file)}:${near.l.line}), which also draws ${others(near.us.filter(u => !takes(u, op)))}`
@@ -628,7 +635,8 @@ function addClasses(tag: string, to: string[]): string | { why: string } {
   const at = attr.index + attr[0].length, rest = tag.slice(at);
   // "a b", {'a b'}, {`a b`} (with nothing worked out inside), or cn/clsx/twMerge("a b", …): the first text
   const literal = /^(["'])([^"'\n]*)\1/.exec(rest) ?? /^\{\s*(["'`])((?:(?!\$\{)[^"'`])*)\1\s*\}/.exec(rest) ?? /^\{\s*(?:cn|clsx|cx|twMerge|classNames)\(\s*(["'`])((?:(?!\$\{)[^"'`])*)\1/.exec(rest);
-  if (!literal) return { why: 'its className is worked out by an expression' };
+  // (reached only when every element the tag draws takes the class: beside what its code works out)
+  if (!literal) return appendClasses(tag, put);
   const close = at + literal[0].lastIndexOf(literal[1]!), current = literal[2]!;
   return tag.slice(0, close) + (current.trim() ? ` ${put.join(' ')}` : put.join(' ')) + tag.slice(close);
 }
