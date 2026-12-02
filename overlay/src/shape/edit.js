@@ -336,6 +336,7 @@ class EditMode {
   #sel = null;           // the part in hand: { el, copies, name }
   #snap = [];            // each element's style attribute as the page drew it, kept before its first change
   #snapped = new Set();
+  #base = new WeakMap(); // element → what the page drew for each property before the first change
   #now = new Map();      // element → Map(prop → value) the preview sets
   #changes = new Map();  // `${set}|${group}` → { set, group, els, from: Map(prop → value), to: Map(prop → value), words }
   #setId = new WeakMap(); #sets = 0;
@@ -646,6 +647,10 @@ class EditMode {
       if (!this.#snapped.has(el)) { this.#snapped.add(el); this.#snap.push(...snapshot([el])); }
       const now = this.#now.get(el) ?? this.#now.set(el, new Map()).get(el);
       if (!calm && ms) el.style.setProperty('transition', pairs.map(([p]) => `${p} ${ms}ms ${SPRING}`).join(', '));
+      // what the page drew for each property, read before the first change to it: with no transition running (reduced
+      // motion) the computed value is the new one at once, so it is never read after (found by a test)
+      const base = this.#base.get(el) ?? this.#base.set(el, new Map()).get(el);
+      for (const [p] of pairs) if (!base.has(p)) base.set(p, this.#win.getComputedStyle(el).getPropertyValue(p));
       for (const [p, v] of pairs) { el.style.setProperty(p, v); now.set(p, v); }
     }
   }
@@ -654,7 +659,7 @@ class EditMode {
   #record(set, group, els, pairs, said) {
     const key = `${set}|${group}`, c = this.#changes.get(key) ?? { set, group, els, from: new Map(), to: new Map(), words: '' };
     const s0 = this.#win.getComputedStyle(els[0]);
-    for (const [p, v] of pairs) { if (!c.from.has(p)) c.from.set(p, this.#orig(els[0], p) ?? s0.getPropertyValue(p)); c.to.set(p, v); }
+    for (const [p, v] of pairs) { if (!c.from.has(p)) c.from.set(p, this.#orig(els[0], p) ?? this.#base.get(els[0])?.get(p) ?? s0.getPropertyValue(p)); c.to.set(p, v); }
     c.words = said;
     // a change that is back where the page had it is no change
     if ([...c.to].every(([p, v]) => px(v) === px(c.from.get(p)) && String(v).trim() === String(c.from.get(p)).trim() || px(v) === px(c.from.get(p)) && /px$/.test(v))) this.#changes.delete(key); else this.#changes.set(key, c);

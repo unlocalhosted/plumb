@@ -15,9 +15,8 @@
 //   - W writes class swaps into the two files that draw what changed; after the hot update the page draws what the
 //     preview showed; U puts the files back byte for byte
 // What is held: values on the page, the page's markup, the files on disk. Wording is not pinned.
-// Known red (2026-12-02): with reduced motion, as these tests run, every value lands on the page but no change is
-// kept, so W has nothing to write. edit.js sets the preview (#set) before it reads what the page drew (#record), and
-// with no transition in flight that read is already the new value. With motion on, all five pass.
+// Run with reduced motion, as a person who asks for it uses the view: the first run found no change kept, since what
+// the page drew was read after the preview had set the new value; fixed in edit.js the same day.
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
