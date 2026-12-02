@@ -199,7 +199,10 @@ const nextStep = (steps, v, dir) => { const s = dir > 0 ? steps.find((x) => x > 
 
 /** An element's style attribute, to put back to the letter. */
 export function snapshot(els) { return [...new Set(els)].map((el) => [el, el.getAttribute('style')]); }
-export function putBack(snap) { for (const [el, was] of snap) { if (was == null) el.removeAttribute('style'); else el.setAttribute('style', was); } }
+// Chromium keeps an inline style changed through el.style apart from the attribute and writes it back lazily; an
+// attribute removed while that is pending comes back as style="" when the markup is next read. Reading the attribute
+// first settles it, so the removal holds (found by a test: 17 elements kept style="" after Esc).
+export function putBack(snap) { for (const [el, was] of snap) { void el.getAttribute('style'); if (was == null) el.removeAttribute('style'); else el.setAttribute('style', was); } }
 const setAll = (sets) => { for (const [el, p, v] of sets) el.style.setProperty(p, v); };
 
 // ── the moves ────────────────────────────────────────────────────────────────
@@ -636,7 +639,8 @@ function prober(win) {
     if (changed.length) sets.set(c, new Map(changed.map((p) => [p, now.get(p)])));
   }
   el.className = '';
-  const value = (prop, v) => { el.style.setProperty(prop, v); const out = win.getComputedStyle(el).getPropertyValue(prop); el.style.removeProperty(prop); return out; };
+  // a value tried to read what it computes to leaves no trace: an element that had no style attribute has none again
+  const value = (prop, v) => { const bare = !el.hasAttribute('style'); el.style.setProperty(prop, v); const out = win.getComputedStyle(el).getPropertyValue(prop); el.style.removeProperty(prop); if (bare && el.getAttribute('style') === '') el.removeAttribute('style'); return out; };
   const GROUPS = { 'row-gap': ['row-gap', 'column-gap'], 'column-gap': ['row-gap', 'column-gap'], 'margin-top': ['margin-top', 'margin-bottom'], 'margin-left': ['margin-left', 'margin-right'], 'margin-right': ['margin-left', 'margin-right'] };
   const api = {
     value,

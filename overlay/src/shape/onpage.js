@@ -1236,12 +1236,17 @@ class ShapeView {
     const scope = this.#scope, run = this.#run, win = this.#win;
     await scope.wait(new Promise((done) => scope.frame(() => scope.timeout(done, 30))));
     if (run !== this.#run) return;
+    // every element a layout could touch (the copies, all inside them, and what holds them), kept to the letter before
+    // anything is tried, so the page goes back exactly as it was drawn (found by a test: style="" was left on 17)
+    const reach = comp.copies.flatMap((c) => [c.root, c.root.parentElement, ...c.root.querySelectorAll('*')]).filter(Boolean);
+    const kept = LAYOUTS.snapshot(reach);
     let got = null;
     try { got = LAYOUTS.threeLayouts(win, comp, LAYOUTS.systemOf(win, this.#last)); } catch { got = null; }
+    LAYOUTS.putBack(kept);
     if (!got) { if (!this.#send('failed')) return; this.#fresh(); this.#lay = null; this.#picking('These layouts could not be made · point at another part'); return; }
     if (!this.#send('laid')) return;
     this.#fresh();
-    Object.assign(this.#lay, { picks: got.picks, all: got.all });
+    Object.assign(this.#lay, { picks: got.picks, all: got.all, snap: kept });
     this.#showLayout(0);
   }
 
