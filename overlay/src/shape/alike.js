@@ -189,14 +189,43 @@ function series(cs, units, drawn) {
 // each copy's colours against the others' once they are found.
 const lookIn = (win, el) => { const s = win.getComputedStyle(el); return `${s.fontFamily.split(',')[0]}|${s.fontSize}|${s.fontWeight}|${s.textTransform}`; };
 
+// Where each drawn thing rests: as the page lays it out, before any transform moves, turns or scales it. Copies in a
+// marquee are all slid along by one amount that changes every frame, cards in a carousel are turned and scaled away
+// from the middle, and a card that grows under the pointer is larger than its siblings for a moment; laid out, they
+// are a row of equal things. The layout's own place is read from offsetLeft and offsetTop up the chain of offset
+// parents (the CSSOM View spec: these ignore transforms), and each thing is moved and sized by how its element's
+// drawn box differs from that place. (Found by use: a portfolio's marquee of project tiles, its titles slid half
+// their width by a transform and the row moving, gave no copies.) A thing the page hides from assistive technology
+// (`said`, read.js) stays left out: it is a picture of an interface, not the page's own parts.
+function resting(win, got, elOf) {
+  const style = new Map(), css = (e) => style.get(e) ?? style.set(e, win.getComputedStyle(e)).get(e), place = new Map();
+  const at = (h) => {
+    if (place.has(h)) return place.get(h);
+    let x = 0, y = 0, fixed = false;
+    for (let p = h; p; p = p.offsetParent) { x += p.offsetLeft; y += p.offsetTop; if (css(p).position === 'fixed') { fixed = true; break; } }
+    const c = h.getBoundingClientRect(), rest = { x: fixed ? x : x - win.scrollX, y: fixed ? y : y - win.scrollY, w: h.offsetWidth, h: h.offsetHeight };
+    const moved = c.width > 0 && c.height > 0 && (Math.abs(rest.x - c.left) > 0.5 || Math.abs(rest.y - c.top) > 0.5 || Math.abs(rest.w - c.width) > 0.5 || Math.abs(rest.h - c.height) > 0.5);
+    const out = moved ? { c, rest } : null; place.set(h, out); return out;
+  };
+  return got.units.map((u, i) => {
+    let h = elOf(i); while (h && !(h instanceof win.HTMLElement)) h = h.parentElement;
+    const m = h && h !== win.document.body && at(h); if (!m) return u;
+    // a thing inside an element laid out in a table cell or set inline has no offset place of its own worth trusting
+    if (!(m.rest.w > 0 && m.rest.h > 0)) return u;
+    const sx = m.rest.w / m.c.width, sy = m.rest.h / m.c.height;
+    return { ...u, x: m.rest.x + (u.x - m.c.left) * sx, y: m.rest.y + (u.y - m.c.top) * sy, w: u.w * sx, h: u.h * sy, rested: true };
+  });
+}
+
 let cache = null;
 // The reading, kept while the page keeps its elements: read.js once, every element's drawn things, the copies
 function reading(win) {
   const doc = win.document, count = doc.getElementsByTagName('*').length, at = `${count}|${win.scrollX}|${win.scrollY}|${win.innerWidth}`;
   if (cache && cache.win === win && cache.at === at) return cache;
-  const got = read(win), units = got.units, holds = new Map();
+  const got = read(win), holds = new Map();
   const elOf = (i) => { const e = got.els[i].el; return e.nodeType === 1 ? e : e.parentElement; };
-  units.forEach((u, i) => { if (u.kind === 'line' || u.turned) return; for (let e = elOf(i); e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) (holds.get(e) ?? holds.set(e, []).get(e)).push(i); });
+  const units = resting(win, got, elOf);
+  units.forEach((u, i) => { if (u.kind === 'line' || (u.turned && u.shown === 'said')) return; for (let e = elOf(i); e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) (holds.get(e) ?? holds.set(e, []).get(e)).push(i); });
   // each set of drawn things at its outermost element (the walk up meets the outermost last)
   // (an element with no box of its own, a wrapper of size nothing round positioned things, cannot be pointed at nor
   // outlined: the next one in that has a box is the copy)
@@ -215,42 +244,66 @@ export function drawnCopies(win) {
   return r.sets.map((s) => ({ els: s.els, axis: s.axis, parts: s.parts.map((us) => us.map(r.elOf)) }));
 }
 
+// The set of copies a pointed element belongs to, and which copy holds it: the largest set whose copies fit the
+// window (the card, not the caption inside it nor the section round the cards), and never a set whose copies are each
+// made of two copies of another set or more (the rows of a grid of cards: their cards are the component; two buttons
+// in a card do not make the card a row of buttons). *Ours:* "made of" as the copies inside covering half of it or more.
+function pick(win, r, el) {
+  const tall = win.innerHeight * 1.4, wide = win.innerWidth * 0.97;
+  const hits = r.sets.map((s) => { const k = s.els.findIndex((e) => e.contains(el)); return k < 0 ? null : { s, k, root: s.els[k] }; }).filter(Boolean);
+  if (!hits.length) return null;
+  const area = (e) => { const b = e.getBoundingClientRect(); return b.width * b.height; };
+  const many = (root) => r.sets.some((s) => { const inn = s.els.filter((e) => e !== root && root.contains(e)); return inn.length >= 2 && inn.reduce((t, e) => t + area(e), 0) * 2 >= area(root); });
+  const fit = hits.filter((h) => { const b = h.root.getBoundingClientRect(); return b.height <= tall && b.width <= wide && !many(h.root); });
+  return (fit.length ? fit : hits).reduce((a, b) => (r.holds.get(b.root).length > r.holds.get(a.root).length ? b : a));
+}
+
 /** The component a pointed element belongs to: { root, copies } or null. */
 export function copiesAt(win, target) {
   const el = target?.nodeType === 1 ? target : target?.parentElement; if (!el) return null;
-  const r = reading(win), tall = win.innerHeight * 1.4, wide = win.innerWidth * 0.97;
-  const hits = r.sets.map((s) => ({ s, root: s.els.find((e) => e.contains(el)) })).filter((h) => h.root);
-  if (!hits.length) return null;
-  const size = (e) => { const b = e.getBoundingClientRect(); return { w: b.width, h: b.height }; };
-  // the largest set whose copies fit the window: the card, not the caption inside it nor the section round the cards;
-  // and never a set whose copies are each made of two copies of another set or more (the rows of a grid of cards:
-  // their cards are the component; two buttons in a card do not make the card a row of buttons). *Ours:* "made of"
-  // as the copies inside covering half of it or more.
-  const area = (e) => { const b = e.getBoundingClientRect(); return b.width * b.height; };
-  const many = (root) => r.sets.some((s) => { const inn = s.els.filter((e) => e !== root && root.contains(e)); return inn.length >= 2 && inn.reduce((t, e) => t + area(e), 0) * 2 >= area(root); });
-  const fit = hits.filter((h) => { const b = size(h.root); return b.h <= tall && b.w <= wide && !many(h.root); });
-  const pick = (fit.length ? fit : hits).reduce((a, b) => (r.holds.get(b.root).length > r.holds.get(a.root).length ? b : a));
-  return { root: pick.root, copies: [pick.root, ...pick.s.els.filter((e) => e !== pick.root)] };
+  const got = pick(win, reading(win), el); if (!got) return null;
+  return { root: got.root, copies: [got.root, ...got.s.els.filter((e) => e !== got.root)] };
 }
 
-/** The same part in every copy, `el` first, or null. */
+/** The same part in every copy copiesAt finds, `el` first, or null. */
 export function twinsOf(win, target) {
   const el = target?.nodeType === 1 ? target : target?.parentElement; if (!el) return null;
-  const r = reading(win), mine = new Set(r.holds.get(el) ?? []);
+  const r = reading(win), got = pick(win, r, el); if (!got) return null;
+  const mine = new Set(r.holds.get(el) ?? []);
   if (!mine.size) { for (let e = el; e; e = e.parentElement) if (r.holds.has(e)) { for (const i of r.holds.get(e)) mine.add(i); break; } }
-  if (!mine.size) return null;
-  // the smallest set of copies one of whose copies holds every drawn thing the element holds
-  const hits = r.sets.map((s) => { const k = s.parts.findIndex((us) => [...mine].every((i) => us.includes(i))); return k < 0 ? null : { s, k }; }).filter(Boolean);
-  if (!hits.length) return null;
-  const { s, k } = hits.reduce((a, b) => (b.s.parts[b.k].length < a.s.parts[a.k].length ? b : a));
-  // the places of the element's things in its copy, and in each other copy the element that holds the same places
-  const places = s.parts[k].map((i, p) => (mine.has(i) ? p : -1)).filter((p) => p >= 0);
-  // the elements that hold exactly these things, innermost first: wrappers of one thing are one part, and the pointed
-  // element is taken at the same depth among its wrappers in every copy
+  const { s, k } = got, own = s.parts[k];
+  if (!mine.size || ![...mine].every((i) => own.includes(i))) return null;
+  const U = r.units;
+  const boxOfCopy = (us) => bound(us.map((i) => U[i]));
+  // Each of the element's things in another copy: the thing of the same kind (and, for text, drawn the same way) at
+  // the same place. A place is read from the nearer edge of the copy: a name at the foot of a testimonial whose quote
+  // runs longer is still at its foot. With as many such things as this copy has, their order says it.
+  const look = (i) => (U[i].kind === 'text' ? lookIn(win, r.elOf(i)) : U[i].kind);
+  const at = (i, box) => { const u = U[i], low = u.y + u.h / 2 > box.y + box.h / 2; return { x: u.x - box.x, y: low ? u.y + u.h - (box.y + box.h) : u.y - box.y, low }; };
+  const mapTo = (us) => {
+    const ob = boxOfCopy(own), cb = boxOfCopy(us), want = [];
+    for (const i of mine) {
+      const same = (list) => list.filter((j) => look(j) === look(i));
+      const here = same(own), there = same(us);
+      if (!there.length) return null;
+      if (here.length === there.length) { want.push(there[here.indexOf(i)]); continue; }
+      const p = at(i, ob);
+      want.push(there.reduce((a, j) => { const q = at(j, cb), d = Math.hypot(q.x - p.x, q.y - p.y) + (q.low !== p.low ? 1e6 : 0), e = at(a, cb), f = Math.hypot(e.x - p.x, e.y - p.y) + (e.low !== p.low ? 1e6 : 0); return d < f ? j : a; }));
+    }
+    return want;
+  };
+  // the elements that hold exactly these things, innermost first (wrappers of one thing are one part); the pointed
+  // element is taken at the same depth among its wrappers in every copy. Where nothing holds exactly them, the
+  // smallest element that holds them all.
   const chain = (want) => { const key = [...want].sort((a, b) => a - b).join(','), out = []; for (let x = r.elOf(want[0]); x && x !== win.document.body; x = x.parentElement) { const h = r.holds.get(x) ?? []; if (h.length > want.length) break; if ([...h].sort((a, b) => a - b).join(',') === key) out.push(x); } return out; };
-  const depth = Math.max(0, chain(places.map((p) => s.parts[k][p])).indexOf(el));
+  const common = (want) => { let x = r.elOf(want[0]); while (x && !want.every((i) => x.contains(r.elOf(i)))) x = x.parentElement; return x; };
+  const depth = Math.max(0, chain([...mine]).indexOf(el));
   const out = [el];
-  // (a copy with a part more or less, a column of a masonry wall built a little apart, has no place for place)
-  s.parts.forEach((us, c) => { if (c === k || us.length !== s.parts[k].length) return; const ch = chain(places.map((p) => us[p])); if (ch.length) out.push(ch[Math.min(depth, ch.length - 1)]); });
+  s.parts.forEach((us, c) => {
+    if (c === k) return;
+    const want = mapTo(us); if (!want) return;
+    const ch = chain(want), e = ch.length ? ch[Math.min(depth, ch.length - 1)] : common(want);
+    if (e && s.els[c].contains(e)) out.push(e);
+  });
   return out.length >= 2 ? out : null;
 }
