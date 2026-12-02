@@ -303,19 +303,27 @@ export function underWords(win, media, texts, holders = [], had0 = null) {
     // layout is asked to keep them as readable as the page already does
     const had = had0?.get(el), need = had != null && had < wcag ? Math.floor(had * 10) / 10 : wcag;
     const holder = holders.find((h) => h.contains(el)) ?? null, hb = holder?.getBoundingClientRect();
-    const under = [];
+    // the samples in rows and columns for each line of the words (`patches`, -1 where not read), for the texture under them
+    const under = [], patches = [];
     for (const n of el.childNodes) {
       if (n.nodeType !== 3 || !n.nodeValue.trim()) continue;
       r.selectNodeContents(n);
-      for (const q of r.getClientRects()) for (let y = q.top + 1; y < q.bottom - 1; y += SAMPLE) for (let x = q.left + 1; x < q.right - 1; x += SAMPLE) {
-        const cx = Math.floor((x - box.left) * k), cy = Math.floor((y - box.top) * k); if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
-        const i = (cy * W + cx) * 4; total++;
-        // where the picture does not reach (a picture fitted inside its box), or the screen did not show it: not read
-        if (data[i + 3] < 250) { unknown++; continue; }
-        under.push([data[i], data[i + 1], data[i + 2], hb && y >= hb.top && y <= hb.bottom ? (y - hb.top) / Math.max(1, hb.height) : -1]);
+      for (const q of r.getClientRects()) {
+        const nx = Math.max(0, Math.ceil((q.right - q.left - 2) / SAMPLE)), ny = Math.max(0, Math.ceil((q.bottom - q.top - 2) / SAMPLE)); if (!nx || !ny) continue;
+        const idx = new Int32Array(nx * ny).fill(-1);
+        for (let a = 0; a < ny; a++) for (let b = 0; b < nx; b++) {
+          const x = q.left + 1 + b * SAMPLE, y = q.top + 1 + a * SAMPLE;
+          const cx = Math.floor((x - box.left) * k), cy = Math.floor((y - box.top) * k); if (cx < 0 || cy < 0 || cx >= W || cy >= H) continue;
+          const i = (cy * W + cx) * 4; total++;
+          // where the picture does not reach (a picture fitted inside its box), or the screen did not show it: not read
+          if (data[i + 3] < 250) { unknown++; continue; }
+          idx[a * nx + b] = under.length;
+          under.push([data[i], data[i + 1], data[i + 2], hb && y >= hb.top && y <= hb.bottom ? (y - hb.top) / Math.max(1, hb.height) : -1]);
+        }
+        patches.push({ nx, ny, idx });
       }
     }
-    if (under.length) lines.push({ ink, need, asNow: need < wcag, words: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28), under });
+    if (under.length) lines.push({ ink, need, asNow: need < wcag, size: fs, words: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28), under, patches });
   }
   if (!total) return { why: 'no words sit over the picture' };
   if (unknown > total / 2) return { why: read === 'screen' ? 'most of what would be under the words is not on the screen now (cropped, or covered)' : 'most of the words would sit where the picture does not reach' };
@@ -339,18 +347,56 @@ export function inkNow(win, el) {
 }
 
 /** How the words read on what is under them, with `veil` laid inside their holders: { color } or { stops }. */
+// The texture under words, and what it costs them. Read first-hand: Scharff's own write-up of Scharff, Hill & Ahumada,
+// "Discriminability measures for predicting readability of text on textured backgrounds" (SPIE 3644, 1999;
+// laurenscharff.com/research/spie99.html), and the abstracts of its Optics Express version (6(4), 2000) and of Scharff &
+// Ahumada, "Predicting the readability of transparent text" (JOV 2(9), 2002); the full papers were not reachable.
+// Texture behind text slows reading, and mostly when the text's own contrast is low. What predicts it is not the text's
+// contrast alone, nor the texture's, but a global masking index that takes both: with CT = (LB - LT) / LB the text's
+// contrast on the mean luminance LB behind it, and CRMS = LRMS / LB the background's RMS contrast,
+//   CM = CT / sqrt(1 + (CRMS / C2)^2),  C2 = 0.05
+// (r = -0.84 with search times in 2000, r = 0.89 in 2002; the frequency-selective version did no better, -0.81). CM is
+// read as the contrast the same words would have on a plain ground, and turned back into the ratio WCAG asks of a plain
+// ground, so the words must meet their need there too. The background is the picture under each line of the words,
+// after the veil, in linear luminance; variation slower than about half a cycle per letter (a mean over two letters'
+// heights) is taken out first, so the veil's own smooth fade is not counted as texture. That cut is ours: the letter
+// band of their spatial-frequency measure is 1.5 to 3 cycles per letter (after Solomon & Pelli), and the global measure
+// they found as good has none; a fade a few letters tall is below their band.
+const C2 = 0.05;
+function masked(l, L) {
+  const lt = lum(l.ink); let sum = 0, n = 0, sq = 0;
+  const w = Math.max(1, Math.round((2 * 0.72 * (l.size || 16)) / SAMPLE / 2)); // half the window, in samples
+  for (const p of l.patches) {
+    const { nx, ny, idx } = p;
+    for (let a = 0; a < ny; a++) for (let b = 0; b < nx; b++) {
+      const j = idx[a * nx + b]; if (j < 0) continue;
+      let m = 0, c = 0;
+      for (let y = Math.max(0, a - w); y <= Math.min(ny - 1, a + w); y++) for (let x = Math.max(0, b - w); x <= Math.min(nx - 1, b + w); x++) { const q = idx[y * nx + x]; if (q >= 0) { m += L[q]; c++; } }
+      const d = L[j] - m / c; sq += d * d; sum += L[j]; n++;
+    }
+  }
+  if (!n) return null;
+  const lb = sum / n, crms = Math.sqrt(sq / n) / Math.max(1e-4, lb), ct = Math.abs(lb - lt) / Math.max(1e-4, lb), cm = ct / Math.sqrt(1 + (crms / C2) ** 2);
+  // the plain ground's ratio at that contrast: the words' luminance moved toward the ground's by the masking
+  const lt2 = lt < lb ? lb * (1 - cm) : lb * (1 + cm), ratio = (Math.max(lt2, lb) + 0.05) / (Math.min(lt2, lb) + 0.05);
+  return { ratio, rms: crms };
+}
+
+/** How the words read on what is under them, with `veil` laid inside their holders: { color } or { stops }. */
 export function judge(under, veil = null) {
   let worst = null, read = 0;
   for (const l of under.lines) {
-    const ratios = new Float64Array(l.under.length);
+    const ratios = new Float64Array(l.under.length), L = new Float64Array(l.under.length);
     l.under.forEach((p, j) => {
       let u = [p[0], p[1], p[2], 1];
       if (veil && p[3] >= 0) { if (veil.color?.[3]) u = over(veil.color, u); if (veil.stops) u = over(at(veil.stops, p[3]), u); }
-      ratios[j] = contrast(over(l.ink, u), u);
+      ratios[j] = contrast(over(l.ink, u), u); L[j] = lum(u);
     });
     ratios.sort(); read += ratios.length;
-    const weak = ratios[Math.floor(ratios.length * 0.1)];
-    if (!worst || weak / l.need < worst.ratio / worst.need) worst = { ratio: Math.round(weak * 10) / 10, need: l.need, asNow: !!l.asNow, words: l.words };
+    // each letter on what is behind it (the weakest tenth), and the line on the texture behind it (masking)
+    const weak = ratios[Math.floor(ratios.length * 0.1)], mk = l.patches ? masked(l, L) : null;
+    const texture = !!mk && mk.ratio < weak, ratio = texture ? mk.ratio : weak;
+    if (!worst || ratio / l.need < worst.ratio / worst.need) worst = { ratio: Math.round(ratio * 10) / 10, need: l.need, asNow: !!l.asNow, words: l.words, ...(texture ? { texture: Math.round(mk.rms * 100) } : {}) };
   }
   return { ok: worst.ratio >= worst.need, worst, read };
 }
@@ -444,7 +490,10 @@ export function pageVeils(win, skip = []) {
   const rank = (x, role) => (role === 'ink' ? (/foreground|ink|text|fg/.test(x) ? 0 : 1) : /foreground|ink|text|fg/.test(x) ? 1.5 : /background|surface|paper|canvas|base|card|ground|bg/.test(x) ? 0 : 1) + (x.startsWith('--color-') ? 0.5 : 0) + x.length / 100;
   const nameOf = (key, role) => [...(named.get(key) ?? [])].sort((a, b) => rank(a, role) - rank(b, role))[0] ?? null;
   const themed = (key) => (named.get(key) ?? []).filter((x) => /^--color-[\w-]+$/.test(x)).map((x) => `bg-${x.slice(8)}`)[0] ?? null;
-  const colours = [...solids.entries()].filter(([, x]) => x.role !== 'veil' || x.classes.size).map(([key, x]) => {
+  // the colours a designer lays under words: the page's ground, its text colour, its main surfaces (a twentieth of a screen
+  // or more), and the colours it already lays at part strength; never an accent box's
+  const screen = win.innerWidth * win.innerHeight;
+  const colours = [...solids.entries()].filter(([, x]) => (x.role !== 'veil' || x.classes.size) && (x.role !== 'surface' || x.area >= screen / 20)).map(([key, x]) => {
     // its class: one the page writes, else its theme's, else the token itself in Tailwind's spelling
     const token = nameOf(key, x.role), cls = [...x.classes].sort((a, b) => b[1] - a[1]).map(([k]) => k).find((k) => !/^bg-\[/.test(k)) ?? (tw ? themed(key) : null) ?? [...x.classes.keys()][0] ?? (tw && token ? (v4 ? `bg-(${token})` : `bg-[var(${token})]`) : null);
     const words = x.role === 'ground' ? `your page's background colour${token ? ` (${token})` : ` (${key})`}` : x.role === 'ink' ? `your text colour${token ? ` (${token})` : ` (${key})`}` : token ? `your ${token}` : `the colour of ${whose(win, x.el)} (${key})`;
@@ -496,7 +545,7 @@ export function chooseVeil(under, veils, ramp = false) {
   if (!best) {
     if (!strongest) return { why: 'none of your page\'s colours is one the words read on, so no veil of its own helps them' };
     const { colour, s, got } = strongest;
-    return { why: `even on ${say(colour, s)}${ramp ? '' : ', the strongest your page lays'}, "${got.worst.words}" meets ${got.worst.ratio.toFixed(1)} : 1 on its weakest tenth, where ${got.worst.need} : 1 is needed` };
+    return { why: `even on ${say(colour, s)}${ramp ? '' : ', the strongest your page lays'}, ${short(got.worst)}` };
   }
   const { colour, s, got } = best, rgb = colour.c.slice(0, 3).map(Math.round).join(' ');
   if (ramp) {
@@ -514,6 +563,11 @@ export function chooseVeil(under, veils, ramp = false) {
 export function pageScrim(win, skip = []) {
   const f = pageVeils(win, skip).fades[0];
   return f ?? null;
+}
+
+/** What stops words reading, said: on the weakest tenth of what is behind them, or on the texture behind them. */
+export function short(w) {
+  return w.texture != null ? `"${w.words}" reads like ${Number(w.ratio).toFixed(1)} : 1 on a plain ground, the picture's texture under it (${w.texture}% RMS contrast) masking it, where ${w.need} : 1 is needed` : `"${w.words}" meets ${Number(w.ratio).toFixed(1)} : 1 on its weakest tenth, where ${w.need} : 1 is needed`;
 }
 
 /** A veil the page lays, as `judge` takes it: its colour, and its stops when it is a fade. */

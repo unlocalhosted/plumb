@@ -53,7 +53,7 @@ import { declaredBy, drawn as drawnEls } from './code.js';
 import { read } from './read.js';
 import { settle, grow, boxOf as nodeBox } from './seen.js';
 import { copies as copySets, shapeOf } from './copies.js';
-import { underWords, judge, readAhead, pageVeils, chooseVeil, veilOf, inkNow } from './pixels.js';
+import { underWords, judge, readAhead, pageVeils, chooseVeil, veilOf, inkNow, short } from './pixels.js';
 import { plural } from './names.js';
 import { copiesAt } from './alike.js';
 
@@ -315,12 +315,14 @@ function plans(win, comp, sys) {
     add({ flow: 'over', gap: 0, density: 0, cols: null, align: 'start' });
     // under the words, a veil of one of the page's own colours at a strength it lays elsewhere (the weakest that makes
     // them read, chosen as they are judged), a fade of one of its colours from solid at the words' foot to clear above
-    // them, or a fade it lays over a picture somewhere. Only under words in one part: a veil is one band, and laid on
-    // each of several parts it falls into stripes with the picture between them (seen on a blog card, 2026-12-03)
+    // them, or a fade it lays over a picture somewhere. A veil is one band under the whole block of words: words in
+    // several parts (a title, a line, a link) each lay it, with the spaces between them moved into their own padding so
+    // the band runs unbroken (laid with the spaces as margins it fell into stripes, on a blog card, 2026-12-03). A fade
+    // only under words in one part: across several it would need a stop that moves with each copy's words
+    const veils = sys.veils ??= pageVeils(win, comp.copies.map((c) => c.root));
+    // (tried even on a page with no strength of its own, so it says why none is laid)
+    add({ flow: 'over', scrim: 'choose', gap: 0, density: 0, cols: null, align: 'start' });
     if (n === 2) {
-      const veils = sys.veils ??= pageVeils(win, comp.copies.map((c) => c.root));
-      // (tried even on a page with no strength of its own, so it says why none is laid)
-      add({ flow: 'over', scrim: 'choose', gap: 0, density: 0, cols: null, align: 'start' });
       add({ flow: 'over', scrim: 'choose', ramp: true, gap: 0, density: 0, cols: null, align: 'start' });
       veils.fades.slice(0, 2).forEach((f, k) => add({ flow: 'over', scrim: f, fade: k + 1, gap: 0, density: 0, cols: null, align: 'start' }));
     }
@@ -432,6 +434,14 @@ function setsFor(win, comp, p, sys) {
           const fade = p.ramp || (p.scrim !== 'choose' && !!p.scrim.image && p.scrim.image !== 'none');
           put(S[i], 'background-image', p.scrim === 'choose' ? 'none' : fade ? p.scrim.image : 'none'); put(S[i], 'background-color', p.scrim === 'choose' ? VEIL : p.scrim.color);
           if (k === 0 && px(es.paddingTop) < 8) put(S[i], 'padding-top', `${fade ? inset * 2 : inset}px`);
+          // the band reaches across the picture: a part with margins of its own, or centred in its own width, is drawn
+          // from edge to edge, its words still inset by its padding
+          put(S[i], 'justify-self', 'stretch'); put(S[i], 'margin-left', '0px'); put(S[i], 'margin-right', '0px');
+          // several parts: one band, the space before each part now inside it, as the page had it
+          if (rest.length > 1) {
+            if (k > 0) { const before = win.getComputedStyle(S[rest[k - 1]]); put(S[i], 'padding-top', `${px(es.paddingTop) + px(before.marginBottom) + px(es.marginTop) + (g.flow ? g.own : 0)}px`); }
+            put(S[i], 'margin-bottom', '0px');
+          }
         }
       });
     } else if (p.flow === 'compact') {
@@ -615,10 +625,12 @@ export function threeLayouts(win, comp, sys) {
       if (scrim) set = sets.map(([el, prop, value]) => (prop === 'background-color' && value === VEIL ? [el, prop, scrim.color] : prop === 'background-image' ? [el, prop, scrim.image] : [el, prop, value]));
     }
     if (p.flow === 'over' && p.scrim && bare) { v.ok = false; v.lost.push('the words read on the picture without a veil'); }
-    else if (ground?.why && ground.veil) { v.ok = false; v.lost.push(`the words would not read on the picture under a veil of the page's own: ${ground.why}`); }
+    else if (ground?.why && ground.veiled) { v.ok = false; v.lost.push(`the words would not read on the picture under a veil of the page's own: ${ground.why}`); }
     else if (ground?.why) { v.ok = false; v.lost.push(`the words' contrast on the picture cannot be judged: ${ground.why}`); }
-    else if (ground && !ground.ok) { v.ok = false; v.lost.push(`the words would not read on the picture: "${ground.worst.words}" meets ${Number(ground.worst.ratio).toFixed(1)} : 1 on its weakest tenth, where ${ground.worst.need} : 1 is needed`); }
+    else if (ground && !ground.ok) { v.ok = false; v.lost.push(`the words would not read on the picture: ${short(ground.worst)}`); }
     else if (ground?.cover) { v.ok = false; v.lost.push('the words would cover most of the picture'); }
+    else if (ground?.spill) { v.ok = false; v.lost.push('the words would run past the edge of the picture'); }
+    else if (ground?.narrow) { v.ok = false; v.lost.push('the veil would not reach across the picture, and would show as a box on it'); }
     // (words that read on the picture as it is need no veil: the bare one is judged first)
     if (p.flow === 'over' && !p.scrim && v.ok) bare = true;
     if (scrim === 'choose') scrim = null;
@@ -671,19 +683,23 @@ function prune(win, comp, pick) {
 // (`scrim: 'choose'`); and whether the words leave the picture to be seen
 function groundOf(win, comp, p, sys) {
   const m = comp.slots.findIndex((x) => x.kind === 'media'), copies = judgedCopies(win, comp, m), read = [];
-  let why = null, cover = false;
+  let why = null, cover = false, spill = false, narrow = false;
   for (const c of copies) {
     const parts = c.slots.filter((_, i) => i !== m), texts = parts.flatMap((el) => leavesOf(win, el).filter((l) => l.kind === 'text').map((l) => l.el));
     const u = underWords(win, c.slots[m], texts, p.scrim ? parts : [], comp.inkNow);
     if (u.why) { why ??= u.why; continue; }
     read.push(u);
-    const pic = c.slots[m].getBoundingClientRect(), top = Math.min(...parts.map((el) => inkOf(win, el).top));
+    const pic = c.slots[m].getBoundingClientRect(), inks = parts.map((el) => inkOf(win, el)), top = Math.min(...inks.map((b) => b.top));
     if (pic.height && (pic.bottom - top) / pic.height > 0.7) cover = true;
+    // words over a picture stay on it: none runs past its edge (a row of tags hanging below a card's rounded foot)
+    if (inks.some((b) => b.width && (b.left < pic.left - 1 || b.right > pic.right + 1 || b.top < pic.top - 1 || b.bottom > pic.bottom + 1))) spill = true;
+    // and a veil reaches across it: a band narrower than the picture shows as a box on it
+    if (p.scrim) { const l = Math.min(...parts.map((el) => el.getBoundingClientRect().left)), r = Math.max(...parts.map((el) => el.getBoundingClientRect().right)); if (r - l < pic.width - 2) narrow = true; }
   }
   // a copy that could not be read is left out when another was: the pointed one, read from the screen, says it
   if (!read.length) return { why: why ?? 'no words sit over the picture' };
-  const tops = read.map((u) => u.top).filter((t) => t != null), under = { lines: read.flatMap((u) => u.lines), top: tops.length ? Math.min(...tops) : null }, from = read.some((u) => u.read === 'screen') ? 'screen' : 'picture', note = { from, judged: read.length, of: copies.length, cover };
-  if (p.scrim === 'choose') { const got = chooseVeil(under, sys.veils, !!p.ramp); return got.why ? { why: got.why, veil: true } : { ...got.got, ...note, veil: got.veil }; }
+  const tops = read.map((u) => u.top).filter((t) => t != null), under = { lines: read.flatMap((u) => u.lines), top: tops.length ? Math.min(...tops) : null }, from = read.some((u) => u.read === 'screen') ? 'screen' : 'picture', note = { from, judged: read.length, of: copies.length, cover, spill, narrow };
+  if (p.scrim === 'choose') { const got = chooseVeil(under, sys.veils, !!p.ramp); return got.why ? { why: got.why, veiled: true } : { ...got.got, ...note, veil: got.veil }; }
   return { ...judge(under, p.scrim ? veilOf(win, p.scrim) : null), ...note };
 }
 const same = (m, b) => ['tall', 'height', 'wide', 'inside', 'onLines', 'titleLines'].every((k) => Math.abs((m[k] ?? 0) - (b[k] ?? 0)) < 0.5 || (!Number.isFinite(m[k]) && !Number.isFinite(b[k])));
