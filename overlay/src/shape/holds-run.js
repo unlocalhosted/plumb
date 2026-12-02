@@ -22,6 +22,14 @@ export async function shapeHolds(browser, { address, width = 1440, narrow = 390,
       const name = new URL(route.request().url()).pathname.split('/').pop();
       try { route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: readFileSync(join(here, name)) }); } catch { route.fulfill({ status: 404, body: '' }); }
     });
+    // React hands a page's lists to other items only through a development hook (React DevTools installs one; so does
+    // Fast Refresh). A page with neither gets a stand-in before it loads, the shape React looks for, so lists fed by
+    // props can be tried at none, one and many (holds.js). It only keeps what React registers; it changes nothing.
+    await page.addInitScript(() => {
+      if (window.__REACT_DEVTOOLS_GLOBAL_HOOK__) return;
+      const renderers = new Map();
+      window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { renderers, supportsFiber: true, isDisabled: false, inject(r) { const id = renderers.size + 1; renderers.set(id, r); return id; }, onCommitFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onScheduleFiberRoot() {}, checkDCE() {} };
+    });
     await page.goto(address, { waitUntil: 'load', timeout });
     await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await still(page, wait);

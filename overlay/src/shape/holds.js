@@ -34,14 +34,14 @@
 // thirty; "one item stretched" as twice its width and 400px or more; "taller than the screen" for a copy that was
 // under three quarters of it.
 
-import { componentAt, snapshot, putBack } from './layouts.js';
+import { componentAt } from './layouts.js';
 import { componentFacts, componentName, isNumber, isPrice, isDate, isTime, isDelta } from './names.js';
 import { survey } from './survey.js';
 import { contextOf, plural as namePlural } from './names.js';
 
 const OURS = '.__shape__, .__holds__';
 const STAMP = 'data-plumb-source';
-const CONTROL_NAMES = /^(Nav item|Nav link|Tabs?|Segmented control|Toolbar|Footer link|Breadcrumbs|Chip|Segment|Header|Nav bar|Nav|Sidebar|Footer)$/;
+const CONTROL_NAMES = /^(Nav item|Nav link|Tabs?|Segmented control|Toolbar|Footer link|Breadcrumbs|Segment|Header|Nav bar|Nav|Sidebar|Footer)$/;
 const PRESS = 'button, a[href], [role="button"], [role="tab"], [role="menuitem"], summary';
 const px = (v) => parseFloat(v) || 0;
 const wordsOf = (t) => (t ?? '').trim().split(/\s+/).filter(Boolean);
@@ -170,7 +170,8 @@ function measure(win, leaves, roots, strips = new Set()) {
   for (const root of roots) {
     if (!root.isConnected || !visible(root)) continue;
     const r = root.getBoundingClientRect();
-    if (r.right > W + 1 && r.left < W && !scrollerX(root) && !pinned(root)) found.set(`offscreen|${roots.indexOf(root)}|`, { kind: 'offscreen', el: root, rect: r, by: Math.round(r.right - W) });
+    const held = clipX(root); // inside a box that hides what runs past it (a carousel's track): a slide waiting its turn
+    if (r.right > W + 1 && r.left < W && !scrollerX(root) && !pinned(root) && (!held || held === win.document.body)) found.set(`offscreen|${roots.indexOf(root)}|`, { kind: 'offscreen', el: root, rect: r, by: Math.round(r.right - W) });
     found.set(`@height|${roots.indexOf(root)}|`, { kind: '@height', el: root, h: r.height, w: r.width, H, n: roots.length });
   }
   return { found, lines, touching };
@@ -221,15 +222,27 @@ function componentsOn(win, ctx, most) {
     copies = [...new Set([root, ...copies])].filter((c) => c.isConnected);
     const facts = componentFacts(win, root, copies.length, ctx), named = componentName(facts, ctx);
     const comp = { root, copies, name: named.name, because: named.because, parts: facts.parts ?? [], facts };
+    // where each copy is among the elements drawn from its line, to find it again when React draws it anew
+    const all = (e) => (e.hasAttribute(STAMP) ? [...doc.querySelectorAll(`[${STAMP}="${CSS.escape(e.getAttribute(STAMP))}"]`)] : []);
+    comp.nth = copies.map((e) => all(e).indexOf(e));
     byRoot.set(root, comp); out.push(comp);
-    for (const c of copies) for (const l of leavesIn(c)) claimed.add(l);
+    // a component drawn more than once claims every word in its copies; one drawn once (a panel, a region) only the
+    // word that found it, so the components inside it are found too
+    if (copies.length > 1) for (const c of copies) for (const l of leavesIn(c)) claimed.add(l);
   };
   for (const leaf of all) {
     if (claimed.has(leaf) || out.length >= most) continue;
     let c = null; try { c = componentAt(win, leaf); } catch { c = null; }
     if (!c) continue;
     if (byRoot.has(c.root)) { claimed.add(leaf); continue; }
-    add(c.root, (c.copies ?? []).map((t) => t.root));
+    add(c.root, (c.copies ?? []).map((t) => t.root)); claimed.add(leaf);
+  }
+  // a list inside a component drawn many times (a card's tags): siblings drawn from one line, inside its first copy
+  for (const c of [...out]) {
+    if (c.copies.length < 2) continue;
+    const groups = new Map();
+    for (const e of c.copies[0].querySelectorAll(`[${STAMP}]`)) { if (!visible(e)) continue; const k = e.parentElement; const g = groups.get(k) ?? groups.set(k, new Map()).get(k), s = e.getAttribute(STAMP); (g.get(s) ?? g.set(s, []).get(s)).push(e); }
+    for (const g of groups.values()) for (const els of g.values()) if (els.length >= 2 && new Set(els.map((e) => clean(e.textContent))).size > 1 && els.every((e) => leavesIn(e).length >= 1)) add(els[0], els);
   }
   for (const el of doc.querySelectorAll(LANDMARK)) {
     if (el.closest(OURS) || !visible(el) || out.some((o) => o.copies.length === 1 && o.root.matches(LANDMARK) && o.root.contains(el))) continue;
@@ -269,10 +282,11 @@ function changeable(win, comp) {
 // the copies, as one list of the page's data: two or more side by side under one parent, not control labels
 function listOf(comp, data) {
   if (CONTROL_NAMES.test(comp.name) || comp.copies.length < 2) return null;
-  const parent = comp.copies[0].parentElement;
-  if (!parent || !comp.copies.every((c) => c.parentElement === parent)) return null;
-  if (!data.length && !comp.copies.some((c, k) => k && clean(c.textContent) !== clean(comp.copies[0].textContent))) return null;
-  return { container: parent, items: comp.copies };
+  // the copies under the first one's parent: tags drawn in every card are one list a card
+  const parent = comp.copies[0].parentElement, items = comp.copies.filter((c) => c.parentElement === parent);
+  if (!parent || items.length < 2) return null;
+  if (!data.length && !items.some((c, k) => k && clean(c.textContent) !== clean(items[0].textContent))) return null;
+  return { container: parent, items };
 }
 
 // ── the conditions ──────────────────────────────────────────────────────────
@@ -314,20 +328,40 @@ async function settle(win, most = 1500) {
 // the override React DevTools edits props with); null when the page has no such hook, or the array is not reached
 const fiberOf = (el) => { const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$')); return k ? el[k] : null; };
 const renderer = (win) => [...(win.__REACT_DEVTOOLS_GLOBAL_HOOK__?.renderers?.values?.() ?? [])].find((r) => r.overrideProps);
+// React hands its override to a development hook (React DevTools', or the stand-in `plumber shape --changes` puts on
+// the page before React loads: holds-run.js); a list in a part's own state can be handed other items without one,
+// through the state's own setter. → { fiber, how, key | hook | queue, orig } or { miss: 'constant' | 'hook' | 'react' }
 function arrayOf(win, list) {
-  if (!renderer(win)) return null;
-  const n = list.items.length;
-  for (let f = fiberOf(list.items[0]), i = 0; f && i < 40; f = f.return, i++) {
+  const n = list.items.length, r = renderer(win);
+  let f = fiberOf(list.items[0]); if (!f) return { miss: 'react' };
+  let hook = false;
+  for (let i = 0; f && i < 40; f = f.return, i++) {
     if (typeof f.type !== 'function' && typeof f.type?.render !== 'function') continue;
-    for (const [k, v] of Object.entries(f.memoizedProps ?? {})) if (k !== 'children' && Array.isArray(v) && v.length >= n && v.length <= n * 3) return { fiber: f, how: 'prop', key: k, orig: v };
-    let s = f.memoizedState, j = 0;
-    for (; s && j < 60; s = s.next, j++) if (s.queue && Array.isArray(s.memoizedState) && s.memoizedState.length >= n && s.memoizedState.length <= n * 3) return { fiber: f, how: 'state', hook: j, orig: s.memoizedState };
+    for (const [k, v] of Object.entries(f.memoizedProps ?? {})) if (k !== 'children' && Array.isArray(v) && v.length >= n && v.length <= n * 3) { if (r) return { fiber: f, how: 'prop', key: k, orig: v }; hook = true; break; }
+    let st = f.memoizedState, j = 0;
+    for (; st && j < 60; st = st.next, j++) if (st.queue && Array.isArray(st.memoizedState) && st.memoizedState.length >= n && st.memoizedState.length <= n * 3) return { fiber: f, how: 'state', hook: j, queue: st.queue, orig: st.memoizedState };
   }
-  return null;
+  return { miss: hook ? 'hook' : 'constant' };
+}
+// whether an element is the first thing a component of its own draws (a row component), rather than one of many
+// things one component writes out
+function ownPart(el) {
+  let f = fiberOf(el); while (f && typeof f.type !== 'function' && typeof f.type?.render !== 'function') f = f.return;
+  if (!f) return true;
+  let h = f.child; while (h && h.stateNode?.nodeType !== 1) h = h.child;
+  return h?.stateNode === el;
 }
 function feed(win, src, arr) {
-  try { const r = renderer(win); if (src.how === 'prop') r.overrideProps(src.fiber, [src.key], arr); else r.overrideHookState(src.fiber, src.hook, [], arr); return true; } catch { return false; }
+  try {
+    const r = renderer(win);
+    if (src.how === 'prop') r.overrideProps(src.fiber, [src.key], arr);
+    else if (r?.overrideHookState) r.overrideHookState(src.fiber, src.hook, [], arr);
+    else src.queue.dispatch(arr);
+    return true;
+  } catch { return false; }
 }
+// the list's own items, `size` of them: none, the first, or the items again and again, each round with ids of its own
+const sized = (src, size) => (size === 0 ? [] : size === 1 ? src.orig.slice(0, 1) : Array.from({ length: size }, (_, k) => copyItem(src.orig[k % src.orig.length], Math.floor(k / src.orig.length))));
 const copyItem = (item, round) => {
   if (!round) return item;
   if (typeof item === 'string') return `${item} ${round + 1}`;
@@ -337,6 +371,28 @@ const copyItem = (item, round) => {
   for (const k of ['id', 'key', 'slug', 'value', 'uuid', '_id', 'name', 'href', 'to']) if (typeof out[k] === 'string' || typeof out[k] === 'number') out[k] = `${out[k]}-${round + 1}`;
   return out;
 };
+
+// React draws a list anew when its items are handed back after none: the copies read at first are gone. They are
+// found again by the line that draws them and their place among its elements, and everything said about them moves
+// to the new elements, part by part in order.
+function refresh(win, c) {
+  if (c.copies.every((e) => e.isConnected) || !c.root.hasAttribute(STAMP)) return;
+  const all = [...win.document.querySelectorAll(`[${STAMP}="${CSS.escape(c.root.getAttribute(STAMP))}"]`)];
+  const copies = c.nth.map((k) => all[k]);
+  if (copies.some((e) => !e)) return;
+  const now = [...new Set(copies.flatMap((x) => leavesIn(x)))], map = new Map(c.leaves.length === now.length ? c.leaves.map((e, k) => [e, now[k]]) : []);
+  const was = c.list?.container, to = (e) => map.get(e) ?? (e === was ? copies[0].parentElement : e);
+  c.copies = copies; c.root = copies[0]; c.leaves = now;
+  c.partOf = new Map([...c.partOf].map(([e, n]) => [to(e), n]));
+  c.parts = c.parts.map((p) => ({ ...p, el: to(p.el) }));
+  for (const d of c.data) { d.el = to(d.el); d.node = ownText(d.el).sort((a, b) => b.data.length - a.data.length)[0] ?? d.node; }
+  for (const b of c.breaks) { b.el = to(b.el); if (b.other) b.other = to(b.other); }
+  if (c.list) {
+    c.list.items = copies.filter((e) => e.parentElement === copies[0].parentElement); c.list.container = copies[0].parentElement ?? c.list.container;
+    // and the part that holds its array, drawn anew with it
+    if (c.list.src && !c.list.src.miss) { const again = arrayOf(win, c.list); if (!again.miss) c.list.src = again; }
+  }
+}
 
 // the words above a list: the nearest words before it on the page, within a few lines over it
 function headingOver(win, container) {
@@ -348,7 +404,9 @@ function headingOver(win, container) {
     const el = n.parentElement; if (!el || el.closest(OURS) || !visible(el)) continue;
     const b = el.getBoundingClientRect();
     const cs = css(el), head = el.closest('h1,h2,h3,h4,h5,h6,[role="heading"],legend,caption,th') || Number(cs.fontWeight) >= 600 || px(cs.fontSize) >= 1.15 * px(css(doc.body).fontSize);
-    if (head && b.bottom <= r.top + 2 && r.top - b.bottom < 160 && b.right > r.left && b.left < r.right) best = el;
+    // the nearest words over the list, and only when they are a heading: other words between them (a card's title,
+    // then its line of facts, then its tags) mean the heading still has something under it
+    if (b.bottom <= r.top + 2 && r.top - b.bottom < 160 && b.right > r.left && b.left < r.right) best = head ? el : null;
   }
   return best;
 }
@@ -369,6 +427,9 @@ export async function changesOf(win, { window: setWindow = win.__plumberWindow, 
     for (const x of c.copies) leavesIn(x).forEach((el, k) => c.partOf.set(el, named(el) ?? (first[k] && textOf(first[k]) !== textOf(el) || x === c.copies[0] ? named(first[k] ?? el) : null)));
     c.data = changeable(win, c);
     c.list = listOf(c, c.data);
+    // items written straight into a list in the part that draws it, from a constant there (a page's three steps): the
+    // author's copy, not content. Items that are a part of their own, handed their words, stay content.
+    if (c.list && arrayOf(win, c.list).miss === 'constant' && !ownPart(c.list.items[0])) c.data = [];
     c.tried = []; c.breaks = [];
   }
   const width = win.innerWidth, skipped = [], causes = [];
@@ -440,10 +501,20 @@ export async function changesOf(win, { window: setWindow = win.__plumberWindow, 
   // 3. lists: none, one and many
   // a list's items are only changed through the data they are drawn from: a list built from a constant in its own
   // part is the author's copy, and taking items off the page only fakes an empty list (Break it, 2026-11-15)
-  let unreached = 0;
-  for (const c of comps) if (c.list) { c.list.src = arrayOf(win, c.list); if (!c.list.src) { unreached++; c.list = null; } }
-  if (unreached) skipped.push(`${unreached} ${unreached === 1 ? 'list was' : 'lists were'} not tried at none, one and many: ${renderer(win) ? 'each is built from a constant in its own part, the author\'s copy' : 'the page is not a React development build, so its data cannot be handed other items'}`);
-  for (const c of comps) if (c.list) { const got = await lists(win, c, cond, note, conds); if (got === 'crash') break; }
+  const missed = { constant: 0, hook: 0, react: 0 };
+  for (const c of comps) if (c.list) { c.list.src = arrayOf(win, c.list); if (c.list.src.miss) { missed[c.list.src.miss]++; c.list = null; } }
+  const notTried = (k) => `${k} ${k === 1 ? 'list was' : 'lists were'} not tried at none, one and many`;
+  if (missed.constant) skipped.push(`${notTried(missed.constant)}: each is built from a constant in its own part, the author's copy`);
+  const production = [...(win.__REACT_DEVTOOLS_GLOBAL_HOOK__?.renderers?.values?.() ?? [])].length > 0;
+  if (missed.hook) skipped.push(`${notTried(missed.hook)}: each is handed its items by a prop, and ${production ? 'this is a production build of React, which cannot be handed other items' : 'React\'s development hook is not on the page to hand it others (plumber shape --changes puts one there before the page loads)'}`);
+  if (missed.react) skipped.push(`${notTried(missed.react)}: React does not draw them, so their data cannot be handed other items`);
+  for (const c of comps) if (c.list) {
+    // a list drawn anew by the one before it (a card's tags, when the cards came back) is found again first
+    refresh(win, c); c.list.src = arrayOf(win, c.list); if (c.list.src.miss) { c.list = null; continue; }
+    const got = await lists(win, c, cond, note, conds);
+    for (const o of comps) refresh(win, o);
+    if (got === 'crash') break;
+  }
   lap('lists'); said({ step: 'lists' });
   // what each component held under
   for (const c of comps) {
@@ -483,7 +554,7 @@ function sliver(win, c, d, cd, note) {
 }
 
 async function lists(win, c, cond, note, conds) {
-  const { container } = c.list, items = c.list.items, n = items.length, src = c.list.src;
+  let { container } = c.list, items = c.list.items; const n = items.length;
   const how = 'data';
   const itemsNow = () => [...container.children].filter((e) => visible(e) && !e.closest(OURS) && (items[0].hasAttribute(STAMP) ? e.getAttribute(STAMP) === items[0].getAttribute(STAMP) : e.localName === items[0].localName));
   const restW = items[0].getBoundingClientRect().width;
@@ -491,16 +562,8 @@ async function lists(win, c, cond, note, conds) {
   let section = container; for (let k = 0; k < 2 && section.parentElement && section.parentElement !== win.document.body; k++) section = section.parentElement;
   const restWords = new Set(leavesIn(section).map(textOf));
   const heading = headingOver(win, container);
-  const snap = snapshot(items), clones = [];
-  const put = async (size) => {
-    if (src) { const arr = size === 0 ? [] : size === 1 ? src.orig.slice(0, 1) : Array.from({ length: size }, (_, k) => copyItem(src.orig[k % src.orig.length], Math.floor(k / src.orig.length))); if (!feed(win, src, arr)) return false; }
-    else if (size === 0) for (const e of items) e.style.setProperty('display', 'none', 'important');
-    else if (size === 1) items.slice(1).forEach((e) => e.style.setProperty('display', 'none', 'important'));
-    else { let last = items[n - 1]; for (let k = n; k < size; k++) { const x = items[k % n].cloneNode(true); x.removeAttribute('id'); last.after(x); clones.push(x); last = x; } }
-    await settle(win, 1200);
-    return true;
-  };
-  const back = async () => { if (src) feed(win, src, src.orig); clones.splice(0).forEach((x) => x.remove()); putBack(snap); await settle(win, 1200); };
+  const put = async (size) => { if (!feed(win, c.list.src, sized(c.list.src, size))) return false; await settle(win, 1200); return true; };
+  const back = async () => { feed(win, c.list.src, c.list.src.orig); await settle(win, 1200); refresh(win, c); ({ container, items } = c.list); };
   const crashed = () => clean(win.document.body.textContent).length < 20;
   const mk = (key, words) => { const cd = cond(`list:${key}:${conds.length}`, words, { list: key, how }); conds.push(cd); c.tried.push(cd.key); return cd; };
   const many = Math.min(30, Math.max(12, n * 3));
@@ -633,14 +696,12 @@ export async function showChange(win, i) {
     if (d) { const was = d.node.data; d.node.data = cd.value; undo.push(() => { d.node.data = was; }); }
   }
   if (cd.list) {
-    const items = b.comp.list.items, snap = snapshot(items), clones = [];
-    if (cd.list === 'none') items.forEach((e) => e.style.setProperty('display', 'none', 'important'));
-    if (cd.list === 'one') items.slice(1).forEach((e) => e.style.setProperty('display', 'none', 'important'));
-    if (cd.list === 'many') { let last = items.at(-1); for (let k = items.length; k < Math.min(30, Math.max(12, items.length * 3)); k++) { const x = items[k % items.length].cloneNode(true); x.removeAttribute('id'); last.after(x); clones.push(x); last = x; } }
-    undo.push(() => { clones.forEach((x) => x.remove()); putBack(snap); });
+    const list = b.comp.list, many = Math.min(30, Math.max(12, list.items.length * 3));
+    feed(win, list.src, sized(list.src, cd.list === 'none' ? 0 : cd.list === 'one' ? 1 : many));
+    undo.push(() => { feed(win, list.src, list.src.orig); });
   }
   await settle(win, 1200);
-  const el = b.el?.isConnected ? b.el : b.comp.root;
+  const el = b.el?.isConnected ? b.el : cd.list && b.comp.list.container.isConnected ? b.comp.list.container : b.comp.root;
   const target = b.kind === 'offscreen' || b.kind === 'tall' ? el : (b.other ? el.parentElement : el) ?? el;
   const r0 = target.getBoundingClientRect();
   win.scrollTo({ top: Math.max(0, win.scrollY + r0.top - win.innerHeight / 3), left: 0, behavior: 'instant' });
@@ -660,5 +721,5 @@ export async function showChange(win, i) {
 export async function clearChange(win) {
   const H = win.__plumberHolds; const undo = H?.undo ?? []; if (H) H.undo = [];
   for (const f of undo.reverse()) await f();
-  if (undo.length) await settle(win, 1000);
+  if (undo.length) { await settle(win, 1000); for (const c of H.comps) refresh(win, c); }
 }
