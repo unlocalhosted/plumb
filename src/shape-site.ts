@@ -28,7 +28,7 @@ import type { Browser } from 'playwright';
 import { glob } from 'tinyglobby';
 import { cacheDirectory, ignoreCache } from './paths.js';
 import { parseStamp, stampedFile } from './stamp.js';
-import { applyShapeWrite, describeShapeWrite, planShapeWrite } from './shape-write.js';
+import { applyShapeWrite, describeShapeWrite, groupReasons, planShapeWrite, reasonLine } from './shape-write.js';
 import type { Drawn, FoldCode, ShapeWritePlan, ShapeWriteReading } from './shape-write.js';
 
 // ── the routes the project's code names ─────────────────────────────────────
@@ -103,7 +103,8 @@ export async function routerRoutes(root: string): Promise<RouterRoutes> {
   // draws <Route>, makes a router, or names three or more such paths)
   {
     const before = statics.size + patterns.size, byFile = new Map<string, number>();
-    for (const f of await glob([SOURCES], { cwd: root, ignore: IGNORE }).catch(() => [] as string[])) {
+    // in the order of their paths, so a route named in two files is said the same way on every run
+    for (const f of (await glob([SOURCES], { cwd: root, ignore: IGNORE }).catch(() => [] as string[])).sort()) {
       let text: string;
       try { text = readFileSync(join(root, f), 'utf8'); } catch { continue; }
       if (text.length > 400_000) continue;
@@ -272,38 +273,52 @@ export interface SiteRoutes {
 
 /**
  * The site's routes, found and read: the home page and the routes the router files name first, then the links each
- * page read leads to, breadth first, within the origin. `max` routes at most; a template's pages (a router's
- * `/patterns/:slug`, or the children of a folder with no router) three at a time until the others are read.
+ * page read leads to, breadth first, within the origin. `max` routes at most, chosen in a fixed order (how far from
+ * the home page, then how the route was found, then its path), so the same site gives the same routes on every run
+ * however its pages list their links and however the reads interleave. A template's pages (a router's
+ * `/patterns/:slug`, or the children of a folder with no router) are read until they show nothing new: two first,
+ * then one more at a time while the last one read drew a line of code the others did not.
  */
 export async function readSite(browser: Browser, ask: { root: string; origin: string; seeds: string[]; max: number; width: number; wait: number; timeout: number; jobs: number; said?: (line: string) => void }): Promise<SiteRoutes> {
   const router = await routerRoutes(ask.root);
   const patterns = router.patterns.map(p => ({ pattern: p.pattern, re: patternRe(p.pattern) }));
   const staticSet = new Set(router.statics.map(s => s.path));
   const origin = new URL(ask.origin).origin;
-  type Candidate = { path: string; how: string; template: string | null; depth: number };
+  // rank: the home page, a route named on the command, one the router files name, a link
+  type Candidate = { path: string; how: string; template: string | null; depth: number; rank: number };
   const queue: Candidate[] = [], known = new Set<string>(), found = new Map<string, string>();
   const tmpl = (path: string) => (staticSet.has(path) ? null : templateOf(path, patterns) ?? (path.split('/').length > 2 ? `${path.replace(/\/[^/]+\/?$/, '')}/*` : null));
-  const offer = (path: string, how: string, depth: number) => { if (known.has(path)) return; known.add(path); queue.push({ path, how, template: tmpl(path), depth }); };
-  offer('/', 'the home page', 0);
-  for (const s of ask.seeds) offer(s, 'named on the command', 0);
-  for (const s of router.statics) offer(s.path, `named in ${s.file}`, 0);
-  const started = new Map<string, number>(), read: RouteRead[] = [], dropped: SiteRoutes['dropped'] = [], prints = new Map<string, string>(), finals = new Set<string>();
-  const PER = 3;
-  let total = 0;
-  // Breadth first, a level at a time, so the same site gives the same routes however the reads interleave: the routes
-  // of one level are read side by side, then taken in their order, and their links make the next level. A template
-  // has three pages read; the rest wait until every other route found is read, and are read only while the cap allows.
+  const offer = (path: string, how: string, depth: number, rank: number) => { if (known.has(path)) return; known.add(path); queue.push({ path, how, template: tmpl(path), depth, rank }); };
+  const order = (a: Candidate, b: Candidate) => a.depth - b.depth || a.rank - b.rank || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  offer('/', 'the home page', 0, 0);
+  for (const s of ask.seeds) offer(s, 'named on the command', 0, 1);
+  for (const s of router.statics) offer(s.path, `named in ${s.file}`, 0, 2);
+  const read: RouteRead[] = [], dropped: SiteRoutes['dropped'] = [], prints = new Map<string, string>(), finals = new Set<string>();
+  // each template: pages taken and read, every line of code its pages drew, and whether the last read drew a new one
+  const MIN = 2, templates = new Map<string, { taken: number; read: number; seen: Set<string>; grew: boolean }>();
+  const state = (t: string) => templates.get(t) ?? templates.set(t, { taken: 0, read: 0, seen: new Set(), grew: true }).get(t)!;
+  // how many more of a template's pages may be read now: two to begin, then one at a time while its pages show more
+  const room = (t: string) => { const s = state(t); return s.taken < MIN ? MIN - s.taken : s.grew && s.read === s.taken ? 1 : 0; };
+  let total = 0, closed = false;
+  // Breadth first, a level at a time: the routes of one level are read side by side, then taken in their order, and
+  // their links make the next level. A template's pages wait while it has as many in hand as it may; once every other
+  // route found is read, the templates that still show more go on, a page each, while the cap allows.
   const take = (loose: boolean) => {
-    const batch: Candidate[] = [];
+    queue.sort(order);
+    const batch: Candidate[] = [], held = new Map<string, number>();
     for (let k = 0; k < queue.length && total + batch.length < ask.max;) {
       const c = queue[k]!;
-      if (!loose && c.template && (started.get(c.template) ?? 0) >= PER) { k++; continue; }
-      if (c.template) started.set(c.template, (started.get(c.template) ?? 0) + 1);
+      if (!loose && batch.length && c.depth > batch[0]!.depth) break;
+      if (c.template && (held.get(c.template) ?? 0) >= room(c.template)) { k++; continue; }
+      if (c.template) held.set(c.template, (held.get(c.template) ?? 0) + 1);
       batch.push(c); queue.splice(k, 1);
-      if (!loose && c.depth > batch[0]!.depth) { queue.unshift(batch.pop()!); if (c.template) started.set(c.template, started.get(c.template)! - 1); break; }
     }
+    for (const [t, n] of held) state(t).taken += n;
     return batch;
   };
+  // what a page of a template draws: each line of code (its classes left out: a page's data picks those, an icon's
+  // name, a status, and they would never stop being new)
+  const drawsOf = (r: RouteRead) => new Set(r.reading.drawn?.map(d => (d.at ?? '').replace(/#[a-f0-9]{12}$/, '')).filter(Boolean) ?? []);
   for (let loose = false; total < ask.max;) {
     const batch = take(loose);
     if (!batch.length) { if (loose || !queue.length) break; loose = true; continue; }
@@ -313,15 +328,30 @@ export async function readSite(browser: Browser, ask: { root: string; origin: st
     await Promise.all(Array.from({ length: Math.min(ask.jobs, list.length) }, async () => {
       for (let x = list.shift(); x; x = list.shift()) {
         try { got[x.i] = await readRoute(browser, new URL(x.c.path, origin).href, { width: ask.width, wait: ask.wait, timeout: ask.timeout, picture: true, fold: true }); }
-        catch (error) { got[x.i] = { error: String((error as Error)?.message ?? error).split('\n')[0]! }; }
+        catch (error) { got[x.i] = { error: browser.isConnected() ? String((error as Error)?.message ?? error).split('\n')[0]! : 'closed' }; }
       }
     }));
-    for (const [i, c] of batch.entries()) {
-      const r = got[i]!;
-      if ('error' in r) { dropped.push({ path: c.path, why: /^(shows|answers) /.test(r.error) ? r.error : `did not load (${r.error})` }); continue; }
-      if (r.path !== c.path && (finals.has(r.path) || batch.some(x => x.path === r.path))) { dropped.push({ path: c.path, why: `goes to ${r.path}` }); continue; }
+    // A browser that closed under the reading (out of memory) reads nothing more: what it did not read is said as
+    // not read, and not as routes that failed, so a crash does not pass for the site
+    if (!browser.isConnected()) {
+      for (const [i, c] of batch.entries()) if ('error' in got[i]! && got[i]!.error === 'closed') queue.push(c);
+      for (const [i, c] of batch.entries()) if (!('error' in got[i]! && got[i]!.error === 'closed')) done(c, got[i]!, batch);
+      closed = true; break;
+    }
+    for (const [i, c] of batch.entries()) done(c, got[i]!, batch);
+  }
+  function done(c: Candidate, r: RouteRead | { error: string }, batch: Candidate[]) {
+    {
+      // a template's page read: whether it drew anything its pages read before did not (one that did not load says
+      // nothing either way)
+      if (c.template) {
+        const s = state(c.template); s.read++;
+        if (!('error' in r)) { const before = s.seen.size; for (const d of drawsOf(r)) s.seen.add(d); s.grew = s.read === 1 || s.seen.size > before; }
+      }
+      if ('error' in r) { dropped.push({ path: c.path, why: /^(shows|answers) /.test(r.error) ? r.error : `did not load (${r.error})` }); return; }
+      if (r.path !== c.path && (finals.has(r.path) || batch.some(x => x.path === r.path))) { dropped.push({ path: c.path, why: `goes to ${r.path}` }); return; }
       const same = prints.get(r.fingerprint);
-      if (same) { dropped.push({ path: c.path, why: `draws the same page as ${same}` }); continue; }
+      if (same) { dropped.push({ path: c.path, why: `draws the same page as ${same}` }); return; }
       if (r.path !== c.path) { known.add(r.path); const q = queue.findIndex(x => x.path === r.path); if (q >= 0) queue.splice(q, 1); }
       prints.set(r.fingerprint, r.path); finals.add(r.path); found.set(r.path, r.path === c.path ? c.how : `${c.how}, as ${c.path}`);
       read.push(r);
@@ -329,11 +359,12 @@ export async function readSite(browser: Browser, ask: { root: string; origin: st
       for (const link of r.links) {
         let u: URL; try { u = new URL(link); } catch { continue; }
         if (u.origin !== origin || /\.[a-z0-9]{2,5}$/i.test(u.pathname) && !/\.html?$/i.test(u.pathname)) continue;
-        offer(u.pathname.replace(/(.)\/$/, '$1'), `linked from ${r.path}`, c.depth + 1);
+        offer(u.pathname.replace(/(.)\/$/, '$1'), `linked from ${r.path}`, c.depth + 1, 3);
       }
     }
   }
-  const unread = queue.map(c => ({ path: c.path, why: c.template && (started.get(c.template) ?? 0) >= PER ? `a page of ${c.template}, of which ${started.get(c.template)} were read` : 'past the cap' }));
+  queue.sort(order);
+  const unread = queue.map(c => ({ path: c.path, why: closed ? 'not read: the browser closed while the site was read (out of memory?)' : c.template && !room(c.template) && total < ask.max ? `a page of ${c.template}, of which ${state(c.template).read} were read and the last drew nothing new` : 'past the cap' }));
   read.sort((a, b) => (a.path === '/' ? -1 : b.path === '/' ? 1 : a.path.localeCompare(b.path)));
   return { read, found, unread, dropped, router };
 }
@@ -413,29 +444,6 @@ function numbers(roles: Role[] | undefined): { looks: number; pieces: number; to
   return { looks, pieces, tokened };
 }
 const share = (n: { pieces: number; tokened: number }) => (n.pieces ? Math.round((100 * n.tokened) / n.pieces) : 0);
-
-/** Not written, grouped by why: the reason in words a person can act on, with the pieces it held back. */
-function reasonOf(reason: string): string {
-  const r = reason.replace(/^[^:\s]+:\d+: /, '');
-  if (/carries no stamp/.test(r)) return 'No stamp, so the line of code that draws it is not known';
-  if (/round it/.test(r) && /no stamp|holds too much/.test(r)) return 'The value comes from an element round it that cannot be followed';
-  if (/also draws|also hands/.test(r)) return 'The same code also draws something that does not change the same way';
-  if (/is passed in at \d+ places|which of them drew|none of the texts its classes can come from/.test(r)) return 'The class comes from one of several places, and which one drew it cannot be told';
-  if (/also sets/.test(r)) return 'Its class sets more than the change would touch';
-  if (/written whole or not at all/.test(r)) return 'The rest of its fold could not be written, and a fold is written whole or not at all';
-  if (/never makes words harder to read/.test(r)) return 'It would make its words harder to read on their ground';
-  if (/never trades a token/.test(r)) return 'It is drawn with a project token, and the style it would take is a hard-coded value or a Tailwind default';
-  if (/style attribute/.test(r)) return 'It is set in a style attribute';
-  if (/a rule and not a class|no class to give it|the browser’s own/.test(r)) return 'The style it would take has no class to give it';
-  if (/not a file of this project|whose file the page does not name|not in the project/.test(r)) return 'Its style is written outside the project';
-  if (/worked out by an expression|not written as text|takes props spread|no className of its own/.test(r)) return 'Its class is worked out by code, not written as text';
-  if (/is not written in the code that draws it|comes from .* not written/.test(r)) return 'Its class is not written in the code that draws it';
-  if (/no piece drawn in the style/.test(r)) return 'No piece drawn in the style it takes was found';
-  if (/changed while it was read|has changed since|read the page again|is not the tag/.test(r)) return 'The code changed while the site was read';
-  if (/is written \d+ times|written in \d+ places|twice/.test(r)) return 'The class is written in more than one place';
-  if (/not written there as the page reads it|does not set .* itself/.test(r)) return 'The stylesheet rule is not written as the page reads it';
-  return r.split(/[:;(]/)[0]!.trim();
-}
 
 /** A fold's name as the writer says it (src/shape-write.ts, planShapeWrite). */
 const foldName = (fold: FoldCode, reading: ShapeWriteReading, many: boolean) => `${fold.on}${many ? ` on ${new URL(reading.address).pathname}` : ''} into ${fold.into}${fold.style ? `, style ${fold.style + 1}` : ''}`;
@@ -567,9 +575,7 @@ export async function planWhole(root: string, routes: RouteRead[], options: { to
 /** The plan as the site command prints it: the diff, the edits, and what was not written, counted by reason. */
 function describeSite(plan: ShapeWritePlan & { proposed?: Proposed[] }): string {
   const head = describeShapeWrite({ ...plan, skipped: [] });
-  const groups = new Map<string, number>();
-  for (const s of plan.skipped) { const k = reasonOf(s.reason); groups.set(k, (groups.get(k) ?? 0) + 1); }
-  const skipped = plan.skipped.length ? `\nNot written (${plan.skipped.length}), by reason (each piece and its reason is on the proof page):\n${[...groups].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`).join('\n')}\n` : '';
+  const skipped = plan.skipped.length ? `\nNot written (${plan.skipped.length}), by reason (each piece and its reason is on the proof page):\n${groupReasons(plan.skipped).map(reasonLine).join('\n')}\n` : '';
   const proposed = plan.proposed?.length ? `\nProposed, not written: not sure enough (${plan.proposed.length}):\n${plan.proposed.map(p => `  ${p.route}  ${p.piece}${p.into ? `, as a ${p.into.toLowerCase()}` : ''}: ${p.change}\n      ${p.why}`).join('\n')}\n` : '';
   return `${head}${skipped}${proposed}`;
 }
@@ -687,9 +693,8 @@ function proofHtml(p: {
   const changed = routes.filter(r => r.changes.length || r.edits.length), quiet = routes.filter(r => !r.changes.length && !r.edits.length);
   const unasked = routes.reduce((n, r) => n + r.changes.filter(wrong).length, 0);
   // not written, by reason, with the pieces it held back said on hover
-  const groups = new Map<string, { n: number; said: string[] }>();
-  for (const s of plan.skipped) { const k = reasonOf(s.reason), g = groups.get(k) ?? groups.set(k, { n: 0, said: [] }).get(k)!; g.n++; if (g.said.length < 6) g.said.push(`${s.piece}, ${s.fold}: ${s.reason}`); }
-  const reasons = [...groups].sort((a, b) => b[1].n - a[1].n);
+  // (on hover: each piece with its own reason, cut short; the file and line it names first)
+  const reasons = groupReasons(plan.skipped).map(g => [g.reason, { n: g.n, said: [...g.details.slice(0, 8).map(d => (d.length > 180 ? `${d.slice(0, 179)}…` : d)), ...(g.details.length > 8 ? [`and ${g.details.length - 8} more`] : [])] }] as const);
   const fig = (hue: string, n: string, label: string, say: string) => `<div class="fig ${hue}" data-say="${esc(say)}" tabindex="0"><b${n.includes('<i>') ? ' class="two"' : ''}>${n}</b><span>${esc(label)}</span></div>`;
   const arrow = (a: number, b: number | null, unit = '') => (b === null || a === b ? `${a}${unit}` : `${a}${unit}<i>→</i>${b}${unit}`);
   const marks = (r: RouteProof, rect: Rect, side: 'before' | 'after') => r.changes.map((c) => {
@@ -830,7 +835,7 @@ function proposedHtml(list: Proposed[], many: boolean): string {
 
 function groupBy(list: { path: string; why: string }[]): [string, string[]][] {
   const m = new Map<string, string[]>();
-  for (const x of list) { const k = x.why.replace(/^a page of (.*), of which \d+ were read$/, 'pages of $1, beyond the few read').replace(/^goes to .*/, 'goes to a route already read').replace(/^draws the same page as .*/, 'draws the same page as a route already read').replace(/^answers \d+$/, 'answers with an error'); (m.get(k) ?? m.set(k, []).get(k)!).push(x.path); }
+  for (const x of list) { const k = x.why.replace(/^a page of (.*), of which \d+ were read and the last drew nothing new$/, 'pages of $1, which draw nothing its pages read did not').replace(/^goes to .*/, 'goes to a route already read').replace(/^draws the same page as .*/, 'draws the same page as a route already read').replace(/^answers \d+$/, 'answers with an error'); (m.get(k) ?? m.set(k, []).get(k)!).push(x.path); }
   return [...m].sort((a, b) => b[1].length - a[1].length);
 }
 
@@ -850,9 +855,11 @@ export async function shapeSiteCommand(ask: SiteAsk): Promise<{ id: string | nul
   const { jobs, free } = readersFor();
   err(`Reading the site at ${ask.url}, ${plural(jobs, 'route')} at a time (${(free / 1e9).toFixed(1)} GB free), ${ask.max} routes at most.\n`);
   const t0 = Date.now();
-  const browser = await launchChromium();
+  let browser = await launchChromium();
   try {
     const site = await readSite(browser, { root, origin: ask.url, seeds: ask.seeds, max: ask.max, width: ask.width, wait: ask.wait, timeout: ask.timeout, jobs, said: line => err(`${line}\n`) });
+    // (a browser that closed under the reading: a fresh one for what comes after)
+    if (!browser.isConnected()) browser = await launchChromium();
     if (!site.read.length) throw new Error(`No route of ${ask.url} could be read${site.dropped.length ? `: ${site.dropped.slice(0, 3).map(d => `${d.path} ${d.why}`).join('; ')}` : ''}.`);
     // how each was found, counted
     const how = new Map<string, number>();

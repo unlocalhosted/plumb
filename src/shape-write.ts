@@ -714,7 +714,9 @@ export function groupReasons(skipped: readonly { piece: string; reason: string; 
     const k = reasonOf(s.reason), g = groups.get(k) ?? groups.set(k, { reason: k, n: 0, pieces: [], details: [] }).get(k)!;
     g.n++;
     if (!g.pieces.includes(s.piece)) g.pieces.push(s.piece);
-    g.details.push(`${s.piece}${s.fold ? `, ${s.fold}` : ''}: ${s.reason}`);
+    // (the piece, the page it is on when the fold names one, and its own reason)
+    const on = s.fold ? / on (\/\S*) into /.exec(s.fold)?.[1] : undefined;
+    g.details.push(`${s.piece}${on ? ` on ${on}` : ''}: ${s.reason}`);
   }
   return [...groups.values()].sort((a, b) => b.n - a.n);
 }
