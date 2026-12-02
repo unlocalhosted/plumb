@@ -181,6 +181,19 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     // (`still`). Twenty seconds at most for each.
     await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {}); lap('quiet');
     await still(page, wait); lap('still');
+    // Pictures a page loads only when they come near the window are blank until then, and a wall of blank tiles has no
+    // copies to find (a portfolio's masonry read as empty boxes). So the page is walked through once, a screen at a
+    // time, with its lazy pictures asked for at once, and read from the top when they have come or eight seconds
+    // have passed; then it is let go quiet again. (A step of a third of a second: on that portfolio a tenth of one
+    // left two thirds of its pictures out, 10 below the second screen against 34.)
+    await page.evaluate(async () => {
+      const end = Date.now() + 8000, pause = (ms) => new Promise((done) => setTimeout(done, ms)), tall = () => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0);
+      for (const img of document.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager';
+      for (let y = 0; y < tall() && Date.now() < end; y += Math.max(200, innerHeight * 0.8)) { scrollTo(0, y); await pause(350); }
+      scrollTo(0, 0);
+      await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => i.decode().catch(() => {}))), pause(Math.max(0, end - Date.now()))]);
+    }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); await still(page, Math.min(wait, 800)); lap('woken');
     if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
     // A page is read at rest: anything moving that will stop (a fade, a slide coming in) is waited for, by the same
     // twenty seconds. What never stops (a spinner, a ticker) is counted, since it is why a look may not hold.

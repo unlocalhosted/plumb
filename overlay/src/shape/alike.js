@@ -94,6 +94,27 @@ export function alikeSets(cands, units, lookOf = () => '') {
     for (const c of free) { const s = sizes.find((x) => sized(x[0].us, c.us, units)); if (s) s.push(c); else sizes.push([c]); }
     for (const same of sizes) if (same.length >= 2) out.push(...series(same, units, drawn));
   }
+  // Columns of one thing side by side, as a masonry wall sets them: each column a series of its own, as wide as the
+  // other's, starting level with it, with nothing between them, and built of the same kinds of thing but for one
+  // part (a testimonial whose quote runs to two paragraphs). Their spaces down differ, so no copy lines up with one in
+  // the next column; a designer still sees one set of cards. *Ours:* "but for one part", as a component's variant
+  // with a part more or less (kinds.js `variants`).
+  const kinds = (us) => { const m = new Map(); for (const i of us) m.set(units[i].kind, (m.get(units[i].kind) ?? 0) + 1); return m; };
+  const offBy = (a, b) => { let d = 0; for (const k of new Set([...a.keys(), ...b.keys()])) d += Math.abs((a.get(k) ?? 0) - (b.get(k) ?? 0)); return d; };
+  const column = (s) => s.axis !== 'x' && s.members.every((c) => alike(c.box.w, s.members[0].box.w));
+  for (let merged = true; merged;) {
+    merged = false;
+    for (const a of out) for (const b of out) {
+      if (a === b || merged || !column(a) || !column(b) || b.box.x < a.box.x || !alike(a.members[0].box.w, b.members[0].box.w)) continue;
+      const gap = b.box.x - (a.box.x + a.box.w), top = Math.abs(a.box.y - b.box.y);
+      if (gap < -SAME || gap > a.members[0].box.w || top > jnd(Math.min(a.members[0].box.h, b.members[0].box.h))) continue;
+      if (offBy(kinds(a.members[0].us), kinds(b.members[0].us)) > 1) continue;
+      const lo = Math.max(a.box.y, b.box.y), hi = Math.min(a.box.y + a.box.h, b.box.y + b.box.h), mine = new Set([...a.members, ...b.members].flatMap((c) => c.us));
+      if (drawn.some((i) => !mine.has(i) && units[i].x >= a.box.x + a.box.w - SAME && units[i].x + units[i].w <= b.box.x + SAME && units[i].y < hi && units[i].y + units[i].h > lo)) continue;
+      a.members = [...a.members, ...b.members].sort((p, q) => p.box.y - q.box.y || p.box.x - q.box.x); a.axis = 'xy'; a.box = bound(a.members.map((c) => c.box));
+      out.splice(out.indexOf(b), 1); merged = true;
+    }
+  }
   // largest first is not needed by anyone; reading order of the first copy is
   return out.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x).map((s) => ({ members: s.members.map((c) => c.k), axis: s.axis, box: s.box, parts: s.members.map((c) => c.us) }));
 }
@@ -229,6 +250,7 @@ export function twinsOf(win, target) {
   const chain = (want) => { const key = [...want].sort((a, b) => a - b).join(','), out = []; for (let x = r.elOf(want[0]); x && x !== win.document.body; x = x.parentElement) { const h = r.holds.get(x) ?? []; if (h.length > want.length) break; if ([...h].sort((a, b) => a - b).join(',') === key) out.push(x); } return out; };
   const depth = Math.max(0, chain(places.map((p) => s.parts[k][p])).indexOf(el));
   const out = [el];
-  s.parts.forEach((us, c) => { if (c === k) return; const ch = chain(places.map((p) => us[p])); if (ch.length) out.push(ch[Math.min(depth, ch.length - 1)]); });
+  // (a copy with a part more or less, a column of a masonry wall built a little apart, has no place for place)
+  s.parts.forEach((us, c) => { if (c === k || us.length !== s.parts[k].length) return; const ch = chain(places.map((p) => us[p])); if (ch.length) out.push(ch[Math.min(depth, ch.length - 1)]); });
   return out.length >= 2 ? out : null;
 }
