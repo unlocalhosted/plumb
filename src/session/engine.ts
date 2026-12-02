@@ -42,7 +42,7 @@ import { isComponentJSX, jsxLocation, jsxAuthoredOwner, positionKind, sourcePath
 import type { PositionKind } from './source-location.js';
 import { parseStamp, stampHash } from '../stamp.js';
 import { elementProps, setJsxProp, setProp, swapClasses } from './props.js';
-import { styledEdit, type StyledEdit } from './styled-css.js';
+import { loadClassCss, projectSpell, styledEdit, type StyledEdit } from './styled-css.js';
 import { classSites, pinWrite, pinnedString } from './class-site.js';
 import type { Located, ModuleFacts, PinWrite } from './class-site.js';
 import { projectModules } from './modules.js';
@@ -1752,19 +1752,30 @@ export class Session extends EventEmitter {
   }
   /** A class fix written as the CSS it stands for, into the styled block that draws the element (styled-css.ts): the
    * way to fix an element styled with CSS-in-JS, which has no class string to change. One write, one undo. */
-  async styledWrite(options: { file: string; hash: string; line: number; column: number; to: string }): Promise<ApplyResult> {
+  /**
+   * A class fix on a styled component, written as the CSS it stands for into the block that draws the element: in
+   * this file, a file it imports, or at the root of the component it uses (styled-css.ts). Values the project has a
+   * token for are written as that token. `hash` is the element's file; the block's file is checked as it is now.
+   */
+  async styledWrite(options: { file: string; hash: string; line: number; column: number; to: string }): Promise<ApplyResult & { wrote: string[] }> {
     const { file, hash, line, column, to } = options ?? {} as { file: string; hash: string; line: number; column: number; to: string };
     if (typeof file !== 'string' || !file.trim() || typeof hash !== 'string' || !hash.trim() || typeof to !== 'string' || !to.trim()) throw new UsageError('A styled write requires file, hash, line, column and to.');
     const path = this.file(file); this.position(line); this.position(column);
     const { text, location } = await this.elementPlace(path, line, column);
     if (sourceHash(text) !== hash) throw stale();
+    const [, decisions] = await Promise.all([loadClassCss(), this.decisions()]);
+    const spell = projectSpell(decisions);
+    const plan = (read?: (p: string) => string) => styledEdit(path, text, location.tag, to, { root: this.root, spell, ...(read ? { read } : {}) });
     let planned: StyledEdit;
-    try { planned = styledEdit(path, text, location.tag, to); } catch (error) { throw new UsageError((error as Error).message); }
-    return this.writeText(path, hash, `styled:${to}`, '∅', to, (_file, source) => {
-      if (sourceHash(source) !== hash) throw stale();
-      const edit = styledEdit(_file, source, location.tag, to);
+    try { planned = plan(); } catch (error) { throw new UsageError((error as Error).message); }
+    const target = planned.file, targetHash = target === path ? hash : sourceHash(await readFile(target, 'utf8'));
+    const result = await this.writeText(target, targetHash, `styled:${to}`, '∅', to, (_file, source) => {
+      if (_file === path && sourceHash(source) !== hash) throw stale();
+      const edit = plan(p => p === _file ? source : readFileSync(p, 'utf8'));
+      if (edit.file !== _file) throw stale();
       return { start: edit.start, end: edit.end, replacement: edit.replacement, at: edit.start };
     }, planned.added.join('; '));
+    return { ...result, wrote: planned.added };
   }
   /** Swap classes on an element (a craft suggestion): take `from` out of its static className, put `to` in its place. */
   async swap(options: SwapOptions): Promise<ApplyResult> {
@@ -1778,7 +1789,11 @@ export class Session extends EventEmitter {
     const facts = at && of ? await this.pinFacts(path, line, column) : await this.elementFacts(path, line, column);
     if (sourceHash(facts.text) !== hash) throw stale();
     // a component's usage is not the element that was measured: a class added there may land elsewhere or nowhere
-    if (!at && !names(from).length && isComponentJSX(facts.location.tag)) throw new UsageError(`<${facts.location.tag}> is a component; add the class inside it, by hand.`);
+    if (!at && !names(from).length && isComponentJSX(facts.location.tag)) {
+      // a styled component (CSS-in-JS) takes the class as the CSS it stands for, in the block that draws it
+      try { return await this.styledWrite({ file, hash, line, column, to }); }
+      catch (error) { throw new UsageError(`<${facts.location.tag}> is a component; add the class inside it, by hand (${(error as Error).message.replace(/\.$/, '')}).`); }
+    }
     const pinned = at ? await this.pinned(path, facts, { line, column, at, ...(of ? { of } : {}) }, pinWrite(names(from), names(to))) : undefined;
     return this.writeText(path, hash, `swap:${from}`, from || '∅', to, (_file, source) => {
       if (sourceHash(source) !== hash) throw stale();

@@ -92,6 +92,8 @@ export interface Finding {
   apply?: { key: string; from: string; to: string; why?: string; at?: { file: string; line: number; column: number };
     /** the other places the same fix is written, each with its own classes: one apply, one undo */
     more?: { file: string; line: number; column: number; from: string; to: string; chain?: { file: string; line: number; column: number }[] }[] };
+  /** A class fix the page check has for this element but that plumber's writer would refuse, with the writer's reason. */
+  held?: { from: string; to: string; why: string };
   accept: string;
   /** Suggestible tokens only; decisions also retains non-choice metadata. */
   choices?: Decision[];

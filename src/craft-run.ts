@@ -493,7 +493,7 @@ const sourceOf = (file: string): string => { let t = sources.get(file); if (t ==
  * cn() call, a component's usage up the chain), so it is written there instead (cli-apply.ts, through class-site). */
 export const writtenElsewhere = (why: string | null): boolean => !!why && /is a component|no static className|built at runtime/.test(why);
 /** Fixes the page check offers only once the plumber that read the page has said where their class is written. */
-export const fixesToConfirm = new WeakSet<Finding>();
+export const fixesToConfirm = new WeakMap<Finding, string>();
 /**
  * Why plumber's writer would refuse this class fix, or null when it would write it: checked the way the writer checks
  * (engine.ts swap), on the file as it is now. A page check offered fixes the writer then refused, 12 of 13 tried on
@@ -508,7 +508,7 @@ function refusal(root: string, file: string, line: number, column: number, from:
   if (!location) return 'no JSX element there';
   const names = (v: string) => v.split(/\s+/).filter(Boolean);
   // a styled component (CSS-in-JS) whose block is in this file: the fix is its CSS, written there (styled-css.ts)
-  if (!names(from).length && isComponentJSX(location.tag)) return styledRefusal(file, text, location.tag, to) === null ? null : `<${location.tag}> is a component`;
+  if (!names(from).length && isComponentJSX(location.tag)) { const styled = styledRefusal(file, text, location.tag, to, root); return styled === null ? null : `<${location.tag}> is a component (${styled})`; }
   try { swapClasses(file, text, location.start, names(from), names(to)); return null; }
   catch (error) { return error instanceof Error ? error.message : 'refused'; }
 }
@@ -539,9 +539,10 @@ export function craftFindings(pages: CraftPage[], root: string): Finding[] {
     const why = offered && !elsewhere ? refusal(root, file, site.line, site.column, offered.from ?? '', offered.to!) : null;
     const fix = offered && (why === null || writtenElsewhere(why)) ? offered : undefined;
     const apply = fix ? { key: fixKey(key), from: fix.from ?? '', to: fix.to!, ...(fix.why ? { why: fix.why } : {}), ...(elsewhere ? { at: { file: resolve(root, elsewhere.file), line: elsewhere.line, column: elsewhere.column } } : {}) } : undefined;
-    const made: Finding = { ...(apply ? { apply } : {}), ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
+    const held = offered && !fix && why ? { held: { from: offered.from ?? '', to: offered.to!, why } } : {};
+    const made: Finding = { ...(apply ? { apply } : {}), ...held, ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
       title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}) };
-    if (apply && why !== null) fixesToConfirm.add(made);
+    if (apply && why !== null) fixesToConfirm.set(made, why);
     found.set(key, made);
   }
   for (const [rule, { record, places }] of folds) {

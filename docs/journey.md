@@ -9878,15 +9878,14 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
     taken from an earlier check;
   - one that can't be placed stays a finding with its words.
 - **The proof:** cal.com's event setup page: 6 fixes offered, 6 written and undone (1 of 13 written before, across
-  both apps). Twenty's people page: 3 offered where 48 were, 2 written; the one left was confirmed at the check and
+  both apps). Twenty's people page: 3 offered, 2 written ("where 48 were" was wrong: see entry 237); the one left was confirmed at the check and
   refused at the write. Twenty's styled components stay words until step 6b.
-- **Media hooks:** the list of offered fixes on Twenty, 48 refused against 3 offered.
+- **Media hooks:** the list of offered fixes on Twenty.
 
 ### 226. Fixes written as CSS into a styled block (2026-12-02)
 
 - **The itch:** step 6b. Twenty styles with Linaria (`styled.div` blocks of plain CSS) and has no class strings, so
-  every class fix plumber offered it was refused as "a component": 48 before step 6, and after step 6 they were left
-  as words. The owner: "Yes, start step 6b".
+  every class fix plumber offered it was refused as "a component", and after step 6 they were left as words. The owner: "Yes, start step 6b".
 - **How we found what to write:** Twenty's offered fixes, by class: the touch fix (`touch-manipulation` with the tap
   highlight off) 16 of 30, then `[scrollbar-gutter:stable]`, `flex-wrap`, `self-start`, `box-border`, `min-w-0`,
   `bg-no-repeat bg-cover`, and a few that take a value from a scale (`gap-2`, `outline-black/10`). Its blocks keep
@@ -9898,7 +9897,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   should have is a person's call); a class that needs a value from a scale stays words, since the right value is
   the project's own theme token. The page check offers such a fix when the writer can write it, and `plumber fix`
   writes it through the running plumber like any other, as one write with one undo.
-- **The proof:** Twenty's people page: 13 fixes offered (48 before step 6, 3 after it), 12 written and undone: 10 as
+- **The proof:** Twenty's people page: 13 fixes offered (3 after step 6), 12 written and undone: 10 as
   CSS in a styled block, 2 through the class finder. `<StyledPanel>` gets `box-sizing: border-box;` between
   `border-radius` and `display`, its theme values untouched. The one refused is the case step 6 left: confirmed at
   the check, refused at the write.
@@ -10336,6 +10335,55 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **The proof:** looked at in light and dark at 1280 wide and at 375; nothing wider than the page; the two code blocks
   that ran off the edge were rewritten to fit.
 - **Media hooks:** /docs/sm in light and dark, beside a Plumber docs page.
+
+### 237. Styled components get the same fixes as class names (2026-12-02)
+
+- **My mistake first:** entries 225 and 226 said Twenty's people page went from 48 offered fixes to 3. The 48 was
+  every fix kept in plumber's saved list from all earlier checks, across pages and runs, because that list was never
+  cleared until step 6. The check output from before step 6 shows the same 55 findings as now, about 14 of them
+  class fixes. Nothing was taken away; step 6 started counting one page.
+- **The itch:** the owner, reading those numbers: "we should add support for style component and bring it to parity
+  instead of just removing the suggestions".
+- **How we found what was missing:** the page check now records why it held a class fix back (`held` in its JSON).
+  On Twenty the held ones were a scale class (`gap-1`), two buttons from Twenty's own `twenty-ui` package, and
+  writes that stopped at a component whose block is in another file. A sweep over every component tag in Twenty's
+  2,273 app files sorted the rest: where the block is, and why plumber can't find one.
+- **The system behind it:** the step 6b writer knew about 30 classes by a hand-written table and looked for the block
+  in the element's own file only. Class fixes are written with every class Tailwind has and inside the component
+  that draws the element. The styled writer covered a small part of that.
+- **What we built:**
+  - every class is translated by Tailwind's own compiler, which plumber now ships (Tailwind's 850 KB of plain
+    JavaScript, loaded once in about 50 ms). A scale, a colour, a state (`hover:`), a screen size (`md:`), a child
+    selector (`[&>svg]:`) and `data-[…]:` come out as the CSS the class draws. A state or a screen size becomes a
+    nested rule in the block (`&:hover { … }`, `@media (width >= 48rem) { … }`), added to the one with the same
+    header if the block has it;
+  - a value the project has a token for is written as that token, the way the file reaches it: Twenty's `gap-1`
+    becomes `gap: ${themeCssVariables.spacing[1]};`. The tokens come from the session, or from the stylesheets
+    beside the theme object (Twenty's are in `twenty-ui`, built into a bundle that renames as it exports);
+  - the block is followed: into the file it is imported from, through a component to the block at its root
+    (`<TopBar>` in `ViewBar.tsx` writes into `TopBar.tsx`'s `StyledContainer`), through `@/` paths, re-exports,
+    aliases (`export const InputLabel = StyledLabel`) and a fragment around one element;
+  - a property the block already sets is changed to the fix's value, as a class fix replaces the class it
+    overrides, and the message says what it was;
+  - a block outside the app is refused with the reason ("comes from twenty-ui/input, outside this app"), as a class
+    fix there is;
+  - the fix button on the page asks for a class swap; on a styled component the swap now writes the CSS, so the page
+    and `plumber fix` do the same.
+- **The proof:**
+  - Twenty's people page has 15 class fixes. 13 offered and 13 written and undone, each leaving Twenty's files as
+    they were. The 2 held come from `twenty-ui`.
+  - On Twenty's top bar, `hover:bg-neutral-200 md:gap-2 [&>svg]:size-4 min-h-6` comes out as `min-height` in its
+    alphabetical place and three nested rules, each length spelled with Twenty's spacing tokens.
+  - In the sweep, of 10,408 component tags, 5,146 reach a styled block (4,730 before the alias and fragment
+    cases), 2,660 come from packages outside the app, and 2,601 reach no block. Those are mostly providers, effects,
+    components whose root changes by condition, and type names the sweep's pattern caught; I didn't count them one
+    by one.
+- **Not covered yet:**
+  - Colours are written as Tailwind's value (`oklch(92.2% 0 none)`), not matched to the project's colour tokens.
+  - A component whose root changes by condition has two blocks, and plumber doesn't know which one the page drew.
+  - In a shared `css` helper, a property set there isn't seen as already set.
+  - The page's fix panel for apps without Tailwind has its own write path, not looked at here.
+- **Media hooks:** Twenty's `StyledTopBar` before and after the four classes; the sweep's table.
 
 ### Open gaps from the 0.4.0 release work
 
@@ -12555,6 +12603,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A styled-components app gets the fixes a Tailwind app gets: any class plumber suggests is written as its exact CSS,
+  states and screen sizes as nested rules, values as the app's own tokens, into the block that draws the element even
+  when it lives in another file or behind a component. Twenty's people page: 13 of 13 offered fixes written.
+  [Entry 237](#237-styled-components-get-the-same-fixes-as-class-names-2026-12-02)
 - A page's first reads are judged on its files, never on an empty set: a label keeps its off-scale size mark, and the
   type proposal always has its swaps. [Entry 236](#236-the-two-flaky-tests-had-one-cause-a-page-read-before-the-page-said-what-it-uses-2026-12-02)
 - Press G in the live view and point at a card: three layouts built from the page's own columns, steps and type,

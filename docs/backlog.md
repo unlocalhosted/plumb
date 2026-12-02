@@ -104,8 +104,10 @@ reserved.)
   plan in `docs/briefs/big-app-release.md`): the dock's readiness question takes 24-38 s on every page load; cards
   fill in within a second on Twenty (entry 222); `plumber fix` now asks the running plumber (about 1 s, entry 224); a page check offers
   only fixes plumber can write (entry 225; cal.com 6 of 6 written, Twenty 2 of 3, one confirmed at the check and refused
-  at the write); a styled component's fix is written as CSS into its
-  block (entry 226), not yet for a block in another file, `css` helpers, or classes with variants; and plumber adds about
+  at the write); a styled component's fix is written as the class's exact CSS into the block that draws it, in any
+  project file, with states and screen sizes as nested rules and lengths as the app's tokens (entries 226, 237); not
+  yet colours as the app's colour tokens, a component whose root changes by condition, `css` helpers, or the page's
+  fix panel for apps without Tailwind; and plumber adds about
   1.0 GB at rest and 2.0 GB at the peak to cal.com's dev server (entry 223; step 1's 2.7 to 5.5 GB compared rest with
   a peak), 0.76 GB of it in 8 more Turbopack loader processes. The readiness answer is now reused while nothing it reads
   has changed and reads the files the session knows (entries 220, 221); on a fresh start its setup list arrives
