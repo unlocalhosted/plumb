@@ -1175,6 +1175,9 @@ class EditMode {
       const above = q.top - 8 - h, below = q.bottom + 8;
       y = (at.y - q.top < q.bottom - at.y && above >= 4) || below + h > this.#win.innerHeight - 4 ? Math.max(4, above) : below;
     }
+    // nor on the level control beside the part: past it, on the side away from the part
+    const lv = this.#lv?.isConnected ? this.#lv.getBoundingClientRect() : null;
+    if (lv && x < lv.right && x + w > lv.left && y < lv.bottom && y + h > lv.top) y = q && lv.bottom <= q.top + 1 ? Math.max(4, lv.top - 6 - h) : lv.bottom + 6;
     c.style.left = `${r1(x + sx)}px`; c.style.top = `${r1(y + sy)}px`;
   }
   #fadeChip() { const c = this.#chip; if (!c) return; c.setAttribute('data-gone', ''); this.#chip = null; this.#scope.timeout(() => c.remove(), BEAT.out + 20); this.#scope.onEnd(() => c.remove()); }
