@@ -216,6 +216,8 @@ function nameOf(win, el, roleOf) {
   if (/^(a|button)$/.test(el.localName) || el.getAttribute('role') === 'button') return drawnBox(win, el, s) ? 'Button' : 'Link';
   if (LANDMARK[el.localName]) return LANDMARK[el.localName];
   if (el.querySelector(':scope > input, :scope > textarea, :scope > select')) return 'Field';
+  // a box that is all picture (a frame round a video, a cover image) is the picture
+  { const m = el.querySelector('img, video, canvas, picture'); if (m && !words(el)) { const q = m.getBoundingClientRect(); if (q.width * q.height >= 0.8 * r.width * r.height) return 'Picture'; } }
   if (el.localName === 'li') return 'Item';
   if (/^(ul|ol)$/.test(el.localName)) return 'List';
   if (r.width >= win.innerWidth * 0.55 && r.height >= win.innerHeight * 0.3 && !drawnBox(win, el, s)) return 'Section';
@@ -226,15 +228,34 @@ function nameOf(win, el, roleOf) {
 }
 const plural = (name, n) => (n === 1 ? name.toLowerCase() : /x$/.test(name) ? `${name.toLowerCase()}es` : /^Heading|^Text|^Body|^Main/.test(name) ? `pieces of ${name.toLowerCase()}` : `${name.toLowerCase()}s`);
 
-// Everything the same line of code draws (its stamp), on screen; with no stamps, its alike siblings
-function copiesOf(win, el) {
+// Everything the same line of code draws (its stamp), on screen; with no stamps, its alike siblings. A line inside a
+// component used all over the page (a Link's <a>) draws every link on it: its copies are only the ones called from the
+// same place (React's record of where each was drawn, code.js `drawn`): the cards' links, not the menu's. Where one
+// element round the call holds them all, they are a list's items and all alike; where each of several holds a few (a
+// title link and a "see more" link in every card), the place among them tells them apart.
+function copiesOf(win, el, records = null) {
   const at = el.getAttribute(STAMP), doc = win.document;
   let all;
   if (at) all = [...doc.querySelectorAll(`[${STAMP}="${CSS.escape(at)}"]`)];
   else all = [...(el.parentElement?.children ?? [el])].filter((c) => c.localName === el.localName && c.className === el.className);
   all = all.filter((e) => e.getClientRects().length && !all.some((o) => o !== e && o.contains(e)));
+  if (at && all.length > 1) {
+    const rec = records ?? callsOf(win), mine = rec.get(el)?.[0];
+    if (mine) {
+      const here = all.filter((e) => rec.get(e)?.[0]?.parent === mine.parent && rec.get(e)?.[0]?.name === mine.name);
+      const holders = here.length / Math.max(1, mine.count ?? 1);
+      all = holders > 1.5 ? here.filter((e) => rec.get(e)?.[0]?.index === mine.index) : here;
+    }
+  }
   if (!all.includes(el)) all.unshift(el);
   return all.slice(0, 80);
+}
+// each stamped element on screen → where React drew it, nearest component first (code.js `drawn`)
+function callsOf(win) {
+  const els = [...win.document.querySelectorAll(`[${STAMP}]`)].filter((e) => e.getClientRects().length > 0), out = new Map();
+  let recs = []; try { recs = drawnRecords(win); } catch { /* no React record: copies by their stamp alone */ }
+  els.forEach((e, k) => { if (recs[k]?.calls) out.set(e, recs[k].calls); });
+  return out;
 }
 
 // ── the class a value takes ─────────────────────────────────────────────────
@@ -263,6 +284,7 @@ function speller(theme) {
       return out;
     },
     gap(row, col, both) { return both && Math.abs(row - col) < 0.01 ? [`gap-${space(row)}`] : [`gap-x-${space(col)}`, `gap-y-${space(row)}`]; },
+    gapOne(prop, v) { return prop === 'row-gap' ? `gap-y-${space(v)}` : `gap-x-${space(v)}`; },
     one(prop, v) {
       if (prop === 'margin-top') return `mt-${space(v)}`;
       if (prop === 'margin-bottom') return `mb-${space(v)}`;
@@ -322,6 +344,8 @@ class EditMode {
   #catch = null;         // while a handle is held, the whole window takes the pointer
   #lastPointer = null;
   #held = false;         // the preview was handed to the view to keep through a write
+  #records = null;       // where React drew each stamped element, read once: the page does not change while edited
+  #calls() { return (this.#records ??= callsOf(this.#win)); }
 
   constructor(win, { root, layer, reading, say, list, offer, calm }) {
     this.#win = win; this.#root = root; this.#layer = layer; this.#reading = reading; this.#io = { say, list, offer, calm };
@@ -425,7 +449,7 @@ class EditMode {
   #pick(el) {
     if (!this.#send('pick')) return;
     this.#fresh();
-    const copies = copiesOf(this.#win, el);
+    const copies = copiesOf(this.#win, el, this.#calls());
     this.#sel = { el, copies, name: nameOf(this.#win, el, this.#roleOf) };
     this.#pointed = null; this.#hoverUp = 0;
     this.#paintHover();
@@ -457,7 +481,7 @@ class EditMode {
     const el = this.#pointed; if (!el || (this.#sel && el === this.#sel.el)) return;
     const b = this.#box(el); this.#mk('ed-hover', { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
     // its name, and how many the page draws from the same line, above it: one pill, beside the part, not on it
-    const n = copiesOf(this.#win, el).length, name = nameOf(this.#win, el, this.#roleOf);
+    const n = copiesOf(this.#win, el, this.#calls()).length, name = nameOf(this.#win, el, this.#roleOf);
     this.#pill(`${name}${n > 1 ? ` · ${n} alike` : ''}`, b, 'hov');
   }
 
@@ -942,40 +966,52 @@ class EditMode {
     return out;
   }
 
-  // One change on one element as class changes: every class that sets what the change touches goes, and the fewest
-  // classes that draw the new values take the first one's place; a value nothing wrote is added
+  // One change on one element as class changes, the smallest the code allows: the classes that write what changed are
+  // swapped for the page's class for the new value, and the rest of what the author wrote is left as it was (`py-3` →
+  // `py-s4` beside an untouched `px-4`). Where a class also writes a side that did not change (`p-5` when only the top
+  // and bottom did), it goes, and the fewest classes that draw every side it wrote take its place (`px-5 py-s6`). A
+  // value nothing wrote is added.
   #opsFor(el, c, spell, theme) {
     const win = this.#win, s = win.getComputedStyle(el), group = c.group;
     if (!theme.tailwind) return { why: 'this page is not written with Tailwind, and plumber does not yet write a class of its own for it' };
-    const props = group === 'padding' ? PAD : group === 'gap' ? ['row-gap', 'column-gap'] : group === 'font-size' ? ['font-size'] : [group];
-    const by = new Map(), written = [];
+    const props = group === 'padding' ? PAD : group === 'gap' ? ['row-gap', 'column-gap'] : [group];
+    const changed = props.filter((p) => c.to.has(p)), found = new Map();
     for (const p of props) {
       const w = declared(win, el, p);
       if (w?.inline) return { why: `its ${p} is set in its style attribute` };
-      if (w && !w.cls) { if (/[.#[]/.test(w.selector ?? '')) return { why: `its ${p} is written by ${w.selector}, not a class on it` }; written.push(false); continue; }
-      written.push(!!w);
-      if (w) {
-        const extra = (w.sets ?? []).filter((x) => !x.startsWith('--') && !SAFE[group].test(x));
-        if (extra.length) return { why: `${w.cls} sets ${extra[0]} too, so it cannot be swapped for a ${group} class` };
-        by.set(w.cls, w);
+      if (w && !w.cls && /[.#[]/.test(w.selector ?? '') && changed.includes(p)) return { why: `its ${p} is written by ${w.selector}, not a class on it` };
+      if (w?.cls) {
+        const extra = setsOf(w).filter((x) => !SAFE[group].test(x));
+        if (extra.length && changed.includes(p)) return { why: `${w.cls} sets ${extra[0]} too, so it cannot be swapped for a ${group} class` };
+        found.set(p, w);
       }
     }
-    const prefixes = new Set([...by.keys()].map((k) => /^(.*:)[^:]+$/.exec(k)?.[1] ?? ''));
-    if (prefixes.size > 1) return { why: `its ${group} is written at more than one screen size or state (${[...by.keys()].join(', ')})` };
+    // the classes that write what changed, and whether each writes only what changed
+    const touched = new Map(); for (const p of changed) { const w = found.get(p); if (w) touched.set(w.cls, w); }
+    const narrow = [...touched.values()].every((w) => props.filter((q) => setsOf(w).includes(q)).every((q) => changed.includes(q)));
+    const take = narrow ? touched : new Map([...found.values()].map((w) => [w.cls, w]));
+    const prefixes = new Set([...take.keys()].map((k) => /^(.*:)[^:]+$/.exec(k)?.[1] ?? ''));
+    if (prefixes.size > 1) return { why: `its ${group} is written at more than one screen size or state (${[...take.keys()].join(', ')})` };
     const prefix = [...prefixes][0] ?? '';
+    // the sides the new classes draw: what changed, and (taking a wider class out) everything it wrote
+    const drawsIt = (p) => changed.includes(p) || (!narrow && found.has(p));
     const value = (p) => px(c.to.has(p) ? c.to.get(p) : s.getPropertyValue(p));
     let to;
-    if (group === 'padding') to = spell.pad(PAD.map(value), PAD.map((p, k) => written[k] || c.to.has(p)));
-    else if (group === 'gap') to = spell.gap(value('row-gap'), value('column-gap'), c.to.has('row-gap') && c.to.has('column-gap') || [...by.values()].some((w) => (w.sets ?? []).includes('row-gap') && (w.sets ?? []).includes('column-gap')));
+    if (group === 'padding') to = spell.pad(PAD.map(value), PAD.map(drawsIt));
+    else if (group === 'gap') to = drawsIt('row-gap') && drawsIt('column-gap') ? spell.gap(value('row-gap'), value('column-gap'), true) : drawsIt('row-gap') ? [spell.gapOne('row-gap', value('row-gap'))] : [spell.gapOne('column-gap', value('column-gap'))];
     else if (group === 'font-weight') to = [spell.one('font-weight', Number(c.to.get('font-weight')))];
     else to = [spell.one(props[0], value(props[0]))];
     if (to.some((x) => !x)) return { why: `there is no class for its ${group}` };
     to = to.map((x) => prefix + x);
-    const from = [...by.keys()];
+    const from = [...take.keys()];
     if (!from.length) return { list: [{ kind: 'add', to }] };
     return { list: [{ kind: 'swap', from: from[0], to }, ...from.slice(1).map((f) => ({ kind: 'swap', from: f, to: [] }))] };
   }
 }
+
+// What a rule writes, by the sides' own names (a rule written with `padding-block` lists padding-block-start)
+const LOGICAL = { 'padding-block-start': 'padding-top', 'padding-block-end': 'padding-bottom', 'padding-inline-start': 'padding-left', 'padding-inline-end': 'padding-right', 'margin-block-start': 'margin-top', 'margin-block-end': 'margin-bottom', 'margin-inline-start': 'margin-left', 'margin-inline-end': 'margin-right' };
+const setsOf = (w) => [...new Set((w.sets ?? []).filter((x) => !x.startsWith('--')).map((x) => LOGICAL[x] ?? x))];
 
 /** The edit mode for one window, drawing in the view's layer. */
 export function editMode(win, io) { return new EditMode(win, io); }

@@ -293,16 +293,22 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
   await still(page, wait);
   await lend(page);
+  // the last write, for a dev server that reloads the page to show it: the view opened again says it, and U still works
+  let wrote = null;
   if (writer) await page.exposeFunction('__plumberWrite', async (ask = {}) => {
-    try {
-      if (ask.undo) return await writer.undo(String(ask.undo));
-      // only the app this window was opened on is written to
-      const at = new URL(ask.address ?? address, address);
-      if (at.origin !== new URL(address).origin) return { error: `${at.origin} is not the app this window opened` };
-      if (ask.layout) return writer.layout ? await writer.layout(ask.layout) : { error: 'this command cannot write a layout' };
-      if (ask.edit) return writer.edit ? await writer.edit(ask.edit) : { error: 'this command cannot write an edit' };
-      return await writer.write({ address: at.href, width: ask.width });
-    } catch (error) { return { error: String(error?.message ?? error).split('\n')[0] }; }
+    const got = await (async () => {
+      try {
+        if (ask.undo) { wrote = null; return await writer.undo(String(ask.undo)); }
+        // only the app this window was opened on is written to
+        const at = new URL(ask.address ?? address, address);
+        if (at.origin !== new URL(address).origin) return { error: `${at.origin} is not the app this window opened` };
+        if (ask.layout) return writer.layout ? await writer.layout(ask.layout) : { error: 'this command cannot write a layout' };
+        if (ask.edit) return writer.edit ? await writer.edit(ask.edit) : { error: 'this command cannot write an edit' };
+        return await writer.write({ address: at.href, width: ask.width });
+      } catch (error) { return { error: String(error?.message ?? error).split('\n')[0] }; }
+    })();
+    if (!ask.undo && got?.id && got.files) wrote = { id: got.id, edits: got.edits, files: got.files, skipped: got.skipped ?? [], at: Date.now() };
+    return got;
   });
   // Where the eye goes on the first screen needs the screen's pixels, which a page cannot take of itself: the first
   // screen is taken here, twice a moment apart as the command does, and the stops are handed to the view.
@@ -317,7 +323,11 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   said(found);
   // A dev server that reloads the page (a change it cannot hot-update, a write it reloads on) takes the view with it:
   // it is opened again on the page that loads, with the eye's stops only where it is the page they were read on
-  page.on('load', () => { open(page.url() === address ? eye : null).catch(() => {}); });
+  page.on('load', () => {
+    // (a load within a few seconds of a write is the dev server showing it: the view says it was written, and U works)
+    const w = wrote && Date.now() - wrote.at < 15000 ? wrote : null; wrote = null;
+    open(page.url() === address ? eye : null).then(() => w && page.evaluate((w) => window.__plumberShape?.resume?.(w), w)).catch(() => {});
+  });
   await page.waitForEvent('close', { timeout: 0 }).catch(() => {});
   return found;
 }

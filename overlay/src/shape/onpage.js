@@ -67,51 +67,51 @@ export const SHAPE_VIEW = {
   states: {
     // A mode's key takes you straight into it from another mode (no need to leave the one you are in first); a mode's
     // own key takes you back to the page. Larger text and a phone's width change the window, and are left by their own key.
-    off:       { on: { open: 'resting' }, ignores: ['rested', 'close', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
+    off:       { on: { open: 'resting' }, ignores: ['rested', 'close', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
     // waiting for the page to come to rest: a page read while it fades in is read wrong
-    resting:   { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
-    shown:     { on: { layouts: 'picking', press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', roles: 'roled', first: 'first', close: 'off', edit: 'editing' }, ignores: ['open', 'rested', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
-    moved:     { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
+    resting:   { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
+    shown:     { on: { layouts: 'picking', press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', roles: 'roled', first: 'first', close: 'off', edit: 'editing', resume: 'written' }, ignores: ['open', 'rested', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    moved:     { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
     // every piece of text outlined in the hue of the role it plays, with a legend (section 42)
-    roled:     { on: { layouts: 'picking', roles: 'shown', close: 'off', spaces: 'spaced', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    roled:     { on: { layouts: 'picking', roles: 'shown', close: 'off', spaces: 'spaced', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // the elements whose code writes a space off the page's own spacing step, ringed (section 41)
-    spaced:    { on: { layouts: 'picking', spaces: 'shown', close: 'off', roles: 'roled', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    spaced:    { on: { layouts: 'picking', spaces: 'shown', close: 'off', roles: 'roled', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // the text drawn fainter than WCAG 1.4.3 asks, ringed where it is (section 41)
-    faint:     { on: { layouts: 'picking', faint: 'shown', close: 'off', roles: 'roled', spaces: 'spaced', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    faint:     { on: { layouts: 'picking', faint: 'shown', close: 'off', roles: 'roled', spaces: 'spaced', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // the page drawn with the tidier sheet (section 34): every look drawn once or twice takes the style of its role
     // it is nearest to, as a preview. W writes it into the code
-    tidied:    { on: { layouts: 'picking', tidy: 'shown', eye: 'eyed', first: 'first', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled', 'picked', 'laid'] },
+    tidied:    { on: { layouts: 'picking', tidy: 'shown', eye: 'eyed', first: 'first', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // what to fix first (story.js): one finding at a time, lit on the page with its change played as a preview;
     // → and ← walk the list, Enter puts the change back and plays it again, W writes the tidy into the code
-    first:     { on: { layouts: 'picking', first: 'shown', step: 'first', press: 'first', tidy: 'tidied', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled', 'picked', 'laid'] },
+    first:     { on: { layouts: 'picking', first: 'shown', step: 'first', press: 'first', tidy: 'tidied', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // where the eye goes on the first screen, numbered, and the page's main action (section 34)
-    eyed:      { on: { layouts: 'picking', eye: 'shown', tidy: 'tidied', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', first: 'first', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    eyed:      { on: { layouts: 'picking', eye: 'shown', tidy: 'tidied', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', first: 'first', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // the browser's own text size set larger, as a person can set it (section 36): waiting for the page to take it,
     // then the headings that no longer read as headings ringed
-    growing:   { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
-    larger:    { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
+    growing:   { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
+    larger:    { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
     // the window as wide as a phone (section 36): the page read again there, its lines and misses drawn
-    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
-    narrow:    { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
+    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
+    narrow:    { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
     // the tidy being written into the code by the command (src/shape-write.ts), through the function it lends
-    writing:   { flight: 'write', on: { wrote: 'written', failed: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
+    writing:   { flight: 'write', on: { wrote: 'written', failed: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
     // written: the bar says what was and was not; once the dev server's update has landed the page is read again
     // and what changed is outlined. U takes it back
-    written:   { on: { layouts: 'picking', settled: 'written', undo: 'undoing', tidy: 'tidied', first: 'first', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undone', 'picked', 'laid'] },
+    written:   { on: { layouts: 'picking', settled: 'written', undo: 'undoing', tidy: 'tidied', first: 'first', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undone', 'picked', 'laid', 'resume'] },
     // the write being taken back, as plumber fix --undo does (src/cli-apply.ts)
-    undoing:   { flight: 'undo', on: { undone: 'shown', failed: 'written', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'settled', 'layouts', 'picked', 'laid', 'edit'] },
+    undoing:   { flight: 'undo', on: { undone: 'shown', failed: 'written', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'settled', 'layouts', 'picked', 'laid', 'edit', 'resume'] },
     // three layouts for a part of the page (layouts.js): pointing outlines the component under the pointer, a click
     // picks it; G again, or Esc, goes back to the page
-    picking:   { on: { layouts: 'shown', picked: 'laying', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'laid'] },
+    picking:   { on: { layouts: 'shown', picked: 'laying', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'laid', 'resume'] },
     // the arrangements made and judged on the page itself; the bar says so while it works
-    laying:    { flight: 'lay', on: { laid: 'laid', failed: 'picking', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'undone', 'settled', 'layouts', 'picked', 'edit'] },
+    laying:    { flight: 'lay', on: { laid: 'laid', failed: 'picking', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'undone', 'settled', 'layouts', 'picked', 'edit', 'resume'] },
     // one of the three played on every copy: ← → the others, Enter keeps it, W writes it into the code
-    laid:      { on: { step: 'laid', press: 'kept', layouts: 'shown', write: 'writing', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    laid:      { on: { step: 'laid', press: 'kept', layouts: 'shown', write: 'writing', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // the page kept on the chosen one: W writes it, Enter or an arrow goes back to choosing, Esc puts the page back
-    kept:      { on: { press: 'laid', step: 'laid', layouts: 'shown', write: 'writing', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    kept:      { on: { press: 'laid', step: 'laid', layouts: 'shown', write: 'writing', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing', edit: 'editing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid', 'resume'] },
     // edit on the page (edit.js): point at a part and click it; drag its padding, its gaps or its edge, or step its
     // type with ↑ ↓, each value landing on the page's own steps; W writes the changes, Esc or M puts the page back
-    editing:   { on: { edit: 'shown', write: 'writing', close: 'off', layouts: 'picking', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    editing:   { on: { edit: 'shown', write: 'writing', close: 'off', layouts: 'picking', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid', 'resume'] },
   },
   flights: {
     rest: { ifLeft: 'drop' }, grow: { ifLeft: 'drop' }, shrink: { ifLeft: 'drop' },
@@ -1456,6 +1456,20 @@ class ShapeView {
       // only what was written is held to the preview: a change that was not written draws as before
       this.#note(!w.skipped?.length && all ? (same === all ? 'Your code now draws what you previewed · U takes it back' : `${all - same} of ${all} values draw differently from the preview: ${off.join('; ')} · U takes it back`) : 'What was written is outlined · U takes it back');
     }
+    this.#arm();
+  }
+
+  /** After the dev server reloaded the page for a write (a change it could not hot-update): the view opened again on the
+   *  new page says what was written, and U takes it back, as it would have before the reload. */
+  resume(wrote) {
+    if (!wrote?.id || !this.#send('resume')) return;
+    this.#fresh();
+    this.#wrote = { ...wrote };
+    this.#layer.setAttribute('data-mode', 'written');
+    this.#sayWritten(null);
+    for (const e of [...this.#one.open.querySelectorAll('.note')].filter((x) => /^Waiting for your dev server/.test(x.textContent))) e.remove();
+    this.#say(`Written · ${wrote.edits} ${wrote.edits === 1 ? 'edit' : 'edits'} in ${wrote.files} ${wrote.files === 1 ? 'file' : 'files'}${wrote.skipped?.length ? ` · ${wrote.skipped.length} not written` : ''}`, 'mint');
+    this.#note('Your dev server reloaded the page with it · U takes it back');
     this.#arm();
   }
 
