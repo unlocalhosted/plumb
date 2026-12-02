@@ -234,6 +234,10 @@ async function readRoute(browser: Browser, address: string, ask: { width: number
     })(${JSON.stringify(new URL(address).host)}, ${JSON.stringify(KEYS)}, ${ask.fold})`).catch((err: unknown) => { if (loads === before) throw err; return null; }) as null | { reading: Survey & Record<string, unknown>; folds: FoldCode[]; defined: string[]; lines: Record<string, number>; drawn: Drawn[]; looks: Look[]; links: string[]; missing: boolean; colours: Record<string, [number, number, number, number]>; final: string; tall: number };
     // (one that reloaded while it was read is read again from the start, twice at most)
     if (loads > before || !got) { await context.close(); if (tries < 2) return readRoute(browser, address, ask, tries + 1); throw new Error('kept loading itself again while it was read'); }
+    // a page that drew nothing at all is read once more in a fresh window: on a cold dev server, pages already loading
+    // when it swaps what it has prepared never draw (five of six opened together stayed blank, 2026-12-03), and the
+    // tidy counted the home page as having no looks before and sixteen after. A page that is truly empty stays empty
+    if (!got.reading?.things && tries < 2) { await context.close(); await new Promise(done => setTimeout(done, 1500)); return readRoute(browser, address, ask, tries + 1); }
     if (got.missing) throw new Error('shows a page that says it is not there');
     const final = new URL(got.final); final.hash = ''; final.search = '';
     let system: string | undefined;

@@ -267,6 +267,9 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     // (and one that reloaded while it was being read is read again from the start, twice at most)
     if (loads > before && tries < 2) { await page.close(); return readAt(width, keep, fontSize, whole, tries + 1); }
     if (!read) throw new Error('the page kept loading itself again while it was read');
+    // (one that drew nothing at all is read once more in a fresh window: a cold dev server leaves pages blank that were
+    // loading when it swapped what it had prepared, as the site's reader found, src/shape-site.ts)
+    if (!read.things && tries < 2) { await page.close(); await new Promise((done) => setTimeout(done, 1500)); return readAt(width, keep, fontSize, whole, tries + 1); }
     // the units that are turned or slanted, or sit inside a picture of an interface (read.js marks both): the readings
     // made here from the seen picture leave them out, as the page's own judges do (kinds.js)
     if (read.shape) read.shape.turned = await page.evaluate(async () => { const { read } = await import('/__shape__/read.js'); return read(window).units.flatMap((u, i) => (u.turned ? [i] : [])); }).catch(() => []);
