@@ -221,7 +221,8 @@ export function nameOf(f = {}, ctx = {}) {
   }
   // a mark you press with no words and no picture, one of a run (a carousel's or a stepper's dots and dashes: Apple's
   // page control)
-  if (f.deed === 'control' && !t && (f.run ?? 1) >= 3 && (f.h ?? 0) <= 16) return said('Page dot', 0.65, `one of ${f.run} marks you press to go to a step or a slide`);
+  if (f.expands && n >= 2) return said('Accordion title', 0.7, 'you press it to open what it heads, and press it again to close it');
+  if (f.deed === 'control' && !t && (f.run ?? 1) >= 3 && (f.h ?? 0) <= 32 && (f.w ?? 0) <= 48) return said('Page dot', 0.65, `one of ${f.run} marks you press to go to a step or a slide`);
   if (f.deed === 'control') return said('Text button', 0.65, 'you press it, and nothing is drawn round its words');
   if (f.kind !== 'text') return said(f.kind === 'box' ? 'Box' : 'Text', 0.3, 'nothing about it says more');
   // words
@@ -315,6 +316,7 @@ export function componentName(c = {}, ctx = {}) {
   if (!within && ((c.landmark === 'aside' && c.side) || (c.landmark === 'nav' && c.side))) return out('Sidebar', 0.8, 'a column at the side, of links to the rest');
   if (!within && (c.landmark === 'header' || (c.top && c.wide >= 0.9 && has(/Nav link|Logo/)))) return out('Header', 0.8, 'the band across the top, with the name and the way round');
   if (!within && (c.landmark === 'nav')) return out(c.top ? 'Nav bar' : 'Nav', 0.8, 'the links to the rest of the site');
+  if (parts.length >= 3 && parts.every((p) => p.name === 'Page dot')) return out('Page control', 0.7, 'a row of marks, one for each step or slide, that you press to go to one');
   if (parts.length >= 2 && parts.every((p) => /^Chip/.test(p.name))) return out('Chip group', 0.75, 'short choices on pills, side by side');
   if (c.accordion) return out('Accordion item', 0.75, n >= 2 ? `${n} questions or titles you open, one under another` : 'a title you open to show what is under it');
   if (c.groupHeader) return out('Group header', 0.8, 'the row that names the group of rows under it, with its dot or count');
@@ -550,6 +552,7 @@ export function factsOf(win, el, ctx = {}) {
     f.deed = pressEl.matches('a[href],[role="link"]') ? 'link' : 'control';
     f.current = pressEl.getAttribute('aria-current') && pressEl.getAttribute('aria-current') !== 'false' || pressEl.getAttribute('aria-selected') === 'true' || pressEl.getAttribute('aria-pressed') === 'true' || pressEl.dataset?.state === 'active';
     if (!f.aria) f.aria = pressEl.getAttribute('role');
+    f.expands = pressEl.hasAttribute('aria-expanded') && !pressEl.getAttribute('aria-haspopup') && !pressEl.closest('nav,header,[role="navigation"],[role="banner"],[role="menubar"]') || pressEl.localName === 'summary';
     // under the pointer, a fill may be its hover and not its rest: a nav link is not called current for it
     f.hovered = pressEl.matches(':hover') || pressEl.matches(':focus-visible');
     { const h = pressEl.getAttribute('href') ?? ''; try { const u = new URL(h, win.location.href); f.home = !!h && !h.startsWith('#') && (u.pathname === '/' || u.pathname === '') && !u.hash && (u.origin === win.location.origin || pressEl.closest('header,nav,[role="banner"],[role="navigation"]')?.querySelector('a[href]') === pressEl); } catch { f.home = false; } }
@@ -661,7 +664,8 @@ export function nearestComponent(win, el, self = false) {
   for (let e = self ? el : el.parentElement, k = 0; e && e !== win.document.body && k < 8; e = e.parentElement, k++) {
     const r = e.getBoundingClientRect(); if (r.height > win.innerHeight * 1.4 || r.width > win.innerWidth * 0.98) break;
     const sibs = e.parentElement ? [...e.parentElement.children].filter((x) => x !== e && key(x) === key(e) && x.getBoundingClientRect().height > 0) : [];
-    if (sibs.length && leavesOf(win, e).length >= 2) return { root: e, copies: sibs.length + 1 };
+    // (a closed disclosure shows one part, its title, and is still a copy of its open siblings)
+    if (sibs.length && (leavesOf(win, e).length >= 2 || (!!e.querySelector('[aria-expanded], summary') && leavesOf(win, e).length >= 1))) return { root: e, copies: sibs.length + 1 };
   }
   for (let e = el.parentElement, k = 0; e && e !== win.document.body && k < 6; e = e.parentElement, k++) { const r = e.getBoundingClientRect(); if (r.width > win.innerWidth * 0.98 || r.height > win.innerHeight * 1.4) break; if (leavesOf(win, e).length >= 2 && e.children.length >= 2) return { root: e, copies: 1 }; }
   return null;
