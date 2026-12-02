@@ -106,6 +106,9 @@ reserved.)
   behind the engine's first read (about a minute on Twenty). After installing plumber into a Next app that already
   has a dev build cache (`.next`), Turbopack could not find plumber's stamp loader in two of three runs on cal.com;
   with the cache moved aside it worked. Not explained yet.
+- Plumber on a Next app is slow to be ready (2026-12-02, journey 230): on terminal-dreams (Next 16, Turbopack) the
+  overlay is ready 13.7s after the page loads warm (17.8s cold) and Alt+B settles in 24s warm (46s cold), against 1 to
+  6s on crafting-ui (Vite).
 - **A read on a big page still waits on round trips (2026-12-01).** Class and index questions now go in batches and
   the page's code is asked once at a time (journey entry 216): Twenty's people page reads in 19 s, not 26 s, with
   13.5 s of it waiting. Each element still asks in steps (where its stamp points, what's written there, its

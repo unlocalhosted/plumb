@@ -70,7 +70,7 @@ Start your dev server and press **Alt+B**. In the terminal and in CI:
 
 ```sh
 npx plumber check        # the report; once set up, only new problems fail
-npx plumber check --page        # the running page's craft problems, headless
+npx plumber check --page # the running page's craft problems, headless (needs Playwright: npm i -D playwright)
 npx plumber install --ci # add the GitHub Action
 ```
 

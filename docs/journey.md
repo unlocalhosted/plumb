@@ -10068,6 +10068,38 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Open:** sm's `singles` reaches people only with an sm release and plumber's dependency on it. The small chooser
   hides the steps; whether a person misses them on a dense page is not known.
 
+### 230. The newcomer's walk on a Next.js app (2026-12-02)
+
+- **The itch:** the README promises Next.js as well as Vite, and the walk of entry 228 had only been on Vite. Asked
+  "what's next", the same walk on a Next app was the piece to do while the release waits for the owner.
+- **How we found it:** terminal-dreams (Next 16, Turbopack, Tailwind 4, CSS modules, shadcn) cloned at its last
+  commit, plumber from a packed release, npm this time. Install, `init`, `install --overlay --write`, `--status`, the dev
+  server, Alt+B and Fix, the X-ray and the states row on its controls, `check`, `check --base HEAD`, `check --page`.
+- **What worked:** `init` in 18s; the overlay wired in three places (`withPlumb` in next.config.ts, the overlay in the
+  root layout, a route file); status green; Fix took its first cause; the first pull request passed with the setup
+  note of entry 228.
+- **What didn't, and the fix for each:**
+  - *A theme toggle had no states.* It writes its theme through a condition (`setTheme(t => t === 'dark' ? 'light' :
+    'dark')`) and starts at `null` until it reads storage. sm counted only plain string writes, gave up on a `null`
+    start, and did not look into an updater. All three are read now (sm, with a test; sm's 152 tests pass). Then
+    the row found the machine but couldn't read it: its table named as root the placeholder the toggle draws only
+    before it mounts. When the named root isn't drawn, plumber now uses the element the component's own file draws.
+    And the row opened on Dark, the table's start, while the page was light; it now opens on the state React last
+    drew, read once and kept, so Esc puts back the theme the person had. Played: Dark turns the page dark, Esc puts
+    it back to light. The data fixture's row check is unchanged: 20 of 20, 17 of 17 in place.
+  - *"3 new findings" right after setup.* The motion family that `init` left alone (no terminal to ask) was listed as
+    new beside its own "1 setup gap" line. Setup gaps are now said once, under Fix first.
+  - *"Components: 838 found in @/components".* An import alias; now the folder it stands for, src/components.
+  - *The X-ray named a CSS module's rule by the build's hash* (".retro-module__7pq_PG__navLink"); it now says
+    ".navLink in retro.module.css", for Turbopack, Vite and Next's webpack names.
+  - *`check --page` needs Playwright*, an optional dependency. Its error says so, with the command; the README now
+    says it on the line that shows the command.
+- **Open:**
+  - Speed on Next: plumber ready 13.7s after the page loads warm (17.8s cold), Alt+B settling in 24s warm (46s
+    cold), against 1 to 6s on the Vite app. This is the page-read work another session has in hand.
+  - The X-ray names Next's `<Link>` "LinkComponent", which is what React's own tools show.
+  - sm's condition reading is committed in sm and not pushed; with `singles`, people get both with an sm release.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12284,6 +12316,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- On a Next app: a theme toggle gets its states and starts where the person left it; setup gaps no longer read as
+  new findings; CSS-module rules are named as written. [Entry 230](#230-the-newcomers-walk-on-a-nextjs-app-2026-12-02)
 - Alt on an element shows its whole card within a second on Twenty (it took up to 4.7 s), and in 0.3-0.4 s for most
   elements on cal.com (up to 8 s). [Entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)
 - Font weights, nav links and button text fold as levels; `plumber shape --write` writes a class where it is
