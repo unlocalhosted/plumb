@@ -36,9 +36,14 @@
 //     Logo                a link home, first at the top of the page (or the first link to a site's root in its nav)
 //     Nav link            a link of four words or fewer in nav, a header or a sidebar; ", current" when aria-current
 //                         says so or it was drawn on a box of its own when the page was read
-//     Segment             one of three to six short controls side by side (Primer's SegmentedControl, Apple's
-//                         segmented controls, Carbon's Content switcher)
-//     Chip                pressable, round-ended and tight round one to three words, beside others (Material 3 chips)
+//     Group heading       the words of a row heading a group of rows, beside its dot or count (Primer's ActionList
+//                         GroupHeading; a status group's "In progress")
+//     Segment             one of two to six short controls set edge to edge in one container, exactly one picked
+//                         (Primer's SegmentedControl, Apple's segmented controls, Carbon's Content switcher)
+//     Chip                pressable, round-ended and tight round one to three words, beside others (Material 3 chips);
+//                         ", selected" for the one the markup marks, or the one drawn apart at rest
+//     Toolbar button      one of three or more controls side by side, drawn alike, none picked
+//     Page dot            a mark you press with no words and no picture, one of a run (Apple's page control)
 //     Primary button      pressable on a strong fill (3:1 or more against what is behind it, or a hue): Material 3's filled
 //     Secondary button    pressable on a soft fill or an outline: Material 3's tonal and outlined
 //     Text button         a control with no fill and no outline, beside other text: Material 3's text button
@@ -50,6 +55,8 @@
 //   Words
 //     Logo                the site's own name where its header starts (the engine's wordmark)
 //     Shortcut            kbd (Primer's KeybindingHint)
+//     Group heading, Count  the words, and the number, in a row heading a group of rows
+//     Separator, No value  a lone · • | /, and a lone dash where a value would be
 //     Code                code or pre, or a monospace face in its own box
 //     Hero heading        h1, or the page's largest words, on the first screen and 32px or larger
 //     Page title          any other h1
@@ -81,7 +88,7 @@
 //     Meta                short text smaller than the body that joins facts with · or | (a byline, a date and a read)
 //     Description         four words or more under a title in a component
 //     List item           an li's own words, in a list of two or more
-//     Body text           running text: eight words or more, or three lines
+//     Body text           running text: a sentence's length or more (roles.js SENTENCE, 9 words), or three lines
 //     Small print         running text smaller than the body
 //     Text                none of the above: the plain word, said honestly
 //   Pictures
@@ -104,6 +111,8 @@
 //     Header, Nav, Footer the landmarks, and a nav bar at the top of the page
 //     Nav item            one of the copies inside a nav, header or sidebar (a link and its icon and count)
 //     Segmented control   only segments
+//     Group header        a row heading a group of rows, with a dot or a count; List group: such a row and its rows
+//     Chip group          only chips
 //     Toolbar             role toolbar, or a row of three or more buttons
 //     Table, Table row, Form   the markup
 //     Stat card / Stat    holds a Figure (a box drawn round it, or not)
@@ -114,8 +123,19 @@
 //     Card                copies drawn as boxes
 //     Hero                drawn once on the first screen, holding the Hero heading
 //     Empty state         says there is nothing yet ("No …", "nothing", "yet", "empty"), centred, with a way on
+//     Logo                only a mark and a name
+//     Stats strip, Stats  two figures or more (side by side: a strip); Stat (card): one figure and its label, drawn once
+//     Call to action      a button on a strong fill holding two lines; or a heading, a line and one filled button
+//     Promo               the same, selling an upgrade or an offer (upgrade, pro, trial, discount, offer…)
+//     Link card           a box you press holding a few lines
+//     Button group        only buttons, two or more (Atlassian's and Primer's ButtonGroup)
+//     Code block          code and the button that copies it
+//     Section header      a section's heading with one to three things beside it (a line, a link, a control)
+//     Link group          links under a label of their own (a footer's column)
 //     Panel               drawn once as a box
 //     Item, Group         the plain words for copies, and for a box of parts drawn once
+
+import { SENTENCE, oklab } from './roles.js';
 
 const CURRENCY = /[$€£¥₹₩]|\b(?:USD|EUR|GBP|INR|JPY)\b/;
 const MONTHS = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
@@ -183,8 +203,10 @@ export function nameOf(f = {}, ctx = {}) {
     if (f.icon && !n) return said('Icon button', 0.85, 'you press it, and it shows an icon and no words');
     if (f.deed === 'link' && f.home && f.firstScreen && n <= 4 && !/^home$/i.test(t.trim()) && !f.strong) return said('Logo', 0.7, 'the site\'s name, a link home at the top of the page');
     if (f.deed === 'link' && n <= 4 && !/[→›»]\s*$/.test(t) && (f.inNav || f.inAside || (f.inHeader && !f.surface)) && (!f.brand || (f.run ?? 1) >= 3) && f.surface !== 'strong') { const lit = f.current || f.restBoxed || (f.surface && !f.hovered); return said(lit ? 'Nav link, current' : 'Nav link', 0.8, `a link in the page's ${f.inAside ? 'side column' : f.inHeader ? 'header' : 'navigation'}${lit ? ', lit as the page you are on' : ''}`); }
-    if (f.segment && n <= 3) return said(f.current || f.surface ? 'Segment, selected' : 'Segment', 0.75, `one of ${f.segment} short choices side by side, one lit at a time`);
-    if (f.surface === 'pill' && f.roundEnds && n >= 1 && n <= 3 && f.deed === 'control' && (f.run ?? 1) >= 2) return said(f.current ? 'Chip, selected' : 'Chip', 0.75, 'a short word or two on a pill you press');
+    if (f.groupHead && n <= 4 && !isNumber(t)) return said('Group heading', 0.75, 'the name of the group of rows under it; pressing it folds them');
+    if (f.segment && n <= 3) return said(f.segmentOn ? 'Segment, selected' : 'Segment', 0.75, `one of ${f.segment} short choices set edge to edge, ${f.segmentOn ? 'and the one picked' : 'one of them picked'}`);
+    if (f.surface === 'pill' && f.roundEnds && n >= 1 && n <= 3 && f.deed === 'control' && (f.run ?? 1) >= 2) return said(f.current || f.picked ? 'Chip, selected' : 'Chip', 0.75, f.current || f.picked ? 'a short word or two on a pill you press, and the one picked' : 'a short word or two on a pill you press');
+    if (f.tools && f.deed === 'control' && !f.strong && n <= 3) return said('Toolbar button', 0.7, `one of ${f.tools} actions side by side, none of them picked`);
     if (f.surface && f.strong) return said('Primary button', 0.85, 'you press it, and it sits on a strong fill: the loudest action');
     if (f.surface) return said('Secondary button', 0.8, f.surface === 'outline' ? 'you press it, and it is outlined rather than filled' : 'you press it, and it sits on a soft fill or an outline');
   }
@@ -197,6 +219,9 @@ export function nameOf(f = {}, ctx = {}) {
     if (f.inFooter) return said('Footer link', 0.8, 'a link in the page\'s footer');
     return said('Link', 0.7, 'it takes you somewhere, with no box drawn round it');
   }
+  // a mark you press with no words and no picture, one of a run (a carousel's or a stepper's dots and dashes: Apple's
+  // page control)
+  if (f.deed === 'control' && !t && (f.run ?? 1) >= 3 && (f.h ?? 0) <= 16) return said('Page dot', 0.65, `one of ${f.run} marks you press to go to a step or a slide`);
   if (f.deed === 'control') return said('Text button', 0.65, 'you press it, and nothing is drawn round its words');
   if (f.kind !== 'text') return said(f.kind === 'box' ? 'Box' : 'Text', 0.3, 'nothing about it says more');
   // words
@@ -206,6 +231,12 @@ export function nameOf(f = {}, ctx = {}) {
   if (f.tag === 'kbd') return said('Shortcut', 0.9, 'a key to press, drawn as a key');
   if (f.tag === 'code' || f.tag === 'pre' || (f.mono && f.surface)) return said('Code', 0.8, 'code, in a face of even widths');
   if (f.columnHeader) return said('Column header', 0.85, 'it names a column of the table below it');
+  if (f.groupHead && !isDate(t)) {
+    if (number) return said('Count', 0.8, 'how many rows the group under it holds');
+    if (n <= 4) return said('Group heading', 0.8, 'the name of the group of rows under it, set beside its dot or count');
+  }
+  if (/^[·•|/]$/.test(t.trim())) return said('Separator', 0.7, 'a mark that keeps the words either side apart');
+  if (/^[—–-]$/.test(t.trim())) return said('No value', 0.6, 'a dash where a value would be: none is set');
   if (number && !f.level && big) {
     if (isPrice(t) && !f.comp?.loudest) return said('Price', 0.8, 'a number with a currency');
     if (isDelta(t)) return said('Delta', 0.75, 'a number with a sign, an arrow or a change in percent: how much something moved');
@@ -284,6 +315,10 @@ export function componentName(c = {}, ctx = {}) {
   if (!within && ((c.landmark === 'aside' && c.side) || (c.landmark === 'nav' && c.side))) return out('Sidebar', 0.8, 'a column at the side, of links to the rest');
   if (!within && (c.landmark === 'header' || (c.top && c.wide >= 0.9 && has(/Nav link|Logo/)))) return out('Header', 0.8, 'the band across the top, with the name and the way round');
   if (!within && (c.landmark === 'nav')) return out(c.top ? 'Nav bar' : 'Nav', 0.8, 'the links to the rest of the site');
+  if (parts.length >= 2 && parts.every((p) => /^Chip/.test(p.name))) return out('Chip group', 0.75, 'short choices on pills, side by side');
+  if (c.accordion) return out('Accordion item', 0.75, n >= 2 ? `${n} questions or titles you open, one under another` : 'a title you open to show what is under it');
+  if (c.groupHeader) return out('Group header', 0.8, 'the row that names the group of rows under it, with its dot or count');
+  if (c.grouped) return out('List group', 0.75, n >= 2 ? `${n} groups of rows, each under a header of its own` : 'rows under a header of their own');
   if (c.toolbar || (c.buttons >= 3 && c.row && !has(/Title|Body text|Figure/))) return out('Toolbar', 0.7, 'a row of controls');
   if (n >= 2) {
     if (has(/^Figure$/)) return out(c.boxed ? 'Stat card' : 'Stat', 0.85, `${n} alike, each leading with a figure`);
@@ -299,6 +334,22 @@ export function componentName(c = {}, ctx = {}) {
   }
   if (/\b(?:no \w+(?: \w+)? yet|nothing (?:here|to show|yet)|is empty|are empty|no results|get started by)\b/i.test(c.words ?? '') && c.centred) return out('Empty state', 0.8, 'it says there is nothing yet, and offers a way on');
   if (c.firstScreen && has(/^Hero heading$/)) return out('Hero', 0.85, 'the first screen\'s opening, with its largest words');
+  // One of a kind, named by what it holds before it falls back to Panel or Group (the owner's open gap: "single big
+  // components fall back to Group/Panel"). Each name is one designers use for a component drawn once: Atlassian's and
+  // Primer's ButtonGroup, a stats strip of figures (Atlassian's MetricText, side by side), a section's header (Primer's
+  // PageHeader within a section), a promotion or call to action (a heading, a sentence and one filled button).
+  const count = (re) => parts.filter((p) => re.test(p.name)).length, only = (re) => parts.length > 0 && parts.every((p) => re.test(p.name));
+  if (only(/^Logo$/)) return out('Logo', 0.75, 'the site\'s mark and its name, set together');
+  if (CURRENCY.test(c.words ?? '') && has(/^(Figure|Price)$/) && parts.length >= 3) return out('Pricing', 0.7, 'a price, what it buys, and the way to buy it');
+  if (count(/^Figure$/) >= 2) return out(c.figRow ? 'Stats strip' : 'Stats', 0.75, `${count(/^Figure$/)} figures${c.figRow ? ' side by side' : ''}, each with what it counts`);
+  if (has(/^Figure$/) && parts.length <= 4) return out(c.boxed ? 'Stat card' : 'Stat', 0.7, 'a figure and what it counts');
+  if (c.pressed && c.strong && parts.length >= 2) return out('Call to action', 0.7, 'one button on a strong fill, holding a line and a line under it');
+  if (c.pressed && c.boxed && parts.length >= 2 && !has(/button/)) return out('Link card', 0.65, 'a box you press, holding a few lines about where it goes');
+  if (has(/^Primary button$/) && has(/^(Title|Section heading|Subheading|Large text|Page title)$/) && count(/button/) <= 2 && !has(/^(Body text|List item|Nav link|Figure)$/)) return /\b(?:upgrade|premium|pro|trial|discount|offer|sale|deal|% off|save \d+|limited)\b/i.test(c.words ?? '') ? out('Promo', 0.7, 'it sells an upgrade or an offer: a heading, a line and one button') : out('Call to action', 0.7, 'a heading, a line and one filled button asking you to act');
+  if (count(/button$/) >= 2 && c.row && only(/button$|^Link$/)) return out('Button group', 0.7, 'the actions offered here, side by side');
+  if (has(/^Code$/) && has(/button$/) && parts.length <= 4) return out('Code block', 0.7, 'code to copy, with a button that copies it');
+  if (/^(Section heading|Subheading|Section label)$/.test(parts[0]?.name ?? '') && parts.length >= 2 && parts.length <= 4 && parts.slice(1).every((p) => /^(Description|Link|Segment|Secondary button|Primary button|Text button|Toolbar button|Icon button|Meta|Count|Badge)/.test(p.name))) return out('Section header', 0.7, 'a section\'s heading with what it offers beside it');
+  if (/^(Group label|Eyebrow|Section label)$/.test(parts[0]?.name ?? '') && count(/link/i) >= 2 && only(/link|^(Group label|Eyebrow|Section label|Label|Separator)$/i)) return out('Link group', 0.7, 'links under a label of their own');
   if (c.boxed) return out('Panel', 0.6, 'a box of parts, drawn once');
   if (c.top && c.wide >= 0.9) return out('Header', 0.55, 'the band across the top of the page');
   return out('Group', 0.4, 'parts kept together, drawn once');
@@ -357,6 +408,8 @@ const rgba = (s) => {
   paint.clearRect(0, 0, 1, 1); paint.fillStyle = '#000'; paint.fillStyle = s; paint.fillRect(0, 0, 1, 1);
   const d = paint.getImageData(0, 0, 1, 1).data, c = [d[0], d[1], d[2], d[3] / 255]; painted.set(s, c); return c;
 };
+// how a piece of words shows: its size, weight and contrast on what is behind it (for hierarchy.js)
+export const shownOf = (win, el) => { const t = ownText(el) ? el : [...el.querySelectorAll('*')].find((x) => ownText(x)) ?? el, s = win.getComputedStyle(t), c = rgba(s.color), g = groundOf(win, t); return { size: parseFloat(s.fontSize) || 16, weight: Number(s.fontWeight) || 400, lift: c ? Math.abs(oklab([...c.slice(0, 3)].map((v, j) => (v * c[3] + g[j] * (1 - c[3])) / 255))[0] - oklab(g.slice(0, 3).map((v) => v / 255))[0]) : 1 }; };
 const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const chroma = (c) => { const mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]); return (mx - mn) / 255; };
@@ -394,6 +447,44 @@ function surfaceOf(win, el, stop) {
   return null;
 }
 
+// A row that heads a group of rows: a status group's "● In progress 2" over its issues (Primer's ActionList.GroupHeading,
+// Material 3's list subheader). One short line, a dot or a count beside its words, set right above a list of rows at
+// least half as wide as it. Bare words over a list stay a Group label (a sidebar's "Your teams"): without the dot or the
+// count nothing says the rows are a group of a kind and not a menu.
+const isDot = (win, e) => { const r = e.getBoundingClientRect(), s = win.getComputedStyle(e), c = rgba(s.backgroundColor); return !textOf(e) && r.width >= 4 && r.width <= 14 && Math.abs(r.width - r.height) <= 1 && !!c && c[3] >= 0.5 && (parseFloat(s.borderTopLeftRadius) || 0) >= r.width / 2 - 1; };
+function headsRows(win, e) {
+  const n = e?.nextElementSibling; if (!n || e.matches('li,tr,ul,ol,table,tbody')) return false;
+  const r = e.getBoundingClientRect(), q = n.getBoundingClientRect(), t = textOf(e);
+  if (!t || words(t).length > 6 || r.height > 48 || r.height < 8) return false;
+  const kids = [...n.children].filter((x) => x.getBoundingClientRect().height > 0);
+  // rows: stacked one under another, each holding words (a track's dots or a row of spans is not a list of rows)
+  const rows = kids.slice(0, 4).every((x, k) => !!textOf(x) && (!k || x.getBoundingClientRect().top >= kids[k - 1].getBoundingClientRect().bottom - 1));
+  const list = rows && (n.matches('ul,ol,[role="list"],[role="rowgroup"],tbody,table') ? kids.length >= 1 : kids.length >= 2 && kids.every((x) => x.localName === kids[0].localName));
+  if (!list || q.top < r.bottom - 2 || q.top - r.bottom > 32 || q.width < r.width * 0.5) return false;
+  const leaves = [...e.querySelectorAll('*')].filter((x) => ownText(x)).concat(ownText(e) ? [e] : []);
+  if (leaves.length > 3) return false;
+  return [...e.querySelectorAll('*')].some((x) => isDot(win, x)) || leaves.some((x) => isNumber(textOf(x)) && !isDate(textOf(x)));
+}
+const headerRowOf = (win, el) => { for (let e = el, k = 0; e && e.nodeType === 1 && k < 3; e = e.parentElement, k++) if (headsRows(win, e)) return e; return null; };
+
+// The one picked among options side by side, from how each is drawn at rest. The markup's word first (aria-current,
+// -selected, -pressed, -checked, data-state); else the one option drawn unlike the rest while the rest agree. An option
+// under the pointer or with the keyboard's focus is left out of the comparison: its fill may be its hover and not a
+// choice (the owner's open gap, 2026-12-02: "a hover fill can pass for current").
+const marked = (x) => (x.getAttribute('aria-current') && x.getAttribute('aria-current') !== 'false') || ['aria-selected', 'aria-pressed', 'aria-checked'].some((a) => x.getAttribute(a) === 'true') || x.dataset?.state === 'active' || x.dataset?.state === 'on';
+function pickedOf(win, opts) {
+  const said = opts.filter(marked); if (said.length) return said.length === 1 ? said[0] : null;
+  const rest = opts.filter((x) => !x.matches(':hover') && !x.matches(':focus-visible'));
+  const look = (x) => { const s = win.getComputedStyle(x); return [s.backgroundColor, s.color, s.fontWeight, s.boxShadow, s.borderTopColor, s.textDecorationLine].join('|'); };
+  const looks = rest.map(look), count = new Map(); for (const l of looks) count.set(l, (count.get(l) ?? 0) + 1);
+  const odd = rest.filter((_, k) => count.get(looks[k]) === 1);
+  // the others agree: one look shared by all of them
+  if (rest.length >= 3) return odd.length === 1 && count.size === 2 ? odd[0] : null;
+  // of two, the one drawn on a fill or a shadow of its own
+  const lit = rest.filter((x) => { const s = win.getComputedStyle(x); return (rgba(s.backgroundColor)?.[3] ?? 0) >= 0.08 || s.boxShadow !== 'none'; });
+  return rest.length === 2 && lit.length === 1 ? lit[0] : null;
+}
+
 /** The facts of one part, read from the page. `ctx`: { body, flags(el) → the engine's { brand, heads, lede, menu },
  *  comp: { root, copies, loudest, title } }. */
 export function factsOf(win, el, ctx = {}) {
@@ -413,7 +504,7 @@ export function factsOf(win, el, ctx = {}) {
   const bigPic = kind === 'picture' && Math.max(pic.getBoundingClientRect().width, pic.getBoundingClientRect().height) > 3 * (ctx.body ?? 16);
   const land = (sel) => !!el.closest(sel);
   const f = { kind, tag, aria: el.getAttribute('role') ?? (pressEl?.getAttribute('role') ?? null), text, body: ctx.body ?? 16, w: r.width, h: r.height, wide: r.width / vw, firstScreen: top < vh };
-  if (fieldEl && !fieldEl.matches('input,textarea,select') && textOf(fieldEl) && words(textOf(fieldEl)).length <= 3 && fieldEl.parentElement?.querySelectorAll(':scope > [role="radio"], :scope > [role="tab"]').length >= 3) { f.kind = 'text'; f.text = textOf(fieldEl); f.deed = 'control'; f.segment = fieldEl.parentElement.children.length; f.current = fieldEl.getAttribute('aria-checked') === 'true'; return f; }
+  if (fieldEl && !fieldEl.matches('input,textarea,select') && textOf(fieldEl) && words(textOf(fieldEl)).length <= 3 && fieldEl.parentElement?.querySelectorAll(':scope > [role="radio"], :scope > [role="tab"]').length >= 3) { f.kind = 'text'; f.text = textOf(fieldEl); f.deed = 'control'; f.segment = fieldEl.parentElement.children.length; f.current = f.segmentOn = fieldEl.getAttribute('aria-checked') === 'true' || fieldEl.getAttribute('aria-selected') === 'true'; return f; }
   if (fieldEl) Object.assign(f, { tag: fieldEl.localName, inputType: fieldEl.getAttribute('type') ?? '', placeholder: fieldEl.getAttribute('placeholder') ?? '', aria: fieldEl.getAttribute('role') });
   if (kind === 'picture') {
     const p = pic, q = p.getBoundingClientRect(), wrap = p.parentElement;
@@ -431,10 +522,12 @@ export function factsOf(win, el, ctx = {}) {
     Object.assign(f, { size, weight: Number(ts.fontWeight) || 400, upper: ts.textTransform === 'uppercase' || capsOf(text), tracked: track / size >= 0.04, mono: /mono|courier|consolas|menlo/i.test(ts.fontFamily), level: hd ? Number(hd.getAttribute('aria-level')) || Number(hd.localName.slice(1)) || 2 : 0 });
     f.inSentence = ts.display === 'inline' && !!el.parentElement && [...el.parentElement.childNodes].some((n) => n !== el && n.nodeType === 3 && n.nodeValue.trim().length > 2);
     f.mixed = [...el.children].some((c) => win.getComputedStyle(c).display.startsWith('inline') && textOf(c)) && ownText(el);
-    f.running = words(text).length >= 8 || r.height >= 3 * (parseFloat(ts.lineHeight) || size * 1.3) - 2;
+    f.running = words(text).length >= SENTENCE || r.height >= 3 * (parseFloat(ts.lineHeight) || size * 1.3) - 2;
     { const b = surfaceOf(win, el, null); const br = b?.el.getBoundingClientRect(); f.initials = !!b && text.replace(/\s/g, '').length <= 3 && /^[\p{Lu}\p{N}]+$/u.test(text.replace(/\s/g, '')) && !!br && Math.abs(br.width - br.height) <= 2 && br.width <= 64 && (parseFloat(win.getComputedStyle(b.el).borderTopLeftRadius) || 0) >= br.width / 2 - 1; }
     f.columnHeader = land('th,[role="columnheader"],thead');
     { const li = el.closest('li'); f.inItem = !!li && textOf(li) === text && [...(li.parentElement?.children ?? [])].length >= 2; }
+    // a group heading, or the count beside it, in the row over a group of rows
+    if (words(text).length <= 6 && headerRowOf(win, el)) f.groupHead = true;
     f.inLabel = land('label'); f.inCaption = land('figcaption'); f.inQuote = land('blockquote,q'); f.inTable = land('td,th');
     if (land('time')) f.tag = 'time';
     if (land('kbd')) f.tag = 'kbd';
@@ -458,7 +551,7 @@ export function factsOf(win, el, ctx = {}) {
     f.current = pressEl.getAttribute('aria-current') && pressEl.getAttribute('aria-current') !== 'false' || pressEl.getAttribute('aria-selected') === 'true' || pressEl.getAttribute('aria-pressed') === 'true' || pressEl.dataset?.state === 'active';
     if (!f.aria) f.aria = pressEl.getAttribute('role');
     // under the pointer, a fill may be its hover and not its rest: a nav link is not called current for it
-    f.hovered = pressEl.matches(':hover');
+    f.hovered = pressEl.matches(':hover') || pressEl.matches(':focus-visible');
     { const h = pressEl.getAttribute('href') ?? ''; try { const u = new URL(h, win.location.href); f.home = !!h && !h.startsWith('#') && (u.pathname === '/' || u.pathname === '') && !u.hash && (u.origin === win.location.origin || pressEl.closest('header,nav,[role="banner"],[role="navigation"]')?.querySelector('a[href]') === pressEl); } catch { f.home = false; } }
     const img = !textOf(pressEl) && pressEl.querySelector('img');
     f.icon = !textOf(pressEl) && !!pressEl.querySelector(MEDIA) && !bigPic && !(img && Math.max(img.getBoundingClientRect().width, img.getBoundingClientRect().height) >= 20);
@@ -468,12 +561,22 @@ export function factsOf(win, el, ctx = {}) {
     const one = (x) => x.matches(PRESS) || (x.childElementCount === 1 && x.firstElementChild.matches(PRESS));
     let at = pressEl; if (at.parentElement?.childElementCount === 1 && at.parentElement.parentElement) at = at.parentElement;
     f.run = at.parentElement ? [...at.parentElement.children].filter(one).length : 1;
-    // one of a row of short choices side by side (a segmented control, filter tabs): siblings pressed the same way
+    // One of a segmented control's options (Primer's SegmentedControl, Apple's segmented controls, Carbon's Content
+    // switcher): two to six short options pressed the same way, the only things in their container, set edge to edge
+    // (4px apart or less: one track, not a row of buttons), and exactly one of them picked. A row of buttons that has no
+    // picked one is a toolbar, whatever their size (the owner's open gap: toolbar buttons were named "Segment").
     const sibs = pressEl.parentElement ? [...pressEl.parentElement.children].filter((x) => x.matches(PRESS) && x.localName === pressEl.localName && textOf(x) && words(textOf(x)).length <= 3) : [];
-    if (f.deed === 'control' && sibs.length >= 3 && sibs.length <= 6 && sibs.length === pressEl.parentElement.children.length) f.segment = sibs.length;
+    const edge = sibs.every((x, k) => { if (!k) return true; const a = sibs[k - 1].getBoundingClientRect(), b = x.getBoundingClientRect(); return Math.abs(a.top - b.top) <= 4 ? b.left - a.right <= 4 : b.top - a.bottom <= 4; });
+    if (f.deed === 'control' && sibs.length >= 2 && sibs.length <= 6 && sibs.length === pressEl.parentElement.children.length && edge) { const on = pickedOf(win, sibs); if (on) { f.segment = sibs.length; f.segmentOn = on === pressEl; } }
+    // one of three or more controls side by side in one container, with none picked: a toolbar's buttons
+    // (drawn alike: a row that holds its filled primary beside them is a form's actions, not a toolbar)
+    if (f.deed === 'control' && !f.segment && pressEl.parentElement) {
+      const row = [...pressEl.parentElement.children].filter((x) => x.matches(PRESS) && !x.matches('a[href],[role="link"]')), fill = (x) => win.getComputedStyle(x).backgroundColor;
+      if (row.length >= 3 && row.every((x) => Math.abs(x.getBoundingClientRect().top - pressEl.getBoundingClientRect().top) <= 8)) { const on = pickedOf(win, row); if (on) f.picked = on === pressEl; else if (row.every((x) => fill(x) === fill(pressEl))) f.tools = row.length; }
+    }
   }
   const sf = !fieldEl && (pressEl || kind === 'text') ? surfaceOf(win, pressEl ?? el, ctx.comp?.root) : null;
-  if (sf) { f.surface = sf.pill ? 'pill' : f.deed ? (sf.strong ? 'strong' : sf.filled ? 'soft' : 'outline') : null; f.strong = sf.strong; f.roundEnds = sf.round; }
+  if (sf) { f.surface = sf.pill ? 'pill' : f.deed ? (sf.strong ? 'strong' : sf.filled ? 'soft' : 'outline') : null; f.strong = sf.strong; f.roundEnds = sf.round; if (sf.el.matches(':hover') || sf.el.matches(':focus-visible')) f.hovered = true; }
   // where it sits
   f.inNav = land('nav,[role="navigation"]'); f.inHeader = f.inHeader || land('header,[role="banner"]'); f.inFooter = land('footer,[role="contentinfo"]'); f.inAside = land('aside,[role="complementary"]');
   f.inTablist = land('[role="tablist"]');
@@ -518,10 +621,13 @@ export function componentFacts(win, root, copies = 1, ctx = {}) {
   const boxedOf = (e) => { const st = win.getComputedStyle(e), c = rgba(st.backgroundColor), behind = groundOf(win, e.parentElement); return (!!c && c[3] >= 0.08 && ratio(c, behind) > 1.04) || (parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none') || st.boxShadow !== 'none'; };
   const textLeaves = leaves.filter((e) => !e.matches(MEDIA) && !e.matches(FIELD) && textOf(e));
   const loud = (e) => { const t = e.matches(PRESS) && !ownText(e) ? [...e.querySelectorAll('*')].find((x) => ownText(x)) ?? e : e, st = win.getComputedStyle(t); return (parseFloat(st.fontSize) || 16) * Math.sqrt((Number(st.fontWeight) || 400) / 400); };
-  const louds = textLeaves.map(loud), most = Math.max(0, ...louds); let title = textLeaves.length >= 2 && louds.filter((v) => v >= most - 0.01).length === 1 && most > Math.min(...louds) * 1.05 ? textLeaves[louds.indexOf(most)] : null;
+  // the title is the loudest words that can be a title: never a date, a time, a number or an ID, however loud (a date
+  // set larger than its title is still the date: hierarchy.js counts it as the wrong way round, not as the title)
+  const louds = textLeaves.map(loud), can = textLeaves.map((e) => { const t = textOf(e); return !isDate(t) && !isTime(t) && !isNumber(t) && !/^[A-Z]{2,6}-\d{1,6}$/.test(t.trim()); });
+  const most = Math.max(0, ...louds.filter((_, k) => can[k])); let title = textLeaves.length >= 2 && louds.filter((v, k) => can[k] && v >= most - 0.01).length === 1 && most > Math.min(...louds) * 1.05 ? textLeaves[louds.findIndex((v, k) => can[k] && v >= most - 0.01)] : null;
   if (!title && textLeaves.length === 1 && leaves.length >= 2) title = textLeaves[0];
   // a group of rows (a status group of issues) has a title in each row: the loudest words, when few of its words are
-  const tops = textLeaves.filter((e, k) => louds[k] >= most - 0.01), titles = new Set(title ? [title] : tops.length >= 2 && tops.length * 2 <= textLeaves.length && most > Math.min(...louds) * 1.05 ? tops : []);
+  const tops = textLeaves.filter((e, k) => can[k] && louds[k] >= most - 0.01), titles = new Set(title ? [title] : tops.length >= 2 && tops.length * 2 <= textLeaves.length && most > Math.min(...louds) * 1.05 ? tops : []);
   const figure = textLeaves.find((e) => isNumber(textOf(e)) && loud(e) >= (ctx.body ?? 16) * 1.25) ?? null;
   let boxed = boxedOf(root); if (!boxed) { let b = root; for (let k = 0; k < 3; k++) { const c = [...b.children].filter((x) => x.getBoundingClientRect().height > 0); if (c.length !== 1) break; b = c[0]; if (boxedOf(b) && b.getBoundingClientRect().width >= r.width * 0.9) { boxed = true; break; } } }
   const comp = { root, copies, title, titles, figure, boxed };
@@ -539,12 +645,18 @@ export function componentFacts(win, root, copies = 1, ctx = {}) {
     row: parts.length >= 2 && parts.every((p) => Math.abs(p.el.getBoundingClientRect().top - parts[0].el.getBoundingClientRect().top) < 12),
     centred: s.textAlign === 'center' || (/flex|grid/.test(s.display) && /center/.test(`${s.alignItems} ${s.justifyItems}`)), words: txt.slice(0, 200),
     buttons: parts.filter((p) => /button|Chip/.test(p.name)).length,
+    groupHeader: headsRows(win, root),
+    // a disclosure: it opens with its first control (details and summary, or a button that says it expands)
+    accordion: root.matches('details') || (!!root.querySelector(':scope > summary, :scope > * > summary') && !root.querySelector('details details')) || (!!root.querySelector('[aria-expanded]') && root.querySelectorAll('[aria-expanded]').length === 1 && !root.closest('nav,header,[role="navigation"],[role="banner"]') && leaves.length <= 6 && root.querySelector('[aria-expanded]') === root.querySelector(PRESS)), grouped: !!root.firstElementChild && headsRows(win, root.firstElementChild),
+    // its own fill stands out at 3:1 from what is behind it (WCAG 1.4.11), as a primary button's does
+    strong: (() => { const c = rgba(s.backgroundColor), behind = groundOf(win, root.parentElement); return !!c && c[3] >= 0.5 && (ratio(c, behind) >= 3 || chroma(c) > 0.35); })(),
+    figRow: (() => { const f = parts.filter((p) => p.name === 'Figure'); return f.length >= 2 && f.every((p) => Math.abs(p.el.getBoundingClientRect().top - f[0].el.getBoundingClientRect().top) < 12); })(),
   };
 }
 
 // The nearest element round `el` drawn more than once from the same line, or the nearest box of parts: what a
 // person points at when they point at a card's figure. Used when no other reading (layouts.js) found one.
-function nearestComponent(win, el, self = false) {
+export function nearestComponent(win, el, self = false) {
   const key = (e) => e.getAttribute('data-plumb-source') ?? `${e.localName}.${[...e.classList].filter((c) => !/active|current|selected|hover|focus/.test(c)).sort().join('.')}`;
   for (let e = self ? el : el.parentElement, k = 0; e && e !== win.document.body && k < 8; e = e.parentElement, k++) {
     const r = e.getBoundingClientRect(); if (r.height > win.innerHeight * 1.4 || r.width > win.innerWidth * 0.98) break;
@@ -572,7 +684,12 @@ const titleOf = (win, root, ctx) => { const c = componentFacts(win, root, 1, ctx
  */
 export function explain(win, el, ctx = {}, comp = null) {
   el = el?.nodeType === 1 ? el : el?.parentElement; if (!el) return null;
-  const found = comp ?? nearestComponent(win, el, !isLeaf(el));
+  let found = comp ?? nearestComponent(win, el, !isLeaf(el));
+  // a group's heading or its count belongs to its header row, not to the whole group (the owner's open gap: "In
+  // progress" was called a label in a list row); the copies are the groups, when the row opens each
+  const row = isLeaf(el) ? headerRowOf(win, el) : null;
+  if (row && found?.root && found.root !== row && found.root.contains(row)) found = { root: row, copies: found.root.firstElementChild === row ? found.copies ?? 1 : 1 };
+  else if (row && !found?.root) found = { root: row, copies: 1 };
   let C = null;
   if (found?.root) { const cf = componentFacts(win, found.root, found.copies ?? 1, ctx); C = { ...componentName(cf, ctx), copies: found.copies ?? 1, root: found.root, facts: cf }; }
   // the part: the leaf under the pointer, named in its component
