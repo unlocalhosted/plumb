@@ -10297,6 +10297,26 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   question after an edit waits for that edit's build instead of getting a wrong answer at once.
 - **Media hooks:** none; the before/after is Blueprint's count after an undo, 0 then 150.
 
+### 236. The two flaky tests had one cause: a page read before the page said what it uses (2026-12-02)
+
+- **The itch:** two tests failed now and then in the 0.9.0 runs and were left in the backlog as flaky: the type
+  proposal sometimes had nothing to write, and a caps label in the verdict test sometimes showed one mark instead of
+  two.
+- **How we found it:** the type-roles file failed every time when run whole and passed when its second test ran
+  alone, so something from the first test's timing mattered. The proposal had every role right but no classes on
+  any place. Asking the server about the page title directly came back `cached`, with no declarations, at revision
+  0; a trace of the cache showed that answer was made while the server's working set held 0 files.
+- **The system behind it:** since 2026-12-01 a page-first server reads only the files a question names, growing its
+  working set before it answers. `places` and `site` named their files; `page` (what the overlay asks about every
+  element it reads) and `system` with a page's census named none. When one came before the page's own "focus"
+  message, it was judged on an empty set, and the empty answers were cached against the file's content, so they
+  stayed until the file changed. The verdict label's size mark comes from that same answer, which is why it went
+  missing too.
+- **The fix and the proof:** `page`, and `system` with a census, now name the files their stamps point at, as
+  `places` does. The type-roles file went from 0 of 3 whole runs to 4 of 4; the verdict file from 2 of 5 to 5 of 5
+  (same clone, the fix taken out and put back). On vm-agent the 14 files around both fixes pass, 50 tests.
+- **Media hooks:** none.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12515,6 +12535,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A page's first reads are judged on its files, never on an empty set: a label keeps its off-scale size mark, and the
+  type proposal always has its swaps. [Entry 236](#236-the-two-flaky-tests-had-one-cause-a-page-read-before-the-page-said-what-it-uses-2026-12-02)
 - Press G in the live view and point at a card: three layouts built from the page's own columns, steps and type,
   judged on every copy, played in place, written on W. `plumber shape --site --write` tidies every route of an app in
   one change, writes only what it is sure of, lists the rest with reasons, and makes a before/after proof page; one

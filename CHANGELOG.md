@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Blueprint shows the page's problems after an edit and its undo.** With Blueprint open, editing a file and putting
+  it back left the page with no problems shown, where it had 150.
+- **A page's first reads are never judged on nothing.** On a page that asked about its elements before telling
+  Plumber which files it uses, the answers were empty and stayed empty until the file changed: a label lost its
+  off-scale size mark, and the type proposal had nothing to write.
+
 ## 0.9.0 · 2026-12-02
 
 - **Every state of a component, on your page.** Hold Alt over a component and a row of its states sits beside it:
