@@ -220,7 +220,8 @@ test('W writes class swaps into the files that draw what changed, the page then 
     assert.doesNotMatch(now.join('\n'), /style=/, `${f}: no style attribute is written`);
   }
   // once the dev server's update has landed, the preview is taken off and the page draws what it showed, from its code
-  await page.waitForFunction(() => [document.querySelector('h1'), document.querySelector('.grid'), ...document.querySelector('.grid').children].every((e) => e && !e.getAttribute('style')), null, { timeout: 20000 });
+  // (the grid is gone for a moment while the update lands: not yet, rather than an error)
+  await page.waitForFunction(() => [document.querySelector('h1'), document.querySelector('.grid'), ...(document.querySelector('.grid')?.children ?? [])].every((e) => e && !e.getAttribute('style')), null, { timeout: 20000 });
   await page.waitForTimeout(400);
   const written = await drawnNow(page);
   const near = (a, b, at) => assert.ok(Math.abs(a - b) <= 0.5, `${at}: drawn ${a}, previewed ${b}`);
