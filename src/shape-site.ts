@@ -147,7 +147,7 @@ const INHERITED = new Set(['font-family', 'font-size', 'font-weight', 'font-styl
 
 /** What a route's reading keeps of the page's survey: what the site's numbers and pooled sheet need. */
 interface Survey { address: string; things?: number; roles?: { list?: Role[] }; recipe?: unknown; spacing?: unknown; shadows?: unknown; motion?: unknown; folds?: unknown }
-interface Role { name: string; kind: string; pieces: number; looks: { look: string; pieces: number; style?: boolean }[] }
+interface Role { name: string; kind: string; pieces: number; size?: number; looks: { look: string; pieces: number; style?: boolean }[] }
 
 /** How sure a fold is (overlay/src/shape/roles.js, `odds`): the log odds in bits that the look it leaves was meant to be
  *  the one it takes, the chance that says, and the signals for and against it in words. */
@@ -497,9 +497,10 @@ export function hurtsReading(routes: RouteRead[]): ShapeWritePlan['skipped'] {
 }
 
 /** A fold proposed and not written, because it is not sure enough: where, what it would change, and why not. */
-export interface Proposed { route: string; fold: string; piece: string; change: string; odds: FoldOdds | null; why: string }
+export interface Proposed { route: string; fold: string; piece: string; change: string; odds: FoldOdds | null; why: string; /** the style it would take, as a designer names that role (names.js) */ into?: string }
 
 const rolesUrl = new URL('../overlay/src/shape/roles.js', import.meta.url).href;
+const namesUrl = new URL('../overlay/src/shape/names.js', import.meta.url).href;
 /** Odds in bits, said as a person says them: "2 to 1", "even". */
 const oddsWords = (bits: number) => { const r = 2 ** bits; return r >= 1.05 ? `${r >= 10 ? Math.round(r) : Math.round(r * 10) / 10} to 1` : r > 0.95 ? 'even odds' : `1 to ${Math.round((1 / r) * 10) / 10}`; };
 
@@ -511,12 +512,16 @@ const oddsWords = (bits: number) => { const r = 2 ** bits; return r >= 1.05 ? `$
  */
 async function gate(routes: RouteRead[]): Promise<{ keep: Set<FoldCode>; proposed: Proposed[]; bar: number }> {
   const { SURE } = await import(rolesUrl) as { SURE: number };
+  const { roleName } = await import(namesUrl) as { roleName: (role: unknown, body: number) => { name: string } };
   const keep = new Set<FoldCode>(), proposed: Proposed[] = [], many = routes.length > 1;
   for (const r of routes) r.reading.folds.forEach((f, k) => {
+    // the role it would take, said as a designer says it: "Label", not "Text smaller than body"
+    const list = r.survey.roles?.list ?? [], body = list.find(x => /^(Body|Main text)$/.test(x.name))?.size ?? 16, role = list.find(x => x.name === f.into);
     const o = r.odds[k] ?? null;
     if (o && o.bits >= SURE && !o.against.length) { keep.add(f); return; }
     const first = f.pieces[0], seen = new Set<string>(), change = (first?.changes ?? []).flatMap(c => { const t = `${c.property} ${c.from} → ${c.to ?? '?'}`; if (seen.has(t) || c.from === c.to) return []; seen.add(t); return [t]; }).join(', ');
     proposed.push({ route: r.path, fold: foldName(f, r.reading, many), piece: first ? `<${first.tag}> "${first.text}"${f.pieces.length > 1 ? ` and ${f.pieces.length - 1} more` : ''}` : f.on, change, odds: o,
+      ...(role ? { into: roleName(role, body).name } : {}),
       why: !o ? 'How sure it is was not read.' : o.against.length ? `${o.against.join('; ').replace(/^./, c => c.toUpperCase())}.` : `About ${oddsWords(o.bits)} that it was meant to be the look it takes; a write needs ${oddsWords(SURE)}.` });
   });
   return { keep, proposed, bar: SURE };
@@ -565,7 +570,7 @@ function describeSite(plan: ShapeWritePlan & { proposed?: Proposed[] }): string 
   const groups = new Map<string, number>();
   for (const s of plan.skipped) { const k = reasonOf(s.reason); groups.set(k, (groups.get(k) ?? 0) + 1); }
   const skipped = plan.skipped.length ? `\nNot written (${plan.skipped.length}), by reason (each piece and its reason is on the proof page):\n${[...groups].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`).join('\n')}\n` : '';
-  const proposed = plan.proposed?.length ? `\nProposed, not written: not sure enough (${plan.proposed.length}):\n${plan.proposed.map(p => `  ${p.route}  ${p.piece}: ${p.change}\n      ${p.why}`).join('\n')}\n` : '';
+  const proposed = plan.proposed?.length ? `\nProposed, not written: not sure enough (${plan.proposed.length}):\n${plan.proposed.map(p => `  ${p.route}  ${p.piece}${p.into ? `, as a ${p.into.toLowerCase()}` : ''}: ${p.change}\n      ${p.why}`).join('\n')}\n` : '';
   return `${head}${skipped}${proposed}`;
 }
 
@@ -818,7 +823,7 @@ function proposedHtml(list: Proposed[], many: boolean): string {
     const doubt = !!p.odds?.against.length, say = p.odds ? [...p.odds.for, ...p.odds.against.map(a => `against: ${a}`)].join('\n') : '';
     const sure = `<span class="n ${doubt || !p.odds ? 'coral' : 'butter'}" data-say="${esc(say)}" tabindex="0">${doubt ? 'doubt' : p.odds ? `${Math.round(p.odds.sure * 100)}%` : '?'}</span>`;
     const change = p.change.split(', ').map(c => { const m = /^(\S+) (.*?) → (.*)$/.exec(c); return m ? `<span class="in">${esc(m[1]!)}</span><span class="was">${esc(m[2]!)}</span><span class="to">→</span><span class="now">${esc(m[3]!)}</span>` : `<span>${esc(c)}</span>`; }).join(' ');
-    return `<li>${sure}<div><code class="ch">${p.change ? change : esc(p.fold)}</code><span class="piece">${esc(p.piece)}${many ? ` on ${esc(shown(p.route))}` : ''}</span><span class="piece why">${esc(p.why)}</span></div></li>`;
+    return `<li>${sure}<div><code class="ch">${p.change ? change : esc(p.fold)}</code><span class="piece">${esc(p.piece)}${p.into ? `, as a ${esc(p.into.toLowerCase())}` : ''}${many ? ` on ${esc(shown(p.route))}` : ''}</span><span class="piece why">${esc(p.why)}</span></div></li>`;
   }).join('');
   return `<h2>Proposed, not written: not sure enough</h2><p class="how">The reading proposes these and the write leaves them alone: the signals are too weak, or one of them points the other way. The badge says how likely it is that the look was meant to be the one it would take, or “doubt” where a signal disagrees. Hover it for the signals.</p><ul class="edits proposed">${items}</ul>`;
 }

@@ -25,6 +25,7 @@ import { folds, contrast, sameColour } from './roles.js';
 import { scale } from './chance.js';
 import { boxOf } from './seen.js';
 import { regularOf, kindsOf, across as acrossKinds, regularLines, siteLines } from './kinds.js';
+import { roleName } from './names.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
@@ -269,6 +270,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   delete data.shape;
   if (data.eye) data.eye.map = { width: data.eye.map.width, height: data.eye.map.height, cell: data.eye.map.cell, values: Array.from(data.eye.map.map, (v) => Math.round(v * 1000) / 1000) };
   data.address = address;
+  called(data);
   return data;
 }
 
@@ -745,7 +747,16 @@ function actionLines(e, name, cut) {
   return out;
 }
 
+// Each role gets a designer's name beside the engine's (names.js `roleName`): `called` { name, sure, because }. The
+// engine's own `name` stays as it is, for the tools that read it.
+export function called(data) {
+  const list = data?.roles?.list ?? [], body = list.find((r) => /^(Body|Main text)$/.test(r.name))?.size ?? 16;
+  for (const r of list) if (!r.called) r.called = roleName(r, body);
+  return data;
+}
+
 export function formatShape(data) {
+  called(data);
   if (!data.things) return `Nothing is drawn at ${data.address}: the page is empty, still loading, or behind a sign-in.${data.failed?.length ? ` While it loaded, ${data.failed.length === 1 ? 'a connection' : `${data.failed.length} connections`} failed (${data.failed.slice(0, 3).join(', ')}).` : ''}\n`;
   const narrow = data.narrow ?? null, kept = narrow?.kept ?? null;
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, list = (xs, unit = 'px') => xs.map(([v, n]) => `${v}${unit} (${n})`).join(', ') || 'none that chance could not have made';
@@ -801,7 +812,7 @@ export function formatShape(data) {
     out.push('ITS ROLES  (what each kind of text is for, from how it is drawn, what it does and what the markup calls it)');
     for (const r of R.list) {
       const more = r.looks.slice(1), box = r.kind === 'box' || r.kind === 'picture', shown = more.slice(0, 3).map((x) => `${box ? x.words : unlike(r.looks[0].look, x.look)} ×${x.pieces}`).join('; ');
-      out.push(`  ${r.name.padEnd(24)} ${box ? r.drawn : drawn(r)}, ${r.kind === 'picture' ? many(r.pieces, 'picture', 'pictures') : many(r.pieces, box ? 'box' : 'piece', box ? 'boxes' : 'pieces')}${more.length ? `. Also drawn ${many(more.length, 'other way', 'other ways')}: ${shown}${more.length > 3 ? `; and ${more.length - 3} more` : ''}` : ''}.`);
+      out.push(`  ${(r.called?.name ?? r.name).padEnd(18)} ${`(${r.name.toLowerCase()})`.padEnd(26)} ${box ? r.drawn : drawn(r)}, ${r.kind === 'picture' ? many(r.pieces, 'picture', 'pictures') : many(r.pieces, box ? 'box' : 'piece', box ? 'boxes' : 'pieces')}${more.length ? `. Also drawn ${many(more.length, 'other way', 'other ways')}: ${shown}${more.length > 3 ? `; and ${more.length - 3} more` : ''}` : ''}.`);
     }
     if (R.order.pairs) {
       out.push(R.order.wrong ? `  Headings against their levels: ${R.order.wrong} of ${R.order.pairs} pairs at two levels are drawn the wrong way round, the one the markup ranks higher drawn smaller.` : `  Headings against their levels: all ${R.order.pairs} pairs at two levels are drawn the right way round.`);

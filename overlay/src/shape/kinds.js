@@ -35,6 +35,7 @@
 
 import { shared, near, shorter, adds, alike, jnd, tails, aligned, SAME, HALF, WORTH, bits } from './chance.js';
 import { shapeOf, record, compare, axisOf, copies as findCopies, seenAs, sameLook, apart, room as roomOf } from './copies.js';
+import { isNumber, isDelta, isPrice, isDate } from './names.js';
 
 const kids = (n) => n.children ?? [];
 const structural = (n) => n.type !== 'unit' && n.type !== 'box';
@@ -349,8 +350,13 @@ export function partName(rec, path, names) {
   const p = rec.parts.find((q) => q.path === path); if (!p) return 'part';
   const texts = rec.parts.filter((q) => q.kind === 'text');
   if (p.kind === 'text') {
+    // what its words are, as a designer reads them (names.js): a figure, a change, a price, a date
+    const said = names.words(p.node?.unit) ?? '';
     const top = texts.reduce((a, q) => (sizeOf(q.look) > sizeOf(a.look) ? q : a), texts[0]);
-    if (texts.length > 1 && p === top && sizeOf(p.look) > Math.min(...texts.map((q) => sizeOf(q.look)))) return 'title';
+    if (texts.length > 1 && p === top && sizeOf(p.look) > Math.min(...texts.map((q) => sizeOf(q.look)))) return isNumber(said) ? 'figure' : 'title';
+    if (isDelta(said) && said.split(/\s+/).length <= 6) return 'delta';
+    if (isPrice(said)) return 'price';
+    if (isDate(said)) return 'date';
     if (texts.length === 1) return 'text';
     const n = (names.words(p.node?.unit) ?? '').split(/\s+/).filter(Boolean).length;
     return n <= 3 ? 'label' : 'text';

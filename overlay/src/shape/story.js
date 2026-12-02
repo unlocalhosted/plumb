@@ -77,6 +77,15 @@ import { jnds, rgb, oklab, GREY_C } from './roles.js';
 import { within } from './pull.js';
 import { tell } from './busy.js';
 import { together } from './mend.js';
+import { roleName, plural } from './names.js';
+
+// A role said as a designer says it (names.js `roleName`): "labels", not "text smaller than body"
+const calledBy = new WeakMap();
+const called = (d, role) => {
+  let m = calledBy.get(d);
+  if (!m) { const list = d?.roles?.list ?? [], body = list.find((r) => /^(Body|Main text)$/.test(r.name))?.size ?? 16; m = new Map(list.map((r) => [r.name, r.called?.name ?? roleName(r, body).name])); calledBy.set(d, m); }
+  return m.get(role) ?? role;
+};
 
 const TEN = 2 * WORTH; // Jeffreys' "strong": odds of ten to one, 3.32 bits (chance.js)
 const RATIO = 1.5; // the pure distance law: past this ratio the farther grouping is almost never seen (seen.js, section 13)
@@ -151,7 +160,7 @@ export function cues(d) {
     const k = l.pieces, w = apart.map((j) => ways(j, p[j], q[j])), each = w.reduce((s, [a, b]) => s + Math.min(a, b), 0), saved = w.reduce((s, [a, b]) => s + (b - a), 0);
     const at = where(l.text); if (!at) continue;
     const changes = f.changes.filter((c) => c.property !== 'font-size' || apart.includes(1));
-    out.push({ kind: 'style', what: l.text, at, adds: round(k * each), evidence: round(saved), says: `${k > 1 ? `${k} pieces drawn ` : 'drawn '}${apart.length === 1 ? 'one part' : `${apart.length} parts`} off the look ${to.pieces} other pieces of ${f.into.toLowerCase()} have (${changes.map((c) => `${c.property} ${c.from} against ${c.to}`).join(', ')})`,
+    out.push({ kind: 'style', what: l.text, at, adds: round(k * each), evidence: round(saved), says: `${k > 1 ? `${k} pieces drawn ` : 'drawn '}${apart.length === 1 ? 'one part' : `${apart.length} parts`} off the look ${to.pieces} other ${plural(called(d, f.into))} have (${changes.map((c) => `${c.property} ${c.from} against ${c.to}`).join(', ')})`,
       fix: `${changes.map((c) => `${c.property} ${c.from} → ${c.to}`).join(', ')} on ${f.on}` });
   }
   // a group the eye makes that the code does not
@@ -323,7 +332,8 @@ export function drift(d, where = () => null) {
       all.push(...folds); continue;
     }
     const role = key, n = new Set(rows.filter((r) => r.role === role).map((r) => r.parts.join('|'))).size;
-    families.push({ name: role, kind: 'text', label: `${role} is drawn ${n} ways`, folds, said: `${role} is drawn ${n} ways; ${folds.length} of them ${folds.length === 1 ? 'is' : 'are'} one or two pieces a step off one of its styles` });
+    const say = called(d, role), many = plural(say), Many = `${many[0].toUpperCase()}${many.slice(1)}`, one = many === say.toLowerCase();
+    families.push({ name: role, kind: 'text', label: `${Many} ${one ? 'is' : 'are'} drawn ${n} ways`, folds, said: `${Many} ${one ? 'is' : 'are'} drawn ${n} ways; ${folds.length} of them ${folds.length === 1 ? 'is' : 'are'} one or two pieces a step off one of its styles` });
     all.push(...folds);
   }
   // each family's saving alone, and all of them together

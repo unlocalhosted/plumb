@@ -40,6 +40,7 @@ import { Scope } from '../scope.js';
 import { BEAT, SPRING } from '../motion-beats.js';
 import { declaredBy, drawn as drawnRecords } from './code.js';
 import { snapshot, putBack } from './layouts.js';
+import * as NAMES from './names.js';
 
 /** @machine */
 export const SHAPE_EDIT = {
@@ -210,23 +211,15 @@ export function levelsAt(win, target, host = null) {
   }
   return out;
 }
-function nameOf(win, el, roleOf) {
-  const s = win.getComputedStyle(el), r = el.getBoundingClientRect();
-  if (ownText(el) && !(drawnBox(win, el, s) && /^(a|button)$/.test(el.localName))) return roleOf.get(el)?.role ?? 'Text';
-  if (/^(a|button)$/.test(el.localName) || el.getAttribute('role') === 'button') return drawnBox(win, el, s) ? 'Button' : 'Link';
-  if (LANDMARK[el.localName]) return LANDMARK[el.localName];
-  if (el.querySelector(':scope > input, :scope > textarea, :scope > select')) return 'Field';
-  // a box that is all picture (a frame round a video, a cover image) is the picture
-  { const m = el.querySelector('img, video, canvas, picture'); if (m && !words(el)) { const q = m.getBoundingClientRect(); if (q.width * q.height >= 0.8 * r.width * r.height) return 'Picture'; } }
-  if (el.localName === 'li') return 'Item';
-  if (/^(ul|ol)$/.test(el.localName)) return 'List';
-  if (r.width >= win.innerWidth * 0.55 && r.height >= win.innerHeight * 0.3 && !drawnBox(win, el, s)) return 'Section';
-  if (drawnBox(win, el, s)) return r.width >= win.innerWidth * 0.55 ? 'Panel' : 'Card';
-  if (/grid/.test(s.display)) return 'Grid';
-  if (/flex/.test(s.display)) return /column/.test(s.flexDirection) ? 'Column' : 'Row';
-  return 'Box';
+// What a designer calls a part (names.js): a piece of text, a picture or a control by what it is and does, a box of
+// parts by the component it is (Stat card, List row, Sidebar). `copies`: how many the page draws alike.
+const named = new WeakMap();
+function nameOf(win, el, roleOf, copies = 1) {
+  let got = named.get(roleOf);
+  if (!got || got.size !== roleOf.size) { const xs = [...roleOf.values()]; got = { size: roleOf.size, ctx: { body: xs.find((x) => /^(Body|Main text)$/.test(x.role))?.size ?? 16, largest: Math.max(0, ...xs.map((x) => x.size ?? 0)) } }; named.set(roleOf, got); }
+  try { return NAMES.partAt(win, el, { ...got.ctx, copies }).name; } catch { return 'Box'; }
 }
-const plural = (name, n) => (n === 1 ? name.toLowerCase() : /x$/.test(name) ? `${name.toLowerCase()}es` : /^Heading|^Text|^Body|^Main/.test(name) ? `pieces of ${name.toLowerCase()}` : `${name.toLowerCase()}s`);
+const plural = (name, n) => (n === 1 ? name.toLowerCase() : NAMES.plural(name));
 
 // Everything the same line of code draws (its stamp), on screen; with no stamps, its alike siblings. A line inside a
 // component used all over the page (a Link's <a>) draws every link on it: its copies are only the ones called from the
@@ -451,7 +444,7 @@ class EditMode {
     if (!this.#send('pick')) return;
     this.#fresh();
     const copies = copiesOf(this.#win, el, this.#calls());
-    this.#sel = { el, copies, name: nameOf(this.#win, el, this.#roleOf) };
+    this.#sel = { el, copies, name: nameOf(this.#win, el, this.#roleOf, copies.length) };
     this.#pointed = null; this.#hoverUp = 0;
     this.#paintHover();
     this.#enter();
@@ -482,7 +475,7 @@ class EditMode {
     const el = this.#pointed; if (!el || (this.#sel && el === this.#sel.el)) return;
     const b = this.#box(el); this.#mk('ed-hover', { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
     // its name, and how many the page draws from the same line, above it: one pill, beside the part, not on it
-    const n = copiesOf(this.#win, el, this.#calls()).length, name = nameOf(this.#win, el, this.#roleOf);
+    const n = copiesOf(this.#win, el, this.#calls()).length, name = nameOf(this.#win, el, this.#roleOf, n);
     this.#pill(`${name}${n > 1 ? ` · ${n} alike` : ''}`, b, 'hov');
   }
 

@@ -32,7 +32,10 @@
  *  text, N a phone's width, Esc closes. In tidy and fix first, W writes the tidy into the code (the command lends
  *  `__plumberWrite`); once written, U takes it back. A miss that is off the
  *  screen is gone to first.
- *  Pointing at any piece of text shows the role it plays (Heading 2, Body, Link) and outlines the pieces drawn alike.
+ *  Pointing at any piece of text shows what a designer calls it (Section heading, Body text, Nav link) and outlines the
+ *  pieces drawn alike. Holding Shift over any part says in the bar its name, the component it is in, how many the page
+ *  draws alike and the component's parts ("Figure, in a Stat card · 4 alike · Label, Figure, Delta"); the bar's hover
+ *  says why (names.js).
  *
  * What is drawn: the page's lines in the instrument hue with the halo every plumber line has; a line more things
  * keep is stronger; a middle line is dashed. The lit miss: its own edge in coral beside the line it misses, or a
@@ -43,6 +46,8 @@
 import { survey } from './survey.js';
 import { slip } from './chance.js';
 import { folds } from './roles.js';
+// what a designer calls each part and component (names.js): said on every pill, in the legend and, with Shift held, in the bar
+import * as NAMES from './names.js';
 // What to fix first (story.js) is loaded when a view is made, by either door: `shapeView` (plumber shape --live) or
 // `shapeViewWith` (the installed overlay, which serves story.js and pull.js beside the view, src/hosts/client.ts).
 let STORY = null, storyLoad = null;
@@ -212,6 +217,8 @@ const CSS = `
   .done { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1.5px var(--pl-mint), 0 0 0 2.5px var(--pl-halo); }
   /* the layouts: the component in hand outlined in the instrument's hue, its copies quietly */
   .pick { position: absolute; box-sizing: border-box; border-radius: 6px; box-shadow: 0 0 0 1.5px var(--pl-instrument), 0 0 0 2.5px var(--pl-halo); transition: opacity ${BEAT.out}ms; }
+  .named { position: absolute; box-sizing: border-box; border-radius: 4px; pointer-events: none; box-shadow: 0 0 0 1.5px var(--pl-instrument), 0 0 0 2.5px var(--pl-halo); }
+  .named.copy { box-shadow: 0 0 0 1px color-mix(in oklab, var(--pl-instrument) 55%, transparent); }
   .pick.copy { box-shadow: 0 0 0 1px color-mix(in oklab, var(--pl-instrument) 55%, transparent); }
   .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.role)) { display: none; }
   .fold, .left, .stop, .act, .done, .pick { animation: come ${BEAT.in}ms ease-out both; }
@@ -254,6 +261,9 @@ class ShapeView {
   #roles = new Map(); // each piece of text's element → { role, size }, and each role → its elements
   #byRole = new Map(); #pointed = null;
   #last = null; // the last reading
+  #names = {};  // what naming a part needs from the last reading: the body's size, the engine's flags (names.js contextOf)
+  #over = null; // the element the pointer was last over, named when Shift is pressed without moving
+  #explained = null; // the element the bar is naming while Shift is held, so a still pointer is not named again
   #hud = null;  // the words at the foot of the window, above the marks
   #one = null;  // the one bar: { el, head, dot, open, modes: Map(id → button), close }
   #spaceOf = new Map(); // in the spaces view: each element off the step → its property and value
@@ -308,6 +318,7 @@ class ShapeView {
     this.#code = new Map((reading.folds ?? []).flatMap((f) => (f.els ?? []).map((el) => [el, f.changes])));
     if (this.#phase !== 'narrowing' && this.#phase !== 'narrow') { this.#sizes = new Map((reading.roles?.list ?? []).map((r) => [r.name, r.size])); this.#texts = new Set((reading.shape?.texts ?? []).filter(Boolean)); }
     this.#last = reading;
+    try { this.#names = NAMES.contextOf(reading); } catch { this.#names = {}; }
     const host = doc.createElement('div'), root = host.attachShadow({ mode: 'open' });
     host.setAttribute('data-plumber-shape', '');
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
@@ -726,8 +737,12 @@ class ShapeView {
     for (const name of names) {
       const kind = kindOf.get(name) ?? 'text', hue = HUE[kind] ?? 'lilac', first = !seen.has(hue); seen.add(hue);
       for (const el of by.get(name).slice(0, 400)) { const b = this.#box(el); if (!b.w || !this.#shown(el)) continue; const e = doc.createElement('div'); e.className = first ? 'rl' : 'rl dash'; e.style.cssText = `left:${px(b.x - 2)};top:${px(b.y - 2)};width:${px(b.w + 4)};height:${px(b.h + 4)};--c:var(--pl-${hue})`; layer.append(e); }
-      const chip = doc.createElement('span'); chip.className = 'pl-pill'; chip.dataset.hue = hue; chip.textContent = `${name} · ${by.get(name).length}${first ? '' : ' · dashed'}`; legend.append(chip);
+      // the role said as a designer says it: the name most of its pieces get (names.js), the reason on hover
+      const said = new Map(); for (const el of by.get(name).slice(0, 24)) { const c = this.#called(el); const k = said.get(c.name) ?? said.set(c.name, { n: 0, because: c.because }).get(c.name); k.n++; }
+      const top = [...said].sort((a, b) => b[1].n - a[1].n).slice(0, 2);
+      const chip = doc.createElement('span'); chip.className = 'pl-pill'; chip.dataset.hue = hue; chip.textContent = `${top.map(([w]) => w).join(' / ') || name} · ${by.get(name).length}${first ? '' : ' · dashed'}`; chip.title = top[0]?.[1].because ?? ''; legend.append(chip);
     }
+    this.#note('Hold Shift over any part to name it, with the component it belongs to');
     this.#say(`${names.length} roles its text plays, each in the hue of what it is`, 'sky');
     this.#arm();
   }
@@ -883,9 +898,38 @@ class ShapeView {
     const code = this.#phase === 'tidied' && this.#code.get(hit.el);
     // in the faint view, a piece says its contrast and what its size needs
     const need = hit.size >= 24 || (hit.size >= 18.66 && hit.weight >= 700) ? 3 : 4.5, faint = this.#phase === 'faint' && hit.contrast != null;
-    pill.className = 'pl-pill role'; pill.dataset.hue = hit.spaces || (faint && hit.contrast < need && !hit.inactive) ? 'coral' : 'sky'; pill.textContent = hit.spaces ? hit.spaces : faint ? `${hit.contrast}:1 · needs ${need}:1${hit.inactive ? ' · switched off' : ''}` : code?.length ? code.map((c) => `${c.property}: ${c.to}${c.written?.selector ? ` (now ${c.written.selector})` : c.written?.inline ? ' (now on its style)' : ''}`).join(' · ') : `${hit.role} · ${Math.round(hit.size * 10) / 10}px${kin.length > 1 ? ` · ${kin.length} drawn alike` : ''}`;
+    pill.className = 'pl-pill role'; pill.dataset.hue = hit.spaces || (faint && hit.contrast < need && !hit.inactive) ? 'coral' : 'sky'; pill.textContent = hit.spaces ? hit.spaces : faint ? `${hit.contrast}:1 · needs ${need}:1${hit.inactive ? ' · switched off' : ''}` : code?.length ? code.map((c) => `${c.property}: ${c.to}${c.written?.selector ? ` (now ${c.written.selector})` : c.written?.inline ? ' (now on its style)' : ''}`).join(' · ') : `${this.#called(hit.el).name} · ${Math.round(hit.size * 10) / 10}px${kin.length > 1 ? ` · ${kin.length} drawn alike` : ''}`;
     pill.style.cssText = `${b.x + b.w + 10 + 160 <= wide ? `left:${px(b.x + b.w + 10)}` : `right:${px(wide - b.x + 10)}`};top:${px(b.y + Math.min(b.h, 24) / 2 - 10)};opacity:1`;
     layer.append(pill);
+  }
+
+  // what a designer calls an element (names.js), or the plain word when it cannot be read
+  #called(el) { try { return NAMES.partAt(this.#win, el, this.#names); } catch { return { name: 'Text', because: '' }; } }
+
+  // The page explains itself: the part under the pointer named in the bar, with its component, how many alike and the
+  // component's parts; why, on the bar's hover. The part is ringed and its component's copies outlined quietly.
+  #explain(el) {
+    if (!el || el.nodeType !== 1 || !this.#one || !this.#layer || ['picking', 'laying', 'laid', 'kept', 'editing'].includes(this.#phase)) return;
+    if (el === this.#host || this.#host?.contains(el) || el === this.#explained) return;
+    let comp = null, got = null;
+    try { const c = LAYOUTS?.componentAt(this.#win, el); if (c && c.root.contains(el)) comp = { root: c.copies.find((x) => x.root.contains(el))?.root ?? c.root, copies: c.copies.length, all: c.copies.map((x) => x.root) }; } catch { comp = null; }
+    try { got = NAMES.explain(this.#win, el, this.#names, comp); } catch { got = null; }
+    if (!got) return;
+    this.#explained = el;
+    const head = this.#one.head, doc = this.#win.document;
+    head.title = got.because; this.#one.dot.dataset.hue = 'sky';
+    head.replaceChildren(...got.line.split(' · ').map((p, k) => Object.assign(doc.createElement('span'), { textContent: k ? ` · ${p}` : p })));
+    this.#fit();
+    for (const e of [...this.#layer.querySelectorAll('.named')]) e.remove();
+    const ring = (target, quiet) => { const b = this.#box(target); if (!b.w) return; const e = doc.createElement('div'); e.className = quiet ? 'named copy' : 'named'; e.style.cssText = `left:${px(b.x - 3)};top:${px(b.y - 3)};width:${px(b.w + 6)};height:${px(b.h + 6)}`; this.#layer.append(e); };
+    for (const c of (comp?.all ?? (got.component ? [got.component.root] : [])).slice(0, 60)) ring(c, true);
+    ring(el, false);
+  }
+  #unexplain() {
+    if (!this.#explained) return;
+    this.#explained = null;
+    for (const e of [...(this.#layer?.querySelectorAll('.named') ?? [])]) e.remove();
+    this.#say(...this.#said);
   }
 
   // every miss in one order: the bits it adds times how likely it is a slip (section 21.23)
@@ -1010,6 +1054,8 @@ class ShapeView {
     scope.listen(this.#win, 'pointermove', (e) => {
       // in the layouts, pointing picks a component, not a piece of text; in edit, a part
       if (['picking', 'laying', 'laid', 'kept', 'editing'].includes(this.#phase)) return;
+      this.#over = e.target;
+      if (e.shiftKey) this.#explain(e.target); else if (this.#explained) this.#unexplain();
       // in the spaces view, an element that writes a space off the step says which, wherever it is pointed at
       if (this.#phase === 'spaced') { let s = e.target; while (s && s.nodeType === 1 && !this.#spaceOf.has(s)) s = s.parentElement; const said = s && this.#spaceOf.get(s); if ((said ? s : null) !== this.#pointed) this.#point(said ? { el: s, role: said, size: 0, look: null, spaces: said } : null); return; }
       let el = e.target; while (el && el.nodeType === 1 && !this.#roles.has(el)) el = el.parentElement;
@@ -1037,7 +1083,11 @@ class ShapeView {
       else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); this.first(); }
       else if ((e.key === 'w' || e.key === 'W') && ['tidied', 'first', 'laid', 'kept', 'editing'].includes(this.#phase)) { e.preventDefault(); this.write(); }
       else if ((e.key === 'u' || e.key === 'U') && this.#wrote?.id) { e.preventDefault(); this.undo(); }
+      else if (e.key === 'Shift' && !e.repeat) this.#explain(this.#over);
     }, true);
+    // Shift let go: the bar says again what it said
+    scope.listen(this.#win, 'keyup', (e) => { if (e.key === 'Shift') this.#unexplain(); }, true);
+    scope.onEnd(() => { for (const e of [...(this.#layer?.querySelectorAll('.named') ?? [])]) e.remove(); this.#explained = null; });
     if (this.#phase === 'editing') scope.listen(this.#win, 'keyup', (e) => { if (e.key === 'Alt') this.#ed?.key(e); }, true);
   }
 
@@ -1237,7 +1287,8 @@ class ShapeView {
     if (quiet) return;
     const b = this.#box(comp.copies[0]?.root ?? comp.root), pill = doc.createElement('span'), n = comp.copies.length, wide = doc.documentElement.scrollWidth;
     pill.className = 'pl-pill role pick-pill'; pill.dataset.hue = 'sky';
-    pill.textContent = `${n > 1 ? `${n} drawn alike` : 'Drawn once'} · ${comp.kind === 'media' ? 'a picture and its words' : comp.kind === 'row' ? 'a row' : 'a card'}`;
+    let C = null; try { C = NAMES.componentName(NAMES.componentFacts(this.#win, comp.copies[0]?.root ?? comp.root, n, this.#names), this.#names); } catch { C = null; }
+    pill.textContent = `${C?.name ?? (comp.kind === 'media' ? 'A picture and its words' : comp.kind === 'row' ? 'A row' : 'A card')} · ${n > 1 ? `${n} alike` : 'drawn once'}`;
     pill.style.cssText = `left:${px(Math.min(b.x, wide - 220))};top:${px(Math.max(0, b.y - 32))};opacity:1`;
     layer.append(pill);
   }
