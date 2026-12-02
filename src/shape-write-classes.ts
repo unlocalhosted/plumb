@@ -44,6 +44,9 @@ export interface ClassLeaf {
   site?: string; group?: string;
   /** passed in as a prop: where that place is among the places that draw the component, to be matched to the page */
   call?: CallSite;
+  /** the joiner it is an argument of (`cn(base, entry)`): the call, which argument it is, and whether the joiner
+   *  resolves two classes that set one thing by keeping the later (tailwind-merge) */
+  join?: { call: number; arg: number; merges: boolean };
 }
 /**
  * One place a component is drawn, said the way the page can say it of an element (overlay/src/shape/code.js, `calls`):
@@ -212,10 +215,10 @@ export async function traceClasses(file: string, text: string, offset: number, l
 
   // `bound`: a function's parameters while what it returns is followed, each as the argument written where it is
   // called (or its default); null when nothing is passed for it
-  interface Ctx { mod: Module; always: boolean; shared: boolean; where: string; seen: Set<string>; site?: { text: string; group: string; call?: CallSite }; bound?: Map<string, { node: AnyNode; ctx: Ctx } | null> }
+  interface Ctx { mod: Module; always: boolean; shared: boolean; where: string; seen: Set<string>; site?: { text: string; group: string; call?: CallSite }; bound?: Map<string, { node: AnyNode; ctx: Ctx } | null>; join?: ClassLeaf['join'] }
   const leaf = (ctx: Ctx, start: number, end: number, quasi: boolean, before = false, after = false) => {
     const t = ctx.mod.parsed.text.slice(start, end);
-    leaves.push({ file: ctx.mod.parsed.file, start, end, text: t, classes: wholeClasses(t, before, after), always: ctx.always, shared: ctx.shared, where: ctx.where, line: lineOf(ctx.mod.parsed, start), quasi, before, after, ...(ctx.site ? { site: ctx.site.text, group: ctx.site.group, ...(ctx.site.call ? { call: ctx.site.call } : {}) } : {}) });
+    leaves.push({ file: ctx.mod.parsed.file, start, end, text: t, classes: wholeClasses(t, before, after), always: ctx.always, shared: ctx.shared, where: ctx.where, line: lineOf(ctx.mod.parsed, start), quasi, before, after, ...(ctx.site ? { site: ctx.site.text, group: ctx.site.group, ...(ctx.site.call ? { call: ctx.site.call } : {}) } : {}), ...(ctx.join ? { join: ctx.join } : {}) });
   };
   const boundKey = (mod: Module, fn: AnyNode, name: string) => `${mod.parsed.file}:${fn.start}:${name}`;
   // a name, as the place it is read from sees it: the innermost function that declares it, else the module, else an import
@@ -347,7 +350,7 @@ export async function traceClasses(file: string, text: string, offset: number, l
       case 'CallExpression': {
         const callee = unwrap(node.callee as AnyNode), args = node.arguments as AnyNode[];
         const name = callee.type === 'MemberExpression' && !callee.computed ? nameOf(callee.property as AnyNode) : nameOf(callee);
-        if (HELPERS.has(name)) { for (const a of args) await walk(a, ctx); return; }
+        if (HELPERS.has(name)) { const merges = await mergesOf(ctx, name, callee); for (const [k, a] of args.entries()) await walk(a, { ...ctx, join: { call: node.start, arg: k, merges } }); return; }
         if (name === 'join' && callee.type === 'MemberExpression') { await walk(callee.object as AnyNode, ctx); return; }
         if (name === 'trim' && callee.type === 'MemberExpression') { await walk(callee.object as AnyNode, ctx); return; }
         // a recipe: buttonVariants({ variant, size }) where buttonVariants = cva(base, { variants })
@@ -370,6 +373,15 @@ export async function traceClasses(file: string, text: string, offset: number, l
       }
       default: open.push('an expression');
     }
+  };
+  // Whether a joiner keeps the later of two classes that set one thing: twMerge does; a cn or cx of the project does
+  // when its file uses tailwind-merge; clsx and classnames join and keep both
+  const mergesOf = async (ctx: Ctx, name: string, callee: AnyNode): Promise<boolean> => {
+    if (name === 'twMerge') return true;
+    if (callee.type !== 'Identifier') return false;
+    const b = await binding(ctx, name, callee.start);
+    if ('why' in b) { const imp = ctx.mod.imports.get(name); return imp?.from === 'tailwind-merge'; }
+    return /from\s+["']tailwind-merge["']|require\(\s*["']tailwind-merge["']\s*\)/.test(b.mod.parsed.text);
   };
   // A function's result: every value it returns, each drawn only when it is the one returned (unless there is one),
   // with its parameters read as the arguments of this call. What it works out any other way is said as open.

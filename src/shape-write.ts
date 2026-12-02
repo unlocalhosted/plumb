@@ -59,6 +59,9 @@ import type { Token } from './onboarding/ladder.js';
 export interface Written {
   selector?: string; sheet?: string; file?: string; value?: string; sets?: string[]; match?: string; cls?: string;
   at?: string | null; inline?: true;
+  /** where the rule stands among the page's rules, and its cascade layer: of two single-class rules in one layer that
+   *  set one property, the later one wins */
+  order?: number; layer?: string;
   /** set when the value is handed down: the tag of the element round it that sets it */
   from?: string;
   /** handed down: that element's place in the reading's `drawn`, the places of every element it hands the value to
@@ -71,6 +74,8 @@ export interface PieceChange {
   reach: number;
   /** the value the piece has without its own class for this property, measured on the page */
   without?: string;
+  /** a class the page draws that sets the value the piece takes, and nothing else; with its place among the rules */
+  alt?: { cls: string; order: number; layer?: string };
 }
 export interface FoldPiece {
   at: string | null; tag: string; text: string; line: number; others: number; changes: PieceChange[];
@@ -166,14 +171,17 @@ const real = (sets: readonly string[] = []) => sets.filter(p => !p.startsWith('-
 
 /** A value handed down from an element round the piece: that element, and what its class reaches, or why it is left. */
 type Handed = { tag: string; why: string } | { tag: string; n: number; from: string; reached: number[]; unseen: number; sets: string[]; keep: string[]; property: string };
-type Op = { kind: 'swap'; from: string; to: string[] } | { kind: 'add'; to: string[]; handed?: Handed } | { kind: 'remove'; from: string };
+// `wins`: of a swap, whether the class it takes wins over the class it replaces on the page (a later rule in the same
+// layer), so it can be written beside it where the class it replaces cannot be taken out. `over`: of an add, the class
+// it is written to win over
+type Op = { kind: 'swap'; from: string; to: string[]; wins?: boolean } | { kind: 'add'; to: string[]; handed?: Handed; over?: string } | { kind: 'remove'; from: string; alt?: string; wins?: boolean };
 // the properties a child takes from the element round it
 const INHERITED = /^(?:color|font-(?:size|weight|family|style)|line-height|letter-spacing|text-transform)$/;
 interface Value { kind: 'value'; file: string; selector: string; property: string; value: string }
 /** What one page asks of one element it draws, and the element as the page draws it. */
 interface Ask { ops: Op[]; fold: string; piece: string }
 interface El { k: number; n: number; at: string; classes: Set<string>; text: string; shows: boolean; calls?: Drawn['calls']; ask?: Ask }
-const opWords = (op: Op) => (op.kind === 'swap' ? `${op.from} → ${op.to.join(' ')}` : op.kind === 'add' ? `+ ${op.to.join(' ')}` : `- ${op.from}`);
+const opWords = (op: Op) => (op.kind === 'swap' ? `${op.from} → ${op.to.join(' ')}` : op.kind === 'add' ? `+ ${op.to.join(' ')}${op.over ? ` over ${op.over}` : ''}` : `- ${op.from}`);
 
 /**
  * The edits that write the folds of one reading or of several pages. Reads the files; writes nothing. With several
@@ -230,11 +238,15 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
             // the style it takes has no class for it, and the piece's own class is all that keeps it from that value:
             // the class goes (measured on the page: without it, the piece has the value the style has)
             const no = lost(w.cls, w.sets, []); if (no) { why = no; break; }
-            ops.push({ kind: 'remove', from: w.cls });
+            // (and the class the page draws for that value, which can go beside it where it cannot be taken out)
+            const alt = change.alt, wins = Boolean(alt && w.order !== undefined && (alt.layer ?? '') === (w.layer ?? '') && alt.order > w.order && w.match === w.selector);
+            ops.push({ kind: 'remove', from: w.cls, ...(alt ? { alt: alt.cls, wins } : {}) });
           } else if (w.cls) {
             const no = takes() ?? lost(w.cls, w.sets, real(m!.sets)); if (no) { why = no; break; }
+            // the class it takes wins over this one where both are single-class rules of one layer and it comes later
+            const wins = Boolean(m && m.order !== undefined && w.order !== undefined && (m.layer ?? '') === (w.layer ?? '') && m.order > w.order && m.match === m.selector && w.match === w.selector);
             const same = ops.find((o): o is Extract<Op, { kind: 'swap' }> => o.kind === 'swap' && o.from === w.cls);
-            if (same) { for (const t of target!) if (!same.to.includes(t)) same.to.push(t); } else ops.push({ kind: 'swap', from: w.cls, to: [...target!] });
+            if (same) { for (const t of target!) if (!same.to.includes(t)) same.to.push(t); same.wins = Boolean(same.wins && wins); } else ops.push({ kind: 'swap', from: w.cls, to: [...target!], wins });
           } else if (w.file && w.selector && w.match) {
             // a stylesheet rule: its value becomes the one the style it takes is written with
             const file = await inside(root, w.file);
@@ -364,7 +376,20 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
     if (found.length > 1 && found.every(l => l.group)) return { why: `${from} is passed in at ${found.length} places, and which of them drew this element cannot be told: its words are not written at any of them, and the page does not say which place it was drawn at (${found.map(l => l.where).join('; ')})` };
     if (found.length > 1 || found[0]!.classes.filter(c => c === from).length > 1) return { why: `${from} is written in ${found.length > 1 ? `${found.length} places that draw it (${found.map(l => l.where).join('; ')})` : `${found[0]!.where} twice`}` };
     const leaf = found[0]!, bad = users(leaf, e.at).filter(u => u !== e && !takes(u, op));
-    return bad.length ? { why: `${from} is written in ${leaf.where} (${rel(leaf.file)}:${leaf.line}), which also draws ${others(bad)}` } : { leaf, op };
+    if (!bad.length) return { leaf, op };
+    // A base shared by entries that fold differently (a badge's size in the base High, Medium and Low share, and only
+    // Low folds): the base is left, and the class it takes goes into the entry that draws only what folds, where it
+    // wins over the base's: later in the joiner that resolves conflicts (twMerge, a cn made with it), or later in the
+    // stylesheet, as the page measured it
+    const said = `${from} is written in ${leaf.where} (${rel(leaf.file)}:${leaf.line}), which also draws ${others(bad)}`;
+    const to = op.kind === 'swap' ? op.to : op.kind === 'remove' && op.alt ? [op.alt] : [];
+    if (!to.length) return { why: op.kind === 'remove' ? `${said}, and no class your page draws sets the value it takes, to put beside it` : said };
+    const entries = trace.leaves.filter(l => l !== leaf && !l.always && l.classes.length && !l.classes.includes(from) && uses(l, e.at, e)).map(l => ({ l, us: users(l, e.at) })).filter(x => x.us.every(u => u === e || takes(u, op)) && !x.us.some(u => bad.includes(u)));
+    if (!entries.length) return { why: said };
+    const merged = (l: ClassLeaf) => Boolean(l.join && leaf.join && l.join.call === leaf.join.call && l.join.merges && l.join.arg > leaf.join.arg);
+    const best = entries.sort((a, b) => b.us.length - a.us.length)[0]!;
+    if (!op.wins && !merged(best.l)) return { why: `${said}; ${to.join(' ')} would go into ${best.l.where} (${rel(best.l.file)}:${best.l.line}) beside it, but ${from} comes later in your stylesheet and would still win` };
+    return { leaf: best.l, op: { kind: 'add', to, over: from } };
   };
   // an element whose change cannot be written leaves the text it shares with others too: until nothing more is refused
   const steps = new Map<El, Step[]>();
@@ -631,7 +656,49 @@ async function inside(root: string, file: string): Promise<string | null> {
 
 // ── showing it, writing it, taking it back ──────────────────────────────────
 
-/** A unified diff of each file, then what was written and what was not, with why. */
+/** What was not written, said as a person can act on it: the kind of reason, in one short sentence. */
+export function reasonOf(reason: string): string {
+  const r = reason.replace(/^[^:\s]+:\d+: /, '');
+  if (/carries no stamp/.test(r)) return 'No stamp, so the line of code that draws it is not known';
+  if (/round it/.test(r) && /no stamp|holds too much/.test(r)) return 'The value comes from an element round it that cannot be followed';
+  if (/also draws|also hands/.test(r)) return 'The same code also draws something that does not change the same way';
+  if (/is passed in at \d+ places|which of them drew|none of the texts its classes can come from/.test(r)) return 'The class comes from one of several places, and which one drew it cannot be told';
+  if (/also sets/.test(r)) return 'Its class sets more than the change would touch';
+  if (/written whole or not at all/.test(r)) return 'The rest of its fold could not be written, and a fold is written whole or not at all';
+  if (/never makes words harder to read/.test(r)) return 'It would make its words harder to read on their ground';
+  if (/never trades a token/.test(r)) return 'It is drawn with a project token, and the style it would take is a hard-coded value or a Tailwind default';
+  if (/style attribute/.test(r)) return 'It is set in a style attribute';
+  if (/a rule and not a class|no class to give it|the browser’s own/.test(r)) return 'The style it would take has no class to give it';
+  if (/not a file of this project|whose file the page does not name|not in the project/.test(r)) return 'Its style is written outside the project';
+  if (/returns no class|an empty string/.test(r)) return 'Its class comes from code that gives it none here, and nothing else draws only it';
+  if (/worked out by an expression|not written as text|takes props spread|no className of its own/.test(r)) return 'Its class is worked out by code, not written as text';
+  if (/is not written in the code that draws it|comes from .* not written/.test(r)) return 'Its class is not written in the code that draws it';
+  if (/no piece drawn in the style/.test(r)) return 'No piece drawn in the style it takes was found';
+  if (/changed while it was read|has changed since|read the page again|is not the tag/.test(r)) return 'The code changed while the site was read';
+  if (/is written \d+ times|written in \d+ places|twice/.test(r)) return 'The class is written in more than one place';
+  if (/not written there as the page reads it|does not set .* itself/.test(r)) return 'The stylesheet rule is not written as the page reads it';
+  return short(r.split(/[:;(]/)[0]!.trim(), 90);
+}
+const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : s);
+
+/** What was not written, one group a kind of reason: how many pieces it held back, the pieces, and each piece's own
+ *  reason in full (for a hover, or --json). */
+export interface ReasonGroup { reason: string; n: number; pieces: string[]; details: string[] }
+export function groupReasons(skipped: readonly { piece: string; reason: string; fold?: string }[]): ReasonGroup[] {
+  const groups = new Map<string, ReasonGroup>();
+  for (const s of skipped) {
+    const k = reasonOf(s.reason), g = groups.get(k) ?? groups.set(k, { reason: k, n: 0, pieces: [], details: [] }).get(k)!;
+    g.n++;
+    if (!g.pieces.includes(s.piece)) g.pieces.push(s.piece);
+    g.details.push(`${s.piece}${s.fold ? `, ${s.fold}` : ''}: ${s.reason}`);
+  }
+  return [...groups.values()].sort((a, b) => b.n - a.n);
+}
+/** A group in one line: the count, the reason, and the first pieces it held back. */
+export const reasonLine = (g: ReasonGroup) => `${String(g.n).padStart(4)}  ${g.reason}: ${g.pieces.slice(0, 2).map(p => short(p, 40)).join(', ')}${g.pieces.length > 2 ? ` and ${g.pieces.length - 2} more` : ''}`;
+
+/** A unified diff of each file, then what was written and what was not: the reasons grouped, a line each, with the
+ *  pieces they held back counted (every piece and its reason in full: --json, or the proof page's hover). */
 export function describeShapeWrite(plan: ShapeWritePlan): string {
   const out: string[] = [];
   for (const f of plan.files) out.push(unified(f.file, f.before, f.after));
@@ -639,7 +706,7 @@ export function describeShapeWrite(plan: ShapeWritePlan): string {
   out.push(n ? `${n} ${n === 1 ? 'edit' : 'edits'} from ${plan.folds} ${plan.folds === 1 ? 'fold' : 'folds'}:` : `Nothing to write from ${plan.folds} ${plan.folds === 1 ? 'fold' : 'folds'}.`);
   for (const e of plan.edits) out.push(`  ${e.file}:${e.line}  ${e.piece}: ${e.change}`);
   if (plan.tokens) out.push(`  ${plan.tokens.file}: ${plan.tokens.added.filter(l => /^\s*--/.test(l)).length} role tokens, in :root`);
-  if (plan.skipped.length) { out.push('', `Not written (${plan.skipped.length}):`); for (const s of plan.skipped) out.push(`  ${s.piece}, ${s.fold}: ${s.reason}`); }
+  if (plan.skipped.length) { out.push('', `Not written (${plan.skipped.length}), by reason:`); for (const g of groupReasons(plan.skipped)) out.push(reasonLine(g)); }
   return `${out.join('\n')}\n`;
 }
 

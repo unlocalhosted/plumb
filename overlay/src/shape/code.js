@@ -79,26 +79,30 @@ export function declaredBy(win, el, property) {
   const side = { left: 'inline-start', right: 'inline-end', top: 'block-start', bottom: 'block-end' }, m = /^(margin|padding)-(left|right|top|bottom)$/.exec(property);
   const names = m ? [property, `${m[1]}-${side[m[2]]}`] : [property];
   const hits = (selector) => { try { return el.matches(selector); } catch { return false; } }; // a selector this browser cannot read
-  let best = null;
-  const take = (style, top, match, sheet, file) => {
+  let best = null, order = 0;
+  // `order`: where the rule stands among every rule on the page, and `layer` the cascade layer it is in, so two classes
+  // that set one property can be told apart by which one the browser lets win (src/shape-write.ts, an override)
+  const take = (style, top, match, sheet, file, layer) => {
     const name = names.find((n) => style.getPropertyValue(n)), cls = oneClass(top);
-    best = { selector: top.trim().slice(0, 120), sheet, ...(file ? { file } : {}), value: style.getPropertyValue(name).trim(), sets: [...style].slice(0, 24), match, ...(cls && el.classList.contains(cls) ? { cls } : {}), at: stampOf(el) };
+    best = { selector: top.trim().slice(0, 120), sheet, ...(file ? { file } : {}), value: style.getPropertyValue(name).trim(), sets: [...style].slice(0, 24), match, ...(cls && el.classList.contains(cls) ? { cls } : {}), at: stampOf(el), order, ...(layer ? { layer } : {}) };
   };
   // A rule may hold others inside it (CSS nesting: Tailwind 4 writes `md:text-sm` as `.md\:text-sm { @media … { … } }`
   // and `hover:` as `&:hover`). What is inside applies to the enclosing selector, so it is matched as that.
-  const walk = (rules, sheet, file, outer = null, top = null) => {
+  const walk = (rules, sheet, file, outer = null, top = null, layer = '') => {
     for (const rule of rules) {
+      order++;
       if (!rule.selectorText) {
         // declarations inside a nested block: the enclosing rule's
-        if (rule.style && outer && !rule.cssRules) { if (names.some((n) => rule.style.getPropertyValue(n)) && hits(outer)) take(rule.style, top, outer, sheet, file); continue; }
+        if (rule.style && outer && !rule.cssRules) { if (names.some((n) => rule.style.getPropertyValue(n)) && hits(outer)) take(rule.style, top, outer, sheet, file, layer); continue; }
         if (!rule.cssRules) continue;
         // a media, supports or layer block: only when it applies
         if (rule.media && !win.matchMedia(rule.media.mediaText).matches) continue;
-        walk(rule.cssRules, sheet, file, outer, top); continue;
+        const named = win.CSSLayerBlockRule && rule instanceof win.CSSLayerBlockRule ? rule.name : null;
+        walk(rule.cssRules, sheet, file, outer, top, named ? (layer ? `${layer}.${named}` : named) : layer); continue;
       }
       const own = rule.selectorText, match = outer ? (own.includes('&') ? own.replaceAll('&', `:is(${outer})`) : `:is(${outer}) ${own}`) : own;
-      if (rule.style && names.some((n) => rule.style.getPropertyValue(n)) && hits(match)) take(rule.style, top ?? own, match, sheet, file);
-      if (rule.cssRules?.length) walk(rule.cssRules, sheet, file, match, top ?? own);
+      if (rule.style && names.some((n) => rule.style.getPropertyValue(n)) && hits(match)) take(rule.style, top ?? own, match, sheet, file, layer);
+      if (rule.cssRules?.length) walk(rule.cssRules, sheet, file, match, top ?? own, layer);
     }
   };
   for (const sheet of win.document.styleSheets) {
@@ -228,6 +232,31 @@ export function foldSources(win, reading) {
     return { ...h.w, from: `<${h.e.localName}>`, ...(order.has(h.e) ? { fromN: order.get(h.e) } : {}), ...(reach ? reach : {}) };
   };
   const stamped = [...doc.querySelectorAll(`[${STAMP}]`)];
+  // A class the page already draws with that sets a property to a value, and nothing else a person sees: the class a
+  // piece can take beside a class it shares and cannot lose (a weight in a base other entries keep), measured on a
+  // probe that has only that class. With its place among the rules, so the writer can tell it wins.
+  const used = new Set(), alts = new Map();
+  for (const e of doc.querySelectorAll('[class]')) for (const c of e.classList) used.add(c);
+  const altFor = (el, property, value) => {
+    const key = `${property}|${value}`;
+    if (alts.has(key)) return alts.get(key);
+    let got = null;
+    const probe = doc.createElement(el.localName);
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+    (el.parentElement ?? doc.body).appendChild(probe);
+    try {
+      for (const cls of used) {
+        if (/[:[]/.test(cls)) continue; // a variant or a value of its own: not a plain class of the page's
+        probe.className = cls;
+        if (style(probe).getPropertyValue(property) !== value) continue;
+        const w = declaredBy(win, probe, property);
+        if (!w || w.cls !== cls || w.match !== w.selector) continue;
+        if ((w.sets ?? []).some((p) => !p.startsWith('--') && p !== property)) continue;
+        if (!got || w.order > got.order) got = { cls, order: w.order, ...(w.layer ? { layer: w.layer } : {}) };
+      }
+    } finally { probe.remove(); }
+    alts.set(key, got); return got;
+  };
   // the value an element has without one of its classes: taken off, measured and put back in one task, never drawn
   const without = (el, cls, property) => { const was = el.getAttribute('class'); el.classList.remove(cls); const v = style(el).getPropertyValue(property); el.setAttribute('class', was); return v; };
   return (reading.folds ?? []).map((f) => {
@@ -243,7 +272,13 @@ export function foldSources(win, reading) {
       pieces: els.map((el) => {
         const at = stampOf(el), same = at ? line(at) : [];
         return { at, ...place(el), tag: el.localName, text: text(el), line: same.length, others: same.filter((e) => !mine(e)).length,
-          changes: props.map((property) => { const w = source(el, property); return { property, from: style(el).getPropertyValue(property), to: model ? style(model).getPropertyValue(property) : null, written: w, reach: w && !w.from && !w.inline ? reach(w) : 0, ...(w?.cls && !w.from ? { without: without(el, w.cls, property) } : {}) }; }) };
+          changes: props.map((property) => {
+            const w = source(el, property), to = model ? style(model).getPropertyValue(property) : null, wo = w?.cls && !w.from ? without(el, w.cls, property) : undefined;
+            // a class of the piece's own that is all that keeps it from the value it takes: a class the page draws that
+            // sets that value, for where the piece's class cannot be taken out
+            const alt = wo !== undefined && to !== null && wo === to && wo !== style(el).getPropertyValue(property) ? altFor(el, property, to) : null;
+            return { property, from: style(el).getPropertyValue(property), to, written: w, reach: w && !w.from && !w.inline ? reach(w) : 0, ...(wo !== undefined ? { without: wo } : {}), ...(alt ? { alt } : {}) };
+          }) };
       }),
     };
   });
