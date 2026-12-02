@@ -17,7 +17,7 @@ const NEVER = new Set(['script', 'style', 'noscript', 'template', 'link', 'meta'
 // sections 14 and 20.3, read), the same step the roles judge colours by.
 const JND_OK = 0.02;
 
-export function read(win) {
+export function read(win, { hold = false } = {}) {
   const doc = win.document, units = [], els = [];
   const vw = win.innerWidth, tall = Math.max(doc.documentElement.scrollHeight, doc.body.scrollHeight, win.innerHeight);
   // any CSS colour, as four numbers, by letting the browser paint it
@@ -45,12 +45,15 @@ export function read(win) {
   // `past`: never units, so nothing judged on screen (lines, the eye, contrast) sees them, but there for finding the
   // copies of a component (alike.js). `far` is the clip with each strip's own way left open, and `whole` a unit's box
   // as far as that clip lets it run: the tile half slid out of a marquee is still a whole tile.
-  const past = { units: [], els: [] };
+  const past = { units: [], els: [] }, lifted = [], ever = [];
+  const restore = () => { for (const [e, style] of lifted.splice(0)) { if (style === null) e.removeAttribute('style'); else e.setAttribute('style', style); } };
+  // let the same things back again, for a caller that reads what is in them later (alike.js `hiddenRows`)
+  const relift = () => { if (lifted.length) return; for (const e of ever) { lifted.push([e, e.getAttribute('style')]); e.style.setProperty('content-visibility', 'visible', 'important'); } };
   const push = (kind, el, parent, r, parts, clip) => {
     const x0 = Math.max(r.left, clip.x0), y0 = Math.max(r.top, clip.y0), x1 = Math.min(r.left + r.width, clip.x1), y1 = Math.min(r.top + r.height, clip.y1);
     const f = clip.far, fx0 = Math.max(r.left, f.x0), fy0 = Math.max(r.top, f.y0), fx1 = Math.min(r.left + r.width, f.x1), fy1 = Math.min(r.top + r.height, f.y1);
     const whole = kind !== 'line' && fx1 - fx0 >= 3 && fy1 - fy0 >= 3 && (fx0 < x0 - 0.5 || fy0 < y0 - 0.5 || fx1 > x1 + 0.5 || fy1 > y1 + 0.5) ? { x: fx0, y: fy0, w: fx1 - fx0, h: fy1 - fy0 } : null;
-    if (kind === 'line' ? x1 - x0 <= 0 || y1 - y0 <= 0 : x1 - x0 < 3 || y1 - y0 < 3) {
+    if (clip.faded || (kind === 'line' ? x1 - x0 <= 0 || y1 - y0 <= 0 : x1 - x0 < 3 || y1 - y0 < 3)) {
       // `strip`: the outermost strip that hides it. What lies outside the strip sees only what shows through it
       if (whole) { past.units.push({ parent: -1, kind, ...whole, past: true, ...(turned(el) ? { turned: true } : {}) }); past.els.push({ el, parts, clips: clip.by, strip: clip.by.find((b) => b.strip)?.el ?? null }); }
       return -1;
@@ -82,10 +85,25 @@ export function read(win) {
     for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (edge(s, side, behind)) sides++;
     return fill || sides >= 3 || s.boxShadow !== 'none' || s.backgroundImage !== 'none' ? { fill: fill ? c : null } : null;
   };
-  const walk = (el, parent, behind, clip) => {
+  const walk = (el, parent, behind, held) => {
     for (const c of el.children) {
       if (NEVER.has(c.localName)) continue;
-      const s = win.getComputedStyle(c), r = c.getBoundingClientRect(), big = r.width >= 3 && r.height >= 3;
+      let clip = held, r = c.getBoundingClientRect();
+      const s = win.getComputedStyle(c);
+      // Past a strip's far end, a page may skip drawing what is there until it comes into view (`content-visibility:
+      // hidden`, a card faded out until it scrolls in). Such a thing is still a copy in the row: its drawing is let
+      // back for this reading (and put back as it was, `lifted`), and what is faded is read into `past` only. Only
+      // past the far end, where nothing in view comes after it, and only when the strip keeps its size: then
+      // nothing that is seen moves.
+      const strip = (clip.far.sx || clip.far.sy) && clip.by.findLast((b) => b.strip), beyond = !!strip && (strip.strip === 'x' ? r.left >= clip.x1 : r.top >= clip.y1);
+      if (beyond && s.contentVisibility === 'hidden') {
+        const was = strip.el.getBoundingClientRect(), style = c.getAttribute('style');
+        c.style.setProperty('content-visibility', 'visible', 'important');
+        const now = strip.el.getBoundingClientRect();
+        if (Math.abs(now.width - was.width) > 0.5 || Math.abs(now.height - was.height) > 0.5) { if (style === null) c.removeAttribute('style'); else c.setAttribute('style', style); }
+        else { lifted.push([c, style]); ever.push(c); r = c.getBoundingClientRect(); }
+      }
+      const big = r.width >= 3 && r.height >= 3;
       // what this element hides of its own contents
       let inner = clip;
       const cx = s.overflowX !== 'visible', cy = s.overflowY !== 'visible';
@@ -93,7 +111,12 @@ export function read(win) {
         const x0 = r.left + c.clientLeft, y0 = r.top + c.clientTop, f = clip.far;
         // a strip one way: what it holds runs past it that way and not the other (a pixel of rounding is not a run)
         const runX = c.scrollWidth > c.clientWidth + 1, runY = c.scrollHeight > c.clientHeight + 1, stripX = cx && runX && !runY, stripY = cy && runY && !runX;
-        inner = { x0: cx ? Math.max(clip.x0, x0) : clip.x0, x1: cx ? Math.min(clip.x1, x0 + c.clientWidth) : clip.x1, y0: cy ? Math.max(clip.y0, y0) : clip.y0, y1: cy ? Math.min(clip.y1, y0 + c.clientHeight) : clip.y1, by: [...clip.by, { el: c, x: cx, y: cy, ...(stripX || stripY ? { strip: stripX ? 'x' : 'y' } : {}) }],
+        // A scroller as large as the window, at its top, on a page that does not scroll itself, is the page's own
+        // scroll (an app shell that scrolls its body in a box): what is in it is read as the page is, all the way down
+        const own = stripY && /^(auto|scroll)$/.test(s.overflowY) && r.width >= win.innerWidth * 0.9 && r.height >= win.innerHeight * 0.9 && r.top + win.scrollY <= 1 && doc.documentElement.scrollHeight <= win.innerHeight + 1;
+        // (down the page nothing is cut, as nothing is on the page itself, whatever wrapper round it is the window's size)
+        if (own) inner = { ...clip, x0: cx ? Math.max(clip.x0, x0) : clip.x0, x1: cx ? Math.min(clip.x1, x0 + c.clientWidth) : clip.x1, y0: -Infinity, y1: Infinity, far: { ...clip.far, y0: -Infinity, y1: Infinity } };
+        else inner = { faded: clip.faded, x0: cx ? Math.max(clip.x0, x0) : clip.x0, x1: cx ? Math.min(clip.x1, x0 + c.clientWidth) : clip.x1, y0: cy ? Math.max(clip.y0, y0) : clip.y0, y1: cy ? Math.min(clip.y1, y0 + c.clientHeight) : clip.y1, by: [...clip.by, { el: c, x: cx, y: cy, ...(stripX || stripY ? { strip: stripX ? 'x' : 'y' } : {}) }],
           far: { x0: stripX ? -Infinity : cx ? Math.max(f.x0, x0) : f.x0, x1: stripX ? Infinity : cx ? Math.min(f.x1, x0 + c.clientWidth) : f.x1, y0: stripY ? -Infinity : cy ? Math.max(f.y0, y0) : f.y0, y1: stripY ? Infinity : cy ? Math.min(f.y1, y0 + c.clientHeight) : f.y1, sx: f.sx || stripX, sy: f.sy || stripY } };
       }
       if (big && !inline(s) && s.display !== 'contents') lay.push({ el: c, x0: r.left, x1: r.right });
@@ -102,7 +125,10 @@ export function read(win) {
       if (big && ((r.bottom + win.scrollY <= 0 && !clip.far.sy) || (r.right + win.scrollX <= 0 && !clip.far.sx))) continue;
       // an element with no box of its own (display: contents) still shows what is inside it, and the browser's own
       // "is it visible" says no for it. One such wrapper round a whole app left the page read as empty.
-      if (s.display !== 'contents' && c.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
+      if (s.display !== 'contents' && c.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) {
+        if (!(beyond || clip.faded) || c.checkVisibility({ checkVisibilityCSS: true }) === false) continue;
+        clip = { ...clip, faded: true }; inner = { ...inner, faded: true };
+      }
       // cut down to nothing, as words kept only for a screen reader are (`clip-path: inset(50%)`, `clip: rect(0 0 0 0)`)
       if (/^inset\(50%/.test(s.clipPath) || /^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip)) continue;
       if (PICTURE.has(c.localName)) { if (big) push('picture', c, parent, r, null, clip); continue; }
@@ -132,7 +158,9 @@ export function read(win) {
   const wide = Math.max(doc.documentElement.scrollWidth, vw);
   const page = { x0: -win.scrollX, x1: wide - win.scrollX, y0: -Infinity, y1: Infinity, by: [] };
   page.far = { x0: page.x0, x1: page.x1, y0: page.y0, y1: page.y1, sx: false, sy: false };
-  walk(doc.body, -1, (() => { const b = colour(win.getComputedStyle(doc.body).backgroundColor); return b[3] >= 128 ? b : colour(win.getComputedStyle(doc.documentElement).backgroundColor)[3] >= 128 ? colour(win.getComputedStyle(doc.documentElement).backgroundColor) : [255, 255, 255, 255]; })(), page);
+  try {
+    walk(doc.body, -1, (() => { const b = colour(win.getComputedStyle(doc.body).backgroundColor); return b[3] >= 128 ? b : colour(win.getComputedStyle(doc.documentElement).backgroundColor)[3] >= 128 ? colour(win.getComputedStyle(doc.documentElement).backgroundColor) : [255, 255, 255, 255]; })(), page);
+  } catch (e) { restore(); throw e; }
   // A picture that the page builds out of HTML (section 21.26): a card that shows a product's screen, a preview at
   // half size, a mascot made of twelve shapes. It is on the page as a picture is, and what is inside it is not the
   // page's own layout or type. Two things say so, and neither is a guess about what it looks like:
@@ -159,7 +187,10 @@ export function read(win) {
   // a part drawn at another size that holds half the page or more is the page itself, drawn at that size
   const all = units.filter((u) => u.kind !== 'line').length;
   for (const [f, list] of held) { if (list.length < 3 || (frames.get(f) === 'scaled' && list.length * 2 >= all)) continue; for (const i of list) { if (!units[i].turned) units[i].upright = true; units[i].turned = true; units[i].shown = frames.get(f); } const r = f.getBoundingClientRect(); shown.push({ el: f, why: frames.get(f), things: list.length, at: { x: Math.round(r.left + win.scrollX), y: Math.round(r.top + win.scrollY), w: Math.round(r.width), h: Math.round(r.height) } }); }
-  return { units, els, lay, vw, shown, past, shownIn: (el) => shown.some((s) => s.el.contains(el)) };
+  // what was let back for the reading is put back to the letter; a caller that measures more first (`hold`, alike.js
+  // reads where things rest) puts it back itself with `restore`
+  if (!hold) restore();
+  return { units, els, lay, vw, shown, past, restore, relift, shownIn: (el) => shown.some((s) => s.el.contains(el)) };
 }
 // one box round every line of a block's text
 export function inkBox(parts) {
@@ -193,7 +224,10 @@ export function faces(win, got) {
 // (the size is the second part of the look `pieces` builds)
 export const likeOf = (look) => look.split('|').filter((_, k) => k !== 1).join('|');
 
-export function pieces(win, site, seen) {
+// `past`: the pieces of what read.js keeps past a strip's edge (`seen.past`), read the same way, for setting hidden
+// copies against the ones that show (alike.js `hiddenRows`); their boxes carry the unit they are after the seen
+// units (`seen.units.length + k`). Nothing of them is on screen, so nothing about being seen is asked.
+export function pieces(win, site, seen, { past = false } = {}) {
   const doc = win.document, rows = [], els = [], carriers = new Map();
   const here = real(new URL(win.location.href)), home = here.host === win.location.host ? bare(site) : bare(here.host);
   const ctx = Object.assign(doc.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }), known = new Map();
@@ -339,12 +373,13 @@ export function pieces(win, site, seen) {
     }
     return false;
   };
-  for (const el of doc.body.querySelectorAll('*')) {
+  const pool = past ? [...new Set((seen?.past?.els ?? []).flatMap((e, k) => (seen.past.units[k].kind === 'text' && e.el.nodeType === 1 ? [e.el, ...e.el.querySelectorAll('*')] : [])))] : doc.body.querySelectorAll('*');
+  for (const el of pool) {
     if (NEVER.has(el.localName) || PICTURE.has(el.localName) || el.closest('svg')) continue;
     const parts = []; let text = '';
     for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) { const r = doc.createRange(); r.selectNodeContents(n); parts.push(r); text += ` ${n.nodeValue.trim()}`; }
-    if (!parts.length || !/[\p{L}\p{N}]/u.test(text) || el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
-    const box = inkBox(parts); if (box.width < 3 || box.height < 3 || unseen(el, box) || blended(el) || covered(el, box)) continue;
+    if (!parts.length || !/[\p{L}\p{N}]/u.test(text) || (!past && el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false)) continue;
+    const box = inkBox(parts); if (box.width < 3 || box.height < 3 || (!past && (unseen(el, box) || covered(el, box))) || blended(el)) continue;
     const st = win.getComputedStyle(el), [role, carrier] = roleOf(el), under = lined(el);
     // a carrier with a fill or an outline of its own is a button: its letters are not compared with bare text
     const cs = carrier && win.getComputedStyle(carrier), boxed = cs && (colour(cs.backgroundColor)[3] >= 128 || parseFloat(cs.borderTopWidth) > 0);
@@ -358,7 +393,9 @@ export function pieces(win, site, seen) {
     const fill = colour(st.webkitTextFillColor || st.color);
     if (!stops.length && fill[3] === 0 && !(parseFloat(st.webkitTextStrokeWidth) > 0) && st.textShadow === 'none') continue;
     // how strongly it is drawn: links at half strength beside labels at full are not drawn alike
-    let strength = 1; for (let e = el; e && e !== doc.body; e = e.parentElement) strength *= parseFloat(win.getComputedStyle(e).opacity);
+    // (a piece past a strip's edge that the page has faded out until it comes into view is read as it will show:
+    // a part at no opacity at all is waiting, not drawn faint)
+    let strength = 1; for (let e = el; e && e !== doc.body; e = e.parentElement) { const o = parseFloat(win.getComputedStyle(e).opacity); if (!(past && o === 0)) strength *= o; }
     // how far the letters stand off what is behind them (the usual contrast ratio). Only ever used to order pieces.
     // What is behind the letters: the nearest opaque fill, or a gradient painted as a background (a hero in two blues),
     // whose stops are all grounds the words can sit on (found on the messy dashboard: white on an indigo gradient was
@@ -433,11 +470,12 @@ export function pieces(win, site, seen) {
   // every drawn box of the seen picture, with the look of its frame (fill, outline, corners, shadow) and its role.
   // A box is pressable when it is a link or a control, is inside one, or holds one that covers nearly all of it.
   // Not read: a link stretched over a card by a pseudo-element, and how large the box is.
-  const boxEls = new Set((seen?.units ?? []).map((u, i) => (u.kind === 'box' ? seen.els[i].el : null)).filter(Boolean));
-  seen?.units.forEach((u, i) => {
+  const list = past ? (seen?.past?.units ?? []).map((u, k) => [u, seen.past.els[k].el, seen.units.length + k]) : (seen?.units ?? []).map((u, i) => [u, seen.els[i].el, i]);
+  const boxEls = new Set(list.map(([u, el]) => (u.kind === 'box' ? el : null)).filter(Boolean));
+  list.forEach(([u, el, i]) => {
     if (u.kind !== 'box') return;
     // its own size, not the part of it that shows: a sheet cut by the window is still the whole link
-    const el = seen.els[i].el, st = win.getComputedStyle(el), own = el.getBoundingClientRect(), area = own.width * own.height;
+    const st = win.getComputedStyle(el), own = el.getBoundingClientRect(), area = own.width * own.height;
     let [role, carrier] = roleOf(el), link = carrier;
     if (role === 'plain') for (const c of el.querySelectorAll(CARRIER)) { const r = c.getBoundingClientRect(); if (r.width * r.height >= area * 0.8) { [role] = roleOf(c); link = c; break; } }
     // A small box inside a large link (a tag on a card that is one link) is a part of that link, not a thing to press:

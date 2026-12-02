@@ -36,6 +36,7 @@
 import { shared, near, shorter, adds, alike, jnd, tails, aligned, SAME, HALF, WORTH, bits } from './chance.js';
 import { shapeOf, record, compare, axisOf, copies as findCopies, seenAs, sameLook, apart, room as roomOf } from './copies.js';
 import { isNumber, isDelta, isPrice, isDate } from './names.js';
+import { withHidden } from './alike.js';
 
 const kids = (n) => n.children ?? [];
 const structural = (n) => n.type !== 'unit' && n.type !== 'box';
@@ -723,15 +724,28 @@ function page(data, boxOf) {
   return { s, units, skip: (i) => out.has(i), names, wordsOf, chosen, look: (i) => s.lookOf?.[i] ?? undefined, textLook: (i) => (units[i].kind === 'text' ? s.lookOf?.[i] ?? undefined : undefined), W: data.width ?? 1440, H: data.screen, boxOf };
 }
 
+// The page's units, looks and words with the things past a strip's edge after them (survey.js `shape.hidden`), and
+// the seen picture of each strip, or null when no strip hides anything
+function hiddenOf(s) {
+  const h = s.hidden; if (!h?.trees?.length) return null;
+  const units = [...s.units.map((u, i) => (h.whole?.[i] ? { ...u, ...h.whole[i] } : u)), ...h.units];
+  return { units, lookOf: [...(s.lookOf ?? s.units.map(() => null)), ...h.lookOf], says: [...(s.says ?? s.units.map(() => null)), ...h.says], trees: h.trees };
+}
+
 export function regularOf(data, boxOf) {
   if (!data.shape?.tree) return null;
   const P = page(data, boxOf), { s, units, skip, names, wordsOf, W } = P, tree = s.tree;
   const misses = [];
   // the copies of one page, again, to say their drift in a designer's words (survey.js finds them in the page)
   const used = new Map(); units.forEach((u, i) => { const l = P.textLook(i); if (l) used.set(l, (used.get(l) ?? 0) + 1); });
-  const same = findCopies(tree, units, boxOf, P.textLook, (l) => used.get(l) ?? 0, P.chosen, P.H);
-  const recsOf = same.sets.map((set) => set.nodes.map((n) => record(n, units, boxOf, P.textLook, P.chosen)));
-  const said = same.strays.map((t) => ({ said: say(t, recsOf[t.set], names), at: round(t.at.map(boxOf)), what: t.what }));
+  // with the copies past the edge of a marquee, a carousel or a row that scrolls (survey.js `hidden`): `U` and `LK`
+  // are the page's units and looks with those after them, used only for the copies
+  const H = hiddenOf(s), U = H?.units ?? units, LK = H?.lookOf ?? s.lookOf ?? [], TL = (i) => (U[i]?.kind === 'text' ? LK[i] ?? undefined : undefined);
+  const named = H ? { ...names, words: (i) => H.says[i] ?? null, does: (i) => U[i]?.does ?? 'plain' } : names;
+  const seenSame = findCopies(tree, units, boxOf, P.textLook, (l) => used.get(l) ?? 0, P.chosen, P.H);
+  const same = H ? withHidden(seenSame, H.trees.map((t) => findCopies(t, U, boxOf, TL, (l) => used.get(l) ?? 0, P.chosen, P.H)), units.length) : seenSame;
+  const recsOf = same.sets.map((set) => set.nodes.map((n) => record(n, U, boxOf, TL, P.chosen)));
+  const said = same.strays.map((t) => ({ said: say(t, recsOf[t.set], named), at: round(t.at.map(boxOf)), what: t.what }));
   for (const c of data.misses?.copies ?? []) { const m = said.find((x) => near2(x.at, c.at)); if (m) c.said = m.said; }
   const seenAt = new Set(same.strays.flatMap((t) => t.at.flatMap((n) => unitsIn(n))));
   // the boxes of copies against each other: the copy itself, and each box inside it, part for part. A copy that holds
@@ -742,12 +756,12 @@ export function regularOf(data, boxOf) {
     // drawn red says the data. Only a box that differs alone has drifted.
     const texts = recs[0].parts.map((p, k) => (p.kind === 'text' ? k : -1)).filter((k) => k >= 0), usual = texts.map((k) => { const c = new Map(); for (const r of recs) { const l = r.parts[k]?.look; if (l) c.set(l, (c.get(l) ?? 0) + 1); } return [...c].sort((x, y) => y[1] - x[1])[0]?.[0]; });
     const state = recs.map((r) => texts.some((k, j) => r.parts[k]?.look && usual[j] && !sameLook(r.parts[k].look, usual[j])));
-    const order = nodes.map((_, k) => k).sort((a, b) => recs[a].box.y - recs[b].box.y || recs[a].box.x - recs[b].box.x), here = nodes.map((n, k) => state[k] || unitsIn(n).some((i) => units[i].does === 'here'));
+    const order = nodes.map((_, k) => k).sort((a, b) => recs[a].box.y - recs[b].box.y || recs[a].box.x - recs[b].box.x), here = nodes.map((n, k) => state[k] || unitsIn(n).some((i) => U[i]?.does === 'here'));
     // a look the page gives three boxes or more elsewhere is one of its own: the grey of the ticks a meter has not
     // reached is said by the data, as the amber of a "medium" is for text (copies.js)
     const ask = (looks, who, at) => { for (const d of boxDrift(looks.map((l, k) => (here[k] ? null : l)))) if ((boxUse.get(looks[d.copy]) ?? 0) - 1 < 3 && !misses.some((m) => m.at && near2(m.at, round([boxOf(at(d.copy))])) && m.kind === 'copy')) misses.push({ kind: 'copy', adds: Math.round(Math.log2(nodes.length) * 10) / 10, saved: null, nfa: null, at: round([boxOf(at(d.copy))]), among: round(nodes.map(boxOf)), said: boxWords(d, who(d.copy), d.of) }); };
-    if (nodes[0].type === 'box') ask(nodes.map((n) => s.lookOf?.[n.unit]), (c) => name(order.indexOf(c)), (c) => nodes[c]);
-    recs[0].parts.forEach((p, k) => { if (p.node.type !== 'unit' && p.node.type !== 'box') return; if (units[p.node.unit].kind !== 'box') return; const part = partName(recs[0], p.path, names); ask(recs.map((r) => s.lookOf?.[r.parts[k].node.unit]), (c) => `${name(order.indexOf(c))}'s ${part}`, (c) => recs[c].parts[k].node); });
+    if (nodes[0].type === 'box') ask(nodes.map((n) => LK[n.unit]), (c) => name(order.indexOf(c)), (c) => nodes[c]);
+    recs[0].parts.forEach((p, k) => { if (p.node.type !== 'unit' && p.node.type !== 'box') return; if (U[p.node.unit].kind !== 'box') return; const part = partName(recs[0], p.path, named); ask(recs.map((r) => LK[r.parts[k].node.unit]), (c) => `${name(order.indexOf(c))}'s ${part}`, (c) => recs[c].parts[k].node); });
   };
   // a row of a grid is said with the whole grid, below: nine cards are better evidence than three
   const G = grids(tree, units, boxOf, skip, W, P.look, P.H), inGrid = new Set(G.flatMap((g) => g.sets.flat()));
@@ -815,7 +829,11 @@ export function regularOf(data, boxOf) {
 export function kindsOf(data, boxOf) {
   if (!data.shape?.tree) return null;
   const P = page(data, boxOf);
-  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf, P.H), comps: components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip, P.chosen) };
+  // the components a strip shows only part of are read as its whole row too (survey.js `hidden`): those that reach
+  // past its edge are added, the ones wholly in view are already among the page's own
+  const H = hiddenOf(P.s), n = P.units.length;
+  const more = H ? H.trees.flatMap((t) => components(t, H.units, boxOf, H.lookOf, H.says, (i) => P.skip(i) || !!H.units[i]?.turned, P.chosen).filter((c) => c.parts.some((q) => q.unit >= n))) : [];
+  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf, P.H), comps: [...components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip, P.chosen), ...more] };
 }
 
 // The lines formatShape prints for a page

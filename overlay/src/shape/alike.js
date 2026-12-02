@@ -32,7 +32,8 @@
 // parts" (survey.js reads looks with more than a type size; here typeface, size, weight and case, never colour).
 
 import { jnd, alike, SAME } from './chance.js';
-import { read } from './read.js';
+import { read, pieces, unitsIn } from './read.js';
+import { settle, grow } from './seen.js';
 
 const RATIO = 1.5; // seen.js: past this ratio of gaps the farther grouping is almost never seen (Kubovy and Wagemans)
 const MOST = 60;   // a copy holds a component's worth of things; past this it is a section (kinds.js `components`)
@@ -79,7 +80,7 @@ const sized = (p, q, units) => p.every((i, k) => { if (!fixed(i, p, units)) retu
 export function alikeSets(cands, units, lookOf = () => '') {
   // each set of drawn things once (an element that only wraps another holds the same set)
   const seen = new Map();
-  cands.forEach((c, k) => { const us = c.units.filter((i) => units[i].kind !== 'line'); if (us.length < 2 || us.length > MOST) return; const key = [...us].sort((a, b) => a - b).join(','); if (!seen.has(key)) seen.set(key, { k, us }); });
+  cands.forEach((c, k) => { const us = c.units.filter((i) => units[i].kind !== 'line'); if (us.length < (c.one ? 1 : 2) || us.length > MOST) return; const key = [...us].sort((a, b) => a - b).join(','); if (!seen.has(key)) seen.set(key, { k, us }); });
   const all = [...seen.values()].map(({ k, us }) => { const o = order(us, units); return { k, us: o, box: bound(o.map((i) => units[i])), sig: build(o, units, lookOf) }; });
   // the things drawn on the page, to tell whether two copies are neighbours
   // (a thing past a strip's edge, `past`, is not on the page where it rests: the rows of a list scrolled out of view
@@ -227,24 +228,33 @@ function reading(win) {
   // The copies of a strip (a marquee, a carousel, a row that scrolls) are read as the whole row: the ones slid past
   // its edge (read.js `past`) are read beside the ones that show, and one half slid out is read as the whole tile
   // (`whole`). Only here, for finding copies: they are never part of what is judged as seen.
-  const seen = read(win), holds = new Map(), past = seen.past ?? { units: [], els: [] };
-  const got = { ...seen, units: [...seen.units.map((u, i) => (seen.els[i].whole ? { ...u, ...seen.els[i].whole } : u)), ...past.units], els: [...seen.els, ...past.els] };
-  const elOf = (i) => { const e = got.els[i].el; return e.nodeType === 1 ? e : e.parentElement; };
-  const units = resting(win, got, elOf);
-  // A thing past a strip's edge is held only inside the strip: the strip is a window on its row, and what is round it
-  // sees what shows through (two cards that each hold a carousel of their own, of five slides and of four, are still
-  // copies of one card)
-  units.forEach((u, i) => { if (u.kind === 'line' || (u.turned && u.shown === 'said')) return; const stop = got.els[i].strip; for (let e = elOf(i); e && e !== stop && e !== doc.body && e !== doc.documentElement; e = e.parentElement) (holds.get(e) ?? holds.set(e, []).get(e)).push(i); });
-  // each set of drawn things at its outermost element (the walk up meets the outermost last)
-  // (an element with no box of its own, a wrapper of size nothing round positioned things, cannot be pointed at nor
-  // outlined: the next one in that has a box is the copy)
-  const outer = new Map(), boxed = (e) => { const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 1; };
-  for (const [e, us] of holds) { if (us.length < 2 || us.length > MOST || !boxed(e)) continue; const key = us.join(','); const was = outer.get(key); if (!was || e.contains(was)) outer.set(key, e); }
-  const els = [...outer.values()], looks = new Map();
-  const lookOf = (i) => { if (units[i].kind !== 'text') return ''; if (!looks.has(i)) looks.set(i, lookIn(win, elOf(i))); return looks.get(i); };
-  const sets = alikeSets(els.map((e) => ({ units: holds.get(e) })), units, lookOf).map((s) => ({ ...s, els: s.members.map((k) => els[k]) }));
-  cache = { win, at, got, units, holds, els, sets, elOf };
-  return cache;
+  // (what read.js let back to be drawn for the reading stays so until every place is measured: `hold`)
+  const seen = read(win, { hold: true }), holds = new Map(), past = seen.past ?? { units: [], els: [] };
+  try {
+    const got = { ...seen, units: [...seen.units.map((u, i) => (seen.els[i].whole ? { ...u, ...seen.els[i].whole } : u)), ...past.units], els: [...seen.els, ...past.els] };
+    const elOf = (i) => { const e = got.els[i].el; return e.nodeType === 1 ? e : e.parentElement; };
+    const units = resting(win, got, elOf);
+    // A thing past a strip's edge is held only inside the strip: the strip is a window on its row, and what is round it
+    // sees what shows through (two cards that each hold a carousel of their own, of five slides and of four, are still
+    // copies of one card)
+    units.forEach((u, i) => { if (u.kind === 'line' || (u.turned && u.shown === 'said')) return; const stop = got.els[i].strip; for (let e = elOf(i); e && e !== stop && e !== doc.body && e !== doc.documentElement; e = e.parentElement) (holds.get(e) ?? holds.set(e, []).get(e)).push(i); });
+    // each set of drawn things at its outermost element (the walk up meets the outermost last)
+    // (an element with no box of its own, a wrapper of size nothing round positioned things, cannot be pointed at nor
+    // outlined: the next one in that has a box is the copy)
+    const outer = new Map(), boxed = (e) => { const r = e.getBoundingClientRect(); return r.width >= 1 && r.height >= 1; };
+    // In a strip a copy may be one picture alone (the slides of a carousel, the tiles of a reel): a series of pictures
+    // of one size there is a set of copies with one part. Elsewhere one picture is one thing, not a copy.
+    const inStrip = (i) => !!got.els[i].strip || !!got.els[i].clips?.some((b) => b.strip);
+    const one = (us) => us.length === 1 && units[us[0]].kind === 'picture' && inStrip(us[0]);
+    for (const [e, us] of holds) { if ((us.length < 2 && !one(us)) || us.length > MOST || !boxed(e)) continue; const key = us.join(','); const was = outer.get(key); if (!was || e.contains(was)) outer.set(key, e); }
+    const els = [...outer.values()], looks = new Map();
+    const lookOf = (i) => { if (units[i].kind !== 'text') return ''; if (!looks.has(i)) looks.set(i, lookIn(win, elOf(i))); return looks.get(i); };
+    let sets = alikeSets(els.map((e) => ({ units: holds.get(e), one: one(holds.get(e)) })), units, lookOf).map((s) => ({ ...s, els: s.members.map((k) => els[k]) }));
+    // a picture that is the picture of a larger copy (a tile's still) is that copy's part, not a set of its own
+    sets = sets.filter((s) => s.parts[0].length > 1 || !s.els.every((e) => sets.some((o) => o !== s && o.parts[0].length > 1 && o.els.some((x) => x !== e && x.contains(e)))));
+    cache = { win, at, got, units, holds, els, sets, elOf };
+    return cache;
+  } finally { seen.restore?.(); }
 }
 
 /** The page's copies, as elements: each set in reading order, with each copy's drawn parts in one order. */
@@ -315,4 +325,55 @@ export function twinsOf(win, target) {
     if (e && s.els[c].contains(e)) out.push(e);
   });
   return out.length >= 2 ? out : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Copies past a strip's edge, for the page's own reading of its copies (survey.js, kinds.js)
+//
+// The seen picture holds only what shows, so its copies of a marquee or a carousel are the few in view. Here each
+// strip that hides copies is read again on its own, as the whole row: the units that show in it (each at its whole
+// size) with the ones past its edge, grown into a seen picture of their own. Copies found there count for the
+// component and its drift; nothing of it is judged as seen (lines, the eye, contrast keep to the page's own picture).
+//   hiddenRows(win, site, got)  got: read.js's reading, as survey.js has it
+//     → null when no strip hides anything, else { n, units, els, trees, lookOf, says, whole }
+//       units  the seen units (each at its whole size), then the hidden ones: unit n + k is `got.past.units[k]`
+//       trees  one seen picture for each strip, over `units` (everything outside the strip left out)
+//       lookOf, says  for each hidden unit k: how it is drawn, as pieces() writes a look, and its words
+//       whole  the whole box of each seen unit a strip cuts, by its number
+//   withHidden(same, extra, n)  copies.js's { sets, strays } for the page, and the same for each strip's picture:
+//       a strip's set that reaches past its edge stands for the sets that show only part of it (any set sharing a
+//       unit with it), and its strays come with it
+export function hiddenRows(win, site, got) {
+  const past = got.past; if (!past?.units.length) return null;
+  const n = got.units.length, elOf = (e) => (e.nodeType === 1 ? e : e.parentElement);
+  const groups = new Map();
+  past.els.forEach((e, k) => { if (e.strip && past.units[k].kind !== 'line') (groups.get(e.strip) ?? groups.set(e.strip, new Set()).get(e.strip)).add(n + k); });
+  if (!groups.size) return null;
+  const units = [...got.units.map((u, i) => (got.els[i].whole ? { ...u, ...got.els[i].whole } : u)), ...past.units];
+  got.units.forEach((u, i) => { if (u.kind === 'line') return; const el = elOf(got.els[i].el); for (const [strip, mine] of groups) if (strip.contains(el)) mine.add(i); });
+  const trees = [...groups.values()].map((mine) => grow(settle(units.map((u, i) => (mine.has(i) ? { ...u, parent: mine.has(u.parent) ? u.parent : -1 } : { ...u, kind: 'line', parent: -9 }))), 'chance'));
+  // how each hidden thing is drawn, read by the same code that reads the page's own pieces, with what the page left
+  // undrawn let back for the moment (read.js `relift`)
+  got.relift?.();
+  let found; try { found = pieces(win, site, got, { past: true }); } finally { got.restore?.(); }
+  const lookOf = past.units.map(() => null), says = past.units.map(() => null), textAt = new Map();
+  past.units.forEach((u, k) => { if (u.kind === 'text') { textAt.set(past.els[k].el, k); says[k] = (past.els[k].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || null; } });
+  found.rows.forEach((r, j) => {
+    if (r.kind === 'box') { if (r.unit >= n) lookOf[r.unit - n] = r.look; return; }
+    let e = found.els[j].el; while (e && !textAt.has(e)) e = e.parentElement;
+    const k = e ? textAt.get(e) : undefined; if (k !== undefined && lookOf[k] === null) lookOf[k] = r.look;
+  });
+  const whole = {}; got.els.forEach((e, i) => { if (e.whole) whole[i] = { x: Math.round(e.whole.x), y: Math.round(e.whole.y), w: Math.round(e.whole.w), h: Math.round(e.whole.h) }; });
+  return { n, units, els: [...got.els, ...past.els], trees, lookOf, says, whole };
+}
+
+export function withHidden(same, extra, n) {
+  let sets = same.sets.map((s, k) => ({ s, strays: same.strays.filter((t) => t.set === k) }));
+  for (const x of extra) x.sets.forEach((s, k) => {
+    const us = new Set(s.nodes.flatMap((nd) => unitsIn(nd)));
+    if (![...us].some((i) => i >= n)) return;
+    sets = sets.filter((o) => !o.s.nodes.some((nd) => unitsIn(nd).some((i) => us.has(i))));
+    sets.push({ s, strays: x.strays.filter((t) => t.set === k) });
+  });
+  return { ...same, sets: sets.map((o) => o.s), strays: sets.flatMap((o, k) => o.strays.map((t) => ({ ...t, set: k }))) };
 }

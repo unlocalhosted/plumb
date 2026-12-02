@@ -33,6 +33,7 @@ import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
 import { roles, folds, jnds, rgb } from './roles.js';
 import { hierarchy } from './hierarchy.js';
+import { hiddenRows, withHidden } from './alike.js';
 
 // The page's own design system, as far as its root declares it: the custom properties on :root that name a colour of
 // text or a size of text for a job (`--color-muted`, `--text-caption`). A framework's own scale (Tailwind's
@@ -107,8 +108,10 @@ export function survey(win, site, { live = false } = {}) {
   // `textContent` has none. (`texts` below stays as written: it is how a block is known again at another width,
   // and what is drawn changes with the width.)
   const drawnWords = (el) => (el.innerText ?? el.textContent ?? '');
-  const said = (i) => drawnWords(got.els[i].el).trim().replace(/\s+/g, ' ').slice(0, 40) || `a ${got.units[i].kind}`;
-  const words = (n) => { const u = unitsIn(n).find((i) => got.units[i].kind === 'text'); return u === undefined ? 'a picture or a box' : said(u); };
+  // (a thing past a strip's edge, read for copies only, is numbered after the seen units: alike.js `hiddenRows`)
+  const elAt = (i) => (i < got.units.length ? got.els[i] : got.past?.els[i - got.units.length])?.el;
+  const said = (i) => (elAt(i) ? drawnWords(elAt(i)) : '').trim().replace(/\s+/g, ' ').slice(0, 40) || `a ${(got.units[i] ?? got.past?.units[i - got.units.length])?.kind ?? 'thing'}`;
+  const words = (n) => { const u = unitsIn(n).find((i) => (got.units[i] ?? got.past?.units[i - got.units.length])?.kind === 'text'); return u === undefined ? 'a picture or a box' : said(u); };
   // where each piece sits, as the view sets it: the block of text it is part of, and that block's place
   const blocks = new Map(), where = places(tree, got.units);
   got.units.forEach((u, i) => { if (u.kind === 'text') blocks.set(got.els[i].el, i); });
@@ -147,8 +150,14 @@ export function survey(win, site, { live = false } = {}) {
   // still a copy of the next row. What is off inside such a picture is not said (section 21.26).
   const open = got.shown.length > 0, every = open ? got.units.map((u) => (u.upright ? { ...u, turned: false } : u)) : got.units;
   // a copy that is the link to the page you are on is drawn apart on purpose: it is the picked one, never drift
-  const same = copies(tree2, every, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0, (i) => drawnAs.get(i)?.role === 'here' || !!drawnAs.get(i)?.section, win.innerHeight);
-  same.strays = same.strays.filter((c) => !c.at.some((n) => unitsIn(n).some((i) => got.units[i].shown)));
+  // Copies past the edge of a marquee, a carousel or a row that scrolls are copies too (alike.js `hiddenRows`): each
+  // such strip is read again as its whole row, and its sets stand for the part of them in view. They count for the
+  // component and its drift, never for what is judged as seen.
+  const hid = hiddenRows(win, site, got), lookAt = (i) => (i < got.units.length ? drawnAs.get(i)?.look : hid.lookOf[i - got.units.length] ?? undefined);
+  const chosenAt = (i) => drawnAs.get(i)?.role === 'here' || !!drawnAs.get(i)?.section;
+  const seenSame = copies(tree2, every, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0, chosenAt, win.innerHeight);
+  const same = withHidden(seenSame, (hid?.trees ?? []).map((t) => copies(t, hid.units, boxOf, lookAt, (look) => lookCount.get(look) ?? 0, chosenAt, win.innerHeight)), got.units.length);
+  same.strays = same.strays.filter((c) => !c.at.some((n) => unitsIn(n).some((i) => got.units[i]?.shown)));
 
   // how sure the page's groups are
   let breaks = 0, sure = 0, twoWays = 0;
@@ -174,7 +183,8 @@ export function survey(win, site, { live = false } = {}) {
   // leaves shut: the same rows and columns, with those things back in.
   const sidesAll = open ? sided(tree, every, faces(win, got)) : sides, linesAll = open ? aligned(sidesAll).lines : edges.lines;
   // every copy after the first of its set is written by the first: the units inside it, each with its copy's name
-  const copyOf = new Map(); same.sets.forEach((set, k) => set.nodes.slice(1).forEach((node, c) => { for (const u of unitsIn(node)) if (!copyOf.has(u)) copyOf.set(u, `${k}:${c}`); }));
+  // (how busy the page is goes by what is seen: the copies in view only)
+  const copyOf = new Map(); seenSame.sets.forEach((set, k) => set.nodes.slice(1).forEach((node, c) => { for (const u of unitsIn(node)) if (!copyOf.has(u)) copyOf.set(u, `${k}:${c}`); }));
   const rawSteps = (axis) => { const v = sides.filter((r) => r.axis === axis).flatMap((r) => r.gaps).filter((g) => g > HALF); return levels(v, 2 * HALF).map((st) => st.at); };
   const looks = unsaid(found.rows.map((r) => (r.shown ? { ...r, look: '' } : r))), EDGE = { y: { start: 'left edge', middle: 'middle', end: 'right edge' }, x: { start: 'top', middle: 'middle', end: 'bottom' } };
   // The roles text plays, from how it is drawn, what it does and what the markup says it is (section 24)
@@ -407,7 +417,7 @@ export function survey(win, site, { live = false } = {}) {
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
-    shape: { tree: tree2, units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i)) ?? null), lookOf: got.units.map((u, i) => drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i) ?? null), groundOf: got.units.map((u, i) => boxGround.get(i) ?? null),
+    shape: { tree: tree2, ...(hid ? { hidden: { units: hid.units.slice(hid.n).map((u) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: 'plain', size: 0, ...(u.turned ? { turned: true } : {}) })), lookOf: hid.lookOf, says: hid.says, whole: hid.whole, trees: hid.trees } } : {}), units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i)) ?? null), lookOf: got.units.map((u, i) => drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i) ?? null), groundOf: got.units.map((u, i) => boxGround.get(i) ?? null),
       // each piece of text with its role and size, so a second reading of the page can be set against this one
       sized: textRows.map(({ r, i }) => { const b = onPage(found.els[i].el); return [r.text, played.byLook.get(r.look) ?? null, r.size, r.look, Math.round(b.x), Math.round(b.y)]; }), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),
