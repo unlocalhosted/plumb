@@ -9763,6 +9763,28 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **My mistake:** the step-1 number was a resting baseline against a peak. The plan now uses the like-for-like ones.
 - **Media hooks:** the two stacked memory charts by process, without and with plumber.
 
+### 224. `plumber fix` asks the plumber that is already running (2026-12-02)
+
+- **The itch:** step 5 of the plan for big apps. `plumber fix` read the whole app itself before writing anything:
+  43-45 s on Twenty and cal.com, while a plumber holding the same app was already running beside it. The owner:
+  "Yes, start step 5".
+- **The system behind it:** the fix command started a session of its own, as the command line does for everything.
+  A page fix is taken right after a page check, so a plumber for the project is almost always running then: the
+  dev server's, or the page check's own kept server.
+- **What we built:** the fix command looks for one first. It takes the page check's kept server (its port and token
+  are recorded), then the dev server of the page the fix came from (the page carries the token the overlay uses),
+  checks it is ready and serving this project, and asks it over HTTP the same five questions it asks a session of
+  its own (the report, a line's edits, where a class is written, a swap, a write). Nothing running: it reads the
+  project as before.
+- **The proof:** cal.com through the kept server and Twenty through its dev server: a fix is answered in 0.6-2.7 s
+  instead of 43-45 s; on cal.com one was written and its undo took 0.4 s. A written fix then photographs the page
+  after it, for the agent to look at: on cal.com that took most of the fix's 23 s, as long as the page takes to load.
+  The fix command's tests (cli commands, history, edits, inline edits, a live shape write, the kept check): 56 of 56.
+- **What it showed:** 12 of the 13 fixes tried were refused: on Twenty every one is a class on a styled component,
+  on cal.com components, classes not written as plain text, and a file outside the project. A page check offers
+  fixes plumber cannot write. That is step 6.
+- **Media hooks:** the fix command's time before and after, 44 s against 1 s.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -12268,8 +12290,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   on a loaded one.
 - **Plumber in a person's browser on a big app** (2026-12-01): the dock's setup list arrives about a minute after a
   fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards fill in within a second on Twenty and in
-  0.3-1.7 s on cal.com ([entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)); `plumber fix` reads the whole app itself
-  (43-45 s); a page check on Twenty offered a fix `plumber fix` refused; plumber adds about 1.0 GB at rest and 2.0 GB at the
+  0.3-1.7 s on cal.com ([entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)); `plumber fix` asks the running plumber (1 s,
+  [entry 224](#224-plumber-fix-asks-the-plumber-that-is-already-running-2026-12-02)); a page check offers fixes `plumber fix` refuses (12 of 13 tried); plumber adds about 1.0 GB at rest and 2.0 GB at the
   peak to cal.com's dev server, 0.76 GB of it in 8 more Turbopack loader processes ([entry 223](#223-what-plumber-adds-to-calcoms-dev-server-2026-12-02)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
   waiting for answers, about as long as the server is busy. The server answers each place in the code once, in
@@ -12334,6 +12356,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- `plumber fix` writes through the plumber already running for the project (the dev server's, or the page check's)
+  and answers in about a second instead of 43-45 s on a big app. [Entry 224](#224-plumber-fix-asks-the-plumber-that-is-already-running-2026-12-02)
 - On a Next app: a theme toggle gets its states and starts where the person left it; setup gaps no longer read as
   new findings; CSS-module rules are named as written. [Entry 230](#230-the-newcomers-walk-on-a-nextjs-app-2026-12-02)
 - Alt on an element shows its whole card within a second on Twenty (it took up to 4.7 s), and in 0.3-0.4 s for most

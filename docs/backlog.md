@@ -99,8 +99,9 @@ reserved.)
   page needs is open.
 - **Plumber in a person's browser on a big app (2026-12-01).** Measured on Twenty and cal.com (journey entry 219,
   plan in `docs/briefs/big-app-release.md`): the dock's readiness question takes 24-38 s on every page load; cards
-  fill in within a second on Twenty (entry 222); `plumber fix` reads the whole app itself instead of asking the dev server's session
-  (43-45 s); a page check offers fixes `plumber fix` refuses (a class on a styled component); and plumber adds about
+  fill in within a second on Twenty (entry 222); `plumber fix` now asks the running plumber (about 1 s, entry 224); a page check offers
+  fixes `plumber fix` refuses (12 of 13 tried on Twenty and cal.com: styled components, classes not in a plain string,
+  a file outside the project); and plumber adds about
   1.0 GB at rest and 2.0 GB at the peak to cal.com's dev server (entry 223; step 1's 2.7 to 5.5 GB compared rest with
   a peak), 0.76 GB of it in 8 more Turbopack loader processes. The readiness answer is now reused while nothing it reads
   has changed and reads the files the session knows (entries 220, 221); on a fresh start its setup list arrives

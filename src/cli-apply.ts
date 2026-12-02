@@ -1,3 +1,4 @@
+import { runningSession, type FixSession } from './running-session.js';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -39,6 +40,14 @@ interface PageFix { file: string; line: number; column: number; from: string; to
   /** the other places this fix is written (a habit found across a page): all go in one apply, and come out in one undo */
   more?: { file: string; line: number; column: number; from: string; to: string; chain?: { file: string; line: number; column: number }[] }[] }
 const pageFixesFile = (root: string) => join(cacheDirectory(root), 'page-fixes.json');
+/** The plumber already running for this project (its dev server, or the page check's kept server), else a session of
+ * its own, which reads the whole project first. */
+async function fixSession(root: string, config: string | undefined, pages: readonly (string | undefined)[]): Promise<FixSession> {
+  const running = await runningSession(root, pages);
+  if (running) return running;
+  const { Session } = await import('./session/index.js');
+  return Session.create({ root, ...(config === undefined ? {} : { config }) });
+}
 const isPageKey = (key: string) => /^p[0-9a-f]{9}$/.test(key);
 export async function keepPageFixes(root: string, findings: readonly Finding[], places: ReadonlyMap<string, { url: string; path: string }> = new Map()): Promise<void> {
   let kept: Record<string, PageFix> = {};
@@ -63,8 +72,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
   try { kept = JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>; } catch { /* none yet */ }
   const fix = kept[key];
   if (!fix) throw new UsageError(`No page fix is called ${key}. Page fixes come from the last page check; run it again.\n  → plumber check --url <your dev server>`, 'not-found');
-  const { Session } = await import('./session/index.js');
-  const session = await Session.create({ root, ...(config === undefined ? {} : { config }) });
+  const session = await fixSession(root, config, [fix.url]);
   try {
     const path = join(root, fix.file), before = await readSource(root, path);
     if (fix.more?.length) return await applyEverywhere(root, key, fix, kept, session);
@@ -93,7 +101,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
  */
 type Place = NonNullable<PageFix['more']>[number];
 interface Target { file: string; line: number; column: number; from: string; to: string; at?: { line: number; column: number }; of?: { file: string; line: number; column: number; chain: NonNullable<Place['chain']> }; where: string }
-async function applyEverywhere(root: string, key: string, fix: PageFix, kept: Record<string, PageFix>, session: import('./session/index.js').Session): Promise<string> {
+async function applyEverywhere(root: string, key: string, fix: PageFix, kept: Record<string, PageFix>, session: FixSession): Promise<string> {
   const places: Place[] = fix.more!;
   const skipped = new Map<string, string[]>(), targets = new Map<string, Target>();
   const skip = (why: string, place: Place) => { const w = why.split('\n')[0]!.replace(/\.$/, ''); skipped.set(w, [...skipped.get(w) ?? [], `${place.file}:${place.line}`]); };
@@ -166,8 +174,10 @@ async function pictures(root: string, key: string, fix: PageFix): Promise<string
 export async function applyGroup(command: ApplyCommand): Promise<string> {
   if (isPageKey(command.key)) return applyPageFix(command);
   const { root, config, key, token } = command;
-  const { Session } = await import('./session/index.js');
-  const session = await Session.create({ root, ...(config === undefined ? {} : { config }) });
+  // the pages the last page check read: their dev server may be running plumber already
+  let pages: string[] = [];
+  try { pages = Object.values(JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>).flatMap(f => f.url ? [f.url] : []); } catch { /* no page check yet */ }
+  const session = await fixSession(root, config, pages);
   try {
     const report = await session.report({}) as Report;
     // a long key (a hash) is printed short; any unique start of one names it

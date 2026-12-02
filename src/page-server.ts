@@ -39,6 +39,13 @@ async function answers(info: KeptServer): Promise<boolean> {
   catch { return false; }
 }
 
+/** This project's kept server, when it is running this build and answers (plumber fix asks it instead of reading the
+ * whole project again). */
+export async function keptRunning(root: string): Promise<KeptServer | undefined> {
+  const info = await readInfo(root);
+  return info && info.build === buildId() && info.root === resolve(root) && await answers(info) ? info : undefined;
+}
+
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** `base` under the loopback name this project's kept server was started for, when it serves the same port and answers. */
 export async function keptAlias(root: string, base: string): Promise<string> {
