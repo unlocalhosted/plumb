@@ -201,7 +201,7 @@ try {
         const res = { modes: {}, noise: noise.size };
         // looks among the roles before the tidier sheet, and after it
         const looks = () => survey(window, location.host).roles.list.filter((r) => r.kind !== 'box' && r.kind !== 'picture').reduce((n, r) => n + r.looks.length, 0);
-        for (const k of ['r', 't', 'c', 's']) {
+        for (const k of ['r', 't', 'c', 's', 'f']) {
           // (looks are counted right before T, so a page that moves between modes is compared with itself)
           const pre = styles(), justBefore = k === 't' ? looks() : 0; key(k); await wait(900);
           if (k === 't') { const changed = diffs(pre).length; res.tidy = { looksBefore: justBefore, looksAfter: looks(), changed, outlined: host()?.querySelectorAll('.fold').length ?? 0, ...(changed ? { what: diffs(pre).slice(0, 6) } : {}) }; }
@@ -211,6 +211,35 @@ try {
         window.__v.close(); await wait(300);
         res.closed = { restored: same(before) === 0, hostLeft: !!document.querySelector('[data-plumber-shape]') };
         return res;
+      }).catch((e) => ({ error: String(e).slice(0, 200) }));
+      // 12: G's layouts, each set on every copy as the view sets it: no part of a copy outside its copy, no two parts of
+      // a copy over each other (unless the layout puts words over a picture), no new sideways scroll; and the page's
+      // style attributes put back to the letter. Two components a page, from the copies drawn (alike.js).
+      row.layouts = await page.evaluate(async () => {
+        const L = await import('/__plumber__/shape/layouts.js'), A = await import('/__plumber__/shape/alike.js'), { survey } = await import('/__plumber__/shape/survey.js');
+        const reading = survey(window, location.host, { live: true }), sys = L.systemOf(window, reading), frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+        const wideBefore = document.documentElement.scrollWidth > innerWidth + 1, out = [], seen = new Set();
+        for (const s of (A.drawnCopies(window) ?? []).filter((x) => x.els.length >= 3)) {
+          if (out.length >= 2) break;
+          let comp = null; try { comp = L.componentAt(window, s.els[0]); } catch { comp = null; }
+          if (!comp?.copies?.length || seen.has(comp.root)) continue; seen.add(comp.root);
+          const reach = [...new Set(comp.copies.flatMap((c) => [c.root, c.root.parentElement, ...c.root.querySelectorAll('*')]))].filter(Boolean);
+          const before = reach.map((e) => e.getAttribute('style')), snap = L.snapshot(reach), res = { copies: comp.copies.length, picks: [] };
+          let got = null; try { got = L.threeLayouts(window, comp, sys, reading); } catch (e) { res.error = String(e).slice(0, 120); }
+          for (const p of got?.picks ?? []) {
+            L.putBack(snap); for (const [el, prop, v] of p.sets) el.style.setProperty(prop, v); await frame();
+            const bad = [];
+            for (const c of comp.copies) {
+              const cb = c.root.getBoundingClientRect(), boxes = (c.slots ?? []).map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
+              for (const b of boxes) if (b.left < cb.left - 1 || b.right > cb.right + 1 || b.top < cb.top - 1 || b.bottom > cb.bottom + 1) bad.push('a part outside its copy');
+              for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j], w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 2 && h > 2 && !/over|background/i.test(p.key)) bad.push('two parts over each other'); }
+            }
+            res.picks.push({ key: p.key, words: String(p.words ?? '').slice(0, 60), bad: [...new Set(bad)], n: bad.length, sideways: !wideBefore && document.documentElement.scrollWidth > innerWidth + 1 });
+          }
+          L.putBack(snap); await frame(); res.restored = reach.every((e, i) => e.getAttribute('style') === before[i]);
+          out.push(res);
+        }
+        return out;
       }).catch((e) => ({ error: String(e).slice(0, 200) }));
       await page.close();
     } catch (e) { row.error = String(e?.message ?? e).slice(0, 300); }
