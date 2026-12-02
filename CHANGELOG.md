@@ -11,6 +11,8 @@
 - **A faster page check on a big app.** Dark mode and larger text are read on the open page instead of opening it
   again, and the files behind a burst of questions are checked once. On Twenty: 52 s for a warm check instead of
   61-64 s, and 63 s for the first check after the dev server starts instead of 117 s.
+- **`plumber fix` answers in seconds on a big app.** The picture after a fix is taken in the background, and the
+  command ends as soon as it has answered: 3.5 s on cal.com instead of 13.8 s.
 - **Next.js setup says to clear the build cache.** After installing into a Next app, restart the dev server with
   `.next` cleared: an old Turbopack cache could miss Plumber's loader.
 - **Blueprint shows the page's problems after an edit and its undo.** With Blueprint open, editing a file and putting

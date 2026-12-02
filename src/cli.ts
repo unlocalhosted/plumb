@@ -540,10 +540,13 @@ async function main(): Promise<void> {
   }
   if (command === 'apply' || command === 'undo') {
     const { applyGroup, undoApplied } = await import('./cli-apply.js');
-    process.stdout.write(command === 'apply'
+    const said = command === 'apply'
       ? await applyGroup({ root: options.root, ...(options.config === undefined ? {} : { config: options.config }), key: args.positionals[1]!, ...(args.values.token === undefined ? {} : { token: args.values.token }) })
-      : await undoApplied(options.root, args.positionals[1]));
-    return;
+      : await undoApplied(options.root, args.positionals[1]);
+    // the answer is out: end now. A connection to the running plumber stays open about 4 s after its last request
+    // (fetch keeps it alive), 4 of the 6.9 s a fix took on cal.com (2026-12-02)
+    await new Promise<void>(done => process.stdout.write(said, () => done()));
+    process.exit(process.exitCode ?? 0);
   }
   if (command === 'fix') {
     const ready = await readiness(options), id = args.positionals[1]!;

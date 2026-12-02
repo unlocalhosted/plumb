@@ -10616,6 +10616,36 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   done after 101 s. Taken out; the first check after a fresh start is 63 s now, inside the bar of 90 s.
 - **Media hooks:** none.
 
+### 244. Plumber on two big apps, tried the way a person uses it (2026-12-02)
+
+- **The itch:** the owner: "finish all steps dont wait for me and once all done test empirically". After steps 7-11,
+  both apps were run again on vm-agent the way step 1 ran them: plumber installed in the app's own dev server, a page
+  check from a fresh start and warm, a person's session (open the page, hold Alt over a button, a link, a field,
+  Blueprint, one fix and its undo, then a reload and the same again), every offered fix written and undone, and the
+  dev server's memory sampled every 2 s.
+- **What it found, and what was fixed in the same run:**
+  - `plumber fix` took 17 s on Twenty and 13.8 s on cal.com. Most of it was the picture after the write (a new browser
+    loading the whole app); it is now taken by a detached process and the command says where it will land. The rest
+    was the process waiting about 4 s for its connection to the dev server to close; it now ends once its answer is
+    out. cal.com: 13.8 s, then 6.9 s, then 3.5 s (0.45 s to find the running plumber, 2.5 s for the write).
+  - The dock's readiness answer after a write took 10-12 s: it walked the whole project again for one row. It now
+    reads the files the session knows. Twenty 3.6-4.6 s, cal.com 3.7-7.3 s; still over the bar of 2 s (open gap).
+  - The live switches of entry 241 hold on cal.com too: a warm check 23-26 s against 30 s with every condition on a
+    page of its own; Twenty 52 s against 58 s.
+- **Where it stands against the bar:** the same findings in every check within a run (Twenty 55 every time, cal.com
+  45 four times); every offered fix written and undone with each app left as it was (Twenty 13 of 13, cal.com 4 of 4,
+  cal.com put back with 0 changed files); cards 0.2-1.5 s; the dock ready in 3-7.5 s; Blueprint 10-12 s on Twenty and
+  about 2 s on cal.com; undo 0.2 s; a warm check 52 s on Twenty (bar 45 s) and 23-26 s on cal.com; the first check
+  after a fresh start 63-69 s and 56-65 s (bar 90 s); Twenty's dev server peaks at 2.2-2.6 GB.
+- **Not fixed, and not known yet:**
+  - on cal.com, Alt on the sidebar's "Event types" link never opens a card (the questions go out, no card shows, the
+    page doesn't navigate); Twenty's link card works (0.3-0.6 s). Step 3 measured a cal.com link at 1.7 s, so this
+    came after; nothing in this work touched the overlay;
+  - cal.com's finding count differed between dev-server starts (39-45) while checks within one start matched;
+  - the person script finds no table cell on Twenty (its rows are divs), as in step 1, so Twenty's cell card was not
+    tried here.
+- **Media hooks:** the before/after table of the fix command's phases; the docs' "On a big app" table.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12832,6 +12862,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- `plumber fix` on a big app answers in about 3.5 s instead of 14-17 s: the after picture is taken in the background
+  and the command ends once it has answered. [Entry 244](#244-plumber-on-two-big-apps-tried-the-way-a-person-uses-it-2026-12-02)
 - The shape engine's open list is done: designer names for status groups, search boxes, progress bars and more;
   copies found on Framer and unstamped pages; `plumber shape --changes` and H show what breaks at a phone's width,
   larger text and real content; the writer handles plain CSS, CSS modules, `.map` places and shared bases; edits

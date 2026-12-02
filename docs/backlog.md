@@ -114,6 +114,11 @@ reserved.)
   behind the engine's first read (about a minute on Twenty). After installing plumber into a Next app that already
   has a dev build cache (`.next`), Turbopack could not find plumber's stamp loader in two of three runs on cal.com;
   with the cache moved aside it worked. Not explained yet.
+- **Found by the big-app test (2026-12-02, journey 244):** the dock's readiness answer after a write still takes
+  3.6-7.3 s (bar 2 s): finding the project's setup and its report run again after any edit, even one to a component;
+  on cal.com, Alt on the sidebar's "Event types" link never opens a card (Twenty's link cards work); cal.com's finding
+  count differed between dev-server starts (39-45) while checks within one start matched; a warm page check on
+  Twenty is 52 s against a bar of 45 s.
 - Plumber on a Next app is slow to be ready (2026-12-02, journey 230): on terminal-dreams (Next 16, Turbopack) the
   overlay is ready 13.7s after the page loads warm (17.8s cold) and Alt+B settles in 24s warm (46s cold), against 1 to
   6s on crafting-ui (Vite).

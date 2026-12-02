@@ -77,7 +77,9 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
   try { kept = JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>; } catch { /* none yet */ }
   const fix = kept[key];
   if (!fix) throw new UsageError(`No page fix is called ${key}. Page fixes come from the last page check; run it again.\n  → plumber check --url <your dev server>`, 'not-found');
+  const from = performance.now(), lap = (what: string) => { if (process.env.PLUMBER_TIME) process.stderr.write(`time fix ${what} ${Math.round(performance.now() - from)} ms\n`); };
   const session = await fixSession(root, config, [fix.url]);
+  lap(`session (${session.constructor.name})`);
   try {
     const path = join(root, fix.file), before = await readSource(root, path);
     if (fix.more?.length) return await applyEverywhere(root, key, fix, kept, session);
@@ -90,6 +92,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
     const styled = block && typeof block !== 'string' ? { block, before: block.file === path ? before : await readSource(root, block.file) } : undefined;
     let styledFile: { file: string; before: string; path: string } | undefined;
     try {
+      lap('ready to write');
       const result = await session.swap({ file: path, hash: before.hash, line: fix.line, column: fix.column, from: fix.from, to: fix.to, ...(fix.surface ? { surface: fix.surface } : {}) }) as Awaited<ReturnType<FixSession['swap']>> & { wrote?: string[] };
       if (result.wrote && styled) {
         const where = styled.block.file === path ? '' : ` (${relative(root, styled.block.file).replaceAll('\\', '/')})`;
@@ -105,6 +108,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
         if (error instanceof UsageError && /does not identify|is not written on this element|no longer|changed since/i.test(error.message)) throw new UsageError(`${fix.file}:${fix.line} changed since the page check, so nothing was written (${error.message.replace(/\.$/, '')}). Run the page check again for a fresh fix.`, 'stale-file');
         throw error;
     }
+    lap('written');
     const after = await readSource(root, styledFile?.path ?? path);
     const entry: Kept = { id: randomBytes(4).toString('hex'), at: new Date().toISOString(), label: `${written} at ${fix.file}:${fix.line}`, files: [styledFile ? { file: styledFile.file, before: styledFile.before, hashAfter: after.hash } : { file: fix.file, before: before.text, hashAfter: after.hash }] };
     await keep(root, [...await history(root), entry]);
@@ -190,8 +194,9 @@ async function applyEverywhere(root: string, key: string, fix: PageFix, kept: Re
  * 2026-12-02). Its path is said at once; the file lands there when the picture is taken.
  */
 async function picturesLater(root: string, key: string, fix: PageFix): Promise<string[]> {
-  const { shotsDirectory } = await import('./craft-run.js');
-  const before = join(shotsDirectory(root), `${key}-before.png`), after = join(shotsDirectory(root), `${key}-after.png`);
+  // craft-run.ts's shotsDirectory, without loading the page check (and its browser library) for a path
+  const shots = join(cacheDirectory(root), 'shots');
+  const before = join(shots, `${key}-before.png`), after = join(shots, `${key}-after.png`);
   const had = await readFile(before).then(() => true, () => false);
   if (!fix.url || !fix.path) return had ? [`Before: ${before}`] : [];
   await rm(after, { force: true }).catch(() => {});
