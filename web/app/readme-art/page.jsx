@@ -30,7 +30,8 @@ const CSS = `
 `;
 
 export default async function ReadmeArt({ searchParams }) {
-  const { part = 'head', toy = 'corner', hue = 'pink' } = await searchParams;
+  // the static export can't read a query and drops this page (scripts/export.mjs): it is drawn with its defaults there
+  const { part = 'head', toy = 'corner', hue = 'pink' } = process.env.SITE_EXPORT === '1' ? {} : await searchParams;
   if (part === 'plate') {
     return (
       <div className="art plate">
