@@ -437,7 +437,7 @@ class EditMode {
     // pointing outlines the part under the pointer; the page's own press and click are kept from it, so a card that is
     // a link is taken, not followed
     scope.listen(win, 'pointermove', (e) => {
-      this.#lastPointer = { x: e.clientX, y: e.clientY, alt: e.altKey };
+      this.#lastPointer = { x: e.clientX, y: e.clientY, alt: e.altKey }; this.#movedAt = performance.now();
       if (ours(e.target)) { if (this.#pointed) { this.#pointed = null; this.#paintHover(); } return; }
       const levels = levelsAt(win, e.target, this.#root.host);
       if (levels[0] !== this.#levels[0]) this.#hoverUp = 0;
@@ -520,6 +520,7 @@ class EditMode {
   // Everything drawn for the part in hand, from where things are now: its outline, its copies', its padding sides, the
   // gaps it holds and the one after it, the grips on edges whose size is written
   #paint() {
+    this.#paintedAt = performance.now();
     this.#clear('.ed:not(.ed-chip):not(.ed-hover):not(.hov):not(.handle):not(.ed-lv)');
     const S = this.#sel; if (!S || !S.el.isConnected) { this.#paintLevel(); return; }
     const win = this.#win, el = S.el, b = this.#box(el), s = win.getComputedStyle(el);
@@ -731,6 +732,11 @@ class EditMode {
         : { why: `your ${token.name} token is written into its classes as a number (@theme inline), so a change to it cannot be shown here` };
     }
     const same = every.els.length === 1 && every.els[0] === one;
+    // what every copy is called together: its name when they all have it, else the word their names share ("Primary
+    // button" and "Secondary button" drawn from one line are buttons)
+    const names = [...new Set(every.els.slice(0, 12).map((e) => (e === one ? name : nameOf(win, e, this.#ctx))))];
+    const tail = (n) => n.toLowerCase().replace(/, .*$/, '').split(/\s+/).at(-1);
+    every.name = names.length <= 1 ? name : names.every((n) => tail(n) === tail(name)) ? tail(name) : 'part';
     return { part: meta?.part ?? one, one, name, every, token, level: this.#levelFor.get(key) ?? 'every', oneOk: same ? true : null, oneWhy: null, oneSame: same, site: null };
   }
   // the change the level control is for, when it was made on the part in hand
@@ -771,8 +777,9 @@ class EditMode {
   #everyWords(c) {
     const n = c.every.els.length, v = c.every.variant, lname = c.name.toLowerCase().replace(/, .*$/, '');
     if (v?.prop) { const val = String(v.value ?? 'default').toLowerCase(); return `every ${lname.split(/\s+/).includes(val) ? '' : `${val} `}${lname}`; }
-    if (v) return `all ${n} ${plural(c.name, n)} drawn like it`;
-    return n > 1 ? `all ${n} ${plural(c.name, n)}` : `the ${lname}`;
+    const all = c.every.name ?? c.name;
+    if (v) return `all ${n} ${plural(all, n)} drawn like it`;
+    return n > 1 ? `all ${n} ${plural(all, n)}` : `the ${lname}`;
   }
   #levelState(c) {
     const n = c.every.els.length, lname = c.name.toLowerCase().replace(/, .*$/, ''), every = this.#everyWords(c);
@@ -815,6 +822,9 @@ class EditMode {
       ...along(b.x, b.x + b.w - w).concat(along(b.x - w, b.x + b.w)).map((x) => [x, b.y - h - G]),
       ...along(b.y, b.y + b.h - h).flatMap((y) => [[b.x - w - G, y], [b.x + b.w + G, y]]),
       ...along(b.x, b.x + b.w - w).concat(along(b.x - w, b.x + b.w)).map((x) => [x, b.y + b.h + G]),
+      // and further along its row and its column, for a small part whose every side is close to words (a button in a
+      // row of buttons): the first clear place, out to a screen's width
+      ...Array.from({ length: 16 }, (_, k) => [[b.x + b.w + G + (k + 1) * 32, b.y + (b.h - h) / 2], [b.x - w - G - (k + 1) * 32, b.y + (b.h - h) / 2], [b.x, b.y - h - G - (k + 1) * 16], [b.x, b.y + b.h + G + (k + 1) * 16]]).flat(),
     ].map(([x, y]) => [Math.max(4, Math.min(x, wide - w - 4)), y])
       // never over the part itself, nor off the top of the page
       .filter(([x, y]) => y >= top && !(x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y));
@@ -1169,9 +1179,11 @@ class EditMode {
 
   // Pointing at a handle: it lights up, and the bar's line says what it is and its value now, before the press. The
   // words go in the bar, not in a pill on the page: a pill beside a side would sit on the words of the part next to it.
-  #tipped = null;
+  #tipped = null; #movedAt = 0; #paintedAt = 0;
   #tip(h) {
     if (this.#drag || this.#phase !== 'chosen') return;
+    // a handle drawn again under a pointer that has not moved is not pointed at: the bar keeps what it was saying
+    if (h && this.#movedAt < this.#paintedAt) return;
     const S = this.#sel; if (!S) return;
     if (!h) { if (this.#tipped) { this.#tipped = null; this.#sayChosen(); } return; }
     // (the handles are drawn again as the part moves: one drawn again under a pointer that has not moved is not news)
