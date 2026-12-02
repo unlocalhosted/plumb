@@ -33,7 +33,7 @@ export const SECTIONS = [
   {
     title: 'State',
     pages: [
-      // look: 'sm': drawn in sm's own terms, not the site's (docs/sm.jsx)
+      // look: 'sm': the docs' own page, with sm's name and its tree of every order (docs/sm.jsx)
       { slug: 'sm', title: 'sm, the state oracle', look: 'sm', load: () => import('./pages/sm.mdx') },
       { slug: 'states-row', title: 'The states row', load: () => import('./pages/states-row.mdx') },
     ],

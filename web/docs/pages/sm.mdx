@@ -1,8 +1,10 @@
-import { SmFeatures, SmFinding } from '../sm.jsx';
+import { SmFeatures, SmTree } from '../sm.jsx';
 
 sm is the part of React Plumber that knows your app's state. It is a package of its own, `@unlocalhosted/sm`, and Plumber installs it for you. It reads the state in your components (the values they keep with `useState` and refs) and works out each one's table: the states it can be in, and what moves it from one to the next. It does this by reading the code, never by running it, and the same code always gives the same table.
 
 Plumber uses those tables for the [states row](/docs/states-row): hold Alt over a component and its states are there to play on your page. You can also use sm on its own, to check that your code still does what its tables say.
+
+<SmTree />
 
 <SmFeatures />
 
@@ -58,7 +60,13 @@ npx sm prove
 
 A broken promise comes back at the line that made it, with the order of events that breaks it and the edit that fixes it:
 
-<SmFinding />
+```text
+sm/promise-broken  .state/systems/upload-notice.json:24
+upload-notice breaks its promise noticeOnlyWhileSending:
+the notice can show while nothing is sending.
+  1 notice.show  2 upload.send  3 upload.cancel
+Fix: make one wait for the other, and say how in the system.
+```
 
 The same finding comes as JSON for an agent. Plumber does not run these for you; they are for a project that keeps its tables.
 
