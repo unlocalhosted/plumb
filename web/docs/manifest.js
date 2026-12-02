@@ -31,6 +31,13 @@ export const SECTIONS = [
     ],
   },
   {
+    title: 'State',
+    pages: [
+      { slug: 'sm', title: 'sm, the state oracle', load: () => import('./pages/sm.mdx') },
+      { slug: 'states-row', title: 'The states row', load: () => import('./pages/states-row.mdx') },
+    ],
+  },
+  {
     title: 'Guides',
     pages: [
       { slug: 'overlay', title: 'The overlay in your app', load: () => import('./pages/overlay.mdx') },

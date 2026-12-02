@@ -1,0 +1,45 @@
+A component is more than the way it looks right now. It can be loading, empty, failed, half-way through a save. The states row puts every one of those on your page, in the app you are working on, so you see each the way a person will meet it.
+
+## Open it
+
+Hold **Alt** over a component. A row of its states appears beside it, as small chips. The chip that is lit is the state the component is in now.
+
+| Gesture | What happens |
+| --- | --- |
+| Click a chip | The component is put in that state on your page. |
+| **←** **→** with the pointer on the row | The state before or after. |
+| Press on the row and drag along it | Each state passes under the pointer as you pass it. |
+| **Esc** | The component goes back to how it was. |
+
+A state is played the way your app gets there: its own steps, or its data answered a certain way. Once played, a state that only changes the component's own values is shown at once from then on, without playing it again.
+
+## The states it offers
+
+| Chips | Where they come from |
+| --- | --- |
+| The component's own states (Idle, Copied, Dark, Light, Sending, Done…) | Its table, which [sm](/docs/sm) reads from your code |
+| Loading, Nothing yet, Couldn't load, Slow | The data it asks for as it loads. Slow answers three seconds late and shows the component one second into the wait |
+| Only *price* fails | One of several requests failing while the others answer, when it asks for more than one |
+| Sending, Couldn't send | A request a press sends, such as a save. Offered once you have pressed it yourself in this tab |
+
+Requests the row holds back or fails never leave your page, so nothing reaches your server while it plays them. To learn what a press sends, the row waits for you to press it; it never presses anything to find out.
+
+## Warnings on a state
+
+When a state is likely to trip someone up, its chip carries a dot and the row says why:
+
+| The row says | What happens on the page |
+| --- | --- |
+| When it fails, it looks like it worked | A failure state draws in the same colours as success; only the words differ |
+| When its data can't load, it vanishes | The component draws nothing when its data fails, and nothing else on the page says so |
+| While its data is on the way, it says there's nothing | The loading state uses the same words as the empty one |
+| What's below it jumps as it lands | Data that arrives late pushes the rest of the page down |
+| While it sends, it can be pressed again | The button stays live while its request is on the way, so a second press sends it twice |
+| While it sends, nothing shows it's working | Nothing on the page changes while the request is out |
+| When sending fails, nothing on the page says so | The person is left believing it went through |
+
+## Where it works
+
+Vite and Next.js, both with the overlay set up ([The overlay in your app](/docs/overlay)). A component needs a table for its own states, and a request for its data states. A component with neither has no row.
+
+Not yet: state kept outside React (a store, a class) has no states of its own in the row; a press that sends two requests holds or fails only the one its chip names; Slow's three seconds are fixed.

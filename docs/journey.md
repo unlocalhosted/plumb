@@ -10165,6 +10165,24 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   - The X-ray names Next's `<Link>` "LinkComponent", which is what React's own tools show.
   - sm's condition reading is committed in sm and not pushed; with `singles`, people get both with an sm release.
 
+### 234. sm gets its own page in the docs, and its own README (2026-12-02)
+
+- **The itch:** sm's README was a plain spec page beside Plumber's illustrated one. The owner asked for it to be as
+  good, then stopped the first try: "dont fucking copy it ... use the ideas from sm to come up with its own style".
+  They also asked for an sm section and page in Plumber's docs; the docs never said where the states row's states come from.
+- **The system behind it:** the first README pass reused Plumber's art pipeline, so it borrowed Plumber's look.
+  sm's look has to come from what sm is: tables of states, and every order of events tried until one breaks.
+- **What we chose:** the header is that idea drawn: a tree of every order, three steps deep, kept paths in faint
+  ink, the broken one in red with its steps numbered and named below. Monospace, ink on paper, red for broken, green
+  for kept, light and dark versions. Four small drawings in the same terms head the feature list. The art lives in
+  the sm repo (`docs/readme/art.html`, photographed by `shoot.mjs`). Plumber's docs gain a State section: "sm, the
+  state oracle" (what it reads from your code, what it can't read yet, keeping tables, `check` and `prove`) and "The
+  states row" (gestures, the chips and where each comes from, the warnings it shows, where it works).
+- **The proof:** both pages opened on the local docs site and read top to bottom; a code block that ran off the
+  edge was shortened. The README rendered through GitHub's markdown API. The draft and `--write` behaviour on the page
+  was read from sm's own code.
+- **Media hooks:** sm's header in light and dark (sm `docs/readme/head-*.png`); the docs' State section.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12382,6 +12400,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Plumber's docs explain sm and the states row: what sm reads from your code, what each chip in the row means and
+  where it comes from, and how to keep and check tables. [Entry 234](#234-sm-gets-its-own-page-in-the-docs-and-its-own-readme-2026-12-02)
 - A page check offers only fixes plumber can write, and writes a class where it really is (a variable, a `cn(...)`
   call, a component's usage): on cal.com 6 of 6 offered fixes were written, where 1 of 13 was before.
   [Entry 225](#225-a-page-check-offers-the-fixes-plumber-can-write-2026-12-02)
