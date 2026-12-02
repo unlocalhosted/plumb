@@ -1,6 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 · 2026-12-02
+
+- **Every state of a component, on your page.** Hold Alt over a component and a row of its states sits beside it:
+  its own (Idle, Copied, Sending, a theme's Dark and Light), its data (Loading, Nothing yet, Couldn't load, Slow, and
+  one request failing alone), and what a press sends (Sending, Couldn't send). Pick one and the component is put in
+  that state on your page; Esc puts it back. The row says what a person would trip on: a failure that looks like it
+  worked, a component that vanishes when its data fails, a wait that says there is nothing, an answer that pushes the
+  page down as it lands, a button that can be pressed twice while it sends, a failed send nobody is told about.
+  Requests held or failed by the row never leave the page. Vite and Next.js.
+- **Nine commands.** `plumber` (`--status`), `init`, `install`, `check` (`--page`, `--stdin`, `--trend`), `why`,
+  `system`, `ledger`, `fix` and `shape`, each one job. The thirty older names still run, so CI files and agent
+  instructions written with them keep working.
+- **Your first pull request with Plumber passes.** The ledger it adds is the baseline, said once for a reviewer to
+  look over, instead of thousands of findings. From the next change on, the ledger may only shrink.
+- **The report reads the way your work went.** Debt you fixed is said as fixed, with the command that records it;
+  a token family `init` left alone is one setup gap under Fix first.
+- **Clearer fixes.** A fix that adds a class says "Added", not "Changed"; a class written as an arbitrary property is
+  said as the CSS it sets; one written class after Sync is one row with one Undo; on a crowded page the chooser draws
+  small rather than cover the words around it. The X-ray card names a CSS module's rule as written in its file.
+- **Setup that reads more configs.** `plumber --status` and `install --overlay --write` read a Vite config written as
+  a function and a plugin list with a spread; the page Plumber's server shows names its commands the way your project
+  runs them; `init` names your components' folder instead of an import alias.
+- **Faster on big apps.** Plumber reads what the open page needs first, its server on a large app holds under 1 GB
+  instead of 3.4, a page's questions go in batches, and the X-ray card fills in within a second. Next.js monorepos on
+  React 18 run it.
 
 - **`plumber shape`.** It reads one page of your running app the way a designer looks at it, with no setup. It
   finds the lines, spaces and sizes the page keeps and lists what misses them, each with how likely it is a slip. It
