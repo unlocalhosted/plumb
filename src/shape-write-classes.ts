@@ -18,11 +18,13 @@
  * something else) is said in `open`, in words, so a class that is not found in any text can be refused with the
  * reason. Nothing is evaluated: the project's code never runs.
  */
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, relative } from 'node:path';
 import { parseSync } from 'oxc-parser';
 import type { Node, Program } from 'oxc-parser';
 import { ResolverFactory } from 'oxc-resolver';
+import { parseStamp, stampedFile } from './stamp.js';
 
 export interface ClassLeaf {
   /** absolute path of the file it is written in */
@@ -47,6 +49,8 @@ export interface ClassLeaf {
   /** the joiner it is an argument of (`cn(base, entry)`): the call, which argument it is, and whether the joiner
    *  resolves two classes that set one thing by keeping the later (tailwind-merge) */
   join?: { call: number; arg: number; merges: boolean };
+  /** passed in at the one place the page says drew the element asked of (leavesFor): it draws what that place draws */
+  placed?: boolean;
 }
 /**
  * One place a component is drawn, said the way the page can say it of an element (overlay/src/shape/code.js, `calls`):
@@ -77,7 +81,7 @@ export interface ClassTrace {
 }
 
 type AnyNode = Node & { start: number; end: number; type: string; [key: string]: unknown };
-interface Parsed { file: string; text: string; ast: Program; lines: number[] }
+interface Parsed { file: string; text: string; ast: Program; lines: number[]; /** parsed as TypeScript: a template's parts then span their delimiters (the backtick, `${` and `}`) */ ts: boolean }
 /** A function's parameter: of its first, the prop it takes (`{ tone = 'x' }`), or the whole props (`props`). */
 interface Param { kind: 'param'; fn: AnyNode; prop?: string; props?: true; def?: AnyNode; rest?: string[]; index?: number }
 interface Scope { start: number; end: number; names: Map<string, Param | { kind: 'const' | 'let'; init: AnyNode | null; exported: boolean; start: number }> }
@@ -109,7 +113,7 @@ function parse(file: string, text: string): Parsed | null {
       const got = parseSync(file, text, { lang, preserveParens: false } as Parameters<typeof parseSync>[2]);
       if (got.errors.length) continue;
       const lines = [0]; for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) lines.push(i + 1);
-      return { file, text, ast: got.program, lines };
+      return { file, text, ast: got.program, lines, ts: lang === 'ts' || lang === 'tsx' };
     } catch { /* the next language */ }
   }
   return null;
@@ -297,7 +301,8 @@ export async function traceClasses(file: string, text: string, offset: number, l
       case 'Literal': if (typeof node.value === 'string') leaf(ctx, node.start + 1, node.end - 1, false); return;
       case 'TemplateLiteral': {
         const quasis = node.quasis as AnyNode[], exprs = node.expressions as AnyNode[];
-        quasis.forEach((q, k) => { const raw = String((q.value as { raw: string }).raw); leaf(ctx, q.start, q.start + raw.length, true, k > 0, k < quasis.length - 1); });
+        // (its own text: past the backtick or `}` TypeScript's parse spans it from)
+        quasis.forEach((q, k) => { const raw = String((q.value as { raw: string }).raw), at = q.start + (ctx.mod.parsed.ts ? 1 : 0); leaf(ctx, at, at + raw.length, true, k > 0, k < quasis.length - 1); });
         for (const e of exprs) await walk(e, ctx);
         return;
       }
@@ -537,6 +542,54 @@ export async function traceClasses(file: string, text: string, offset: number, l
   }
   if (carried) for (const l of leaves.slice(0, own)) l.always = false;
   return { leaves, open: [...new Set(open)], attr: at >= 0 || carried, reads };
+}
+
+/**
+ * Where a component is drawn, as the page says it of one element (overlay/src/shape/code.js `calls`, nearest component
+ * first): its name, the component whose code draws it, the stamp of the DOM element round that place, which of the
+ * alike places there it is, and its child slot (and list item) as React counts them.
+ */
+export interface DrawnCall { name: string; owner: string | null; parent?: string | null; index?: number; count?: number; slot?: number; item?: number; within?: { name: string; slot?: number; item?: number } }
+
+// a child slot of the code against the page's: a list's items share its slot (or, as the only child, are the children
+// themselves); anything else is its slot alone
+const slotted = (c: { slot?: number; list?: boolean; only?: boolean }, p: { slot?: number; item?: number }) => (c.list ? (c.only ? p.item === undefined : p.item !== undefined && p.slot === c.slot) : p.item === undefined && p.slot === c.slot);
+const realPaths = new Map<string, string>();
+const realFile = (f: string) => { if (!realPaths.has(f)) { let r = f; try { r = realpathSync(f); } catch { /* as named */ } realPaths.set(f, r); } return realPaths.get(f)!; };
+/**
+ * Whether class text passed in as a prop (`leaf.call`, a place in the code) is what drew an element, by the page's
+ * record of where the element's component was drawn (`calls`): the same component, owner, DOM element round it, and
+ * child slot (or, where the record has no slot, the same place among alike places). A wrapper used all over the app
+ * (a router's `<Link>` that spreads its props onto an `<a>`) draws every link from one line; this is how the one place
+ * that passed this link its classes is told from the others.
+ */
+export function drewIt(root: string, leaf: ClassLeaf, calls: DrawnCall[] | undefined): boolean {
+  const c = leaf.call, q = c ? calls?.find(x => x.name === c.name) : undefined;
+  const bySlot = Boolean(c && q && c.slot !== undefined && q.slot !== undefined && q.parent !== undefined);
+  if (bySlot && (!slotted(c!, q!) || Boolean(c!.within) !== Boolean(q!.within) || (c!.within && (c!.within.name !== q!.within!.name || !slotted(c!.within, q!.within!))))) return false;
+  const p = bySlot ? q : c?.certain ? q : undefined;
+  if (!c || !p || p.parent === undefined || (p.owner ?? null) !== c.owner) return false;
+  if (!bySlot && (p.index === undefined || p.index !== c.index || p.count !== c.count)) return false;
+  if (p.parent === null) return c.line === 0;
+  const s = parseStamp(p.parent);
+  if (!s || s.line !== c.line || s.column !== c.column) return false;
+  try { return realFile(stampedFile(root, s.source)) === realFile(c.file); } catch { return false; }
+}
+/**
+ * The class text that draws one element, for a writer that must change it there: where the element's className is
+ * passed in through a wrapper (a prop, or props spread onto the tag) from several places, only the place the page says
+ * drew it, and its text then counts as always on that element (it is what that place gives every element it draws).
+ * Elsewhere the trace's leaves as they are.
+ */
+export function leavesFor(root: string, trace: ClassTrace, calls: DrawnCall[] | undefined): ClassLeaf[] {
+  const passed = trace.leaves.filter(l => l.group && l.call);
+  if (!passed.length || !calls?.length) return trace.leaves;
+  const mine = passed.filter(l => drewIt(root, l, calls));
+  if (!mine.length) return trace.leaves;
+  // (one place: its text is this element's own; the other places' texts draw other elements)
+  const places = new Set(mine.map(l => `${l.call!.file}:${l.site}`));
+  if (places.size !== 1) return trace.leaves;
+  return [...trace.leaves.filter(l => !l.group), ...mine.map(l => ({ ...l, placed: true, always: l.always || !/condition|entry|variant/.test(l.where) }))];
 }
 
 /** The whole classes in class text: a word touching a `${…}` before or after it is only part of a class. */
