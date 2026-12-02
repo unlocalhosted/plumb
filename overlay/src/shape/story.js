@@ -47,8 +47,12 @@
 //             (Good's weight of evidence, 1950; it is naive Bayes, and assumes the readings are independent given the
 //             truth: they read different things, the boxes, the styles, the code, the pixels). Within a part the
 //             strongest is taken, for the same reason as above.
-// What it weighs is what it adds times the chance it is a slip, 1 / (1 + 2^-evidence) (chance.js `slip`, even odds
-// before looking, which are ours).
+// What it weighs is what it adds times the chance it is a slip, 1 / (1 + 2^-(evidence + prior)) (chance.js `slip`).
+// The prior is the page's own odds that a value of that kind was aimed at one it keeps (survey.js `prior`, chance.js
+// `base`): how many of its edges sit on lines, its spaces on steps, its type sizes on levels, its pieces of text and its
+// boxes on looks other pieces wear too, its copies on what the other copies share, its things on the deed their look stands
+// for. A finding takes the prior of its strongest cue, and a family of the page's drift the prior of its palette.
+// A group the eye makes and a heading nearer what is above have no count of their own, and keep even odds.
 //
 // Where the eye goes, as a weight on the order only, never on the bits: a thing on the first screen is taken to be
 // worth up to twice a thing below it, by how much of the first screen's pull falls on it against an average place
@@ -167,7 +171,7 @@ export function cues(d) {
   // drift, priced and said with the rest of its family (`drift`, below). A group the eye makes that the code does not
   // never stands alone: it says the two pictures disagree, not that either is a slip. A cue that does not stand can still
   // add to a finding on its element, and is otherwise left out of what mending saves.
-  for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind !== 'group' && c.kind !== 'style'; }
+  for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind !== 'group' && c.kind !== 'style'; c.prior = d.prior?.[c.kind]?.bits ?? 0; }
   return out;
 }
 
@@ -178,10 +182,10 @@ const MAKE = { plain: 'plain text', heading: 'a heading', page: 'a link', jump: 
 
 // the cues that fall on one element, as one finding
 function join(list) {
-  const parts = new Map(); for (const c of list) { const p = parts.get(c.part); if (!p || c.adds * slip(c.evidence) > p.adds * slip(p.evidence)) parts.set(c.part, c); }
+  const parts = new Map(); for (const c of list) { const p = parts.get(c.part); if (!p || c.adds * slip(c.evidence, c.prior) > p.adds * slip(p.evidence, p.prior)) parts.set(c.part, c); }
   const best = [...parts.values()], adds = best.reduce((s, c) => s + c.adds, 0), evidence = best.reduce((s, c) => s + c.evidence, 0);
-  const lead = best.reduce((a, c) => (c.adds * slip(c.evidence) > a.adds * slip(a.evidence) ? c : a));
-  return { what: lead.what, at: hull(list.map((c) => c.at)), parts: best.map((c) => c.part), kinds: [...new Set(list.map((c) => c.kind))], cues: list.length, says: list.map((c) => ({ kind: c.kind, says: c.says })), fixes: best.map((c) => ({ part: c.part, fix: c.fix })), agree: best.filter((c) => c.evidence > 0).length, adds: round(adds), evidence: round(evidence), likely: slip(evidence) };
+  const lead = best.reduce((a, c) => (c.adds * slip(c.evidence, c.prior) > a.adds * slip(a.evidence, a.prior) ? c : a));
+  return { what: lead.what, at: hull(list.map((c) => c.at)), parts: best.map((c) => c.part), kinds: [...new Set(list.map((c) => c.kind))], cues: list.length, says: list.map((c) => ({ kind: c.kind, says: c.says })), fixes: best.map((c) => ({ part: c.part, fix: c.fix })), agree: best.filter((c) => c.evidence > 0).length, adds: round(adds), evidence: round(evidence), prior: lead.prior, likely: slip(evidence, lead.prior) };
 }
 
 
@@ -323,10 +327,14 @@ export function drift(d, where = () => null) {
     all.push(...folds);
   }
   // each family's saving alone, and all of them together
+  // the page's own odds for each family: sizes by its type levels, boxes by its box styles, the rest of text by its
+  // text styles (survey.js `prior`)
+  const priorOf = (fam) => (fam.name === 'sizes' ? d.prior?.type?.bits : fam.kind === 'box' ? d.prior?.box?.bits : d.prior?.style?.bits) ?? 0;
   for (const fam of families) {
     const alone = before - lookBits(folded(rows, fam.folds)), each = fam.folds.map((f) => Math.max(0, before - lookBits(folded(rows, [f])))), sum = each.reduce((x, v) => x + v, 0);
     fam.adds = round(alone);
-    fam.likely = sum > 0 ? fam.folds.reduce((x, f, k) => x + each[k] * slip(f.evidence), 0) / sum : slip(Math.max(...fam.folds.map((f) => f.evidence)));
+    const prior = priorOf(fam);
+    fam.likely = sum > 0 ? fam.folds.reduce((x, f, k) => x + each[k] * slip(f.evidence, prior), 0) / sum : slip(Math.max(...fam.folds.map((f) => f.evidence)), prior);
     fam.evidence = round(Math.max(...fam.folds.map((f) => f.evidence)));
     const pc = (k) => `${k} ${k === 1 ? 'piece' : 'pieces'}`;
     const unit = (v) => (fam.name === 'corners' ? `${v}px` : v);
@@ -377,7 +385,7 @@ export function story(d) {
   // what mending saves: every named exception on an element, and the page's drift folded all at once (a look that is
   // both nearly a style and in a family is counted once, in the family)
   const own = used.filter((c) => c.kind !== 'style'), driftSaved = D.before - D.after, driftLikely = D.families.reduce((x, f) => x + f.adds * f.likely, 0) * (driftSaved / Math.max(1e-9, D.families.reduce((x, f) => x + f.adds, 0)));
-  const saved = own.reduce((s, c) => s + c.adds, 0) + driftSaved, likely = own.reduce((s, c) => s + c.adds * slip(c.evidence), 0) + (D.families.length ? driftLikely : 0);
+  const saved = own.reduce((s, c) => s + c.adds, 0) + driftSaved, likely = own.reduce((s, c) => s + c.adds * slip(c.evidence, c.prior), 0) + (D.families.length ? driftLikely : 0);
   return { bits: round(bits), recipeBits: round(recipeBits), dataBits: round(bits - recipeBits), perThing: Math.round((bits / Math.max(1, every)) * 100) / 100, perScreen: round(bits / screens), things: every,
     saved: round(saved), likely: round(likely), after: round(bits - saved), cues: own.length + D.families.reduce((x, f) => x + f.folds.length, 0), heard: all.length, findings: findings.length, changes: mended.changes + D.families.reduce((x, f) => x + f.changes.length, 0),
     looks: { bits: D.before, after: D.after, ways: D.ways, waysAfter: D.waysAfter ?? D.ways, families: D.families.length }, first: findings };
@@ -405,6 +413,6 @@ export function storyLines(s, cut = (t) => t, most = 5) {
     out.push(`        Change: ${f.change ?? f.fixes.map((x) => x.fix).join('; ')}${f.clears > 1 ? ` (one change clears ${f.clears} misses)` : ''}.`);
   }
   if (s.first.length > most) out.push(`  and ${s.first.length - most} more.`);
-  out.push('  (Mending saves what each exception adds to the description; the chance of a slip comes from the bits calling it one saves. The eye\'s weight orders, and never adds bits; it is ours.)', '');
+  out.push('  (Mending saves what each exception adds to the description; the chance of a slip comes from the bits calling it one saves, and from how often the page keeps its own values. The eye\'s weight orders, and never adds bits; it is ours.)', '');
   return out;
 }

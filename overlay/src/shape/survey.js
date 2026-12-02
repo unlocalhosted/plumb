@@ -25,13 +25,13 @@
 
 import { read, pieces, bullets, answers, faces, likeOf } from './read.js';
 import { settle, grow, places, sided, boxOf, RATIO } from './seen.js';
-import { aligned, shared, levels, stepped, unit, columns, drifted, shaped, weigh, scale, HALF, SAME, WEBER } from './chance.js';
+import { aligned, shared, levels, stepped, unit, columns, drifted, shaped, weigh, scale, base, HALF, SAME, WEBER } from './chance.js';
 import { unsaid } from './maps.js';
 import { copies } from './copies.js';
 import { mend } from './mend.js';
 import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
-import { roles, folds, jnds, rgb, contrast } from './roles.js';
+import { roles, folds, jnds, rgb } from './roles.js';
 
 // The page's own design system, as far as its root declares it: the custom properties on :root that name a colour of
 // text or a size of text for a job (`--color-muted`, `--text-caption`). A framework's own scale (Tailwind's
@@ -56,7 +56,7 @@ function colourOf(v) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
   return `#${[4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s].map((c) => hex2(gamma(c))).join('')}`;
 }
-function declared(win, ground) {
+function declared(win) {
   const s = win.getComputedStyle(win.document.documentElement), root = parseFloat(s.fontSize) || 16, inks = [], sizes = [], weights = [];
   for (let k = 0; k < s.length; k++) {
     const name = s[k]; if (!name.startsWith('--') || name.startsWith('--tw-') || name.includes('--', 2)) continue;
@@ -64,9 +64,11 @@ function declared(win, ground) {
     if (/^--(?:text|font-size|fs)-/.test(name) && !LIBRARY_SIZE.test(name)) { const m = /^([\d.]+)(px|rem|em)$/.exec(v); if (m) sizes.push({ name, px: Number(m[1]) * (m[2] === 'px' ? 1 : root) }); continue; }
     if (/^--(?:font-)?weight-/.test(name)) { if (!LIBRARY_WEIGHT.test(name) && /^\d{3}$/.test(v)) weights.push({ name, weight: Number(v) }); continue; }
     if (SCALE.test(name) || EDGE.test(name.slice(2))) continue;
-    const hex = colourOf(v); if (!hex) continue;
-    // text: a colour that stands from the page's ground at least 2:1 (ours: a ground, a tint or a hairline does not)
-    if ((contrast(hex, ground) ?? 1) >= 2) inks.push({ name, hex });
+    // Every other colour it declares may be ink. Which are is the page's own answer: a token is given to a look only
+    // where the look's text is drawn in it (within one JND, below), so a declared colour is a colour of text when text
+    // on the page is drawn in it, and a ground, a tint or a hairline no text is drawn in is never matched. (It was a
+    // contrast of 2:1 against the ground, which no standard gives: WCAG's lowest bar is 3:1.)
+    const hex = colourOf(v); if (hex) inks.push({ name, hex });
   }
   return { inks, sizes, weights };
 }
@@ -175,7 +177,7 @@ export function survey(win, site, { live = false } = {}) {
   // the looks drawn with one of the page's own tokens, so the tidier sheet keeps the levels the page declares
   // (roles.js `levelFolds`): a colour within one JND of a token's on the look's ground, a size within a hundredth of a pixel
   const ground = (() => { for (const el of [win.document.body, win.document.documentElement]) { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(win.getComputedStyle(el).backgroundColor); if (m && (m[4] == null || Number(m[4]) >= 0.5)) return `#${[m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('')}`; } return '#ffffff'; })();
-  const system = declared(win, ground);
+  const system = declared(win);
   for (const r of played.roles) for (const l of r.kind === 'box' || r.kind === 'picture' ? [] : r.looks ?? []) {
     const p = (l.look ?? '').split('|'), ink = system.inks.find((t) => (jnds(p[3], t.hex, l.ground ?? ground) ?? Infinity) < 1), size = system.sizes.find((t) => Math.abs(t.px - l.size) < 0.01), weight = system.weights.find((t) => t.weight === l.weight);
     if (ink) l.inkToken = ink.name; if (size) l.sizeToken = size.name; if (weight) l.weightToken = weight.name;
@@ -238,7 +240,27 @@ export function survey(win, site, { live = false } = {}) {
   const codeOf = (st) => { const run = sides[st.run], near = st.line.members.reduce((a, m) => (Math.abs(m - st.item) < Math.abs(a - st.item) ? m : a)), rest = run.items.flatMap((it, k) => (k === st.item || k === near ? [] : elsOf(it)));
     const got = explain(win, { thing: elsOf(run.items[st.item]), line: elsOf(run.items[near]), mates: st.line.members.map((m) => elsOf(run.items[m])), others: rest, col: run.axis === 'y', type: st.type, by: st.by }); if (!live) delete got.el; return got; };
   const found_edges = edges.strays.map((s) => { const run = sides[s.run]; return { what: words(run.items[s.item]), by: s.by, edge: EDGE[run.axis][s.type], keep: s.line.members.length, of: run.boxes.length, in: run.axis === 'y' ? 'column' : 'row', ...(live ? { els: elsOf(run.items[s.item]) } : {}), code: codeOf(s), adds: s.adds, saved: s.saved, weight: weigh(s.saved), chance: s.nfa, at: spot(run.boxes[s.item]), among: round(run.boxes), line: Math.round(s.line.at * 10) / 10 }; });
+  // The page's own odds that a value was aimed at a value it keeps, for each kind of miss (chance.js `base`, read by
+  // story.js and run.js as the odds before looking): how many of its things sit on a line their row or column keeps,
+  // its spaces on a step, its pieces of text on a type level, its pictures on a shape, its copies on what the other
+  // copies share, its pieces of text and its boxes on a look another piece wears too (a look used once is kept by
+  // nothing; counting only the looks that pass the style test made a page that drifts look as if it had no habit at all,
+  // found by the empirical run on the messy dashboard), its things on the deed their look stands for. Counted the way
+  // each reading counts what it judges.
+  const prior = (() => {
+    const on = (list) => list.reduce((t, x) => t + x[0], 0), of = (list) => list.reduce((t, x) => t + x[1], 0), odds = (list) => ({ on: on(list), of: of(list), bits: base(on(list), of(list)) });
+    const edge = sides.map((run, r) => { const live = run.boxes.filter((_, i) => !run.skip?.[i]).length; return live < 2 ? [0, 0] : [new Set(edges.lines.filter((l) => l.run === r).flatMap((l) => l.members)).size, live]; });
+    const space = sides.map((run, r) => { const n = run.gaps.filter((g, i) => g > HALF && !run.skip?.[i] && !run.skip?.[i + 1]).length; return n < 3 ? [0, 0] : [steps.steps.filter((st) => st.run === r).reduce((t, st) => t + st.members.length, 0), n]; });
+    const looksOf = (box) => played.roles.filter((r) => (r.kind === 'box') === box && r.kind !== 'picture').flatMap((r) => r.looks.map((l) => [l.pieces >= 2 ? l.pieces : 0, l.pieces]));
+    const odd = new Set(same.strays.map((c) => `${c.set}:${c.copy}`)).size, copiesAll = same.sets.reduce((t, st) => t + st.nodes.length, 0);
+    return {
+      edge: odds(edge), space: odds(space), type: odds([[type.reduce((t, l) => t + l.members.length, 0), sizes.length]]),
+      shape: odds([[forms.shapes.reduce((t, l) => t + l.members.length, 0), pics.length >= 3 ? pics.length : 0]]), copy: odds([[copiesAll - odd, copiesAll]]),
+      style: odds(looksOf(false)), box: odds(looksOf(true)), deed: odds(looks.sets.map((st) => [st.does[0]?.[1]?.length ?? 0, st.members.length])),
+    };
+  })();
   return {
+    prior,
     // how far down the page its things reach: an app that scrolls inside a frame of its own is as tall as its
     // things, whatever the document says
     // the page's own ground: the colour behind everything, from the body or the document, white when neither paints
@@ -326,11 +348,16 @@ export function survey(win, site, { live = false } = {}) {
     // The spaces the page's code writes (section 37): every gap, padding and margin of a drawn element, in pixels,
     // with how often each is written, and the step or ratio they are counted in (the type scale's test, chance.js).
     // Sideways margins that are equal on both sides are a box centred in its parent, not a space anyone chose; a
-    // space wider than a quarter of the window is a layout (a column's offset), not a step (ours: a quarter). What is inside a picture of an interface is left out.
+    // space wider than any the page draws is a layout (a column's offset), not a step. The page's widest space is the
+    // widest it draws between two neighbours, or the width of its columns where it has a grid and they are wider. (The
+    // largest step its neighbours repeat was tried first, and was too tight: a section's 64px padding is a step of the
+    // code's scale that no two neighbours repeat, and four pages lost their scale.) What is inside a picture of an
+    // interface is left out.
     spacing: (() => {
       // for the overlay (`live`): which elements write each value, and in which property, so a space off the step can
       // be pointed at
-      const count = new Map(), where = new Map(), add = (v, el, p) => { const x = Math.round(v * 100) / 100; if (x > 0.5 && x <= win.innerWidth / 4) { count.set(x, (count.get(x) ?? 0) + 1); if (live) { const w = where.get(x) ?? where.set(x, []).get(x); if (w.length < 60) w.push({ el, property: p }); } } };
+      const most = Math.max(0, ...sides.flatMap((r) => r.gaps), cols?.width ?? 0);
+      const count = new Map(), where = new Map(), add = (v, el, p) => { const x = Math.round(v * 100) / 100; if (x > 0.5 && x <= most + HALF) { count.set(x, (count.get(x) ?? 0) + 1); if (live) { const w = where.get(x) ?? where.set(x, []).get(x); if (w.length < 60) w.push({ el, property: p }); } } };
       for (const el of win.document.body.querySelectorAll('*')) {
         if (got.shownIn(el)) continue;
         const s = win.getComputedStyle(el); if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;

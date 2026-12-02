@@ -16,6 +16,8 @@
 //   seen(delta, apart)      whether an offset of `delta` between two things `apart` from each other can be seen
 //   bits(n)                 the length, in bits, of the shortest way to write a whole number nobody expected:
 //                           Rissanen's universal code for the integers (1983), log n + log log n + ... + log 2.865
+//   base(on, of)            the page's own odds that a value was aimed at one it keeps, in bits (empirical Bayes)
+//   repeats(k, n, rate, tests)  whether k pieces drawn one way are more than the page's own slips would make
 //
 // A near miss has to pass three tests, and each is somebody's published result and nobody's chosen pixel. It can be
 // seen. Chance would not have put it that close. And "on the line, off by so much" is a shorter thing to write
@@ -122,9 +124,29 @@ export const shorter = (delta, range, lines) => Math.log2(Math.max(1, range / SA
 export const adds = (steps) => Math.round((1 + bits(Math.max(1, Math.round(steps)))) * 10) / 10;
 
 // How likely a miss is a slip, from the bits its description saves (section 21.23). A description L bits shorter
-// is 2^L times as probable, so with even odds beforehand the chance is 1 / (1 + 2^-L): 1.66 bits is about 3 in 4,
-// no saving is 1 in 2, and a description that comes out longer is under that. The even odds are ours.
-export const slip = (saved) => 1 / (1 + 2 ** -(saved ?? 0));
+// is 2^L times as probable, so the odds after looking are the odds before times 2^L, and the chance is
+// 1 / (1 + 2^-(L + prior)), with `prior` the odds before looking, in bits. With no prior (0 bits, even odds) 1.66
+// bits is about 3 in 4, no saving is 1 in 2, and a description that comes out longer is under that.
+// The odds before looking are the page's own (`base`, below): no published prior for "a value off the system is a
+// slip" was found (docs/research/thresholds.md), and the page shows how often it keeps its own values.
+export const slip = (saved, prior = 0) => 1 / (1 + 2 ** -((saved ?? 0) + (prior ?? 0)));
+
+// The odds, in bits, that a value of the page was aimed at a value the page keeps, from how many of its values sit
+// on one (`on` of `of`): an empirical-Bayes base rate (Robbins 1956's idea, the prior read off the data it is used
+// on). A page that keeps 95 of its 100 edges on lines aims its edges at lines, and a near miss there is likely a slip;
+// a page that keeps half has no habit to slip from, and the odds are even. The share is Laplace's rule of
+// succession, (on + 1) / (of + 2), so a page with few values stays near even odds and none is ever certain.
+//   base(on, of) → log2 of the odds, (on + 1) / (of − on + 1); 0 when nothing was counted
+export const base = (on, of) => (of > 0 ? Math.round(Math.log2((Math.min(on, of) + 1) / (of - Math.min(on, of) + 1)) * 100) / 100 : 0);
+
+// Whether k pieces drawn one way are more than the page's slips would make (the Helmholtz test, as `shared` makes it
+// for places): `rate` is the chance one piece slips, the page's own (the share of its pieces drawn a way no other
+// piece is, by the rule of succession), and the test is passed when, of `n` pieces, k or more landing on one look by
+// slipping would happen less than once in `tests` tries (the looks it could be). Taken as if every slip landed on
+// this one look, so a look passes only when slips alone could not fill it. One piece shares nothing: two is the
+// fewest that repeat. The bar grows with the role, as a tenth of it was meant to, and falls on a tidy page.
+//   repeats(k, n, rate, tests) → true | false
+export const repeats = (k, n, rate, tests = 1) => k >= 2 && Math.max(1, tests) * tail(n, k, rate) < 1;
 
 export const near = (delta, range, lines, tests) => tests * Math.min(1, (2 * delta * lines) / range);
 export const seen = (delta, apart) => delta > Math.max(SAME, apart * WEBER);

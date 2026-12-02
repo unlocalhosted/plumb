@@ -90,6 +90,16 @@ function thingsIn(d, top, bottom) {
   return things.filter((t) => !t.gone);
 }
 
+// Whether two units are in one group of the seen picture (`d.shape.tree`): the smallest group either is set in holds
+// the other. Without the picture, nothing is a group.
+const parents = new WeakMap();
+function together(d, a, b) {
+  const tree = d.shape?.tree; if (!tree) return false;
+  if (!parents.has(tree)) { const up = new Map(), walk = (n, p) => { if (n.unit !== undefined && !up.has(n.unit)) up.set(n.unit, p); for (const c of n.children ?? []) walk(c, n); }; walk(tree, null); parents.set(tree, up); }
+  const up = parents.get(tree), holds = (n, i) => !!n && (n.unit === i || (n.children ?? []).some((c) => holds(c, i)));
+  return holds(up.get(a), b) || holds(up.get(b), a);
+}
+
 // The main action among some things (section 30): a filled button with words whose fill stands out at 3:1 from what is
 // behind it, drawn once or twice among `all` (a filled button repeated down a list belongs to the list); of several,
 // the one standing out most. → { act, filled, pressed } with `act` and each of `filled` as { t, k }
@@ -100,9 +110,10 @@ function mainOf(d, things, all = things) {
   const strong = (t) => roleOf(t) === 'Button, filled' && stands(t) >= 3, alike = (t) => all.filter((u) => strong(u) && lookOf(u) === lookOf(t)).length;
   // A button with a twin drawn alike beside it in its row is one of a set (two pills, Work and About; Download for Mac
   // and for Windows): neither stands out from the other, so neither is the main action (found by the empirical run,
-  // where a pair of navigation pills was named the main action on two pages). Beside: rows overlapping, the gap
-  // between them under twice the button's height (ours).
-  const twin = (t) => all.some((u) => u !== t && strong(u) && lookOf(u) === lookOf(t) && u.y < t.y + t.h && t.y < u.y + u.h && Math.max(u.x - (t.x + t.w), t.x - (u.x + u.w)) < 2 * t.h);
+  // where a pair of navigation pills was named the main action on two pages). Beside: rows overlapping, and the two in
+  // one group of the seen picture, the group the page's own gaps make by chance (seen.js and group.js: no gap between
+  // them that reads as a break), so how near is near is the page's own.
+  const twin = (t) => all.some((u) => u !== t && strong(u) && lookOf(u) === lookOf(t) && u.y < t.y + t.h && t.y < u.y + u.h && together(d, t.i, u.i));
   const filled = pressed.filter(({ t }) => strong(t) && alike(t) <= 2 && !twin(t)), act = filled.reduce((a, x) => (!a || stands(x.t) > stands(a.t) || (stands(x.t) === stands(a.t) && x.t.w * x.t.h > a.t.w * a.t.h) ? x : a), null);
   return { act, filled, pressed };
 }
@@ -403,7 +414,7 @@ export function pooled(site) {
   for (const p of read) for (const r of p.roles?.list ?? []) {
     const m = names.get(r.name) ?? names.set(r.name, { ...r, pieces: 0, words: 0, looks: new Map(), on: [] }).get(r.name);
     m.pieces += r.pieces; m.words += r.words ?? 0; m.on.push(path(p.address));
-    for (const l of r.looks) { const k = m.looks.get(l.look); if (k) k.pieces += l.pieces; else m.looks.set(l.look, { ...l }); }
+    for (const l of r.looks) { const k = m.looks.get(l.look); if (k) { k.pieces += l.pieces; k.style = k.style || l.style; k.held = k.held || l.held; } else m.looks.set(l.look, { ...l }); }
   }
   const list = [...names.values()].map((m) => { const looks = [...m.looks.values()].sort((a, b) => b.pieces - a.pieces); return { ...m, looks, size: looks[0].size ?? m.size, weight: looks[0].weight ?? m.weight, w: looks[0].w ?? m.w, h: looks[0].h ?? m.h, drawn: looks[0].words ?? m.drawn }; });
   // the roles in the order the first page that has each gives them
@@ -472,7 +483,7 @@ export function formatTokens(data) {
   // colours by job, as the sheet names them
   // two colours under one just-noticeable difference apart (ΔEOK 0.02, roles.js) are one colour of the palette
   const palette = new Map(), use = (hex, as, words = 1) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: hex, users: [], uses: [] }); palette.get(hex).uses.push({ as, words }); return palette.get(hex); };
-  const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.style ?? (l.pieces >= 3 && !l.slip))].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
+  const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.style)].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
   const colourOf = new Map(styles.map((s) => [s.name, use((s.l.look ?? '').split('|')[3], s.x.kind === 'link' ? 'link' : s.x.kind === 'heading' ? 'heading' : 'text', s.l.pieces)]));
   for (const x of R.filter((r) => r.kind === 'box' && r.name !== 'Shape')) { const [, fill, edge] = (x.looks[0].look ?? '').split('|'); if (fill) use(fill.replace(/\/(\d+)%$/, (m2, v) => Math.round(Number(v) * 2.55).toString(16).padStart(2, '0')), x.name.startsWith('Button') ? 'accent' : 'surface', x.pieces); if (edge) use(edge.split(' ')[1], 'border', x.pieces); }
   jobs(palette);
@@ -543,10 +554,10 @@ function jobs(palette) {
 
 // the looks drawn once or twice, each folded into the nearest style of its role (section 33), said in words
 // `code`: the page's own folds with their declarations (survey.js), when the reading has them
-function tidy(text, STYLE, code = []) {
+function tidy(text, code = []) {
   const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const TOKEN = { 'font-family': 'font', 'font-size': 'size', 'font-weight': 'weight', color: 'color', 'text-decoration-line': null, 'text-transform': null, 'font-style': null };
-  return folds(text, STYLE).map((f) => {
+  return folds(text).map((f) => {
     if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `${f.reason ? `is kept: ${f.reason}` : `is drawn on ${f.ground}, where no style of its role is`}: a style of its own, or a role apart` : `is kept as drawn: ${f.reason ?? 'a choice'}` };
     // the line to write: each changed property set to the token of the style it takes, and where it is written now
     const c = code.find((x) => x.from === f.from && x.to === f.to), name = `${slug(f.into)}${f.style ? `-${f.style + 1}` : ''}`;
@@ -576,21 +587,21 @@ export function formatSystem(data) {
   // two colours under one just-noticeable difference apart (ΔEOK 0.02, roles.js) are one colour of the palette
   const palette = new Map(), colourOf = (hex, who, as = 'text', words = 0) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: `@@${palette.size}@@`, users: [], uses: [] }); const c = palette.get(hex); c.users.push(who); c.uses.push({ as, who, words }); return `var(${c.key})`; };
   const textLines = [];
-  // A role's first look is its token. A second look carried by three pieces or more is a style of its own (a list of
-  // titles that are links, a menu): it earns a token of its own, named as the role's second, third style. Fewer
-  // than three is a look that drifted, and is proposed as a fold below. (Three is ours: the fewest that make a run.)
-  const STYLE = 3;
+  // A role's first look is its token. A second look that more pieces carry than the page's own slips would make is a
+  // style of its own (a list of titles that are links, a menu): it earns a token of its own, named as the role's
+  // second, third style (roles.js `styled`, the chance test of chance.js `repeats`). Any other is a look that drifted,
+  // and is proposed as a fold below.
   // The typefaces and weights the roles share (section 40). A typeface is named by its job: the body's, the
   // headings' (when it is another), one whose name says it is monospaced, then the rest by number. A weight is named
   // by its number. Every role points at one.
-  const fam = (l) => (l.look ?? '').split('|')[0], styleLooks = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.style ?? (l.pieces >= 3 && !l.slip))]);
+  const fam = (l) => (l.look ?? '').split('|')[0], styleLooks = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.style)]);
   const bodyFam = fam(text.find((x) => /^(Body|Main text)$/.test(x.name))?.looks[0] ?? text[0]?.looks[0] ?? {}), headFam = fam(text.find((x) => x.kind === 'heading')?.looks[0] ?? {});
   const families = new Map(); let others = 0;
   for (const f of [bodyFam, headFam, ...styleLooks.map(fam)]) if (f && !families.has(f)) families.set(f, f === bodyFam ? 'body' : f === headFam ? 'heading' : /mono|code|consol|courier/i.test(f) && ![...families.values()].includes('mono') ? 'mono' : `${++others}`);
   const weights = [...new Set(styleLooks.map((l) => (l.look ?? '').split('|')[2]).filter(Boolean))].sort((a, b) => a - b);
   const typeTokens = [`  /* Typefaces, by their job, and the ${weights.length} weights its text is set in */`, ...[...families].map(([f, job]) => `  --font-${job}: "${f}";`), ...weights.map((w) => `  --weight-${w}: ${w};`), ''];
   for (const x of text) {
-    const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.style ?? (l.pieces >= STYLE && !l.slip))];
+    const styles = [x.looks[0], ...x.looks.slice(1).filter((l) => l.style)];
     styles.forEach((l, k) => {
       const [family, , weight, ink] = (l.look ?? '').split('|'), s = `${slug(x.name)}${k ? `-${k + 1}` : ''}`, size = l.size ?? x.size;
       const steps = sc?.kind === 'steps' ? `, ${Math.round(size / sc.step)} steps` : '', lead = l.leading ?? x.leading, track = l.tracking ?? x.tracking ?? 0;
@@ -681,11 +692,11 @@ export function formatSystem(data) {
   const faint = text.filter((x) => x.faint > 0);
   if (faint.length) out.push(`/* Under the contrast text needs (WCAG 2.2, 1.4.3: 4.5:1, or 3:1 at 24px or 18.67px bold): ${faint.map((x) => `${x.name.toLowerCase()}, ${x.faint} of ${x.pieces} pieces`).join('; ')}. A wordmark is exempt; the reading cannot tell one. */`);
   // how much of the page these cover, and what is off them
-  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || (l.style ?? (l.pieces >= STYLE && !l.slip)) ? l.pieces ?? 0 : 0), 0), 0);
+  const all = text.reduce((n, x) => n + x.pieces, 0), held = text.reduce((n, x) => n + x.looks.reduce((m, l, k) => m + (!k || l.style ? l.pieces ?? 0 : 0), 0), 0);
   out.push(`/* These tokens are how ${held} of its ${all} pieces of text are drawn (${all ? Math.round((100 * held) / all) : 0}%). The rest are drawn other ways; plumber shape lists them under its roles. */`);
   // A tidier sheet (section 33): every look drawn once or twice, folded into the style of its role it is nearest to
   // (the fewest of typeface, size, weight and colour to change). Then every piece is drawn with a token.
-  const folds = tidy(text, STYLE, data.folds ?? []);
+  const folds = tidy(text, data.folds ?? []);
   if (folds.length) {
     const gain = folds.reduce((n, f) => n + (f.alone ? 0 : f.pieces), 0), into = folds.filter((f) => !f.alone).length;
     // a look that drifted folds into its style; one that was chosen is kept; each says the signals that decided it
@@ -788,7 +799,7 @@ export function formatShape(data) {
   }
   // One list across the kinds, the miss that adds most to describing the page first (section 21.23). `adds` is
   // the order; the bits saved, where a kind has them, are the evidence that the miss is a slip.
-  const rowsFor = (m) => {
+  const rowsFor = (m, prior = data.prior) => {
     const rows = [
     ...m.edges.map((e) => ({ kind: 'edge', code: e.code, adds: e.adds, saved: e.saved, weight: e.weight, text: `"${e.what}" sits ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.`, short: `"${cut(e.what)}" sits ${Math.abs(e.by)}px off the ${e.edge} its ${e.in} shares` })),
     ...m.spaces.map((x) => ({ kind: 'space', adds: x.adds, saved: x.saved, weight: x.weight, text: `between "${x.between[0]}" and "${x.between[1]}": ${x.is}px where ${x.keep} of ${x.of} spaces are ${x.step}px.`, short: `the space between "${cut(x.between[0], 24)}" and "${cut(x.between[1], 24)}" is ${x.is}px where its neighbours keep ${x.step}px` })),
@@ -796,8 +807,9 @@ export function formatShape(data) {
     ...m.shapes.map((x) => ({ kind: 'shape', adds: x.adds, saved: x.saved, weight: x.weight, text: `a picture ${x.wide} by ${x.tall} is ${Math.abs(x.by)}% ${x.by > 0 ? 'wider' : 'taller'} than the ${form(x.shape)} the page keeps.`, short: `a picture ${x.wide} by ${x.tall} is off the ${form(x.shape)} the page keeps` })),
     ...m.copies.map((c) => ({ kind: 'copy', adds: c.adds, saved: c.saved ?? null, weight: c.weight, text: c.said ? `${c.said} ("${cut(c.what, 30)}").` : `one of ${c.of} copies ("${c.what}") ${c.part === 'look' ? `has text drawn differently (${c.by})` : `is off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part]} against ${c.shared}px that ${c.agree} share`}.`, short: `one of ${c.of} copies ("${cut(c.what, 24)}") differs from the rest` })),
     ];
-    // what a miss weighs: the bits it adds, times how likely it is a slip (even odds where nothing says)
-    for (const x of rows) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
+    // what a miss weighs: the bits it adds, times how likely it is a slip, from the page's own odds for its kind
+    // (survey.js `prior`; even odds where the page gives none)
+    for (const x of rows) { x.likely = slip(x.saved, prior?.[x.kind]?.bits); x.weighs = (x.adds ?? 0) * x.likely; }
     return rows.sort((a, b) => b.weighs - a.weighs);
   };
   const rows = rowsFor(m);
@@ -821,7 +833,7 @@ export function formatShape(data) {
   }
   out.push('', 'WHAT ITS LOOKS LEAVE UNSAID');
   out.push(`  How things are drawn settles ${Math.round(data.looks.told * 100)}% of what the ${data.looks.things} things do. ${data.looks.bits} bits are left, in ${many(data.looks.sets.length, 'look', 'looks')}.`);
-  for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike ${s.boxed ? 'inside boxes' : 'on the open page'} (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${(n === 1 ? DOES : DOING)[role]} ("${eg.slice(0, 22)}")`).join(', ')}${s.saved == null ? '' : s.saved > 0 ? `  [a rule the odd ones break: ${Math.round(slip(s.saved) * 100)}% likely]` : '  [no rule: this look was never tied to one deed]'}`);
+  for (const s of data.looks.sets.slice(0, 8)) out.push(`  ${String(s.bits).padStart(5)} bits  ${s.things} ${s.kind === 'box' ? 'boxes' : 'pieces of text'} drawn alike ${s.boxed ? 'inside boxes' : 'on the open page'} (${s.drawn}): ${s.does.map(([role, n, eg]) => `${n} ${(n === 1 ? DOES : DOING)[role]} ("${eg.slice(0, 22)}")`).join(', ')}${s.saved == null ? '' : s.saved > 0 ? `  [a rule the odd ones break: ${Math.round(slip(s.saved, data.prior?.deed?.bits) * 100)}% likely]` : '  [no rule: this look was never tied to one deed]'}`);
   for (const w of data.looks.ways.slice(0, 4)) out.push(`  ${w.kind === 'box' ? 'Boxes' : 'Pieces of text'} that ${DOING[w.role]}: drawn ${w.looks.length} ways (${w.looks.slice(0, 10).join(', ')}).`);
   out.push('', 'DRAWN TOGETHER, BUILT APART');
   for (const c of data.crossings.slice(0, 10)) out.push(`  "${c.drawn.join('" + "')}" are one group to the eye; the page built part of that with "${c.builtWith.join('", "')}".`);
@@ -871,14 +883,14 @@ export function formatShape(data) {
     if (B && narrow.busy) out.push(`  Busy: ${aScreen(B, data)} → ${aScreen(narrow.busy, narrow)} bits a screen, ${each(B.bits, every(data))} → ${each(narrow.busy.bits, every(narrow))} a thing; its lines, steps and copies save ${Math.round(B.saves * 100)}% → ${Math.round(narrow.busy.saves * 100)}%.`);
     out.push(`  Recipe: unit ${r.unit?.unit ?? 'none'} → ${r2.unit?.unit ?? 'none'}; columns ${r.columns?.count ?? 'none'} → ${r2.columns?.count ?? 'none'}; misses ${total} → ${nm.edges.length + nm.spaces.length + nm.sizes.length + nm.shapes.length + nm.copies.length}.`);
     // what misses the narrow page's own recipe, by the same weighing, the first three
-    const nr = rowsFor(nm);
+    const nr = rowsFor(nm, narrow.prior);
     for (const x of nr.slice(0, 3)) out.push(`  ${bitsOf(x.weighs)}  ${x.kind.padEnd(5)}  ${x.text}  [adds ${x.adds} bits; ${x.saved != null ? `a slip ${pct(x.likely)} likely` : 'nothing says whether it was meant'}]`);
     if (nr.length > 3) out.push(`  and ${nr.length - 3} more at this width.`);
   }
   // The reading in a few lines, first: one line for each question a person asks of a page (does it hold together,
   // can I tell what does what, where do I look, does it survive being made narrow). Each is a count from below.
   const DID = { heading: ['is a heading', 'are headings'], plain: ['does nothing', 'do nothing'], page: ['opens a page', 'open a page'], jump: ['jumps within the page', 'jump within the page'], leaves: ['leaves the site', 'leave the site'], control: ['does something here', 'do something here'] };
-  const all = [...rows.map((x) => ({ adds: x.weighs, text: x.short })), ...data.looks.sets.map((x) => ({ adds: x.bits * slip(x.saved), text: `${x.things} ${x.kind === 'box' ? 'boxes' : 'pieces of text'} are drawn alike and do different things (${x.does.map(([role, n]) => `${n} ${DID[role][n === 1 ? 0 : 1]}`).join(', ')})` }))].sort((a, b) => b.adds - a.adds);
+  const all = [...rows.map((x) => ({ adds: x.weighs, text: x.short })), ...data.looks.sets.map((x) => ({ adds: x.bits * slip(x.saved, data.prior?.deed?.bits), text: `${x.things} ${x.kind === 'box' ? 'boxes' : 'pieces of text'} are drawn alike and do different things (${x.does.map(([role, n]) => `${n} ${DID[role][n === 1 ? 0 : 1]}`).join(', ')})` }))].sort((a, b) => b.adds - a.adds);
   const sum = all.reduce((n, x) => n + x.adds, 0);
   const short = all.length ? [`  What this page probably did not mean adds about ${sum.toFixed(1)} bits to describing it, among ${many(data.things, 'thing', 'things')}. Most first:`, ...all.slice(0, 3).map((x) => `    ${bitsOf(x.adds)}  ${x.text}.`), ...(all.length > 3 ? [`    and ${all.length - 3} more below.`] : [])] : [`  Nothing breaks this page's own recipe, among ${many(data.things, 'thing', 'things')}, and how a thing is drawn tells what it does everywhere.`];
   if (R?.list?.length) { const hs = R.list.filter((r) => r.kind === 'heading').length, body = R.list.find((r) => /^(Body|Main text)$/.test(r.name)); const others = R.list.filter((r) => r.kind === 'text' && r.name !== 'Body').length, acts = ['link', 'control'].filter((k) => R.list.some((r) => r.kind === k)), boxes = R.list.filter((r) => r.kind === 'box'), pics = R.list.filter((r) => r.kind === 'picture'); short.push(`  Its text plays ${many(R.list.length - boxes.length - pics.length, 'role', 'roles')}${boxes.length ? `, its boxes ${boxes.length} (${boxes.map((b) => `${b.name.toLowerCase()} ×${b.pieces}`).join(', ')})` : ''}${pics.length ? `, its pictures ${pics.length} (${pics.map((b) => `${b.name.toLowerCase()} ×${b.pieces}`).join(', ')})` : ''}: ${[hs && `headings at ${many(hs, 'level', 'levels')}`, body && `body at ${body.size}px`, others && many(others, 'other kind of text', 'other kinds of text'), acts.length && acts.map((k) => `${k}s`).join(' and ')].filter(Boolean).join(', ')}.${R.torn?.length ? ` ${many(R.torn.length, 'heading sits', 'headings sit')} no nearer to what ${R.torn.length === 1 ? 'it heads' : 'they head'} than to what comes before.` : ''}${r.scale ? ` Its type sizes are ${r.scale.kind === 'ratio' ? `steps of a ${tenthOf(r.scale.step)} ratio` : `whole steps of ${tenthOf(r.scale.step)}px`}${r.scale.off.length ? `, all but ${r.scale.off.map((x) => `${x}px`).join(', ')}` : ''}.` : ''}${R.order.wrong ? ` ${R.order.wrong} of ${R.order.pairs} pairs of headings are drawn against their levels.` : ''}`); }

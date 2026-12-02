@@ -22,11 +22,9 @@
 //             the markup, which is what section 21.5 said the count was waiting for
 //     byLook  Map look → role name, so another reading can say what role a thing plays
 
-import { LENGTH, WORTH } from './chance.js';
+import { LENGTH, WORTH, repeats } from './chance.js';
 
 const LINKS = new Set(['page', 'jump', 'leaves']);
-// the fewest pieces drawn one way that make a run, and so can be a style (ours)
-const STYLE = 3;
 
 // Colours are told apart in OKLab, by its colour difference ΔEOK, the Euclidean distance between two colours there,
 // and one just-noticeable difference is 0.02 of it. Both from CSS Color 4 (W3C Editor's Draft, read on
@@ -80,15 +78,19 @@ export function differs(a, b) {
   if (!!a.chosen !== !!b.chosen) out.push(11);
   return out;
 }
-// Running text: a piece long enough to be a sentence (eight words; ours), or one that runs to three lines, so a page
-// of short one-line paragraphs still has a body and a page of titles and labels does not. Wrapping once is not
-// enough: a six-word tagline in a narrow column wraps once (found by the empirical run, on two portfolios)
+// Running text: a piece long enough to be a sentence (eight words), or one that runs to three lines, so a page of short
+// one-line paragraphs still has a body and a page of titles and labels does not. Wrapping once is not enough: a
+// six-word tagline in a narrow column wraps once (found by the empirical run, on two portfolios).
+// *Ours, still:* eight words. Plain-language guides give averages of 15 to 20 words and no floor
+// (docs/research/thresholds.md). The page's own split was tried (2026-12-02): its blocks of plain text by word count,
+// in logs, cut in two by Fisher's natural breaks (`breaks`). On 20 pages it put the bar at 3 words on two, and at 21
+// and 24 on two others: a page's word counts have three modes, not two (labels, one-line sentences, paragraphs), and a
+// cut in two lands in either gap. Until something tells the middle mode's side, the bar is eight.
 const SENTENCE = 8, RUNS = 3;
 // Running text is read at reading size. Butterick's Practical Typography (point size): body text on the web is 15 to
 // 25px. A browser draws its top heading at 2em, 32px; text that large or larger is display text, however many words
 // it has (found by the empirical run: a ten-word statement at 75px was named the body)
 const DISPLAY = 32;
-const runs = (t) => t.size < DISPLAY && ((t.lines ?? 1) >= RUNS || (t.words ?? 0) >= SENTENCE);
 // WCAG 2.2, 1.4.3 Contrast (Minimum), read on W3C's Understanding page: text at least 4.5:1, large-scale text 3:1,
 // large meaning 18 point or 14 point bold (24px, or 18.67px at weight 700). Text in an inactive part (disabled, inert)
 // is exempt, as WCAG says. Logotypes are exempt too; the reading cannot tell one, so a wordmark is said with the rest.
@@ -133,6 +135,7 @@ export function agree(xs, a, b) {
 }
 
 export function roles(texts, boxes = [], pictures = []) {
+  const runs = (t) => t.size < DISPLAY && ((t.lines ?? 1) >= RUNS || (t.words ?? 0) >= SENTENCE);
   const looks = new Map();
   for (const t of texts) { if (!t.look) continue; (looks.get(t.look) ?? looks.set(t.look, []).get(t.look)).push(t); }
   const most = (list, key) => { const c = new Map(); for (const x of list) c.set(key(x), (c.get(key(x)) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0]; };
@@ -161,19 +164,29 @@ export function roles(texts, boxes = [], pictures = []) {
   const rank = (r) => (r.kind === 'heading' ? r.level : /^(Body|Main text)$/.test(r.name) ? 10 : r.kind === 'text' ? 11 : r.kind === 'link' ? 12 : 13);
   // A look of a role that the eye cannot tell from a look of it more pieces have is a slip of that look: `slip` is the
   // look it slipped from. It is not a style of its own however many pieces carry it (section 33, `folds`).
-  const slips = (looks) => { looks.forEach((l, k) => { const from = looks.slice(0, k).find((m) => !m.slip && !differs(m, l).length); if (from) l.slip = from.look; }); return styled(looks); };
+  const slips = (looks) => { looks.forEach((l, k) => { const from = looks.slice(0, k).find((m) => !m.slip && !differs(m, l).length); if (from) l.slip = from.look; }); return styled(looks, textRate); };
   // Which looks are styles of the role, each to be a token: its first (the look most pieces have), and any other that
-  // STYLE pieces or more carry and that carries a tenth of the role or more (ours: a look a page uses three times out
-  // of seventy-five is drift that happens to repeat, as a model writes it; three times out of nine is a style). A slip
-  // is never a style. `style` on each look says it; run.js and `folds` read it.
-  const styled = (looks) => { const all = looks.reduce((n, l) => n + l.pieces, 0); looks.forEach((l, k) => { l.style = !k || (!l.slip && l.pieces >= STYLE && l.pieces * 10 >= all); }); return looks; };
+  // more pieces carry than the page's own slips would make (chance.js `repeats`, the Helmholtz test: a look a page
+  // draws three times out of seventy-five, on a page that draws one piece in eight a way of its own, is drift that
+  // happens to repeat, as a model writes it; three times out of nine on a tidy page is a style). The page's slip rate
+  // is the share of its pieces drawn a way no other piece is, off the look their role is mostly drawn in (`rate`): a
+  // role's only look is the role, not a slip (a page's one heading, its wordmark). Counting every one-off look, a small
+  // page of one-off titles read as one that slips one piece in five, and a label repeated in each of seven rows of an
+  // issue list was no style (found by the empirical run, on crafting-ui's sloppy issues page). A slip is never a style. `style` on each look
+  // says it, and `held` whether the look repeats past the page's slips at all (a first look can be the role's only
+  // one and still be drawn once); run.js and `folds` read them.
+  // roles: [[pieces of each look]] → the chance one piece slips, by the rule of succession
+  const rate = (roles) => { const n = roles.flat().reduce((t, k) => t + k, 0), off = roles.reduce((t, r) => t + [...r].sort((a, b) => b - a).slice(1).filter((k) => k === 1).length, 0); return (off + 1) / (n + 2); };
+  const textRate = rate([...byName.values()].map((list) => list.map((r) => r.pieces)));
+  const styled = (looks, r) => { const all = looks.reduce((n, l) => n + l.pieces, 0); looks.forEach((l, k) => { l.held = repeats(l.pieces, all, r, Math.max(1, looks.length - 1)); l.style = !k || (!l.slip && l.held); }); return looks; };
   const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill, menu: r.menu }))) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
   const boxRoles = new Map();
   for (const [look, list] of boxLooks) { const name = boxName({ look, field: most(list, (b) => !!b.field), chosen: most(list, (b) => !!b.chosen), choice: most(list, (b) => !!b.choice), role: most(list, (b) => b.role), inner: most(list, (b) => Math.min(b.inner, 2)) }); (boxRoles.get(name) ?? boxRoles.set(name, []).get(name)).push({ look, pieces: list.length, words: list[0].words }); }
-  for (const [name, list] of boxRoles) { list.sort((a, b) => b.pieces - a.pieces); out.push({ name, kind: 'box', level: 0, size: 0, weight: 0, pieces: list.reduce((n, x) => n + x.pieces, 0), words: 0, drawn: list[0].words, looks: list.map((x) => ({ look: x.look, pieces: x.pieces, words: x.words })) }); }
+  const boxRate = rate([...boxRoles.values()].map((list) => list.map((x) => x.pieces)));
+  for (const [name, list] of boxRoles) { list.sort((a, b) => b.pieces - a.pieces); out.push({ name, kind: 'box', level: 0, size: 0, weight: 0, pieces: list.reduce((n, x) => n + x.pieces, 0), words: 0, drawn: list[0].words, looks: styled(list.map((x) => ({ look: x.look, pieces: x.pieces, words: x.words })), boxRate) }); }
   // the pictures, by size: one look is one size and shape. Two sizes the eye cannot tell apart (width and height each
   // within a noticeable step: 3%, LENGTH, and never finer than half a pixel, which a screen of two device pixels to
   // the pixel draws) are one size, said by the size most of them are drawn at. Sizes are compared as drawn, not as
@@ -228,8 +241,8 @@ export const lum = (hex) => {
 };
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return x == null || y == null ? null : (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
-// A tidier sheet (section 33). A role's look carried by STYLE pieces or more is a style of the role (three is ours: the
-// fewest that make a run); a look carried by fewer is held against the styles, and either folds into one (it drifted)
+// A tidier sheet (section 33). A role's look that more pieces carry than the page's own slips would make is a style of
+// the role (`styled` in `roles`, chance.js `repeats`); a look carried by fewer is held against the styles, and either folds into one (it drifted)
 // or is kept (it was chosen). One signal cannot tell the two apart; several together can (docs/PRINCIPLES.md: plumber
 // decides like an expert, from many signals, and a weak decision gets more signals, never a shrug). Each fold and each
 // keep says which signals decided it.
@@ -251,12 +264,12 @@ export const contrast = (a, b) => { const x = lum(a), y = lum(b); return x == nu
 //   a level    its size, weight or colour is nearer another level the page keeps than the style's, or as near, or
 //              past every level by more than half a step: a level of its own, not a drift. A grey against a hue
 //              (an accent, a status) is another class, and is kept
-//   a style    STYLE pieces or more carry it the same way: it repeats, so it was meant
+//   a style    more pieces carry it the same way than the page's slips would make: it repeats, so it was meant
 //   no ground  no style of its role is drawn on a ground like its own
 // (Found by use, twice. Folds of any one or two changes, written into a real app, turned a lede into a heading, took a
 // link's underline, greyed an accent and made a selected tab look unselected. Folding only slips then folded nothing
 // on any page, where an app written by a model draws its small text 24 ways.)
-//   folds(list, STYLE) → [{ role, pieces, text, from, to, main, into, style, why, ground, slip, signals, reason, near }]
+//   folds(list) → [{ role, pieces, text, from, to, main, into, style, why, ground, slip, signals, reason, near }]
 //     to         the look it would take, or null when it is kept; `why`: null (it folds), 'choice' or 'ground'
 //     into       the role it goes to (its own, or for plain text another plain text role); style: which of that role's
 //                styles, 0 its token, 1 its second, …
@@ -272,8 +285,9 @@ const seenInk = (l) => { const p = (l.look ?? '').split('|'), st = /^s\d+$/.test
 export const GREY_C = 0.05;
 const grey = (c) => Math.hypot(c[1], c[2]) < GREY_C;
 const dE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-export function folds(list, STYLE = 3) {
-  const out = [], stylesOf = (r) => r.looks.map((l, k) => ({ l, k, role: r.name })).filter(({ l, k }) => !k || (l.style ?? (l.pieces >= STYLE && !r.looks.slice(0, k).some((m) => m.look === l.slip))));
+export function folds(list) {
+  // a look's `style` and `held` are set by `roles`; a list made elsewhere without them takes its first look only
+  const out = [], stylesOf = (r) => r.looks.map((l, k) => ({ l, k, role: r.name })).filter(({ l, k }) => !k || l.style);
   const texts = list.filter((r) => r.looks?.length && r.kind !== 'box' && r.kind !== 'picture'), plainStyles = texts.filter((r) => r.kind === 'text').flatMap(stylesOf);
   // The levels a look is held against: those of the styles it could fold into (its role's, or every plain role's for
   // plain text), so that a size another role keeps for its own job is no rival. Where those styles keep one level
@@ -344,7 +358,7 @@ export function folds(list, STYLE = 3) {
       // a slip of one of its role's styles folds into that style, however many pieces carry it
       const from = own.find((x) => x.l.look === l.slip);
       if (from) { out.push({ ...base, to: from.l.look, into: r.name, style: own.indexOf(from), why: null, slip: true, signals: ['the eye cannot tell it from its style'] }); continue; }
-      if (l.style ?? l.pieces >= STYLE) continue;
+      if (l.style) continue;
       // words inside a sentence are drawn against the sentence round them, not against the page's styles: set at
       // another size or typeface than their line, they would stand out of it (found by use: a bold name in a 13.5px
       // line was folded to 14px)
@@ -355,19 +369,19 @@ export function folds(list, STYLE = 3) {
       // the site's own name is its wordmark, a mark drawn its own way on purpose
       if (l.brand) { out.push({ ...base, to: null, why: 'choice', reason: "the site's name, drawn as its own mark" }); continue; }
       const alike = (a, b) => a === b || (contrast(a, b) ?? 1) < 3;
-      // a style the page uses (STYLE pieces or more), or its own role's look most pieces have (the majority it drifted
-      // from, in a role no look of which is drawn STYLE times), so that a look is never folded into another one-off
+      // a style the page uses (more pieces than its slips would make: `held`), or its own role's look most pieces have
+      // (the majority it drifted from, in a role no look of which repeats so), so that a look is never folded into another one-off
       // running text (sentences a person reads) and labels are two kinds of text, and one never folds into the other: a
       // lede is not a heading drawn smaller (found by use)
-      const near = styles.filter(({ l: m, k: at, role }) => alike(m.ground, l.ground) && !!m.running === !!l.running && !m.heads && (m.pieces >= STYLE || (role === r.name && !at && m.pieces > l.pieces))).map(({ l: m, k: at, role }) => { const apart = differs(m, l); return { k: at, m, role, apart, ...judge(m, l, apart, L, role === r.name) }; })
+      const near = styles.filter(({ l: m, k: at, role }) => alike(m.ground, l.ground) && !!m.running === !!l.running && !m.heads && (m.held || (role === r.name && !at && m.pieces > l.pieces))).map(({ l: m, k: at, role }) => { const apart = differs(m, l); return { k: at, m, role, apart, ...judge(m, l, apart, L, role === r.name) }; })
         .sort((a, b) => Number(!a.signals) - Number(!b.signals) || (a.signals ? a.apart.length - b.apart.length || (dE(seenInk(a.m) ?? [0, 0, 0], seenInk(l) ?? [0, 0, 0]) - dE(seenInk(b.m) ?? [0, 0, 0], seenInk(l) ?? [0, 0, 0])) : 0) || Math.abs(Math.log((a.m.size || 1) / (l.size || 1))) - Math.abs(Math.log((b.m.size || 1) / (l.size || 1))) || a.apart.length - b.apart.length || b.m.pieces - a.m.pieces)[0];
       // running text among labels (or a label among running text) is kept for that, not for its ground
-      if (!near && styles.some(({ l: m }) => alike(m.ground, l.ground) && !m.heads && m.pieces >= STYLE && !!m.running !== !!l.running)) { out.push({ ...base, to: null, why: 'choice', reason: l.running ? 'running text, where the styles of its role are labels' : 'a label, where the styles of its role are running text' }); continue; }
-      if (!near) { out.push({ ...base, to: null, why: 'ground', reason: styles.some(({ l: m }) => alike(m.ground, l.ground)) ? `no style of its role is drawn ${STYLE} times or more on a ground like its own` : `drawn on ${l.ground}, where no style of its role is` }); continue; }
+      if (!near && styles.some(({ l: m }) => alike(m.ground, l.ground) && !m.heads && m.held && !!m.running !== !!l.running)) { out.push({ ...base, to: null, why: 'choice', reason: l.running ? 'running text, where the styles of its role are labels' : 'a label, where the styles of its role are running text' }); continue; }
+      if (!near) { out.push({ ...base, to: null, why: 'ground', reason: styles.some(({ l: m }) => alike(m.ground, l.ground)) ? 'no style of its role is drawn more often than the page\'s slips would make, on a ground like its own' : `drawn on ${l.ground}, where no style of its role is` }); continue; }
       const style = styles.filter((x) => x.role === near.role).findIndex((x) => x.k === near.k);
       if (!near.signals) { out.push({ ...base, to: null, why: 'choice', into: near.role, near: near.m.look, reason: near.reason }); continue; }
       const slip = !near.apart.length;
-      out.push({ ...base, to: near.m.look, into: near.role, style, why: null, slip, signals: slip ? ['the eye cannot tell it from its style'] : [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times of the ${r.pieces} its role is drawn`} beside ${near.m.pieces >= STYLE ? `a style of ${near.m.pieces}` : `its role's look most pieces have (${near.m.pieces})`}`, ...near.signals] });
+      out.push({ ...base, to: near.m.look, into: near.role, style, why: null, slip, signals: slip ? ['the eye cannot tell it from its style'] : [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times of the ${r.pieces} its role is drawn`} beside ${near.m.held ? `a style of ${near.m.pieces}` : `its role's look most pieces have (${near.m.pieces})`}`, ...near.signals] });
     }
   }
   // The page's levels against the jobs its small text does (below, `levelFolds`): a look it moves takes that decision
@@ -388,8 +402,9 @@ export function folds(list, STYLE = 3) {
   //   kept      having a fill or an outline or not (filled against outlined), an outline's width, a shadow (lifted or
   //             not), round ends, a picture; and a fill of another hue or band (a dark primary, an accent, a tonal
   //             light are three levels of emphasis, never one)
-  // The style a box folds toward: a look of its role carried STYLE times or more, with a fill and an outline where it
-  // has them; or, in a role no look of which is drawn STYLE times (a page's buttons, each drawn once), the role's
+  // The style a box folds toward: its role's first look, or a look of its role that is a style (more boxes than the
+  // page's slips would make), with a fill and an outline where it has them; or, in a role every look of which is drawn
+  // once (a page's buttons, each drawn its own way: nothing repeats, so no look is the role's), the role's
   // consensus, part by part: the corner, fill and outline most of its boxes are drawn with (ties go to the look most
   // pieces have). A corner folds into a style's only when it falls on that style's level among the role's corners
   // (as a size does, within half the page's step between the corners its box roles are mostly drawn with); into a
@@ -407,15 +422,15 @@ export function folds(list, STYLE = 3) {
   // set it apart, so one only folds into another the eye cannot tell from it. A darker neutral fill folds within its band.
   const sameInk = (x, y) => { const a = lab(x), b = lab(y); if (!a || !b) return false; return dE(a, b) < JND_OK || (neutral(a) && neutral(b) && bandOf(x) === bandOf(y) && bandOf(x) > 0); };
   for (const r of boxRoles) {
-    const looks = r.looks.map((l, k) => ({ l, k, q: (l.look ?? '').split('|') })), styled = looks.filter(({ l, k }) => k && l.pieces >= STYLE).length || r.looks[0].pieces >= STYLE;
-    const corners = [...new Set(looks.filter(({ l, k }) => !k || l.pieces >= STYLE).map(({ q }) => corner(q[3])).filter((v) => v != null && v > 0 && v < ROUND))];
+    const looks = r.looks.map((l, k) => ({ l, k, q: (l.look ?? '').split('|') })), styled = looks.some(({ l }) => l.pieces >= 2);
+    const corners = [...new Set(looks.filter(({ l, k }) => !k || l.style).map(({ q }) => corner(q[3])).filter((v) => v != null && v > 0 && v < ROUND))];
     // the consensus, part by part: the value most pieces are drawn with
     // (a consensus is a value two boxes or more share: one box drawn one way is no agreement)
     const mode = (j, any) => { const n = new Map(); for (const { l, q } of looks) n.set(q[j], (n.get(q[j]) ?? 0) + l.pieces); const best = Math.max(...n.values()); return best < 2 && !any ? undefined : [...n].filter(([, c]) => c === best).map(([v]) => v).sort((x, y) => (x === looks[0].q[j] ? -1 : y === looks[0].q[j] ? 1 : 0))[0]; };
     const consensus = styled ? null : [null, mode(1), mode(2), mode(3)], filled = styled ? null : [!!mode(1, true), !!mode(2, true)];
     for (const { l, k, q } of looks) {
       if (!k && styled) continue;
-      if (styled && l.pieces >= STYLE) continue;
+      if (styled && l.style) continue;
       const base = { role: r.name, pieces: l.pieces, text: l.words ?? '', from: l.look, main: r.looks[0].look, ground: null, kind: 'box' };
       // what it is held against: a style with its fill and outline (or none), or the consensus
       const wants = (p) => {
@@ -447,13 +462,13 @@ export function folds(list, STYLE = 3) {
         if (m) pick = { m: m.l, at: m.k, ...w, parts, consensus: true };
         else if (!w.parts.length) { out.push({ ...base, to: null, why: 'choice', into: r.name, reason: w.kept.join('; ') || 'drawn as most of its role is' }); continue; }
       } else {
-        const tries = looks.filter(({ l: m, k: at }) => (!at || m.pieces >= STYLE) && m !== l && !!(m.look ?? '').split('|')[1] === !!q[1] && !!(m.look ?? '').split('|')[2] === !!q[2]).map(({ l: m, k: at, q: p }) => ({ m, at, ...wants(p) }))
+        const tries = looks.filter(({ l: m, k: at }) => (!at || m.style) && m !== l && !!(m.look ?? '').split('|')[1] === !!q[1] && !!(m.look ?? '').split('|')[2] === !!q[2]).map(({ l: m, k: at, q: p }) => ({ m, at, ...wants(p) }))
           .sort((x, y) => y.parts.length - x.parts.length || x.kept.length - y.kept.length || y.m.pieces - x.m.pieces);
         if (!tries.length) { out.push({ ...base, to: null, why: 'choice', into: r.name, reason: q[1] ? (q[2] ? 'filled and outlined, where no style of its role is both' : 'filled, where its role\'s styles are outlined or bare') : 'not filled, where its role\'s styles are' }); continue; }
         pick = tries[0];
       }
       if (!pick || !pick.parts.length) { out.push({ ...base, to: null, why: 'choice', into: r.name, reason: pick?.kept.join('; ') || 'nothing that drifts' }); continue; }
-      out.push({ ...base, to: pick.m.look, into: r.name, style: pick.at, why: null, slip: false, parts: pick.parts, kept: pick.kept, signals: [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times`} ${pick.consensus ? `in a role no look of which is drawn ${STYLE} times; its consensus` : `beside a style of ${pick.m.pieces}`}`, ...pick.signals, ...(pick.kept.length ? [`kept: ${pick.kept.join('; ')}`] : [])] });
+      out.push({ ...base, to: pick.m.look, into: r.name, style: pick.at, why: null, slip: false, parts: pick.parts, kept: pick.kept, signals: [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times`} ${pick.consensus ? 'in a role every look of which is drawn once; its consensus' : `beside a style of ${pick.m.pieces}`}`, ...pick.signals, ...(pick.kept.length ? [`kept: ${pick.kept.join('; ')}`] : [])] });
     }
   }
   return out.sort((a, b) => Number(!a.to) - Number(!b.to) || b.pieces - a.pieces);
