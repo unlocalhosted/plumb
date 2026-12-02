@@ -150,9 +150,9 @@ async function takeLargerText(browser: Browser, url: string, timeout: number): P
  * the same browser setting a reopening uses. Undefined for a condition this page can't take live; the caller opens a
  * page for it. If the page doesn't come back as it was, it is opened again before the main read.
  */
-async function liveConditions(main: Page, url: string, timeout: number, needs: { dark: boolean; bigtext?: boolean }): Promise<{ dark?: unknown; bigtext?: unknown }> {
-  const out: { dark?: unknown; bigtext?: unknown } = {};
-  if (!needs.dark && !needs.bigtext) return out;
+async function liveConditions(main: Page, url: string, timeout: number, needs: { dark: boolean; bigtext?: boolean; data?: boolean }): Promise<{ dark?: unknown; bigtext?: unknown; data?: unknown }> {
+  const out: { dark?: unknown; bigtext?: unknown; data?: unknown } = {};
+  if (!needs.dark && !needs.bigtext && !needs.data) return out;
   // what the page draws, in one pass: each element's box, colours and size of text (a snapshot took seconds on Twenty)
   const digest = () => main.evaluate(() => {
     let h = 0; const add = (s: string) => { for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; };
@@ -183,7 +183,13 @@ async function liveConditions(main: Page, url: string, timeout: number, needs: {
     } catch (error) { quiet('bigtext live')(error); }
     finally { await session.send('Page.setFontSizes' as never, { fontSizes: { standard: 16, fixed: 13 } } as never).catch(() => {}); await session.detach().catch(() => {}); }
   }
-  if (out.dark === undefined && out.bigtext === undefined) return out;
+  // other data: the page stretches a table's column with other words and puts it back (a page of its own took 12 s on
+  // Twenty, beside the scrolled one, 2026-12-02)
+  if (needs.data) {
+    try { await settle(main, 2000); out.data = await ask(main, { op: 'otherdata' }); }
+    catch (error) { quiet('data live')(error); delete out.data; }
+  }
+  if (out.dark === undefined && out.bigtext === undefined && out.data === undefined) return out;
   // back as it was: the same snapshot as before the switch, or the page opened again
   await settle(main, 2000);
   let after = await digest().catch(() => null);
@@ -196,7 +202,7 @@ async function liveConditions(main: Page, url: string, timeout: number, needs: {
 }
 
 /** The pairs this page gives a reason to take, handed to the page that is read. A pair that fails is a rule that stays quiet. */
-type Needs = { dark: boolean; scrolled: boolean; held: boolean; bigtext?: boolean; data?: boolean };
+type Needs = { dark: boolean; scrolled: boolean; held: boolean; bigtext?: boolean; data?: boolean; dataLive?: boolean };
 type PageTakes = Map<string, Promise<unknown>>;
 /** The conditions taken on a page of their own (scrolled, which needs a phone, the held responses, other data). Starting
  *  them as the main page opened, beside its settling, was tried: they slowed the settling as much as they saved
@@ -205,7 +211,7 @@ function startPageTakes(browser: Browser, url: string, timeout: number, needs: P
   if (needs.scrolled && !takes.has('scrolled')) takes.set('scrolled', takeScrolled(browser, url, timeout).catch(quiet('scrolled')));
   if (needs.held && !takes.has('held')) takes.set('held', takeHeld(browser, url, timeout).catch(quiet('held')));
   // other data: the page opened once more, only when it has a table; the page itself stretches a column and puts it back
-  if (needs.data && !takes.has('data')) takes.set('data', inside(browser, url, { viewport: desktop }, timeout, async page => {
+  if (needs.data && !needs.dataLive && !takes.has('data')) takes.set('data', inside(browser, url, { viewport: desktop }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
   }).catch(quiet('data')));
   return takes;
@@ -214,7 +220,9 @@ async function takePairs(browser: Browser, url: string, main: Page, timeout: num
   // asked once the page has settled: what it fetches on mount (a list loading its rows) comes after the overlay is ready
   await settle(main);
   const needs = await ask<Needs>(main, { op: 'needs' });
-  const pages = startPageTakes(browser, url, timeout, needs, early);
+  // PLUMBER_LIVE_PAIRS=0: every condition on a page of its own, as before (to compare)
+  const allLive = environment('LIVE_PAIRS') !== '0';
+  const pages = startPageTakes(browser, url, timeout, { ...needs, dataLive: allLive }, early);
   const give = async (condition: string, data: unknown) => { if (process.env.PLUMBER_TIME) process.stderr.write(`time main pair-done ${condition}\n`); if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: ${condition} pair ${JSON.stringify(data)?.slice(0, 600)}\n`); if (data) await ask(main, { op: 'pair', condition, data }); };
   // each condition is a page of its own: taken side by side, handed over in the same order (taken one after another
   // they were 45 s of cal.com's 109 s apps page, 2026-11-29)
@@ -231,11 +239,15 @@ async function takePairs(browser: Browser, url: string, main: Page, timeout: num
   }).catch(quiet('dark'))]);
   // one started early that the settled page no longer needs is waited for and left out
   for (const condition of ['scrolled', 'held']) if (pages.has(condition)) takes.push([condition, needs[condition as keyof Needs] ? pages.get(condition)! : pages.get(condition)!.then(() => null)]);
-  const live = liveConditions(main, url, timeout, { dark: needs.dark && darkLive, bigtext: !!needs.bigtext && environment('LIVE_PAIRS') !== '0' });
+  const live = liveConditions(main, url, timeout, { dark: needs.dark && darkLive, bigtext: !!needs.bigtext && allLive, data: !!needs.data && allLive });
   if (needs.dark && darkLive) takes.push(['dark', live.then(found => found.dark)]);
   // larger text that didn't take on the open page is opened on a page of its own
   if (needs.bigtext) takes.push(['bigtext', live.then(found => found.bigtext !== undefined ? found.bigtext : takeLargerText(browser, url, timeout).catch(quiet('bigtext')))]);
   if (pages.has('data')) takes.push(['data', needs.data ? pages.get('data')! : pages.get('data')!.then(() => null)]);
+  // other data that didn't take on the open page is opened on a page of its own
+  else if (needs.data) takes.push(['data', live.then(found => found.data !== undefined ? found.data : inside(browser, url, { viewport: desktop }, timeout, async page => {
+    await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
+  }).catch(quiet('data')))]);
   const started = Date.now();
   for (const [condition, taken] of takes) { await give(condition, await taken); if (process.env.PLUMBER_TIME) process.stderr.write(`time pair ${condition} ready at ${Date.now() - started} ms\n`); }
 }
@@ -542,16 +554,17 @@ const fixKey = (key: string) => `p${createHash('sha256').update(key).digest('hex
 /** The CSS selector for a pathKey (`div:1>main:2` → `body > div:nth-of-type(1) > main:nth-of-type(2)`). */
 export const pathSelector = (path: string) => ['body', ...path.split('>').map(part => { const [tag, n] = part.split(':'); return `${tag}:nth-of-type(${n})`; })].join(' > ');
 export const shotsDirectory = (root: string) => join(cacheDirectory(root), 'shots');
+const overlayHidden = (page: Page, on: boolean) => page.evaluate((on) => { for (const el of document.querySelectorAll<HTMLElement>('plumb-overlay')) el.style.visibility = on ? 'hidden' : ''; }, on).catch(() => {});
 
 /** A picture of one element with some of the page around it (24px), so its edges and its neighbours show. */
-export async function shoot(page: Page, path: string, file: string): Promise<void> {
+export async function shoot(page: Page, path: string, file: string, hideOverlay = true): Promise<void> {
   const element = page.locator(pathSelector(path)).first();
   await element.scrollIntoViewIfNeeded({ timeout: 2000 });
   const box = await element.boundingBox({ timeout: 2000 });
   if (!box) throw new Error('the element is not drawn');
   const view = page.viewportSize() ?? desktop, x = Math.max(0, box.x - 24), y = Math.max(0, box.y - 24);
   // the page as its person sees it: plumber's own dock and marks are hidden for the picture, then given back
-  const hide = (on: boolean) => page.evaluate((on) => { for (const el of document.querySelectorAll<HTMLElement>('plumb-overlay')) el.style.visibility = on ? 'hidden' : ''; }, on).catch(() => {});
+  const hide = (on: boolean) => hideOverlay ? overlayHidden(page, on) : Promise.resolve();
   await hide(true);
   try { await page.screenshot({ path: file, animations: 'disabled', clip: { x, y, width: Math.min(view.width - x, box.width + 48), height: Math.min(view.height - y, box.height + 48) } }); }
   finally { await hide(false); }
@@ -563,9 +576,13 @@ async function photograph(page: Page, records: CraftRecord[], root: string): Pro
   if (!writable.length) return;
   ignoreCache(root);
   await mkdir(shotsDirectory(root), { recursive: true });
-  for (const record of writable.slice(0, 60)) {
-    await shoot(page, record.path!, join(shotsDirectory(root), `${fixKey(recordKey(record, root))}-before.png`)).catch(() => {});
-  }
+  // plumber's own dock and marks hidden once for all the pictures, not once a picture
+  await overlayHidden(page, true);
+  try {
+    for (const record of writable.slice(0, 60)) {
+      await shoot(page, record.path!, join(shotsDirectory(root), `${fixKey(recordKey(record, root))}-before.png`), false).catch(() => {});
+    }
+  } finally { await overlayHidden(page, false); }
 }
 
 const sources = new Map<string, string>();
