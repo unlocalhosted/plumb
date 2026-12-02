@@ -9745,6 +9745,24 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   the plan.
 - **Media hooks:** one card's questions on a timeline, before (three rounds behind whole-project checks) and after.
 
+### 223. What plumber adds to cal.com's dev server (2026-12-02)
+
+- **The itch:** step 4 of the plan for big apps. Step 1 said cal.com's dev server went from 2.7 GB without plumber to
+  a 5.5 GB peak with it. The owner: "Yes, start step 4".
+- **How we measured:** every process in cal.com's folder sampled every 3 s, by role (Next's server, Turbopack's loader
+  processes, the rest), on the same page, once without plumber and once with it installed as a person does, both
+  from a cleared build cache. Plumber's own report (`PLUMBER_MEMORY=fields`) read at the end.
+- **What it showed:** step 1 compared a resting number with a peak. cal.com alone peaks at 8.7 GB while it compiles.
+  Like for like, plumber adds about 1.0 GB at rest (3.9 GB to 4.9 GB) and about 2.0 GB at the peak (8.7 GB to
+  10.7 GB). In Next's server, plumber's two threads hold about 200 MB of JavaScript (60 MB and 130 MB); its share of
+  the server's extra 1.0 GB is mostly native memory and thread overhead. Turbopack starts 8 more loader processes
+  because plumber adds a loader, about 95 MB each, 0.76 GB together at rest.
+- **What we chose:** nothing to cut in a hurry. Both numbers are inside the plan's bar (under 1.5 GB more at rest,
+  under 2.5 GB more at the peak). The loader processes are the largest piece plumber controls; its own share of each
+  is 30-50 MB (27 MB just to import the loader).
+- **My mistake:** the step-1 number was a resting baseline against a peak. The plan now uses the like-for-like ones.
+- **Media hooks:** the two stacked memory charts by process, without and with plumber.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -12251,8 +12269,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Plumber in a person's browser on a big app** (2026-12-01): the dock's setup list arrives about a minute after a
   fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards fill in within a second on Twenty and in
   0.3-1.7 s on cal.com ([entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)); `plumber fix` reads the whole app itself
-  (43-45 s); a page check on Twenty offered a fix `plumber fix` refused; cal.com's dev server goes from 2.7 GB to a
-  5.5 GB peak with plumber ([entry 219](#219-plumber-runs-inside-calcoms-dev-server-2026-12-01)).
+  (43-45 s); a page check on Twenty offered a fix `plumber fix` refused; plumber adds about 1.0 GB at rest and 2.0 GB at the
+  peak to cal.com's dev server, 0.76 GB of it in 8 more Turbopack loader processes ([entry 223](#223-what-plumber-adds-to-calcoms-dev-server-2026-12-02)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
   waiting for answers, about as long as the server is busy. The server answers each place in the code once, in
   batches answered one after another ([entry 218](#218-a-read-waited-10-s-for-elements-react-never-drew-2026-12-01)).
