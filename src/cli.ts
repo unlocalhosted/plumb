@@ -390,6 +390,14 @@ async function main(): Promise<void> {
           process.stdout.write(said);
           return { said };
         },
+        // G in the view: the layout chosen, as class changes the page read on itself (src/shape-layout-write.ts)
+        layout: async (want: import('./shape-layout-write.js').LayoutAsk) => {
+          const { planLayoutWrite, describeLayoutWrite, applyLayoutWrite } = await import('./shape-layout-write.js');
+          const plan = await planLayoutWrite(options.root, want);
+          const done = plan.files.length ? await applyLayoutWrite(options.root, plan) : { id: '', files: [] as string[] };
+          process.stdout.write(`${describeLayoutWrite(plan)}${done.id ? `Written to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id} (or U in the window)\n` : ''}`);
+          return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(x => `${x.piece}: ${x.reason}`), id: done.id };
+        },
       };
       try {
         await shapeLive(window, { address, wait: ask.wait, timeout: ask.timeout, writer, said: found => process.stdout.write(`${address} is open in a window, with ${found.lines} ${found.lines === 1 ? 'line' : 'lines'} it keeps drawn over it and ${found.misses} ${found.misses === 1 ? 'thing' : 'things'} worth a look.\n  → and ← walk them. Enter plays the fix as a preview, and again puts it back. Esc clears the page. Close the window to end.\n`) });

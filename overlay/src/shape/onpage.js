@@ -45,6 +45,9 @@ import { folds } from './roles.js';
 // `shapeViewWith` (the installed overlay, which serves story.js and pull.js beside the view, src/hosts/client.ts).
 let STORY = null, storyLoad = null;
 const loadStory = () => (storyLoad ??= import('./story.js').then((m) => { STORY = m; }, () => {}));
+// Three layouts for a part of the page (layouts.js, G) is loaded the same way, by either door
+let LAYOUTS = null, layoutsLoad = null;
+const loadLayouts = () => (layoutsLoad ??= import('./layouts.js').then((m) => { LAYOUTS = m; }, () => {}));
 import { Scope } from '../scope.js';
 import { LANGUAGE_CSS } from '../language.js';
 import { BEAT, SPRING } from '../motion-beats.js';
@@ -59,50 +62,62 @@ export const SHAPE_VIEW = {
   states: {
     // A mode's key takes you straight into it from another mode (no need to leave the one you are in first); a mode's
     // own key takes you back to the page. Larger text and a phone's width change the window, and are left by their own key.
-    off:       { on: { open: 'resting' }, ignores: ['rested', 'close', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    off:       { on: { open: 'resting' }, ignores: ['rested', 'close', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
     // waiting for the page to come to rest: a page read while it fades in is read wrong
-    resting:   { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
-    shown:     { on: { press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', roles: 'roled', first: 'first', close: 'off' }, ignores: ['open', 'rested', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
-    moved:     { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    resting:   { flight: 'rest', on: { rested: 'shown', close: 'off' }, ignores: ['open', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
+    shown:     { on: { layouts: 'picking', press: 'moved', step: 'shown', reread: 'shown', tidy: 'tidied', eye: 'eyed', larger: 'growing', narrow: 'narrowing', faint: 'faint', spaces: 'spaced', roles: 'roled', first: 'first', close: 'off' }, ignores: ['open', 'rested', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    moved:     { on: { press: 'shown', step: 'shown', close: 'off' }, ignores: ['open', 'rested', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
     // every piece of text outlined in the hue of the role it plays, with a legend (section 42)
-    roled:     { on: { roles: 'shown', close: 'off', spaces: 'spaced', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    roled:     { on: { layouts: 'picking', roles: 'shown', close: 'off', spaces: 'spaced', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
     // the elements whose code writes a space off the page's own spacing step, ringed (section 41)
-    spaced:    { on: { spaces: 'shown', close: 'off', roles: 'roled', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    spaced:    { on: { layouts: 'picking', spaces: 'shown', close: 'off', roles: 'roled', faint: 'faint', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
     // the text drawn fainter than WCAG 1.4.3 asks, ringed where it is (section 41)
-    faint:     { on: { faint: 'shown', close: 'off', roles: 'roled', spaces: 'spaced', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    faint:     { on: { layouts: 'picking', faint: 'shown', close: 'off', roles: 'roled', spaces: 'spaced', tidy: 'tidied', first: 'first', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
     // the page drawn with the tidier sheet (section 34): every look drawn once or twice takes the style of its role
     // it is nearest to, as a preview. W writes it into the code
-    tidied:    { on: { tidy: 'shown', eye: 'eyed', first: 'first', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled'] },
+    tidied:    { on: { layouts: 'picking', tidy: 'shown', eye: 'eyed', first: 'first', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled', 'picked', 'laid'] },
     // what to fix first (story.js): one finding at a time, lit on the page with its change played as a preview;
     // → and ← walk the list, Enter puts the change back and plays it again, W writes the tidy into the code
-    first:     { on: { first: 'shown', step: 'first', press: 'first', tidy: 'tidied', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled'] },
+    first:     { on: { layouts: 'picking', first: 'shown', step: 'first', press: 'first', tidy: 'tidied', write: 'writing', undo: 'undoing', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undone', 'settled', 'picked', 'laid'] },
     // where the eye goes on the first screen, numbered, and the page's main action (section 34)
-    eyed:      { on: { eye: 'shown', tidy: 'tidied', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', first: 'first', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    eyed:      { on: { layouts: 'picking', eye: 'shown', tidy: 'tidied', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', first: 'first', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
     // the browser's own text size set larger, as a person can set it (section 36): waiting for the page to take it,
     // then the headings that no longer read as headings ringed
-    growing:   { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
-    larger:    { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    growing:   { flight: 'grow', on: { changed: 'larger', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
+    larger:    { on: { larger: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
     // the window as wide as a phone (section 36): the page read again there, its lines and misses drawn
-    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
-    narrow:    { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled'] },
+    narrowing: { flight: 'shrink', on: { changed: 'narrow', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
+    narrow:    { on: { narrow: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
     // the tidy being written into the code by the command (src/shape-write.ts), through the function it lends
-    writing:   { flight: 'write', on: { wrote: 'written', failed: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'undo', 'undone', 'settled'] },
+    writing:   { flight: 'write', on: { wrote: 'written', failed: 'shown', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'undo', 'undone', 'settled', 'layouts', 'picked', 'laid'] },
     // written: the bar says what was and was not; once the dev server's update has landed the page is read again
     // and what changed is outlined. U takes it back
-    written:   { on: { settled: 'written', undo: 'undoing', tidy: 'tidied', first: 'first', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undone'] },
+    written:   { on: { layouts: 'picking', settled: 'written', undo: 'undoing', tidy: 'tidied', first: 'first', close: 'off', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undone', 'picked', 'laid'] },
     // the write being taken back, as plumber fix --undo does (src/cli-apply.ts)
-    undoing:   { flight: 'undo', on: { undone: 'shown', failed: 'written', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'settled'] },
+    undoing:   { flight: 'undo', on: { undone: 'shown', failed: 'written', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'settled', 'layouts', 'picked', 'laid'] },
+    // three layouts for a part of the page (layouts.js): pointing outlines the component under the pointer, a click
+    // picks it; G again, or Esc, goes back to the page
+    picking:   { on: { layouts: 'shown', picked: 'laying', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'changed', 'write', 'wrote', 'failed', 'undo', 'undone', 'settled', 'laid'] },
+    // the arrangements made and judged on the page itself; the bar says so while it works
+    laying:    { flight: 'lay', on: { laid: 'laid', failed: 'picking', close: 'off' }, ignores: ['open', 'rested', 'press', 'step', 'reread', 'tidy', 'eye', 'larger', 'narrow', 'changed', 'faint', 'spaces', 'roles', 'first', 'write', 'wrote', 'undo', 'undone', 'settled', 'layouts', 'picked'] },
+    // one of the three played on every copy: ← → the others, Enter keeps it, W writes it into the code
+    laid:      { on: { step: 'laid', press: 'kept', layouts: 'shown', write: 'writing', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
+    // the page kept on the chosen one: W writes it, Enter or an arrow goes back to choosing, Esc puts the page back
+    kept:      { on: { press: 'laid', step: 'laid', layouts: 'shown', write: 'writing', close: 'off', tidy: 'tidied', first: 'first', roles: 'roled', spaces: 'spaced', faint: 'faint', eye: 'eyed', larger: 'growing', narrow: 'narrowing' }, ignores: ['open', 'rested', 'reread', 'changed', 'wrote', 'failed', 'undo', 'undone', 'settled', 'picked', 'laid'] },
   },
   flights: {
     rest: { ifLeft: 'drop' }, grow: { ifLeft: 'drop' }, shrink: { ifLeft: 'drop' },
     // closed while the command writes: the write still lands, and the command says it in the terminal with its undo
     write: { ifLeft: 'drop' },
     undo: { ifLeft: 'drop' },
+    // left while the arrangements are judged: nothing is shown, and the page is as it was
+    lay: { ifLeft: 'drop' },
   },
   promises: {
     writeTaken: { answered: 'write', why: 'a write that came back is always said in the bar, with what was and was not written' },
     undoTaken: { answered: 'undo', why: 'a take-back that came back is always said in the bar' },
     writingEnds: { settles: ['writing', 'undoing'], why: 'the bar never stays on "Writing" once the command has answered' },
+    layingEnds: { settles: ['laying'], why: 'the bar never stays on "Finding three layouts" once they are judged' },
   },
 };
 
@@ -185,16 +200,20 @@ const CSS = `
   }
   /* written: what the dev server's update changed, outlined in mint (done, saved) */
   .done { position: absolute; box-sizing: border-box; border-radius: 3px; box-shadow: 0 0 0 1.5px var(--pl-mint), 0 0 0 2.5px var(--pl-halo); }
+  /* the layouts: the component in hand outlined in the instrument's hue, its copies quietly */
+  .pick { position: absolute; box-sizing: border-box; border-radius: 6px; box-shadow: 0 0 0 1.5px var(--pl-instrument), 0 0 0 2.5px var(--pl-halo); transition: opacity ${BEAT.out}ms; }
+  .pick.copy { box-shadow: 0 0 0 1px color-mix(in oklab, var(--pl-instrument) 55%, transparent); }
   .layer[data-mode]:not([data-mode="narrow"]) :is(.ln, .own, .to, .ring, .like, .hit, .pl-pill:not(.role)) { display: none; }
-  .fold, .left, .stop, .act, .done { animation: come ${BEAT.in}ms ease-out both; }
+  .fold, .left, .stop, .act, .done, .pick { animation: come ${BEAT.in}ms ease-out both; }
   @keyframes come { from { opacity: 0; } }
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln, .fold, .left, .stop, .act, .done { animation: none; } .own, .ring, .pl-pill { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln, .fold, .left, .stop, .act, .done, .pick { animation: none; } .own, .ring, .pl-pill { transition: none; } }
 `;
 const px = (v) => `${Math.round(v * 10) / 10}px`;
 // each mode's name and what it shows, said in the bar's line when its key is pointed at (feedback before the click)
 const MODE_WORDS = {
   first: ['Fix first', 'what to fix first, one at a time, with its change played'],
+  layouts: ['Layouts', 'three other ways to lay out a card, a row or a header, from this page\'s own spaces and lines'],
   tidy: ['Tidy', 'the page drawn with fewer styles, as a preview'],
   roles: ['Roles', 'every piece of text outlined in the colour of its role'],
   eye: ['Eye', 'where the eye goes first on this screen'],
@@ -327,6 +346,12 @@ class ShapeView {
 
   /** The next (+1) or the last (-1) miss, by what it weighs. A preview in play is put back first. */
   step(by = 1) {
+    // in the layouts, the arrows play the next of the three, from the one on the page
+    if (this.#phase === 'laid' || this.#phase === 'kept') {
+      if (!this.#lay?.picks.length || !this.#send('step')) return this.current;
+      this.#fresh(); this.#showLayout(this.#lay.k + by);
+      return this.current;
+    }
     // in what to fix first, the arrows walk its list: the change in play is put back, the next finding lit and played
     if (this.#phase === 'first') {
       if (!this.#found.length || !this.#send('step')) return this.current;
@@ -347,6 +372,12 @@ class ShapeView {
 
   /** Play the lit miss's fix as a preview, or put it back. */
   press() {
+    // in the layouts, Enter keeps the page on the one shown; again, back to choosing
+    if (this.#phase === 'laid' || this.#phase === 'kept') {
+      if (!this.#lay?.picks.length || !this.#send('press')) return this.current;
+      this.#fresh(); this.#showLayout(this.#lay.k, false);
+      return this.current;
+    }
     // in what to fix first, Enter puts the lit finding's change back, and again plays it
     if (this.#phase === 'first') {
       if (!this.#piece || !this.#send('press')) return this.current;
@@ -536,6 +567,7 @@ class ShapeView {
   /** The tidy written into the code: the command reads the page, plans the edits and writes them (src/shape-write.ts),
    *  through the function it lends the page. Needs `plumber shape --live`. */
   async write() {
+    if (this.#phase === 'laid' || this.#phase === 'kept') return this.#writeLayout();
     const lent = this.#win.__plumberWrite;
     if (this.#phase !== 'tidied' && this.#phase !== 'first') return;
     if (!lent) { this.#say('Writing needs the window plumber shape --live opens', 'butter'); return; }
@@ -608,6 +640,8 @@ class ShapeView {
   #landed() {
     if (!this.#send('settled')) return;
     this.#fresh();
+    // a layout: the preview held through the write goes, and the page is what the code now draws
+    if (this.#wrote?.layout) { this.#dropHeld(); this.#draw(); this.#layLanded(); return; }
     this.#draw();
     const layer = this.#layer, doc = this.#win.document, before = this.#before?.looks ?? new Map();
     layer.setAttribute('data-mode', 'written');
@@ -772,7 +806,7 @@ class ShapeView {
     if (!this.#send('close')) return;
     this.#run++;
     this.#fresh();
-    this.#restore();
+    this.#restore(); this.#dropHeld(); this.#lay = null;
     if (this.#returnTo != null) { this.#win.scrollTo({ top: this.#returnTo, behavior: 'instant' }); this.#returnTo = null; }
     this.#host?.remove(); this.#host = this.#layer = null; this.#misses = []; this.#at = 0; this.#seenTo = 0;
     this.#onClose?.();
@@ -918,7 +952,7 @@ class ShapeView {
     }
     // the bar's Actions do what their keys do, and Close closes
     if (this.#one) {
-      const go = { roles: () => this.roles(), tidy: () => this.tidy(), eye: () => this.eye(), first: () => this.first(), contrast: () => this.contrast(), spaces: () => this.spaces(), larger: () => this.larger(), narrow: () => this.narrow() };
+      const go = { layouts: () => this.layouts(), roles: () => this.roles(), tidy: () => this.tidy(), eye: () => this.eye(), first: () => this.first(), contrast: () => this.contrast(), spaces: () => this.spaces(), larger: () => this.larger(), narrow: () => this.narrow() };
       for (const [id, b] of this.#one.modes) scope.listen(b, 'click', (e) => { e.preventDefault(); go[id](); });
       scope.listen(this.#one.close, 'click', (e) => { e.preventDefault(); this.close(); });
       scope.listen(this.#one.do, 'click', (e) => { e.preventDefault(); if (this.#one.do.dataset.do === 'undo') this.undo(); else this.write(); });
@@ -960,6 +994,8 @@ class ShapeView {
     // Pointing at any piece of text shows the role it plays: one pill beside it, and a quiet outline on every other
     // piece that plays the same role, so the page's system can be seen by moving the pointer (section 26).
     scope.listen(this.#win, 'pointermove', (e) => {
+      // in the layouts, pointing picks a component, not a piece of text
+      if (['picking', 'laying', 'laid', 'kept'].includes(this.#phase)) return;
       // in the spaces view, an element that writes a space off the step says which, wherever it is pointed at
       if (this.#phase === 'spaced') { let s = e.target; while (s && s.nodeType === 1 && !this.#spaceOf.has(s)) s = s.parentElement; const said = s && this.#spaceOf.get(s); if ((said ? s : null) !== this.#pointed) this.#point(said ? { el: s, role: said, size: 0, look: null, spaces: said } : null); return; }
       let el = e.target; while (el && el.nodeType === 1 && !this.#roles.has(el)) el = el.parentElement;
@@ -969,7 +1005,9 @@ class ShapeView {
     scope.onEnd(() => this.#point(null));
     scope.listen(this.#win, 'keydown', (e) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'Escape') { e.preventDefault(); this.close(); }
+      // in the layouts, Esc puts the page back and returns to it; a second Esc closes
+      if (e.key === 'Escape') { e.preventDefault(); if (['picking', 'laid', 'kept'].includes(this.#phase)) this.layouts(); else this.close(); }
+      else if (e.key === 'g' || e.key === 'G') { e.preventDefault(); this.layouts(); }
       else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); this.step(e.key === 'ArrowRight' ? 1 : -1); }
       else if (e.key === 'Enter' && layer.getRootNode().activeElement !== hit) { e.preventDefault(); this.press(); }
       else if (e.key === 't' || e.key === 'T') { e.preventDefault(); this.tidy(); }
@@ -980,7 +1018,7 @@ class ShapeView {
       else if (e.key === 's' || e.key === 'S') { e.preventDefault(); this.spaces(); }
       else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); this.roles(); }
       else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); this.first(); }
-      else if ((e.key === 'w' || e.key === 'W') && (this.#phase === 'tidied' || this.#phase === 'first')) { e.preventDefault(); this.write(); }
+      else if ((e.key === 'w' || e.key === 'W') && ['tidied', 'first', 'laid', 'kept'].includes(this.#phase)) { e.preventDefault(); this.write(); }
       else if ((e.key === 'u' || e.key === 'U') && this.#wrote?.id) { e.preventDefault(); this.undo(); }
     }, true);
   }
@@ -992,7 +1030,7 @@ class ShapeView {
   #modeScroll() { if (this.#returnTo == null) this.#returnTo = this.#win.scrollY; }
   #clearModes() {
     if (this.#returnTo != null) { this.#win.scrollTo({ top: this.#returnTo, behavior: 'instant' }); this.#returnTo = null; }
-    this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act, .rl, .done') ?? [])]) e.remove();
+    this.#layer?.removeAttribute('data-mode'); for (const e of [...(this.#layer?.querySelectorAll('.fold, .left, .off, .stop, .act, .rl, .done, .pick, .pick-pill') ?? [])]) e.remove();
     this.#piece = null;
     if (this.#one) { this.#one.open.replaceChildren(); this.#one.el.removeAttribute('data-open'); for (const b of this.#one.modes.values()) { b.setAttribute('aria-pressed', 'false'); b.classList.add('quiet'); } this.#offer(null); this.#rest(); }
   }
@@ -1003,7 +1041,7 @@ class ShapeView {
     el.innerHTML = '<div class="open"></div><div class="line"><span class="status"><i class="dot" aria-hidden="true"></i><span class="head" aria-live="polite"></span></span><span class="modes"></span></div>';
     const modes = new Map(), wrap = el.querySelector('.modes');
     // Eye needs the screen's pixels, which only the command takes (shape --live); without them it is not offered
-    const MODES = [['first', 'F'], ['tidy', 'T'], ['roles', 'R'], ...(this.#eye ? [['eye', 'E']] : []), ['contrast', 'C'], ['spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'L'], ['narrow', 'N']] : [])];
+    const MODES = [['first', 'F'], ['tidy', 'T'], ...(LAYOUTS ? [['layouts', 'G']] : []), ['roles', 'R'], ...(this.#eye ? [['eye', 'E']] : []), ['contrast', 'C'], ['spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'L'], ['narrow', 'N']] : [])];
     for (const [id, key] of MODES) {
       const [label, does] = MODE_WORDS[id], b = doc.createElement('button'); b.type = 'button'; b.className = 'pl-act quiet key'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-keyshortcuts', key); b.setAttribute('aria-label', `${label}: ${does}`);
       b.innerHTML = `<span>${label}</span><kbd aria-hidden="true">${key}</kbd>`; b.dataset.mode = id; wrap.append(b); modes.set(id, b);
@@ -1139,6 +1177,174 @@ class ShapeView {
     return null;
   }
 
+  // ── three layouts for this (layouts.js) ─────────────────────────────────────
+  #lay = null;  // the component picked and its three layouts: { comp, picks, all, k, snap }
+  #held = null; // a layout's preview kept on the page while it is written, until the dev server's update lands
+
+  /** Three layouts for a part of the page (layouts.js): point at a card, a row or a header and click it; the three play
+   *  in place, ← → between them, Enter keeps one, W writes it, Esc puts the page back. Again, to go back. */
+  layouts() {
+    if (!this.#send('layouts')) return;
+    this.#fresh(); this.#restore(); this.#clearModes();
+    this.#lay = null;
+    if (this.#phase !== 'picking') { this.#light(); return; }
+    this.#picking();
+  }
+
+  // Pointing outlines the component under the pointer and every copy of it; a click picks it. The page's own click is
+  // kept from it, so a card that is a link is picked, not followed.
+  #picking(said = null) {
+    const layer = this.#layer, scope = this.#scope, win = this.#win;
+    layer.setAttribute('data-mode', 'layouts'); this.#pressed('layouts');
+    this.#say(said ?? (LAYOUTS ? 'Point at a card, a row or a header, and click it' : 'Layouts could not be loaded'), said || !LAYOUTS ? 'butter' : 'sky');
+    this.#arm();
+    if (!LAYOUTS) return;
+    let over = null, comp = null;
+    const ours = (t) => t === this.#host || this.#host?.contains(t);
+    scope.listen(win, 'pointermove', (e) => { if (e.target === over || ours(e.target)) return; over = e.target; comp = LAYOUTS.componentAt(win, e.target); this.#outline(comp); }, { passive: true, capture: true });
+    scope.listen(win, 'click', (e) => { if (ours(e.target)) return; const c = (over === e.target && comp) || LAYOUTS.componentAt(win, e.target); e.preventDefault(); e.stopPropagation(); if (c) this.#pick(c); }, true);
+    scope.onEnd(() => { for (const e of [...(this.#layer?.querySelectorAll('.pick, .pick-pill') ?? [])]) e.remove(); });
+  }
+
+  // the component and its copies outlined: the one in hand in the instrument's hue, its copies quietly; a pill says
+  // how many the page draws alike
+  #outline(comp, quiet = false) {
+    const layer = this.#layer, doc = this.#win.document; if (!layer) return;
+    for (const e of [...layer.querySelectorAll('.pick, .pick-pill')]) e.remove();
+    if (!comp) return;
+    comp.copies.slice(0, 80).forEach((c, k) => { const b = this.#box(c.root), e = doc.createElement('div'); e.className = `pick${k && !quiet ? ' copy' : ''}${quiet ? ' copy' : ''}`; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(e); });
+    if (quiet) return;
+    const b = this.#box(comp.copies[0]?.root ?? comp.root), pill = doc.createElement('span'), n = comp.copies.length, wide = doc.documentElement.scrollWidth;
+    pill.className = 'pl-pill role pick-pill'; pill.dataset.hue = 'sky';
+    pill.textContent = `${n > 1 ? `${n} drawn alike` : 'Drawn once'} · ${comp.kind === 'media' ? 'a picture and its words' : comp.kind === 'row' ? 'a row' : 'a card'}`;
+    pill.style.cssText = `left:${px(Math.min(b.x, wide - 220))};top:${px(Math.max(0, b.y - 32))};opacity:1`;
+    layer.append(pill);
+  }
+
+  // The arrangements made and judged (layouts.js), after the bar has had a frame to say so
+  async #pick(comp) {
+    if (!this.#send('picked')) return;
+    this.#fresh();
+    this.#lay = { comp, picks: [], all: [], k: 0, snap: null };
+    this.#outline(comp);
+    this.#say('Finding three layouts in this page\'s own spaces and lines…', 'sky');
+    this.#arm();
+    const scope = this.#scope, run = this.#run, win = this.#win;
+    await scope.wait(new Promise((done) => scope.frame(() => scope.timeout(done, 30))));
+    if (run !== this.#run) return;
+    let got = null;
+    try { got = LAYOUTS.threeLayouts(win, comp, LAYOUTS.systemOf(win, this.#last)); } catch { got = null; }
+    if (!got) { if (!this.#send('failed')) return; this.#fresh(); this.#lay = null; this.#picking('These layouts could not be made · point at another part'); return; }
+    if (!this.#send('laid')) return;
+    this.#fresh();
+    Object.assign(this.#lay, { picks: got.picks, all: got.all });
+    this.#showLayout(0);
+  }
+
+  // One of the three on every copy, played from what is on the page now; the bar says what it does and why it fits
+  #showLayout(k, play = true) {
+    const L = this.#lay, one = this.#one, doc = this.#win.document;
+    this.#layer.setAttribute('data-mode', 'layouts'); this.#pressed('layouts');
+    one.open.replaceChildren(); one.el.removeAttribute('data-open');
+    const note = (text, cls = 'note') => one.open.append(Object.assign(doc.createElement('span'), { className: cls, textContent: text }));
+    if (!L.picks.length) {
+      // none kept to the page: what stopped them, the commonest reasons first
+      const why = new Map(); for (const x of L.all) for (const r of x.lost ?? []) why.set(r, (why.get(r) ?? 0) + 1);
+      this.#outline(L.comp, true);
+      this.#say(L.all.length ? 'No other layout keeps to this page\'s own habits' : 'This part has no parts to move', 'butter');
+      for (const [r] of [...why].sort((a, b) => b[1] - a[1]).slice(0, 3)) note(`${r[0].toUpperCase()}${r.slice(1)}`);
+      if (one.open.children.length) one.el.setAttribute('data-open', '');
+      this.#offer(null); this.#arm(); return;
+    }
+    L.k = ((k % L.picks.length) + L.picks.length) % L.picks.length;
+    const pick = L.picks[L.k], kept = this.#phase === 'kept';
+    if (play) this.#play(pick);
+    this.#say(kept ? 'Kept · W writes it into your code · Esc puts the page back' : `Layout ${L.k + 1} of ${L.picks.length}${L.picks.length > 1 ? ' · ← → for the others' : ''} · Enter keeps it`, kept ? 'mint' : 'sky');
+    note(pick.words, 'title'); note(pick.fits);
+    one.el.setAttribute('data-open', '');
+    this.#offer(this.#win.__plumberWrite ? 'write' : null);
+    this.#arm();
+  }
+
+  // The layout set on every copy, moved there as one body on the overlay's spring (each part from where it was drawn
+  // to where it lands); the page as it was is kept, to be put back to the letter
+  #play(pick) {
+    const L = this.#lay, win = this.#win, calm = this.#calm(), scope = this.#scope, layer = this.#layer;
+    for (const e of [...layer.querySelectorAll('.pick, .pick-pill')]) e.remove();
+    const copies = L.comp.copies, parts = copies.flatMap((c) => c.slots.map((el) => ({ el, root: c.root }))), roots = copies.map((c) => c.root);
+    const rect = (el) => el.getBoundingClientRect(), before = new Map([...roots, ...parts.map((x) => x.el)].map((el) => [el, rect(el)]));
+    // what every one of the three touches, kept once with the page as it was
+    if (!L.snap) L.snap = LAYOUTS.snapshot(L.picks.flatMap((p) => p.sets.map((s) => s[0])));
+    LAYOUTS.putBack(L.snap);
+    for (const [el, p, v] of pick.sets) el.style.setProperty(p, v);
+    this.#undo = [{ back: () => LAYOUTS.putBack(L.snap), tidy: () => {} }];
+    const land = () => this.#outline(L.comp, true);
+    if (calm) { land(); return; }
+    const after = new Map([...before.keys()].map((el) => [el, rect(el)])), anims = [];
+    const go = (el, frames) => { try { anims.push(el.animate(frames, { duration: BEAT.move, easing: SPRING })); } catch { /* an element that cannot move */ } };
+    for (const el of roots) { const a = before.get(el), b = after.get(el), dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) > 0.5) go(el, [{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }]); }
+    for (const { el, root } of parts) {
+      const a = before.get(el), b = after.get(el), ra = before.get(root), rb = after.get(root);
+      const dx = (a.left - ra.left) - (b.left - rb.left), dy = (a.top - ra.top) - (b.top - rb.top), sx = b.width ? a.width / b.width : 1, sy = b.height ? a.height / b.height : 1;
+      // a picture changes size as it moves; words only move (scaled, they would stretch)
+      const grows = el.matches?.('img,video,picture,canvas') || el.querySelector?.('img,video,picture,canvas') && (Math.abs(sx - 1) > 0.02 || Math.abs(sy - 1) > 0.02);
+      if (Math.abs(dx) + Math.abs(dy) > 0.5 || grows) go(el, grows ? [{ translate: `${dx}px ${dy}px`, scale: `${sx} ${sy}`, transformOrigin: '0 0' }, { translate: '0px 0px', scale: '1 1', transformOrigin: '0 0' }] : [{ translate: `${dx}px ${dy}px` }, { translate: '0px 0px' }]);
+    }
+    scope.onEnd(() => { for (const a of anims) a.cancel(); });
+    scope.timeout(land, BEAT.move);
+  }
+
+  // The layout written into the code: the classes on the lines that draw it (src/shape-layout-write.ts), through the
+  // function the command lends. The preview stays on the page until the dev server's update has landed.
+  async #writeLayout() {
+    const lent = this.#win.__plumberWrite, L = this.#lay, pick = L?.picks[L.k], win = this.#win;
+    if (!lent) { this.#say('Writing needs the window plumber shape --live opens', 'butter'); return; }
+    if (!pick) return;
+    // read with the page as it was: which class sets each property now, and which class takes its place
+    LAYOUTS.putBack(L.snap);
+    let ask; try { ask = LAYOUTS.writeAsk(win, L.comp, pick); } finally { for (const [el, p, v] of pick.sets) el.style.setProperty(p, v); }
+    if (!this.#send('write')) return;
+    this.#held = this.#undo; this.#undo = null;
+    this.#fresh(); this.#clearModes();
+    this.#layer.setAttribute('data-mode', 'writing');
+    this.#say('Writing the layout into your code…', 'sky');
+    this.#arm();
+    const scope = this.#scope, run = this.#run;
+    const got = await scope.wait(Promise.resolve(lent({ address: win.location.href, width: win.innerWidth, layout: { words: ask.words, els: ask.els, drawn: ask.drawn, skipped: ask.skipped } })).catch((e) => ({ error: String(e?.message ?? e) })));
+    if (run !== this.#run) return;
+    if (!got || got.error) {
+      if (!this.#send('failed')) return;
+      this.#fresh(); this.#dropHeld(); this.#lay = null; this.#light(); this.#say(`Nothing written · ${got?.error ?? 'the command did not answer'}`, 'coral'); this.#arm(); return;
+    }
+    if (!this.#send('wrote')) return;
+    this.#fresh();
+    this.#wrote = { ...got, layout: true };
+    this.#layer.setAttribute('data-mode', 'written');
+    this.#sayWritten(null);
+    this.#arm();
+    if (got.files) this.#afterUpdate(() => this.#landed()); else this.#landed();
+  }
+
+  // the preview held through a write, put back: the page is what its code draws
+  #dropHeld() { const h = this.#held; this.#held = null; if (h) for (const u of [...h].reverse()) { u.back(); u.tidy(); } }
+
+  // after a layout's write has landed: the copies outlined in mint where the code now draws them
+  #layLanded() {
+    const layer = this.#layer, doc = this.#win.document, comp = this.#lay?.comp;
+    layer.setAttribute('data-mode', 'written');
+    for (const c of comp?.copies ?? []) { if (!c.root.isConnected || !this.#shown(c.root)) continue; const b = this.#box(c.root), e = doc.createElement('div'); e.className = 'done'; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(e); }
+    this.#sayWritten(null);
+    const w = this.#wrote;
+    if (w?.edits) { this.#say(`Written · ${w.edits} ${w.edits === 1 ? 'edit' : 'edits'} in ${w.files} ${w.files === 1 ? 'file' : 'files'}${w.skipped?.length ? ` · ${w.skipped.length} not written` : ''}`, 'mint'); this.#note('The layout is now drawn from your code · U takes it back'); }
+    this.#arm();
+  }
+
+  /** Where the layouts stand, as plain data, for a caller driving the view. */
+  get layout() {
+    const L = this.#lay; if (!L) return { phase: this.#phase };
+    return { phase: this.#phase, k: L.k, of: L.picks.length, picks: L.picks.map((p) => ({ key: p.key, words: p.words, fits: p.fits, score: p.score })), tried: L.all.length, lost: L.all.filter((x) => !x.ok).map((x) => [x.key, x.lost]), copies: L.comp.copies.length, kind: L.comp.kind, words: L.comp.words };
+  }
+
   // Put the page back as it was. `again`: the thing travels back on the spring, and (`relight`) the same miss stays
   // lit; the transition that carries it is taken off when it has landed, or at once if the state is left before that
   // (the state's scope sees to both). Without `again` everything is put back at once.
@@ -1157,10 +1363,10 @@ class ShapeView {
 
 /** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
 /** The view, for a caller that already has the overlay's tokens (the installed overlay): nothing to wait for. */
-export function shapeViewWith(win, { tokensCss, eye = null, onClose = null }) { loadStory(); return new ShapeView(win, tokensCss, eye, onClose); }
+export function shapeViewWith(win, { tokensCss, eye = null, onClose = null }) { loadStory(); loadLayouts(); return new ShapeView(win, tokensCss, eye, onClose); }
 
 export async function shapeView(win = window, { tokensCss, eye = null, onClose = null } = {}) {
   const tokens = tokensCss ?? await win.fetch(new URL('../tokens.css', import.meta.url)).then((r) => r.text());
-  await loadStory();
+  await loadStory(); await loadLayouts();
   return new ShapeView(win, tokens, eye, onClose);
 }

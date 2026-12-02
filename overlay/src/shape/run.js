@@ -276,9 +276,10 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 // it and the first miss lit, from onpage.js. `browser` is a Chromium with a window (not headless). The overlay's
 // source is served to the page under its own path, so nothing has to be set up in the app. It resolves when the
 // window is closed, with what was found when it opened.
-// `writer` (from the command): { write({ address, width }) → { edits, files, skipped, id }, undo(id) → { said } }.
-// It is lent to the view as `__plumberWrite`, so W in tidy and fix first writes the tidy into the code (src/shape-write.ts)
-// and U takes it back; whatever it throws comes back to the view as `{ error }`.
+// `writer` (from the command): { write({ address, width }) → { edits, files, skipped, id }, undo(id) → { said },
+// layout(ask) → the same as write }. It is lent to the view as `__plumberWrite`, so W in tidy and fix first writes the
+// tidy into the code (src/shape-write.ts), W on a layout (G) writes its class changes (src/shape-layout-write.ts), and
+// U takes either back; whatever it throws comes back to the view as `{ error }`.
 export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {}, writer = null }) {
   const page = await browser.newPage({ viewport: null, bypassCSP: true });
   const src = join(here, '..');
@@ -297,6 +298,7 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
       // only the app this window was opened on is written to
       const at = new URL(ask.address ?? address, address);
       if (at.origin !== new URL(address).origin) return { error: `${at.origin} is not the app this window opened` };
+      if (ask.layout) return writer.layout ? await writer.layout(ask.layout) : { error: 'this command cannot write a layout' };
       return await writer.write({ address: at.href, width: ask.width });
     } catch (error) { return { error: String(error?.message ?? error).split('\n')[0] }; }
   });
