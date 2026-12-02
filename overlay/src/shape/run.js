@@ -482,7 +482,7 @@ export function formatTokens(data) {
   const out = { $description: `The design system ${data.address} draws, read from the page by plumber shape. Each value is the one its role uses most.`, color: {}, font: {}, fontWeight: {}, typography: {}, textColor: {} };
   // colours by job, as the sheet names them
   // two colours under one just-noticeable difference apart (ΔEOK 0.02, roles.js) are one colour of the palette
-  const palette = new Map(), use = (hex, as, words = 1) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: hex, users: [], uses: [] }); palette.get(hex).uses.push({ as, words }); return palette.get(hex); };
+  const palette = new Map(), use = (hex, as, words = 1) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex) && alphaOf(h) === alphaOf(hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: hex, users: [], uses: [] }); palette.get(hex).uses.push({ as, words }); return palette.get(hex); };
   const styles = text.flatMap((x) => [x.looks[0], ...x.looks.slice(1).filter((l) => l.style)].map((l, k) => ({ x, l, name: `${slug(x.name)}${k ? `-${k + 1}` : ''}` })));
   const colourOf = new Map(styles.map((s) => [s.name, use((s.l.look ?? '').split('|')[3], s.x.kind === 'link' ? 'link' : s.x.kind === 'heading' ? 'heading' : 'text', s.l.pieces)]));
   for (const x of R.filter((r) => r.kind === 'box' && r.name !== 'Shape')) { const [, fill, edge] = (x.looks[0].look ?? '').split('|'); if (fill) use(fill.replace(/\/(\d+)%$/, (m2, v) => Math.round(Number(v) * 2.55).toString(16).padStart(2, '0')), x.name.startsWith('Button') ? 'accent' : 'surface', x.pieces); if (edge) use(edge.split(' ')[1], 'border', x.pieces); }
@@ -554,14 +554,24 @@ function jobs(palette) {
 
 // the looks drawn once or twice, each folded into the nearest style of its role (section 33), said in words
 // `code`: the page's own folds with their declarations (survey.js), when the reading has them
+// a colour's alpha, in tenths: two colours are one token only when they are see-through alike, since how a see-through
+// colour shows depends on what is behind it (found by use: two light inks at 40% and 45% on a dark page were written as
+// the opaque #e8e8e8)
+const alphaOf = (hex) => (/^#[0-9a-f]{8}$/i.test(hex ?? '') ? Math.round((parseInt(hex.slice(7, 9), 16) / 255) * 10) : 10);
+
 function tidy(text, code = []) {
   const slug = (n) => n.toLowerCase().replace(/,/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const TOKEN = { 'font-family': 'font', 'font-size': 'size', 'font-weight': 'weight', color: 'color', 'text-decoration-line': null, 'text-transform': null, 'font-style': null };
   return folds(text).map((f) => {
     if (f.why) return { role: f.role, pieces: f.pieces, what: f.text, alone: f.why === 'ground' ? `${f.reason ? `is kept: ${f.reason}` : `is drawn on ${f.ground}, where no style of its role is`}: a style of its own, or a role apart` : `is kept as drawn: ${f.reason ?? 'a choice'}` };
     // the line to write: each changed property set to the token of the style it takes, and where it is written now
-    const c = code.find((x) => x.from === f.from && x.to === f.to), name = `${slug(f.into)}${f.style ? `-${f.style + 1}` : ''}`;
-    const lines = (c?.changes ?? []).map((x) => `${x.property}: ${x.from} → ${TOKEN[x.property] ? `var(--${name}-${TOKEN[x.property]})` : x.to}${x.written ? `${x.written.from ? `, handed down from ${x.written.from}` : ''}${x.written.inline ? `, on ${x.written.from ? 'its' : 'its own'} style` : `, written by ${x.written.selector} in ${x.written.sheet}`}` : ', the browser\'s own'}`);
+    // the token is the one the sheet writes for the look it folds into: found by that look among the role's tokened
+    // looks (its first, and every one it calls a style), never by a count kept elsewhere; a look with no token of its
+    // own is written as its value (found by use: a fold named --link-9-size, which no line declared)
+    const into = text.find((x) => x.name === f.into), tokened = into ? [into.looks[0], ...into.looks.slice(1).filter((l) => l.style)] : [];
+    const at = tokened.findIndex((l) => l?.look === f.to);
+    const c = code.find((x) => x.from === f.from && x.to === f.to), name = at < 0 ? null : `${slug(f.into)}${at ? `-${at + 1}` : ''}`;
+    const lines = (c?.changes ?? []).map((x) => `${x.property}: ${x.from} → ${TOKEN[x.property] && name ? `var(--${name}-${TOKEN[x.property]})` : x.to}${x.written ? `${x.written.from ? `, handed down from ${x.written.from}` : ''}${x.written.inline ? `, on ${x.written.from ? 'its' : 'its own'} style` : `, written by ${x.written.selector} in ${x.written.sheet}`}` : ', the browser\'s own'}`);
     return { role: f.role, pieces: f.pieces, what: f.text || unlike(f.main, f.from), into: f.into === f.role ? (f.style ? `style ${f.style + 1}` : 'its token') : `${f.into}${f.style ? `, style ${f.style + 1}` : ''}`, change: unlike(f.from, f.to), lines, on: c?.on, slip: !!f.slip, signals: f.signals ?? [] };
   });
 }
@@ -585,7 +595,7 @@ export function formatSystem(data) {
   // shows it at once. Each colour is named by the job it does, as a design system names it, and not by the first role
   // that happens to use it: see `jobs` below. Until all are known, a role points at a stand-in.
   // two colours under one just-noticeable difference apart (ΔEOK 0.02, roles.js) are one colour of the palette
-  const palette = new Map(), colourOf = (hex, who, as = 'text', words = 0) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: `@@${palette.size}@@`, users: [], uses: [] }); const c = palette.get(hex); c.users.push(who); c.uses.push({ as, who, words }); return `var(${c.key})`; };
+  const palette = new Map(), colourOf = (hex, who, as = 'text', words = 0) => { if (!hex) return null; hex = [...palette.keys()].find((h) => sameColour(h, hex) && alphaOf(h) === alphaOf(hex)) ?? hex; if (!palette.has(hex)) palette.set(hex, { key: `@@${palette.size}@@`, users: [], uses: [] }); const c = palette.get(hex); c.users.push(who); c.uses.push({ as, who, words }); return `var(${c.key})`; };
   const textLines = [];
   // A role's first look is its token. A second look that more pieces carry than the page's own slips would make is a
   // style of its own (a list of titles that are links, a menu): it earns a token of its own, named as the role's

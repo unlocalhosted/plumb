@@ -7,14 +7,15 @@
 // undo reads as it did, and whether the project's files are byte for byte as they were. It changes the project's
 // files while it runs and puts them back before it ends; run it only on a copy or a bench app.
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { shapeRun } from '../../overlay/src/shape/run.js';
 import { readShapeWrite, planShapeWrite, applyShapeWrite } from '../../dist/shape-write.js';
 import { undoApplied } from '../../dist/cli-apply.js';
 
-const [root, ...addresses] = process.argv.slice(2);
-if (!root || !addresses.length) { console.error('usage: node bench/judged/write-roundtrip.mjs <project root> <address>...'); process.exit(2); }
+const [given, ...addresses] = process.argv.slice(2);
+const root = given && resolve(given); // the writer and the undo both resolve files from the project root, so it is made absolute once
+if (!given || !addresses.length) { console.error('usage: node bench/judged/write-roundtrip.mjs <project root> <address>...'); process.exit(2); }
 
 const looks = (r) => (r.roles?.list ?? []).filter((x) => x.kind !== 'box' && x.kind !== 'picture').reduce((n, x) => n + (x.looks?.length ?? 1), 0);
 const folds = (r) => (r.decisions ?? []).filter((d) => d.folded).length;
