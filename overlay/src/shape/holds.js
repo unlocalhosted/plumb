@@ -57,6 +57,9 @@ const drawn = (el) => {
   const cs = css(el), bg = /rgba?\(([^)]+)\)/.exec(cs.backgroundColor), a = bg ? parseFloat(bg[1].split(/[,/]/)[3] ?? 1) : 0;
   return a > 0.05 || px(cs.borderLeftWidth) + px(cs.borderRightWidth) + px(cs.borderTopWidth) + px(cs.borderBottomWidth) > 0 || cs.boxShadow !== 'none' || /url\(|gradient/.test(cs.backgroundImage);
 };
+// a letter or digit set on its own among others set the same way (a heading set letter by letter, a rolling figure's
+// reels): a piece of a drawing, not words of their own
+const glyph = (el) => { const t = (el.textContent ?? '').trim(), p = el.parentElement; return t.length === 1 && !!p && p.children.length >= 2 && [...p.children].every((c) => (c.textContent ?? '').trim().length <= 1); };
 const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.data.trim());
 const textOf = (el) => clean(ownText(el).map((n) => n.data).join(' '));
 const visible = (el) => el.isConnected && (el.checkVisibility ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : el.getClientRects().length > 0);
@@ -112,7 +115,7 @@ function measure(win, leaves, roots, strips = new Set()) {
   const moving = new Set(win.document.getAnimations?.().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity).map((a) => a.effect?.target).filter(Boolean) ?? []);
   const isMoving = (el) => [...moving].some((m) => m.contains?.(el));
   for (const el of leaves) {
-    if (!el.isConnected || !visible(el) || !textOf(el)) continue;
+    if (!el.isConnected || !visible(el) || !textOf(el) || glyph(el)) continue;
     const w = inked(el);
     if (!w) { lines.set(el, { lines: 0, words: 0, gone: true }); continue; }
     lines.set(el, { lines: w.lines, words: wordsOf(textOf(el)).length, width: w.width });
@@ -132,7 +135,7 @@ function measure(win, leaves, roots, strips = new Set()) {
       if (hy && w.bottom > r.bottom + 1.5) { clip = { box: a, axis: 'y', whole: w.top >= r.bottom - 1 }; break; }
       if (/auto|scroll/.test(cs.overflowX) || /auto|scroll/.test(cs.overflowY)) break; // a box that scrolls lets a person reach it
     }
-    if (clip === 'sr') continue;
+    if (clip === 'sr' || (clip && textOf(el).length === 1)) continue; // a lone glyph cut by its box is a reel or a letter on the move (a rolling figure), not words cut off
     if (clip && clip.whole && strips.has(clip.box)) continue; // a row that already ran past its edge before: a strip, on purpose
     if (clip && !designedCut(el, clip.box)) { found.set(key(clip.whole ? 'lost' : 'cut', el), { kind: clip.whole ? 'lost' : 'cut', el, rect: w, axis: clip.axis, box: clip.box }); continue; }
     boxes.push({ el, w, pin });
@@ -248,7 +251,7 @@ function changeable(win, comp) {
   const out = [];
   for (const el of mine) {
     const t = textOf(el), node = ownText(el).sort((a, b) => b.data.length - a.data.length)[0];
-    if (!t || !node || (t.length <= 2 && !isNumber(t))) continue; // a letter or a mark drawn on its own (a heading set letter by letter)
+    if (!t || !node || (t.length <= 2 && !isNumber(t)) || glyph(el)) continue; // a letter or a mark drawn on its own (a heading set letter by letter)
     const s = css(el);
     if (/icon|symbol/i.test(s.fontFamily) && /^[a-z_]+$/.test(t)) continue; // an icon drawn by a font
     const number = isNumber(t) || isPrice(t) || isDelta(t), when = isDate(t) || isTime(t);
