@@ -344,6 +344,10 @@ async function localReport(file: string, page: string[] = []): Promise<Report> {
   // (e2e/reading-cache; src/lessons/mdx-components.tsx on algorecall, 7 of its 29 declarations). Such a file, 7 of
   // 3,649 on algorecall, reads the whole-app report.
   if (sitesElsewhere().has(file)) return report();
+  // A file judged alone while this revision's whole-app build is paused half way reads what the build has changed so
+  // far: after an edit and its undo, a page's three files were judged at 3 findings against 13, cached, and Blueprint
+  // showed nothing (e2e/blueprint-determinism, 2026-12-02). The build is let finish and the page reads its report.
+  if (building?.revision === revision) return report();
   // the page's other files, judged with this one while the whole-app report is being built: a finding that spans them
   // lists all its places on the page. Files read from the whole-app report anyway, or not collected, stay out.
   const others = [...new Set(page)].filter(other => other !== file && state.collection.slices.has(other) && !sitesElsewhere().has(other)).sort();
