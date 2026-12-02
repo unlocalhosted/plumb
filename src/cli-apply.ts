@@ -38,7 +38,7 @@ export interface ApplyCommand { root: string; config?: string; key: string; toke
  * A page check's fixes (`plumber check --url`), kept so `plumber fix p…` can take one without reading the page
  * again (a page check takes most of a minute). The newest run wins; each fix is guarded again when it is written.
  */
-interface PageFix { file: string; line: number; column: number; from: string; to: string; title: string; rule: string; url?: string; path?: string;
+interface PageFix { file: string; line: number; column: number; from: string; to: string; title: string; rule: string; url?: string; path?: string; surface?: string;
   /** the other places this fix is written (a habit found across a page): all go in one apply, and come out in one undo */
   more?: { file: string; line: number; column: number; from: string; to: string; chain?: { file: string; line: number; column: number }[] }[] }
 const pageFixesFile = (root: string) => join(cacheDirectory(root), 'page-fixes.json');
@@ -61,7 +61,7 @@ export async function keepPageFixes(root: string, findings: readonly Finding[], 
     const site = finding.apply?.at ?? finding.sites[0];
     if (!finding.apply || !site) continue;
     delete kept[finding.apply.key];
-    kept[finding.apply.key] = { file: relative(root, site.file).replaceAll('\\', '/'), line: site.line, column: site.column, from: finding.apply.from, to: finding.apply.to, title: finding.title, rule: finding.rule, ...places.get(finding.apply.key),
+    kept[finding.apply.key] = { file: relative(root, site.file).replaceAll('\\', '/'), line: site.line, column: site.column, from: finding.apply.from, to: finding.apply.to, title: finding.title, rule: finding.rule, ...(finding.apply.surface ? { surface: finding.apply.surface } : {}), ...places.get(finding.apply.key),
       ...(finding.apply.more?.length ? { more: finding.apply.more.map(m => ({ ...m, file: relative(root, m.file).replaceAll('\\', '/') })) } : {}) };
   }
   const entries = Object.entries(kept).slice(-500);
@@ -90,7 +90,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
     const styled = block && typeof block !== 'string' ? { block, before: block.file === path ? before : await readSource(root, block.file) } : undefined;
     let styledFile: { file: string; before: string; path: string } | undefined;
     try {
-      const result = await session.swap({ file: path, hash: before.hash, line: fix.line, column: fix.column, from: fix.from, to: fix.to }) as Awaited<ReturnType<FixSession['swap']>> & { wrote?: string[] };
+      const result = await session.swap({ file: path, hash: before.hash, line: fix.line, column: fix.column, from: fix.from, to: fix.to, ...(fix.surface ? { surface: fix.surface } : {}) }) as Awaited<ReturnType<FixSession['swap']>> & { wrote?: string[] };
       if (result.wrote && styled) {
         const where = styled.block.file === path ? '' : ` (${relative(root, styled.block.file).replaceAll('\\', '/')})`;
         written = `${result.wrote.join('; ')} in <${styled.block.tag}>${where}`;

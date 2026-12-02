@@ -90,6 +90,8 @@ export interface Finding {
   /** A page check's fix that plumber writes itself (craft findings only): the classes the element loses and gains,
    * taken with `plumber fix <key>` the way the fix bar takes it. */
   apply?: { key: string; from: string; to: string; why?: string; at?: { file: string; line: number; column: number };
+    /** the backgrounds behind the element as it was judged (its own first), joined by `|` */
+    surface?: string;
     /** the other places the same fix is written, each with its own classes: one apply, one undo */
     more?: { file: string; line: number; column: number; from: string; to: string; chain?: { file: string; line: number; column: number }[] }[] };
   /** A class fix the page check has for this element but that plumber's writer would refuse, with the writer's reason. */

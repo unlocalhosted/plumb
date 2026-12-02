@@ -201,7 +201,7 @@ export interface TokensOptions { file: string; hash: string; tokens: { name: str
 export interface SystemApplyOptions { files: { file: string; set: { name: string; value: string }[]; add: { after: string; name: string; value: string }[] }[]; label?: string }
 export interface SystemApplyResult { revision: number; written: { file: string; set: number; added: number }[]; undo: UndoHandle | null }
 export interface TokensResult { revision: number; file: string; hash: string; applied: string[]; written: boolean; undo: UndoHandle | null; results: { name: string; ok: boolean; written: boolean; error?: string }[] }
-export interface SwapOptions { file: string; hash: string; line: number; column: number; from: string; to: string; at?: { line: number; column: number }; of?: PinOrigin }
+export interface SwapOptions { file: string; hash: string; line: number; column: number; from: string; to: string; at?: { line: number; column: number }; of?: PinOrigin; /** the backgrounds behind the element as judged, `|`-joined (styled-css.ts) */ surface?: string }
 export interface UndoResult { revision: number; file: string; hash: string; undone: string; remaining: Report['findings'] }
 export interface HistoryEntry { id: string; file: string; line: number; label: string; at: string; /** the file was changed outside React Plumber since this write, so it can't be undone */ stale?: true; /** a write made as one over several files (a recipe's theme and element): every file it changed */ files?: string[] }
 /** One file write. Writes made as one are a batch (Session.batches): history lists them as one entry, undo takes them back together. */
@@ -1757,14 +1757,14 @@ export class Session extends EventEmitter {
    * this file, a file it imports, or at the root of the component it uses (styled-css.ts). Values the project has a
    * token for are written as that token. `hash` is the element's file; the block's file is checked as it is now.
    */
-  async styledWrite(options: { file: string; hash: string; line: number; column: number; to: string }): Promise<ApplyResult & { wrote: string[] }> {
-    const { file, hash, line, column, to } = options ?? {} as { file: string; hash: string; line: number; column: number; to: string };
+  async styledWrite(options: { file: string; hash: string; line: number; column: number; to: string; surface?: string }): Promise<ApplyResult & { wrote: string[] }> {
+    const { file, hash, line, column, to, surface } = options ?? {} as { file: string; hash: string; line: number; column: number; to: string; surface?: string };
     if (typeof file !== 'string' || !file.trim() || typeof hash !== 'string' || !hash.trim() || typeof to !== 'string' || !to.trim()) throw new UsageError('A styled write requires file, hash, line, column and to.');
     const path = this.file(file); this.position(line); this.position(column);
     const { text, location } = await this.elementPlace(path, line, column);
     if (sourceHash(text) !== hash) throw stale();
     const [, decisions] = await Promise.all([loadClassCss(), this.decisions()]);
-    const spell = projectSpell(decisions);
+    const spell = projectSpell(decisions, undefined, typeof surface === 'string' && surface.length < 2000 ? surface.split('|') : undefined);
     const plan = (read?: (p: string) => string) => styledEdit(path, text, location.tag, to, { root: this.root, spell, ...(read ? { read } : {}) });
     let planned: StyledEdit;
     try { planned = plan(); } catch (error) { throw new UsageError((error as Error).message); }
@@ -1779,7 +1779,7 @@ export class Session extends EventEmitter {
   }
   /** Swap classes on an element (a craft suggestion): take `from` out of its static className, put `to` in its place. */
   async swap(options: SwapOptions): Promise<ApplyResult> {
-    const { file, hash, line, column, from, to, at, of } = options ?? {} as SwapOptions;
+    const { file, hash, line, column, from, to, at, of, surface } = options ?? {} as SwapOptions;
     if (typeof file !== 'string' || !file.trim() || typeof hash !== 'string' || !hash.trim() || typeof from !== 'string' || typeof to !== 'string' || !to.trim()) throw new UsageError('Swap requires file, hash, line, column, from and to.');
     const names = (v: string) => v.split(/\s+/).filter(Boolean);
     if (names(from).length > 8 || names(to).length > 8) throw new UsageError('Swap changes at most eight classes.');
@@ -1791,7 +1791,7 @@ export class Session extends EventEmitter {
     // a component's usage is not the element that was measured: a class added there may land elsewhere or nowhere
     if (!at && !names(from).length && isComponentJSX(facts.location.tag)) {
       // a styled component (CSS-in-JS) takes the class as the CSS it stands for, in the block that draws it
-      try { return await this.styledWrite({ file, hash, line, column, to }); }
+      try { return await this.styledWrite({ file, hash, line, column, to, ...(surface ? { surface } : {}) }); }
       catch (error) { throw new UsageError(`<${facts.location.tag}> is a component; add the class inside it, by hand (${(error as Error).message.replace(/\.$/, '')}).`); }
     }
     const pinned = at ? await this.pinned(path, facts, { line, column, at, ...(of ? { of } : {}) }, pinWrite(names(from), names(to))) : undefined;

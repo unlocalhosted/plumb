@@ -10470,8 +10470,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   3.9% background, black at 10% the 7.8% one. `bg-neutral-800`, `text-neutral-900` and `bg-blue-500` have no token
   near them and keep their value. Twenty's people page offers no colour fix, so this was checked through the
   writer on Twenty's files, not through a page check.
-- **Not covered yet:** a fix judged on a dark part of a light page (`outline-white/10`) keeps its value; finding its
-  token needs the fix to carry what it was judged against.
+- **Not covered yet:** a fix judged on a dark part of a light page (`outline-white/10`) kept its value; entry 240
+  matches it as drawn on the surface it was judged on.
 - **Media hooks:** the table of Tailwind steps against the Twenty tokens they became.
 
 ### 239. The docs' code blocks are wells, not black slabs (2026-12-02)
@@ -10489,6 +10489,36 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   text of the JSON block on a stand-in clipboard; with the pane's real clipboard refused, the fallback selected
   the block.
 - **Media hooks:** Quick start before (black slabs) and after (wells).
+
+### 240. A translucent colour is matched as it is drawn (2026-12-02)
+
+- **The itch:** entry 239 left a colour judged on a dark part of a light page (white at 10% for an edge on a dark
+  sidebar) as a plain value. The owner: "do the dark-area colours too".
+- **The system behind it:** a translucent colour has no single look. White at 10% is a dark grey line on a dark
+  sidebar and nothing on white, and the token that fits is the one that draws the same there. The writer had the
+  colour and nothing about where it was judged.
+- **What we built:**
+  - the page check reads, for each element it offers a class fix on, the backgrounds behind it as the page drew them
+    (its own, then each ancestor's out to the first solid one) and keeps them with the fix; `plumber fix` and the
+    write requests pass them to the writer;
+  - a translucent fix takes a translucent token first, compared as written, since that one keeps adapting to what
+    is under it;
+  - failing that, the fix's colour and each token are compared as drawn on that surface (a background on what is
+    behind the element, anything else on the element itself), with the same job, grey and distance rules as entry
+    239;
+  - a grey never takes a tinted token in any tier: on a dark surface, Twenty's orange wash came out within reach of
+    white at 10% before this rule.
+- **The proof:**
+  - on a test theme with an edge token for dark surfaces (`border-color-inverted`, a solid dark grey), `border-white/10`
+    becomes that token on a dark sidebar and stays a value elsewhere; `outline-black/10` keeps the translucent edge
+    token on every surface;
+  - on Twenty's theme, white at 10% as an edge on its dark surface stays a value: Twenty has no edge token that
+    light on dark. The table of plain colours from entry 239 is unchanged;
+  - Twenty's people page check: all 13 fixes carry their surface (`|color(display-p3 0.988 0.988 0.988)`: no
+    background of their own, on Twenty's near-white page), and 13 of 13 are written and undone.
+- **Not covered yet:** compositing is done in OKLab, close to but not the browser's sRGB blend; a page read in the
+  dark scheme still matches against the default scheme's values.
+- **Media hooks:** the dark sidebar's edge before and after, the token named in the line.
 
 ### Open gaps from the 0.4.0 release work
 
@@ -12708,6 +12738,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A translucent colour in a styled fix finds the token that draws the same on the surface it was judged on, so a
+  light edge on a dark sidebar can take the app's edge token for dark surfaces. [Entry 240](#240-a-translucent-colour-is-matched-as-it-is-drawn-2026-12-02)
 - After an edit in M, choose where it lands: only this one, every copy (or every primary button), or the token itself
   so every use across the app follows; the page previews what follows before W writes it.
   [Entry 237](#237-an-edit-lands-where-you-choose-this-one-every-copy-or-the-token-2026-12-02)

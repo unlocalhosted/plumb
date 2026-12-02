@@ -382,7 +382,8 @@ const jobOf = (prop: string): string | undefined =>
   /^background(-color)?$/.test(prop) ? 'background' : /^(color|-webkit-text-fill-color|caret-color|text-decoration-color)$/.test(prop) ? 'text'
   : /^(border(-[a-z]+)?-color|outline-color|column-rule-color)$/.test(prop) ? 'border' : undefined;
 /** A colour in OKLab with alpha; a hue or chroma CSS leaves out (`oklch(92% 0 none)`) is 0. */
-const labOf = (value: string): [number, number, number, number] | undefined => {
+type Lab4 = [number, number, number, number];
+const labOf = (value: string): Lab4 | undefined => {
   const lab = oklab(value.trim());
   return lab ? lab.map(n => Number.isNaN(n) ? 0 : n) as [number, number, number, number] : undefined;
 };
@@ -438,7 +439,13 @@ function objectLeaves(file: string, text: string, name: string): Map<string, str
  * `var(--t-…)` strings its files import; a file without such an import gets `var(--t-spacing-1)`. A value with no
  * token is written as it is, as a class fix writes Tailwind's default.
  */
-export function projectSpell(decisions: { name: string; value: string; resolved?: string; family: string }[], read: (path: string) => string = path => readFileSync(path, 'utf8')): Spell {
+export function projectSpell(decisions: { name: string; value: string; resolved?: string; family: string }[], read: (path: string) => string = path => readFileSync(path, 'utf8'), surface?: string[]): Spell {
+  // what a colour is drawn on: the backgrounds behind the element as it was judged (its own first, then out to a
+  // solid one), laid over white; a background's own colour is drawn on what is behind the element, anything else on
+  // the element itself
+  const over = (top: Lab4, under: Lab4): Lab4 => [0, 1, 2].map(i => under[i]! * (1 - top[3]) + top[i]! * top[3]).concat(1) as Lab4;
+  const ground = (layers: string[]): Lab4 => layers.filter(Boolean).reverse().reduce<Lab4>((base, layer) => { const lab = labOf(layer); return lab ? over(lab, base) : base; }, [1, 0, 0, 1]);
+  const surfaces = surface?.length ? { self: ground(surface), behind: ground(surface.slice(1)) } : undefined;
   const tokens = decisions.filter(d => d.name.startsWith('--')).map(d => ({ name: d.name, family: d.family, px: lengthPx(d.resolved ?? d.value), value: (d.resolved ?? d.value).trim() }));
   const objects = new Map<string, { leaves: Map<string, string>; file: string } | undefined>();
   // the values of the variables an object of `var(--…)` strings stands for, from the stylesheets beside it (Twenty's
@@ -503,11 +510,18 @@ export function projectSpell(decisions: { name: string; value: string; resolved?
   };
   /** The colour token nearest the fix's colour: one named for this property's job first, then a plain palette step;
    * never one named for another job (a text colour on a background). */
-  const colourToken = (prop: string, value: string, candidates: { name: string; value: string; spell?: string }[]): { name: string; spell?: string } | undefined => {
+  const colourToken = (prop: string, value: string, candidates: { name: string; value: string; spell?: string }[], drawn = true): { name: string; spell?: string } | undefined => {
     const want = labOf(value);
     if (!want) return undefined;
     const job = jobOf(prop);
     if (!job) return undefined;
+    // drawn on the surface it was judged on, a translucent colour is compared as it shows: white at 10% on a dark
+    // sidebar is a dark grey line, and finds the token for edges on dark surfaces
+    const ground = surfaces && drawn ? (job === 'background' ? surfaces.behind : surfaces.self) : undefined;
+    const seen = (lab: Lab4): Lab4 => ground && lab[3] < 1 ? over(lab, ground) : lab;
+    const wanted = seen(want), greyWanted = Math.hypot(wanted[1], wanted[2]) < 0.01;
+    // a translucent fix takes a translucent token first (it keeps adapting to what is under it), compared as written
+    if (want[3] < 1 && ground) { const plain = colourToken(prop, value, candidates.filter(c => (labOf(c.value)?.[3] ?? 1) < 1), false); if (plain) return plain; }
     let best: { name: string; spell?: string; tier: number; distance: number } | undefined;
     for (const candidate of candidates) {
       // a job word near the front names a role (`--t-background-quaternary`); further in, a component's own colour
@@ -519,9 +533,13 @@ export function projectSpell(decisions: { name: string; value: string; resolved?
       const tier = !at ? (!parts.some(part => PALETTE.test(part)) ? -1 : grey && !parts.some(part => /^(gr[ae]y|neutral)/i.test(part)) ? 2 : 1) : at.index <= 1 && at.job === job ? 0 : -1;
       if (tier < 0) continue;
       const lab = labOf(candidate.value);
-      if (!lab || Math.abs(lab[3] - want[3]) > 0.03) continue;
+      if (!lab) continue;
+      // a grey takes no tinted token, whatever it is called (an orange wash over a dark grey can come out close)
+      if (greyWanted && Math.hypot(lab[1], lab[2]) > 0.02) continue;
+      const shown = seen(lab);
+      if (Math.abs(shown[3] - wanted[3]) > 0.03) continue;
       // alpha counts as much as lightness: black at 5% is the 3.9% token, not the 7.8% one
-      const distance = Math.hypot(colorDistance(lab, want), lab[3] - want[3]);
+      const distance = Math.hypot(colorDistance(shown, wanted), shown[3] - wanted[3]);
       if (distance > (tier === 0 ? 0.03 : 0.02)) continue;
       if (!best || tier < best.tier || tier === best.tier && distance < best.distance) best = { name: candidate.name, ...(candidate.spell ? { spell: candidate.spell } : {}), tier, distance };
     }

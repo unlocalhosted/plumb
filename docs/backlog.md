@@ -106,8 +106,8 @@ reserved.)
   only fixes plumber can write (entry 225; cal.com 6 of 6 written, Twenty 2 of 3, one confirmed at the check and refused
   at the write); a styled component's fix is written as the class's exact CSS into the block that draws it, in any
   project file, with states and screen sizes as nested rules and lengths and colours as the app's tokens (entries
-  226, 237, 239); not yet a colour judged on a dark part of a light page, a component whose root changes by
-  condition, `css` helpers, or the page's fix panel for apps without Tailwind; and plumber adds about
+  226, 237, 239, 240; a translucent colour as drawn on its surface); not yet a page read in the dark scheme, a
+  component whose root changes by condition, `css` helpers, or the page's fix panel for apps without Tailwind; and plumber adds about
   1.0 GB at rest and 2.0 GB at the peak to cal.com's dev server (entry 223; step 1's 2.7 to 5.5 GB compared rest with
   a peak), 0.76 GB of it in 8 more Turbopack loader processes. The readiness answer is now reused while nothing it reads
   has changed and reads the files the session knows (entries 220, 221); on a fresh start its setup list arrives

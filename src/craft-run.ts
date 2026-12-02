@@ -30,6 +30,9 @@ export interface CraftRecord {
   /** its place in the page (craft-headless.js pathKey), for a picture of it */
   path?: string;
   suggest?: { kind: string; from?: string; to?: string; text?: string; why?: string; site?: { file: string; line: number; column: number } } | null;
+  /** the background colours behind the element as it was judged, its own first, then each ancestor's out to the first
+   *  solid one, joined by `|`: a translucent colour in its fix is matched to a token as drawn there (styled-css.ts) */
+  surface?: string;
   /** a finding about a habit (one per page): every place it was found, each with the classes its fix swaps there */
   places?: { file: string; line: number; column: number; text: string; from?: string; to?: string; chain?: { file: string; line: number; column: number }[] }[];
   by?: 'rule' | 'model'; soft?: boolean; judged?: boolean; file: string | null; line: number | null; column: number | null; component: string | null; tag: string; count: number;
@@ -402,6 +405,30 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
 }
 
 /** Each writable fix's page and place, by its short key. */
+/** The backgrounds behind each element a class fix is offered on, read on the page as it was judged: the element's own
+ *  then each ancestor's, out to the first solid one. White at 10% for an edge reads as a light line on a dark sidebar
+ *  and as nothing on white; the writer needs to know which (styled-css.ts). */
+async function surfaces(page: Page, records: CraftRecord[]): Promise<void> {
+  const wanted = records.filter(record => record.path && record.suggest?.to && /^(class|class-at)$/.test(record.suggest.kind));
+  if (!wanted.length) return;
+  const stacks = await page.evaluate((paths: string[]) => paths.map(path => {
+    const selector = ['body', ...path.split('>').map(part => { const [tag, n] = part.split(':'); return `${tag}:nth-of-type(${n})`; })].join(' > ');
+    const element = document.querySelector(selector);
+    if (!element) return '';
+    const clear = (c: string) => /^(transparent|rgba\(0, 0, 0, 0\))$/.test(c), solid = (c: string) => !/rgba\(|\/\s*0?\.\d|\/\s*0\)/.test(c);
+    // the element's own background first (empty when it has none), then the ancestors' out to the first solid one
+    const own = getComputedStyle(element).backgroundColor, stack = [clear(own) ? '' : own];
+    for (let el = element.parentElement; el; el = el.parentElement) {
+      const colour = getComputedStyle(el).backgroundColor;
+      if (clear(colour)) continue;
+      stack.push(colour);
+      if (solid(colour)) break; // nothing behind it shows
+    }
+    return stack.join('|');
+  }), wanted.map(record => record.path!)).catch(error => { if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: surfaces ${error}\n`); return [] as string[]; });
+  wanted.forEach((record, i) => { if (stacks[i]) record.surface = stacks[i]; });
+}
+
 export function pageFixPlaces(pages: CraftPage[], root: string): Map<string, { url: string; path: string }> {
   const places = new Map<string, { url: string; path: string }>();
   for (const page of pages) for (const record of page.findings) if (record.file && record.path) places.set(fixKey(recordKey(record, root)), { url: page.url, path: record.path });
@@ -538,7 +565,7 @@ export function craftFindings(pages: CraftPage[], root: string): Finding[] {
     // a fix on the element's own line is offered only when the writer would write it (one on another line is pinned there)
     const why = offered && !elsewhere ? refusal(root, file, site.line, site.column, offered.from ?? '', offered.to!) : null;
     const fix = offered && (why === null || writtenElsewhere(why)) ? offered : undefined;
-    const apply = fix ? { key: fixKey(key), from: fix.from ?? '', to: fix.to!, ...(fix.why ? { why: fix.why } : {}), ...(elsewhere ? { at: { file: resolve(root, elsewhere.file), line: elsewhere.line, column: elsewhere.column } } : {}) } : undefined;
+    const apply = fix ? { key: fixKey(key), from: fix.from ?? '', to: fix.to!, ...(fix.why ? { why: fix.why } : {}), ...(record.surface ? { surface: record.surface } : {}), ...(elsewhere ? { at: { file: resolve(root, elsewhere.file), line: elsewhere.line, column: elsewhere.column } } : {}) } : undefined;
     const held = offered && !fix && why ? { held: { from: offered.from ?? '', to: offered.to!, why } } : {};
     const made: Finding = { ...(apply ? { apply } : {}), ...held, ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
       title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}) };
