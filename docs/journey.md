@@ -10646,6 +10646,31 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
     tried here.
 - **Media hooks:** the before/after table of the fix command's phases; the docs' "On a big app" table.
 
+### 245. The big-app test's findings worked through (2026-12-03)
+
+- **The itch:** the owner, after entry 244: "fix the found item and cut the release".
+- **What was found, and where each stands:**
+  - **The dock's setup list after an edit** took 3.6-7.3 s, the report worked out again. After edits that only
+    touched scripts, the answer already made is now given at once and a new one is made behind it for the next ask;
+    a stylesheet, config or package change still waits for a fresh answer. Twenty: 7-13 ms on the loads after a fix;
+    cal.com 0-389 ms, one load at 3.9 s.
+  - **Twenty's warm page check** was 52 s against a bar of 45 s. A page opened only to see that plumber's overlay
+    loads is gone (the client script answering is enough), and the other-data condition is read on the open page
+    with dark mode and larger text. Twenty: 44-46 s in three warm checks, the same 55 findings each.
+  - **cal.com's finding count** differed between checks (39-45). Most of it was the setup tab's lazily loaded editor
+    and selects read 0.8 s early; the main page's first settling now gives the page's idle work a turn first. In the
+    last runs warm checks read 45 every time; a first check after a fresh start can still miss one finding (a
+    missing preconnect, judged from a font request a just-started dev server hasn't made yet).
+  - **cal.com's link card** does open: Alt on the "Event types" link shows its card. In the test it failed after a
+    reload, while the button card's questions were still open and the page was redirecting to its setup tab. Not
+    found; in the backlog with the evidence.
+- **Two of my own mistakes, caught by the retest:** starting the extra condition pages as the main page opened slowed
+  its settling as much as it saved (taken out); and the first fallback for a page "without plumber" fired on a fresh
+  dev server whose first compile outlasted the 15 s wait, so a check brought its own copy into a page that had one
+  and read 36 findings in 202 s. The page is now opened once more, compiled by then, before deciding.
+- **Tests:** the page check, readiness, setup panel and fix command files on vm-agent, 54 and 150 tests, all green.
+- **Media hooks:** the readiness times before and after; Twenty's warm check 52 s to 44-46 s.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12862,6 +12887,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The dock's setup list comes back at once after you edit a component, and a page check on a big app is faster again:
+  Twenty's warm check 44-46 s (52 s). Released as 0.10.0. [Entry 245](#245-the-big-app-tests-findings-worked-through-2026-12-03)
 - `plumber fix` on a big app answers in about 3.5 s instead of 14-17 s: the after picture is taken in the background
   and the command ends once it has answered. [Entry 244](#244-plumber-on-two-big-apps-tried-the-way-a-person-uses-it-2026-12-02)
 - The shape engine's open list is done: designer names for status groups, search boxes, progress bars and more;

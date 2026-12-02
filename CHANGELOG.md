@@ -1,18 +1,30 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 · 2026-12-03
 
+- **Edit on the page (M).** Press M in `plumber shape`'s live view and drag a part's padding, gaps and sizes; each value
+  snaps to your tokens, the values the page already uses and the lines it keeps. W writes it where the class is
+  defined: this one, every copy, or the token. Every part is named the way a designer would name it (Stat card,
+  Figure, Eyebrow, Badge); hold Shift over a part to hear what it is.
+- **Three layouts for a card (G).** Point at a card, a row or a header: three layouts built from the page's own
+  columns, steps and type, judged on every copy, played in place, written on W; Esc leaves the page as it was.
+- **The whole site tidied in one change.** `plumber shape --site --write` tidies every route of an app, writes only
+  what it is sure of, lists the rest with reasons, makes a before/after page, and one undo takes it all back.
+- **What breaks, before a person meets it.** `plumber shape --changes` and H in the live view push each component with
+  a phone's width, larger text and its own content, and say what held and what broke.
 - **Fixes for apps styled with styled components.** In an app styled with styled-components, Emotion or Linaria,
   any class fix Plumber suggests is written as the CSS it stands for, into the styled block that draws the element:
   in the same file, the file it is imported from, or at the root of the component you used. States and screen sizes
   (`hover:`, `md:`) become nested rules. A length or a colour you have a token for is written as that token, the
   way your files already reach it (`${theme.spacing[1]}`), and a colour is only ever matched to a token made for the
   same job. On Twenty's people page, all 13 offered fixes were written.
-- **A faster page check on a big app.** Dark mode and larger text are read on the open page instead of opening it
-  again, and the files behind a burst of questions are checked once. On Twenty: 52 s for a warm check instead of
-  61-64 s, and 63 s for the first check after the dev server starts instead of 117 s.
+- **A faster page check on a big app.** Dark mode, larger text and other data are read on the open page instead of
+  opening it again, and the files behind a burst of questions are checked once. On Twenty: 44-46 s for a warm check
+  instead of 61-64 s, and 62-70 s for the first check after the dev server starts instead of 117 s.
+- **The setup list comes back at once after you edit a component.** The answer already made is shown and a new one
+  is worked out behind it; an edit to a stylesheet, a config or a package still waits for a fresh one.
 - **`plumber fix` answers in seconds on a big app.** The picture after a fix is taken in the background, and the
-  command ends as soon as it has answered: 3.5 s on cal.com instead of 13.8 s.
+  command ends as soon as it has answered: 3.3 s on cal.com instead of 13.8 s.
 - **Next.js setup says to clear the build cache.** After installing into a Next app, restart the dev server with
   `.next` cleared: an old Turbopack cache could miss Plumber's loader.
 - **Blueprint shows the page's problems after an edit and its undo.** With Blueprint open, editing a file and putting
