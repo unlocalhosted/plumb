@@ -96,10 +96,14 @@ export function pull({ width: w, height: h, channels, data }) {
 // The screen's colours, as the eye's colour space has them, square by square: the mean OKLab colour of each square of
 // COLOUR_CELL pixels (Ottosson's matrices, as roles.js converts). For balance.js, which weighs the halves of a thing
 // by how far their pixels stand from its ground. The squares are as small as a line of small text is tall, so a
-// label and the space beside it are not one square.
+// label and the space beside it are not one square. Exported for a picture of the whole page (run.js), which is kept
+// only as these squares: a page 16,000px tall at 1440px wide is 23 million pixels and 360,000 squares.
+//   colours(picture) → { lab: Float32Array (L, a, b for each square), width, height, cell }
 export const COLOUR_CELL = 8;
-const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-function colours({ width: w, height: h, channels, data }) {
+// sRGB to linear, as a table: one lookup a channel instead of a power (a whole page is tens of millions of them)
+const LIN = Float32Array.from({ length: 256 }, (_, v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+const lin = (c) => LIN[c];
+export function colours({ width: w, height: h, channels, data }) {
   const cw = Math.ceil(w / COLOUR_CELL), ch = Math.ceil(h / COLOUR_CELL), lab = new Float32Array(cw * ch * 3), n = new Float32Array(cw * ch);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const p = (y * w + x) * channels, R = lin(data[p]), G = lin(data[p + 1]), B = lin(data[p + 2]);

@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { survives } from './change.js';
 import { slip } from './chance.js';
-import { pull, stops, shares } from './pull.js';
+import { pull, stops, shares, colours } from './pull.js';
 import { png } from './png.js';
 import { story, storyLines } from './story.js';
 import { folds, contrast, sameColour } from './roles.js';
@@ -173,7 +173,7 @@ export function seenAt(d) {
 }
 
 export async function shapeRun(browser, { address, width = 1440, narrow: narrowWidth = null, text: textSize = null, press = null, wait = 1500, picture = null, timeout = 60000, pieces = false }) {
-  const readAt = async (width, keep = false, fontSize = null) => {
+  const readAt = async (width, keep = false, fontSize = null, whole = false) => {
     // how long each part of a reading takes, kept with it (`times`, in ms), so a slow page says why it is slow
     const times = {}, t0 = Date.now(); let tl = t0; const lap = (name) => { const now = Date.now(); times[name] = now - tl; tl = now; };
     // The reader is a script the page loads from plumber; a page whose content security policy allows only its own
@@ -229,16 +229,29 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     // not one to lean on. The page's own movement is the measure; no margin is picked.
     const shot = await page.screenshot({ type: 'png' }); await page.waitForTimeout(400);
     const again = await page.screenshot({ type: 'png' }); lap('pictures');
+    // The whole page as pixels, for balance (balance.js): every set of copies and sections on the page is weighed, not
+    // only those on the first screen. One picture, at most 16,000px tall (about 18 screens; the rest of a longer page is
+    // left out), kept only as squares of 8px (pull.js `colours`), and given ten seconds; a page that cannot be taken
+    // whole in that time is weighed on its first screen.
+    let wholeShot = null;
+    if (whole) {
+      try {
+        const tall = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0));
+        const buf = await page.screenshot({ type: 'png', fullPage: true, clip: { x: 0, y: 0, width, height: Math.max(1, Math.min(tall, 16000)) }, timeout: 10000 });
+        wholeShot = colours(png(buf));
+      } catch { wholeShot = null; }
+      lap('whole');
+    }
     const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host); lap('reading');
     // the units that are turned or slanted, or sit inside a picture of an interface (read.js marks both): the readings
     // made here from the seen picture leave them out, as the page's own judges do (kinds.js)
     if (read.shape) read.shape.turned = await page.evaluate(async () => { const { read } = await import('/__shape__/read.js'); return read(window).units.flatMap((u, i) => (u.turned ? [i] : [])); }).catch(() => []);
-    read.times = times; read.shot = shot; read.again = again; read.tall = 900; read.failed = [...failed]; read.endless = endless;
+    read.times = times; read.shot = shot; read.again = again; if (wholeShot) read.whole = wholeShot; read.tall = 900; read.failed = [...failed]; read.endless = endless;
     if (keep) read.page = page; else await page.close();
     return read;
   };
   let data, narrow = null;
-  data = await readAt(width, !!picture); if (narrowWidth) narrow = await readAt(narrowWidth);
+  data = await readAt(width, !!picture, null, true); if (narrowWidth) narrow = await readAt(narrowWidth);
   const larger = textSize ? await readAt(width, false, textSize) : null;
   { const t = Date.now(); data.eye = seenAt(data); data.times.eye = Date.now() - t; } data.actions = actionsDown(data); delete data.shot; delete data.again; if (narrow) { delete narrow.shot; delete narrow.again; }
   // --picture <name>: the reading drawn over the page itself. <name>-recipe.png is the whole page with the lines its
@@ -299,7 +312,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
   if (kept) data.narrow = { width: narrow.width, things: narrow.things, shown: narrow.shown, reach: narrow.reach, screen: narrow.screen, kept, recipe: narrow.recipe, misses: narrow.misses, busy: narrow.busy };
   // the page as one description, and what to fix first (story.js); it needs the units and the eye's map, so it is
   // read before they are let go
-  data.story = story(data);
+  data.story = story(data); delete data.whole;
   // every look of a role that is drawn once or twice: folded into a style (with the signals that decided it) or kept
   // as drawn (with its reason), for tools that read the JSON
   data.decisions = folds((data.roles?.list ?? []).filter((x) => x.kind !== 'box' && x.kind !== 'picture'), 3).map((f) => ({ role: f.role, into: f.into ?? null, text: f.text ?? null, pieces: f.pieces, folded: !f.why, slip: !!f.slip, why: f.why ?? null, reason: f.reason ?? null, signals: f.signals ?? [] }));
@@ -869,10 +882,11 @@ export function formatShape(data) {
       out.push(`  Words against their rank inside a component: ${H.right} of ${H.pairs} kinds of pair are drawn the right way round (a title louder than its date, a heading than the words under it)${H.held ? '' : `, which chance could nearly have done (${H.weigh} odds), so none is held against the page`}.`);
       for (const line of (H.lines ?? []).slice(0, 4)) out.push(`    ${line}.`);
     }
-    // copies on the first screen that lean where their siblings sit even (balance.js)
+    // copies and sections that lean where their siblings do not (balance.js), on the whole page when it was taken
     const Bal = data.story?.balance;
     if (Bal?.sets) {
-      out.push(`  Balance of copies on the first screen (the weight of each half, from its pixels): ${Bal.leans.length ? `${Bal.leans.length} of ${Bal.tested} ${Bal.leans.length === 1 ? 'leans' : 'lean'} where ${Bal.leans.length === 1 ? 'its' : 'their'} siblings sit even` : `none of ${Bal.tested} in ${Bal.sets} ${Bal.sets === 1 ? 'set' : 'sets'} leans where its siblings sit even`}.`);
+      const of = `${Bal.sets - Bal.sections ? `${Bal.sets - Bal.sections} ${Bal.sets - Bal.sections === 1 ? 'set' : 'sets'} of copies` : ''}${Bal.sets - Bal.sections && Bal.sections ? ' and ' : ''}${Bal.sections ? `${Bal.sections} ${Bal.sections === 1 ? 'set' : 'sets'} of sections built alike` : ''}`;
+      out.push(`  Balance of copies and sections ${Bal.page ? 'down the whole page' : 'on the first screen'} (the weight of each half, from its pixels): ${Bal.leans.length ? `${Bal.leans.length} of ${Bal.tested} in ${of} ${Bal.leans.length === 1 ? 'leans' : 'lean'} where ${Bal.leans.length === 1 ? 'its' : 'their'} siblings do not` : `none of ${Bal.tested} in ${of} leans where its siblings do not`}.`);
       for (const line of (Bal.lines ?? []).slice(0, 4)) out.push(`    ${line}.`);
     }
     // the views against each other (section 31)

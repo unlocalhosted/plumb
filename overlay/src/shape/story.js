@@ -78,7 +78,9 @@ import { within } from './pull.js';
 import { tell } from './busy.js';
 import { together } from './mend.js';
 import { roleName, plural } from './names.js';
-import { balance } from './balance.js';
+import { balance, balanceLine } from './balance.js';
+// balance is read once for a reading, for its cues and for the story; it needs the pixels, which only this moment holds
+const weighed = (d) => { if (!('__balance' in d)) { let b = null; try { b = balance(d); } catch { b = null; } Object.defineProperty(d, '__balance', { value: b, enumerable: false }); } return d.__balance; };
 import { hierarchyLine } from './hierarchy.js';
 
 // A role said as a designer says it (names.js `roleName`): "labels", not "text smaller than body"
@@ -102,7 +104,7 @@ const hull = (bs) => { const x = Math.min(...bs.map((b) => b.x)), y = Math.min(.
 const same = (a, b) => { const s = Math.min(area(a), area(b)), l = Math.max(area(a), area(b)); return overlap(a, b) >= 0.8 * s && l <= 4 * s; };
 
 // The parts of the description an exception belongs to. Readings of one part may be one fact seen twice.
-const PART = { edge: 'place', space: 'place', copy: 'place', shape: 'drawing', type: 'drawing', style: 'drawing', deed: 'deed', group: 'grouping', heading: 'grouping', rank: 'drawing' };
+const PART = { edge: 'place', space: 'place', copy: 'place', shape: 'drawing', type: 'drawing', style: 'drawing', deed: 'deed', group: 'grouping', heading: 'grouping', rank: 'drawing', lean: 'place' };
 
 // where a piece of text is, from its words: the drawn block whose words are these, or begin with them
 function finder(d) {
@@ -187,6 +189,9 @@ export function cues(d) {
   // odds that its pairs are drawn the right way round
   const H = d.hierarchy;
   for (const x of H?.misses ?? []) out.push({ kind: 'rank', what: x.lowText ?? x.low, at: x.at, adds: round(x.wrongIn * (1 + whole(1))), evidence: H.odds ?? 0, says: hierarchyLine(x), fix: `draw the ${x.low.toLowerCase()} quieter than the ${x.high.toLowerCase()}` });
+  // a copy or a section that leans where its siblings do not (balance.js): mending it saves where its weight sits, one
+  // decision; its evidence is the test's own, the bits by which it beats chance (the number of false alarms, as bits)
+  for (const x of weighed(d)?.leans ?? []) out.push({ kind: 'lean', what: x.what ?? (x.section ? 'a section' : 'a copy'), at: x.at, adds: round(1 + whole(1)), evidence: round(Math.max(0, -Math.log2(x.nfa))), says: balanceLine(x), fix: `set its weight as its siblings set theirs: ${x.even ? 'even about its middle' : `towards its ${x.side === 'left' ? 'right' : 'left'}`}` });
   for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind !== 'group' && c.kind !== 'style'; c.prior = d.prior?.[c.kind]?.bits ?? 0; }
   return out;
 }
@@ -408,10 +413,10 @@ export function story(d) {
     looks: { bits: D.before, after: D.after, ways: D.ways, waysAfter: D.waysAfter ?? D.ways, families: D.families.length }, first: findings,
     // copies on the first screen that lean where their siblings sit even (balance.js); it needs the screen's pixels,
     // which only this moment of the reading still holds
-    balance: (() => { try { return balance(d); } catch { return null; } })() };
+    balance: weighed(d) };
 }
 
-const KIND = { drift: 'the page\'s drift', edge: 'off its line', space: 'a space off its step', type: 'a type size off its level', shape: 'a shape off the page\'s', copy: 'a copy that differs', deed: 'drawn like things that do something else', style: 'nearly one of the page\'s styles', group: 'grouped by the eye, not the code', heading: 'a heading that reads with what is above' };
+const KIND = { drift: 'the page\'s drift', edge: 'off its line', space: 'a space off its step', type: 'a type size off its level', shape: 'a shape off the page\'s', copy: 'a copy that differs', deed: 'drawn like things that do something else', style: 'nearly one of the page\'s styles', group: 'grouped by the eye, not the code', heading: 'a heading that reads with what is above', rank: 'drawn louder than a part that ranks above it', lean: 'leans where its siblings do not' };
 export function storyLines(s, cut = (t) => t, most = 5) {
   if (!s) return [];
   const pct = (v) => `${Math.round(v * 100)}%`, num = (v) => Math.round(v).toLocaleString('en-US');
