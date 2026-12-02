@@ -51,6 +51,8 @@ import { addTokens } from './onboarding/write.js';
 import { tailwindEntryCandidates } from './project.js';
 import { traceClasses } from './shape-write-classes.js';
 import { appendClasses, emptyWhy } from './shape-write-tag.js';
+import { compress, declarationAt, sheetFile } from './shape-write-css.js';
+import type { Declaration } from './shape-write-css.js';
 import type { ClassLeaf, ClassTrace } from './shape-write-classes.js';
 import type { Token } from './onboarding/ladder.js';
 
@@ -89,7 +91,7 @@ export interface Drawn {
   /** false when it draws nothing a person can see: no words, no box, no picture */
   shows?: boolean;
   /** for each component round it, nearest first: where that component is drawn (code.js `calls`) */
-  calls?: { name: string; owner: string | null; parent?: string | null; index?: number; count?: number }[];
+  calls?: { name: string; owner: string | null; parent?: string | null; index?: number; count?: number; slot?: number; item?: number; within?: { name: string; slot?: number; item?: number } }[];
 }
 export interface FoldCode {
   from: string; to: string; into: string; style: number; on: string;
@@ -169,6 +171,9 @@ const TEXT = /^(?:font(?:-.+)?|color|line-height|letter-spacing|text-transform|t
 const BOX = /^(?:background-color|border(?:-[a-z]+)*-(?:radius|color)|--tw-.+)$/;
 const family = (property: string) => (BOX.test(property) && !property.startsWith('--') ? BOX : TEXT);
 const real = (sets: readonly string[] = []) => sets.filter(p => !p.startsWith('--'));
+// a CSS module's class (`._label_1ak02_7`): its name is made by the build, never written in the code, so its rule is
+// changed where the module writes it, as any stylesheet rule is
+const moduled = (w: Written) => Boolean(w.file && /\.module\.(?:css|scss|sass|less)(?:\?|$)/.test(w.file));
 
 /** A value handed down from an element round the piece: that element, and what its class reaches, or why it is left. */
 type Handed = { tag: string; why: string } | { tag: string; n: number; from: string; reached: number[]; unseen: number; sets: string[]; keep: string[]; property: string };
@@ -235,14 +240,14 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
               : !w.reached ? { tag, why: `the ${tag} round it holds too much to tell what else it hands ${change.property} to` }
               : { tag, n: w.fromN, from: w.cls, reached: w.reached, unseen: w.unseen ?? 0, sets: w.sets ?? [], keep: real(m?.sets), property: change.property };
             ops.push({ kind: 'add', to: target!, ...(handed ? { handed } : {}) });
-          } else if (w.cls && !target && change.without === change.to) {
+          } else if (w.cls && !moduled(w) && !target && change.without === change.to) {
             // the style it takes has no class for it, and the piece's own class is all that keeps it from that value:
             // the class goes (measured on the page: without it, the piece has the value the style has)
             const no = lost(w.cls, w.sets, []); if (no) { why = no; break; }
             // (and the class the page draws for that value, which can go beside it where it cannot be taken out)
             const alt = change.alt, wins = Boolean(alt && w.order !== undefined && (alt.layer ?? '') === (w.layer ?? '') && alt.order > w.order && w.match === w.selector);
             ops.push({ kind: 'remove', from: w.cls, ...(alt ? { alt: alt.cls, wins } : {}) });
-          } else if (w.cls) {
+          } else if (w.cls && !moduled(w)) {
             const no = takes() ?? lost(w.cls, w.sets, real(m!.sets)); if (no) { why = no; break; }
             // the class it takes wins over this one where both are single-class rules of one layer and it comes later
             const wins = Boolean(m && m.order !== undefined && w.order !== undefined && (m.layer ?? '') === (w.layer ?? '') && m.order > w.order && m.match === m.selector && w.match === w.selector);
@@ -250,7 +255,8 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
             if (same) { for (const t of target!) if (!same.to.includes(t)) same.to.push(t); same.wins = Boolean(same.wins && wins); } else ops.push({ kind: 'swap', from: w.cls, to: [...target!], wins });
           } else if (w.file && w.selector && w.match) {
             // a stylesheet rule: its value becomes the one the style it takes is written with
-            const file = await inside(root, w.file);
+            // (the file as the dev server names it: a path, or a URL's path in the project)
+            const file = await sheetFile(root, w.file);
             if (!file) { why = `${prop}: written by ${w.selector} in ${w.sheet}, which is not a file of this project`; break; }
             if (change.reach) { why = `${prop}: ${w.selector} also draws ${change.reach} ${change.reach === 1 ? 'thing' : 'things'} that ${change.reach === 1 ? 'is' : 'are'} not part of this fold`; break; }
             const value = m && !m.inline && m.value ? m.value : change.to;
@@ -317,9 +323,17 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
   // the place an element was drawn from, as React tells it: the same component, owner, element round it and position
   const realPaths = new Map<string, string>();
   const realFile = (f: string) => { if (!realPaths.has(f)) { let r = f; try { r = realpathSync(f); } catch { /* as named */ } realPaths.set(f, r); } return realPaths.get(f)!; };
+  // a child slot of the code against the page's: a list's items share its slot (or, as the only child, are the
+  // children themselves); anything else is its slot alone
+  const slotted = (c: { slot?: number; list?: boolean; only?: boolean }, p: { slot?: number; item?: number }) => (c.list ? (c.only ? p.item === undefined : p.item !== undefined && p.slot === c.slot) : p.item === undefined && p.slot === c.slot);
   const placed = (l: ClassLeaf, e: El): boolean => {
-    const c = l.call, p = c?.certain ? e.calls?.find(x => x.name === c.name) : undefined;
-    if (!c || !p || p.index === undefined || p.parent === undefined || p.index !== c.index || p.count !== c.count || (p.owner ?? null) !== c.owner) return false;
+    const c = l.call, q = c ? e.calls?.find(x => x.name === c.name) : undefined;
+    // by the child slot React's record gives, which holds for a place in a list or held by another component's tag
+    const bySlot = Boolean(c && q && c.slot !== undefined && q.slot !== undefined && q.parent !== undefined);
+    if (bySlot && (!slotted(c!, q!) || Boolean(c!.within) !== Boolean(q!.within) || (c!.within && (c!.within.name !== q!.within!.name || !slotted(c!.within, q!.within!))))) return false;
+    const p = bySlot ? q : c?.certain ? q : undefined;
+    if (!c || !p || p.parent === undefined || (p.owner ?? null) !== c.owner) return false;
+    if (!bySlot && (p.index === undefined || p.index !== c.index || p.count !== c.count)) return false;
     if (p.parent === null) return c.line === 0;
     const s = parseStamp(p.parent);
     if (!s || s.line !== c.line || s.column !== c.column) return false;
@@ -460,13 +474,28 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
       if (place(t.file, t.offset, end, next)) edits.push({ file: rel(t.file), line: stamp.line, fold: first.ask.fold, piece, change: `${g.ops.map(opWords).join(', ')}${said}` });
     }
   }
+  // a rule's values, where the stylesheet writes them (a plain stylesheet, a CSS module): the property itself, or its
+  // side of the shorthand that sets it, the shorthand written once with every side asked of it
+  const shorts = new Map<string, { file: string; at: Declaration; sides: Map<number, string>; v: typeof values[number] }>();
   for (const v of values) {
     const got = await read(v.file).catch(() => null);
-    const at = got ? declarationIn(got.text, v.selector, v.property) : { why: 'the file cannot be read' };
+    const at = got ? declarationAt(got.text, v.selector, v.property) : { why: 'the file cannot be read' };
     if ('why' in at) { skip(v.fold, v.piece, `${relative(root, v.file)}: ${at.why}`); continue; }
+    if (at.shorthand) {
+      const key = `${v.file}:${at.start}`, s = shorts.get(key) ?? shorts.set(key, { file: v.file, at, sides: new Map(), v }).get(key)!;
+      if (s.sides.has(at.shorthand.index) && s.sides.get(at.shorthand.index) !== v.value) { skip(v.fold, v.piece, `${relative(root, v.file)}:${at.line}: two folds ask ${v.property} of ${at.selector} different values`); continue; }
+      s.sides.set(at.shorthand.index, v.value); continue;
+    }
     const was = got!.text.slice(at.start, at.end);
     if (was === v.value) continue;
-    if (place(v.file, at.start, at.end, v.value)) edits.push({ file: relative(root, v.file), line: got!.text.slice(0, at.start).split('\n').length, fold: v.fold, piece: v.piece, change: `${v.selector} { ${v.property}: ${was} → ${v.value} }` });
+    if (place(v.file, at.start, at.end, v.value)) edits.push({ file: relative(root, v.file), line: got!.text.slice(0, at.start).split('\n').length, fold: v.fold, piece: v.piece, change: `${at.selector} { ${v.property}: ${was} → ${v.value} }` });
+  }
+  for (const s of shorts.values()) {
+    const sides = [...s.at.shorthand!.values];
+    for (const [k, value] of s.sides) sides[k] = value;
+    const next = compress(sides);
+    if (next === s.at.value) continue;
+    if (place(s.file, s.at.start, s.at.end, next)) edits.push({ file: relative(root, s.file), line: s.at.line, fold: s.v.fold, piece: s.v.piece, change: `${s.at.selector} { ${s.at.shorthand!.name}: ${s.at.value} → ${next} }` });
   }
 
   const files: ShapeFile[] = [];
@@ -639,19 +668,6 @@ function addClasses(tag: string, to: string[]): string | { why: string } {
   if (!literal) return appendClasses(tag, put);
   const close = at + literal[0].lastIndexOf(literal[1]!), current = literal[2]!;
   return tag.slice(0, close) + (current.trim() ? ` ${put.join(' ')}` : put.join(' ')) + tag.slice(close);
-}
-
-/** Where a rule's value for a property is written in a stylesheet: the rule found by its selector, once. */
-function declarationIn(css: string, selector: string, property: string): { start: number; end: number } | { why: string } {
-  const loose = selector.trim().split(/\s+/).map(escape).join('\\s+');
-  const rules = [...css.matchAll(new RegExp(`(?:^|[}{;,\\s])${loose}\\s*\\{`, 'g'))];
-  if (rules.length !== 1) return { why: rules.length ? `${selector} is written ${rules.length} times` : `${selector} is not written there as the page reads it (nested, or built by a tool)` };
-  const open = rules[0]!.index! + rules[0]![0].length, close = css.indexOf('}', open);
-  const body = css.slice(open, close < 0 ? css.length : close);
-  const found = [...body.matchAll(new RegExp(`(?:^|[\\s;])${escape(property)}\\s*:\\s*([^;}]+?)\\s*(?=;|$)`, 'g'))];
-  if (found.length !== 1) return { why: found.length ? `${selector} sets ${property} ${found.length} times` : `${selector} does not set ${property} itself (a shorthand does)` };
-  const value = found[0]![1]!, start = open + found[0]!.index! + found[0]![0].lastIndexOf(value);
-  return { start, end: start + value.length };
 }
 
 /** The path when it is a file of the project (not an installed package), else null. */

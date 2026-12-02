@@ -24,17 +24,28 @@
  */
 import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { cacheDirectory, ignoreCache } from './paths.js';
 import { Transaction } from './write/source-file.js';
 import { planLayoutWrite } from './shape-layout-write.js';
 import type { LayoutEdit, LayoutEl, LayoutOp, LayoutPlan, LayoutSkip } from './shape-layout-write.js';
+export type { LookAnswer } from './shape-edit-level.js';
 import type { Drawn } from './shape-write.js';
 import { Texts, lookSite, placeOne, placeToken, proofFor, proveToken } from './shape-edit-level.js';
+import { compress, declarationAt, sheetFile, spellLength } from './shape-write-css.js';
+import type { Declaration } from './shape-write-css.js';
 import type { Level, LookAsk, TokenAsk } from './shape-edit-level.js';
 
 /** One class change, and the change (a part's padding, its gap, its size) it belongs to. */
-export type EditOp = LayoutOp & { change: number };
+export type ClassEditOp = LayoutOp & { change: number };
+/**
+ * On a page not drawn with utility classes: a value a stylesheet rule sets (a plain stylesheet's or a CSS module's), as
+ * the page has it (overlay/src/shape/code.js, `ruleOp`): the rule's selector and the file the dev server names, the
+ * property, its new value in px, and how many elements on the page the rule draws. The value is written where the
+ * rule writes it, in the unit it is written in.
+ */
+export interface RuleOp { kind: 'rule'; file: string; selector: string; property: string; to: number; matches: number; change: number }
+export type EditOp = ClassEditOp | RuleOp;
 export interface EditEl extends Omit<LayoutEl, 'ops'> { ops: EditOp[] }
 /** One change: its words, and the level it lands at (src/shape-edit-level.ts): this one, every copy (the default), or
  *  the token its value comes from, with the token's new value. */
@@ -44,11 +55,62 @@ export interface EditChange { words: string; level?: Level; token?: TokenAsk; /*
 export interface EditAsk { words?: string; changes: EditChange[]; els: EditEl[]; drawn: Drawn[]; skipped?: LayoutSkip[]; dry?: boolean; look?: LookAsk }
 export interface EditPlan extends LayoutPlan { written: string[]; left: string[]; dry?: boolean; look?: boolean; /** the before and after of the site's pages, made after a token's write */ proof?: { file: string; var: string } }
 
-const onlyChange = (ask: EditAsk, keep: Set<number>): EditAsk => ({
+const isRule = (o: EditOp): o is RuleOp => o.kind === 'rule';
+const onlyChange = (ask: EditAsk, keep: Set<number>): EditAsk & { els: (LayoutEl & { ops: ClassEditOp[] })[] } => ({
   ...ask,
-  els: ask.els.map(e => ({ ...e, ops: e.ops.filter(o => keep.has(o.change)) })).filter(e => e.ops.length),
+  els: ask.els.map(e => ({ ...e, ops: e.ops.filter((o): o is ClassEditOp => !isRule(o) && keep.has(o.change)) })).filter(e => e.ops.length),
   skipped: [],
 });
+
+/**
+ * One change's rule values, into `texts`: every rule the change sets on its elements, its value written where the
+ * stylesheet writes it (the property, or its side of a shorthand). A rule that draws more on the page than the change
+ * is asked of (every copy), or more than this one (this one), is left, and the change with it. → the edits, or why not.
+ */
+async function planRules(root: string, texts: Texts, ask: EditAsk, k: number, level: Level): Promise<{ edits: LayoutEdit[] } | { why: string }> {
+  const groups = new Map<string, { op: RuleOp; els: Set<number>; props: Map<string, number>; piece: string }>();
+  for (const e of ask.els) for (const o of e.ops) {
+    if (!isRule(o) || o.change !== k) continue;
+    const key = `${o.file}|${o.selector}`, g = groups.get(key) ?? groups.set(key, { op: o, els: new Set(), props: new Map(), piece: `<${e.tag}> "${e.text}"` }).get(key)!;
+    g.els.add(e.n);
+    if (g.props.has(o.property) && g.props.get(o.property) !== o.to) return { why: `${o.selector} is asked two values of ${o.property}` };
+    g.props.set(o.property, o.to);
+  }
+  const edits: LayoutEdit[] = [], changed = new Map<string, { start: number; end: number; next: string }[]>();
+  for (const g of groups.values()) {
+    const { selector, matches } = g.op;
+    if (level === 'one' && matches > 1) return { why: `${selector} draws ${matches} things on the page, so this one alone cannot change there` };
+    if (matches > g.els.size) return { why: `${selector} also draws ${matches - g.els.size} ${matches - g.els.size === 1 ? 'thing' : 'things'} on the page that the change leaves alone` };
+    const file = await sheetFile(root, g.op.file);
+    if (!file) return { why: `${selector} is written in ${g.op.file}, which is not a file of this project` };
+    const text = await texts.get(file).catch(() => null);
+    if (text === null) return { why: `${relative(root, g.op.file)} cannot be read` };
+    // the declarations first, all from the text as it is, then each written once
+    const shorts = new Map<number, { at: Declaration; sides: Map<number, number> }>();
+    const list = changed.get(file) ?? changed.set(file, []).get(file)!;
+    for (const [property, px] of g.props) {
+      const at = declarationAt(text, selector, property);
+      if ('why' in at) return { why: `${relative(root, file)}: ${at.why}` };
+      if (at.shorthand) { const s = shorts.get(at.start) ?? shorts.set(at.start, { at, sides: new Map() }).get(at.start)!; s.sides.set(at.shorthand.index, px); continue; }
+      const next = spellLength(at.value.trim(), px);
+      if (!next) return { why: `${at.selector} writes ${property} as ${at.value}, worked out rather than a length, so plumber does not write a number over it` };
+      if (next !== at.value) { list.push({ start: at.start, end: at.end, next }); edits.push({ file: relative(root, file), line: at.line, piece: g.piece, change: `${at.selector} { ${property}: ${at.value} → ${next} }` }); }
+    }
+    for (const { at, sides } of shorts.values()) {
+      const values = [...at.shorthand!.values];
+      for (const [i, px] of sides) { const v = spellLength(values[i]!, px); if (!v) return { why: `${at.selector} writes ${at.shorthand!.name} as ${at.value}, worked out rather than lengths, so plumber does not write a number over it` }; values[i] = v; }
+      const next = compress(values);
+      if (next !== at.value) { list.push({ start: at.start, end: at.end, next }); edits.push({ file: relative(root, file), line: at.line, piece: g.piece, change: `${at.selector} { ${at.shorthand!.name}: ${at.value} → ${next} }` }); }
+    }
+  }
+  for (const [file, list] of changed) {
+    let text = await texts.get(file);
+    if (list.some((x, i) => list.some((y, j) => i !== j && x.start < y.end && y.start < x.end))) return { why: 'two of its values are written in the same place' };
+    for (const e of [...list].sort((a, b) => b.start - a.start)) text = text.slice(0, e.start) + e.next + text.slice(e.end);
+    texts.set(file, text);
+  }
+  return edits.length ? { edits } : { why: 'it changes nothing in the code' };
+}
 
 /** The edits that write the changes. Reads the files; writes nothing. */
 export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditPlan> {
@@ -60,20 +122,24 @@ export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditP
   // what the page could not ask (a value set in a style attribute, an element with no stamp) holds back its change only
   const asked = new Set(ask.els.flatMap(e => e.ops.map(o => o.change)));
   const reasons: LayoutSkip[] = [...(ask.skipped ?? [])];
+  // a change set by stylesheet rules (a page not drawn with classes) is written where the rules write it, whole; one
+  // drawn partly by rules and partly by classes is left
+  const ruled = new Set(ask.els.flatMap(e => e.ops.filter(isRule).map(o => o.change)));
+  const mixed = new Set([...ruled].filter(k => ask.els.some(e => e.ops.some(o => o.change === k && !isRule(o)))));
   // This one: at the place its component draws this copy; where the part is drawn by a line of its own on the page
   // (a heading, a part drawn once), that line, through the class writer. A part whose line draws its copies too, with
   // no place of its own, is left with the reason.
   const oneAt = new Map<number, string>(); // this one written where it is drawn, and why not where it was not
   for (const k of all) {
-    if (level(k) !== 'one' || !asked.has(k)) continue;
+    if (level(k) !== 'one' || !asked.has(k) || ruled.has(k)) continue;
     const e = ask.els.find(x => x.ops.some(o => o.change === k))!, trial = new Texts(root);
-    const got = await placeOne(root, trial, { ...e, ops: e.ops.filter(o => o.change === k) }, ask.drawn, ask.changes[k]!.part);
+    const got = await placeOne(root, trial, { ...e, ops: e.ops.filter((o): o is ClassEditOp => !isRule(o) && o.change === k) }, ask.drawn, ask.changes[k]!.part);
     if ('edit' in got) { oneAt.set(k, ''); continue; }
     const own = await planLayoutWrite(root, named(new Set([k])));
     if (!own.skipped.length && own.files.length) continue; // its own line draws it alone: the class writer takes it
     oneAt.set(k, got.why);
   }
-  const classes = new Set([...all].filter(k => asked.has(k) && level(k) !== 'token' && !oneAt.has(k)));
+  const classes = new Set([...all].filter(k => asked.has(k) && level(k) !== 'token' && !oneAt.has(k) && !ruled.has(k)));
   let plan = classes.size ? await planLayoutWrite(root, named(classes)) : null;
   let kept = classes;
   if (!plan || plan.skipped.length) {
@@ -90,8 +156,15 @@ export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditP
   for (const [k, why] of oneAt) {
     if (why) { reasons.push({ piece: ask.changes[k]!.words, reason: why }); continue; }
     const e = ask.els.find(x => x.ops.some(o => o.change === k))!;
-    const got = await placeOne(root, texts, { ...e, ops: e.ops.filter(o => o.change === k) }, ask.drawn, ask.changes[k]!.part);
+    const got = await placeOne(root, texts, { ...e, ops: e.ops.filter((o): o is ClassEditOp => !isRule(o) && o.change === k) }, ask.drawn, ask.changes[k]!.part);
     if ('edit' in got) { edits.push(got.edit); done.add(k); } else reasons.push({ piece: ask.changes[k]!.words, reason: got.why });
+  }
+  // the stylesheet rules' values, a change at a time
+  for (const k of ruled) {
+    if (level(k) === 'token') continue;
+    if (mixed.has(k)) { reasons.push({ piece: ask.changes[k]!.words, reason: 'it is drawn partly with classes and partly with stylesheet rules, so it is not written in one place' }); continue; }
+    const got = await planRules(root, texts, ask, k, level(k));
+    if ('why' in got) reasons.push({ piece: ask.changes[k]!.words, reason: got.why }); else { edits.push(...got.edits); done.add(k); }
   }
   // the token: its value where it is declared, and the proof of the pages that follow it when the site was looked at
   let proof: EditPlan['proof'];
@@ -107,7 +180,7 @@ export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditP
   }
   // the reasons, for what was left: each change that is not written says why, once
   for (const k of all) {
-    if (done.has(k) || level(k) === 'token' || oneAt.get(k)) continue;
+    if (done.has(k) || level(k) === 'token' || oneAt.get(k) || ruled.has(k)) continue;
     if (!asked.has(k)) { if (!reasons.length) reasons.push({ piece: ask.changes[k]!.words, reason: 'the page could not say where it is written' }); continue; }
     const one = await planLayoutWrite(root, named(new Set([k])));
     reasons.push(...(one.skipped.length ? one.skipped : [{ piece: ask.changes[k]!.words, reason: 'it changes nothing in the code' }]));
@@ -117,6 +190,29 @@ export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditP
   // takes out of what was not written)
   if (proof && files.length) reasons.push({ piece: 'proof', reason: proof.file });
   return { words, files, edits, skipped: reasons, written: [...done].map(k => ask.changes[k]!.words), left: [...all].filter(k => !done.has(k)).map(k => ask.changes[k]!.words), ...(ask.dry ? { dry: true } : {}), ...(proof ? { proof } : {}) };
+}
+
+/** Where an edit would land, as the live view's ask `check` is answered (src/cli.ts): written nowhere, said nowhere.
+ *  `ok` when every change asked lands; each change with where it lands or why it does not. */
+export interface EditCheck {
+  ok: boolean;
+  /** the first reason a change does not land, in words */
+  why?: string;
+  changes: { words: string; level: Level; ok: boolean; why?: string }[];
+  edits: LayoutEdit[];
+  left: LayoutSkip[];
+}
+export async function checkEditWrite(root: string, ask: EditAsk): Promise<EditCheck> {
+  const { look: _look, ...rest } = ask, plan = await planEditWrite(root, { ...rest, dry: true });
+  const left = plan.skipped.filter(s => s.piece !== 'proof'), written = new Set(plan.written);
+  // a reason said of the change itself, else of an element it is on, else the first
+  const whyOf = (words: string) => (left.find(s => s.piece === words) ?? left.find(s => !ask.changes.some(c => c.words === s.piece)) ?? left[0])?.reason;
+  const changes = ask.changes.map(c => {
+    const ok = written.has(c.words), why = ok ? undefined : whyOf(c.words) ?? 'it changes nothing in the code';
+    return { words: c.words, level: c.level ?? 'every' as Level, ok, ...(why ? { why } : {}) };
+  });
+  const ok = changes.length > 0 && changes.every(c => c.ok) && plan.edits.length > 0, why = changes.find(c => !c.ok)?.why ?? (ok ? undefined : 'it changes nothing in the code');
+  return { ok, ...(why ? { why } : {}), changes, edits: plan.edits, left };
 }
 
 /** Each changed line before and after, then what was written and what was not, with why. */
@@ -162,6 +258,6 @@ export async function applyEditWrite(rootIn: string, plan: EditPlan): Promise<{ 
   await writeFile(temp, JSON.stringify([...entries, kept].slice(-20)));
   await rename(temp, file);
   // a token's write, with the site looked at for it: the pages read again and the proof made, while the view goes on
-  if (plan.proof) void proveToken(root, plan.proof.var, plan.proof.file).catch(error => process.stderr.write(`The before and after of your pages could not be made: ${String((error as Error)?.message ?? error).split('\n')[0]}\n`));
+  if (plan.proof) void proveToken(root, plan.proof.var, plan.proof.file, kept.files).catch(error => process.stderr.write(`The before and after of your pages could not be made: ${String((error as Error)?.message ?? error).split('\n')[0]}\n`));
   return { id: kept.id, files: kept.files.map(f => f.file) };
 }

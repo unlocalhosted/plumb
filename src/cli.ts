@@ -379,7 +379,7 @@ async function main(): Promise<void> {
       // browser of its own, so the window you are looking at is not touched; U takes it back, as `plumber fix --undo`
       const writer = {
         write: async (at: { address: string; width?: number }) => {
-          const { readShapeWrite, planShapeWrite, describeShapeWrite, applyShapeWrite } = await import('./shape-write.js');
+          const { readShapeWrite, planShapeWrite, describeShapeWrite, applyShapeWrite, groupReasons } = await import('./shape-write.js');
           const { launchChromium } = await import('./craft-run.js');
           const headless = await launchChromium();
           let reading;
@@ -387,7 +387,8 @@ async function main(): Promise<void> {
           const plan = await planShapeWrite(options.root, reading);
           const done = plan.files.length ? await applyShapeWrite(options.root, plan) : { id: '', files: [] as string[] };
           process.stdout.write(`${describeShapeWrite(plan)}${done.id ? `Written to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id} (or U in the window)\n` : ''}`);
-          return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(s => s.reason), id: done.id };
+          // (`reasons`: what was not written, a line a kind of reason, with the pieces it held back)
+          return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(s => s.reason), reasons: groupReasons(plan.skipped).map(g => ({ reason: g.reason, n: g.n, pieces: g.pieces })), id: done.id };
         },
         undo: async (id: string) => {
           const { undoApplied } = await import('./cli-apply.js');
@@ -409,8 +410,20 @@ async function main(): Promise<void> {
           const { planEditWrite, describeEditWrite, applyEditWrite } = await import('./shape-edit-write.js');
           const plan = await planEditWrite(options.root, want);
           const done = plan.files.length ? await applyEditWrite(options.root, plan) : { id: '', files: [] as string[] };
-          process.stdout.write(`${describeEditWrite(plan)}${done.id ? `Written to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id} (or U in the window)\n` : ''}`);
-          return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(x => `${x.piece}: ${x.reason}`), id: done.id };
+          // a dry ask or a look writes nothing and says nothing here: the view shows its answer (the `check` and `look`
+          // asks below are the same with their answer as data)
+          if (!plan.dry) process.stdout.write(`${describeEditWrite(plan)}${done.id ? `Written to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id} (or U in the window)\n` : ''}`);
+          return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(x => `${x.piece}: ${x.reason}`), id: done.id, ...(plan.proof && done.id ? { proof: plan.proof.file } : {}) };
+        },
+        // L in M: where an edit would land at the level chosen, written nowhere and said nowhere (src/shape-edit-write.ts)
+        check: async (want: import('./shape-edit-write.js').EditAsk) => {
+          const { checkEditWrite } = await import('./shape-edit-write.js');
+          return checkEditWrite(options.root, want);
+        },
+        // and which of the site's pages use a token, as data (src/shape-edit-level.ts), kept for the token's proof
+        look: async (want: import('./shape-edit-level.js').LookAsk) => {
+          const { lookSitePages } = await import('./shape-edit-level.js');
+          return lookSitePages(await (await import('node:fs/promises')).realpath(options.root), want);
         },
       };
       try {

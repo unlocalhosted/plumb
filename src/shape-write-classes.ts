@@ -55,7 +55,16 @@ export interface ClassLeaf {
  * the component in that element it is, of how many. `certain` is false when the count on the page cannot be trusted
  * to pair up one to one with the places in the code (a place inside a callback, or held by another component's tag).
  */
-export interface CallSite { name: string; owner: string | null; file: string; line: number; column: number; index: number; count: number; certain: boolean }
+export interface CallSite {
+  name: string; owner: string | null; file: string; line: number; column: number; index: number; count: number; certain: boolean;
+  /** which child of the element round it the place is (`slot`, as React counts the children it is given), whether it
+   *  is inside a list there (a `.map`), and whether it is that element's only child; matched to the page by React's
+   *  own record of the element's props (overlay/src/shape/code.js, `calls`), so a place in a map is found too */
+  slot?: number; list?: boolean; only?: boolean;
+  /** a place held by another component's tag the owner writes (`<Box><Tag/></Box>`): that tag, and its own slot in the
+   *  DOM element round it (which `line` and `column` then name) */
+  within?: { name: string; slot: number; list: boolean; only: boolean };
+}
 export interface ClassTrace {
   leaves: ClassLeaf[];
   /** what the classes also come from that cannot be followed, in words */
@@ -431,8 +440,10 @@ export async function traceClasses(file: string, text: string, offset: number, l
     const name = componentName(ctx.mod, fn), key = `${ctx.mod.parsed.file}#${name}.${prop}`;
     if (!name || ctx.seen.has(key)) { open.push(`${prop}, a value passed in`); return; }
     const seen = new Set([...ctx.seen, key]);
+    const before = leaves.length;
     if (def) await walk(def, { ...ctx, always: false, seen, where: `the default ${prop} of ${name}` });
-    let found = 0;
+    const defaults = leaves.length - before;
+    let found = 0, omitted = 0;
     for (const path of await sources()) {
       const t = await load(path);
       if (t === null || !t.includes(`<${name}`)) continue;
@@ -443,7 +454,7 @@ export async function traceClasses(file: string, text: string, offset: number, l
       if (path !== ctx.mod.parsed.file && (!imp || resolver.sync(dirname(path), imp.from).path !== ctx.mod.parsed.file)) continue;
       const uses: AnyNode[] = [], places = new Map<AnyNode, Place>(), stack: AnyNode[] = [];
       const look = (n: AnyNode) => {
-        if (n.type === 'JSXElement' && nameOf((n.openingElement as AnyNode).name as AnyNode) === name) { uses.push(n); places.set(n, placeOf(mod, stack)); }
+        if (n.type === 'JSXElement' && nameOf((n.openingElement as AnyNode).name as AnyNode) === name) { uses.push(n); places.set(n, placeOf(mod, stack, n)); }
         stack.push(n); for (const c of children(n)) look(c); stack.pop();
       };
       look(mod.parsed.ast as unknown as AnyNode);
@@ -452,31 +463,54 @@ export async function traceClasses(file: string, text: string, offset: number, l
         const attrs = (use.openingElement as AnyNode).attributes as AnyNode[], given = attrs.find(a => a.type === 'JSXAttribute' && nameOf(a.name as AnyNode) === prop);
         // which of the places drawing it in the element that holds it this one is, as the page can count them
         const place = places.get(use)!, mates = uses.filter(u => places.get(u)!.holder === place.holder && places.get(u)!.fn === place.fn);
-        const holderAt = place.holder ? lineOf(mod.parsed, place.holder.start) : 0;
-        const call: CallSite = { name, owner: place.owner, file: path, line: holderAt, column: place.holder ? place.holder.start - mod.parsed.lines[holderAt - 1]! + 1 : 0, index: mates.indexOf(use), count: mates.length, certain: place.certain };
+        const round = place.within ? place.dom! : place.holder, holderAt = round ? lineOf(mod.parsed, round.start) : 0;
+        const call: CallSite = { name, owner: place.owner, file: path, line: holderAt, column: round ? round.start - mod.parsed.lines[holderAt - 1]! + 1 : 0, index: mates.indexOf(use), count: mates.length, certain: place.certain, ...(place.at ?? {}), ...(place.within ? { within: place.within } : {}) };
         const line = lineOf(mod.parsed, use.start), site = { text: mod.parsed.text.slice(use.start, Math.min(use.end, use.start + 600)), group: key, call };
-        if (!given) { if (attrs.some(a => a.type === 'JSXSpreadAttribute')) open.push(`the ${prop} spread into <${name}> at line ${line}`); continue; }
+        if (!given) { omitted++; if (attrs.some(a => a.type === 'JSXSpreadAttribute')) open.push(`the ${prop} spread into <${name}> at line ${line}`); continue; }
         if (given.value) await walk(given.value as AnyNode, { mod, always: false, shared: ctx.shared, seen, site, where: `the ${prop} passed to <${name}> at ${relative(dirname(file), path) || path.split('/').pop()}:${line}` });
       }
     }
     if (!found) open.push(`${prop}, passed to ${name} where it is used, and no use of it was found`);
+    // a default that no place leaves the prop out for draws nothing
+    else if (!omitted && defaults) leaves.splice(before, defaults);
   };
   // Where a place that draws a component sits: the JSX element round it (a DOM tag, whose stamp the page has), or the
   // outermost JSX of the component it is written in. Certain only when nothing between them can draw it a number of
   // times other than once (a callback, a map) and the element round it is not another component's tag.
-  interface Place { holder: AnyNode | null; fn: AnyNode | null; owner: string | null; certain: boolean }
+  interface Slot { slot: number; list: boolean; only: boolean }
+  interface Place { holder: AnyNode | null; fn: AnyNode | null; owner: string | null; certain: boolean; at?: Slot; within?: { name: string } & Slot; dom?: AnyNode }
+  // which of an element's children holds a node, as React counts them: JSX text that is only spaces and line breaks,
+  // and a comment in braces, are not children
+  const keepText = (t: string) => /\S/.test(t) || (!/[\r\n]/.test(t) && t.length > 0);
+  const slotIn = (holder: AnyNode, node: AnyNode, between: AnyNode[]): Slot | null => {
+    if (between.some(a => a.type === 'JSXAttribute')) return null;
+    const kids = ((holder.children as AnyNode[] | undefined) ?? []).filter(k => !(k.type === 'JSXText' && !keepText(String(k.value))) && !(k.type === 'JSXExpressionContainer' && (k.expression as AnyNode).type === 'JSXEmptyExpression'));
+    const slot = kids.findIndex(k => k.start <= node.start && node.end <= k.end);
+    return slot < 0 ? null : { slot, list: between.some(a => FUNCTION.test(a.type)), only: kids.length === 1 };
+  };
+  const tagOf = (el: AnyNode) => nameOf((el.openingElement as AnyNode).name as AnyNode);
   const owners = new Map<AnyNode, string | null>();
   const ownerOf = (mod: Module, fn: AnyNode) => { if (!owners.has(fn)) owners.set(fn, componentName(mod, fn)); return owners.get(fn)!; };
-  const placeOf = (mod: Module, up: AnyNode[]): Place => {
-    let holder: AnyNode | null = null, fn: AnyNode | null = null, certain = true;
+  const placeOf = (mod: Module, up: AnyNode[], node: AnyNode): Place => {
+    let holder: AnyNode | null = null, fn: AnyNode | null = null, certain = true, hi = -1;
     for (let i = up.length - 1; i >= 0; i--) {
       const a = up[i]!;
       if (a.type === 'JSXAttribute') { certain = false; continue; }
-      if (a.type === 'JSXElement' && !holder) { holder = a; const tag = (a.openingElement as AnyNode).name as AnyNode; if (tag.type !== 'JSXIdentifier' || !/^[a-z]/.test(String(tag.name))) certain = false; }
+      if (a.type === 'JSXElement' && !holder) { holder = a; hi = i; const tag = (a.openingElement as AnyNode).name as AnyNode; if (tag.type !== 'JSXIdentifier' || !/^[a-z]/.test(String(tag.name))) certain = false; }
       if (FUNCTION.test(a.type)) {
         const owner = ownerOf(mod, a);
         if (!owner) { if (!holder) certain = false; continue; }
-        return { holder, fn: holder ? null : a, owner, certain };
+        const place: Place = { holder, fn: holder ? null : a, owner, certain };
+        if (!holder) return place;
+        // its child slot in the element round it; and when that element is another component's tag, that tag's own
+        // slot in the DOM element round it, with nothing between them that draws it more than once
+        const at = slotIn(holder, node, up.slice(hi + 1));
+        if (!at) return place;
+        if (/^[a-z]/.test(tagOf(holder))) return { ...place, at };
+        const j = up.slice(i + 1, hi).map((x, k) => ({ x, k: k + i + 1 })).reverse().find(({ x }) => x.type === 'JSXElement');
+        if (!j || !/^[a-z]/.test(tagOf(j.x)) || up.slice(j.k + 1, hi).some(x => FUNCTION.test(x.type))) return place;
+        const w = slotIn(j.x, holder, up.slice(j.k + 1, hi));
+        return w && !w.list ? { ...place, at, within: { name: tagOf(holder), ...w }, dom: j.x } : place;
       }
     }
     return { holder, fn: null, owner: null, certain: false };

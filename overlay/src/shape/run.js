@@ -279,7 +279,9 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 // source is served to the page under its own path, so nothing has to be set up in the app. It resolves when the
 // window is closed, with what was found when it opened.
 // `writer` (from the command): { write({ address, width }) → { edits, files, skipped, id }, undo(id) → { said },
-// layout(ask) → the same as write, edit(ask) → the same }. It is lent to the view as `__plumberWrite`, so W in tidy and
+// layout(ask) → the same as write, edit(ask) → the same, check(ask) → where an edit would land { ok, why, changes,
+// edits, left }, look(look) → which pages use a token { name, pages: [{ path, uses }], unread } (these two write
+// nothing and say nothing in the terminal) }. It is lent to the view as `__plumberWrite`, so W in tidy and
 // fix first writes the tidy into the code (src/shape-write.ts), W on a layout (G) writes its class changes
 // (src/shape-layout-write.ts), W in edit (M) writes the values changed by hand (src/shape-edit-write.ts), and
 // U takes either back; whatever it throws comes back to the view as `{ error }`.
@@ -305,6 +307,9 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
         const at = new URL(ask.address ?? address, address);
         if (at.origin !== new URL(address).origin) return { error: `${at.origin} is not the app this window opened` };
         if (ask.layout) return writer.layout ? await writer.layout(ask.layout) : { error: 'this command cannot write a layout' };
+        // asks that write nothing and answer with data: where an edit would land, and which pages use a token
+        if (ask.check) return writer.check ? await writer.check(ask.check) : { error: 'this command cannot check an edit' };
+        if (ask.look) return writer.look ? await writer.look(ask.look) : { error: 'this command cannot look at the site' };
         if (ask.edit) return writer.edit ? await writer.edit(ask.edit) : { error: 'this command cannot write an edit' };
         return await writer.write({ address: at.href, width: ask.width });
       } catch (error) { return { error: String(error?.message ?? error).split('\n')[0] }; }

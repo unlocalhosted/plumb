@@ -152,14 +152,26 @@ export async function placeOne(root: string, texts: Texts, el: { n: number; at: 
     if (got.length) { places = got; file = f; break; }
   }
   const many = call.count ?? 1, words = `${many} ${part?.many ?? `${call.name}s`}`, base = (f: string) => f.split('/').pop();
+  // By the child slot React's record gives (code.js `calls`): the place among the children of the element round it,
+  // which holds where the places are not counted alike (a static place beside a list, a place held by another
+  // component's tag)
+  let bySlot: Place | null = null;
+  if (holder && call.slot !== undefined) {
+    const f = stampedFile(root, holder.source), t = await texts.get(f).catch(() => null);
+    const got = t === null ? null : placeBySlot(f, t, call, holder.line);
+    // (a list's items: as many as the page draws from that slot)
+    const items = drawn.filter(d => { const c = d.calls?.[0]; return c?.name === call.name && c.parent === call.parent && c.slot === call.slot && c.item !== undefined; }).length;
+    if (got && 'why' in got) return { why: got.why.replace('{words}', `${items || many} ${part?.many ?? `${call.name}s`}`) };
+    if (got) { bySlot = got.place; file = f; }
+  }
   // one line in a list draws them all: none has a place of its own
-  if (places.length === 1 && (places[0]!.inList || many > 1)) return { why: `one line in a list draws all ${words} (${base(file)}:${places[0]!.line})` };
+  if (!bySlot && places.length === 1 && (places[0]!.inList || many > 1)) return { why: `one line in a list draws all ${words} (${base(file)}:${places[0]!.line})` };
   // the line that draws it: on a tag that takes the className its component is given, or not
   const at = offsetOf(ownText, stamp.line, stamp.column - 1);
   if (at < 0 || !takesClassName(ownText, at)) return { why: `${call.name} takes no class for it from where it is drawn (${base(own)}:${stamp.line})` };
-  if (!places.length) return { why: `the place that draws this ${call.name} was not found in your code` };
-  if (places.length !== many || places.some(p => p.inList)) return { why: `${base(file)} draws ${plural(places.length, `<${call.name}>`)} there and the page ${many}, so which is this one is not certain` };
-  const place = places[call.index ?? 0]!, text = await texts.get(file), open = place.el.openingElement as AnyNode;
+  if (!bySlot && !places.length) return { why: `the place that draws this ${call.name} was not found in your code` };
+  if (!bySlot && (places.length !== many || places.some(p => p.inList))) return { why: `${base(file)} draws ${plural(places.length, `<${call.name}>`)} there and the page ${many}, so which is this one is not certain` };
+  const place = bySlot ?? places[call.index ?? 0]!, text = await texts.get(file), open = place.el.openingElement as AnyNode;
   const put = [...new Set(el.ops.flatMap(o => o.to))];
   if (!put.length) return { why: 'there is no class to put on it' };
   const attr = (open.attributes as AnyNode[]).find(a => a.type === 'JSXAttribute' && isNode(a.name) && /^(?:className|class)$/.test(String((a.name as AnyNode).name)));
@@ -181,6 +193,49 @@ export async function placeOne(root: string, texts: Texts, el: { n: number; at: 
   texts.set(file, next);
   return { edit: { file: relative(root, file), line: place.line, piece, change: `${change} (on this ${call.name} only, where it is drawn)` } };
 }
+// which of an element's children holds a node, as React counts them (JSX text of spaces and line breaks and a comment
+// in braces are not children), and whether a callback (a .map) lies between
+const keepText = (t: string) => /\S/.test(t) || (!/[\r\n]/.test(t) && t.length > 0);
+function slotIn(holder: AnyNode, node: AnyNode, between: AnyNode[]): { slot: number; list: boolean; only: boolean } | null {
+  if (between.some(a => a.type === 'JSXAttribute')) return null;
+  const kids = ((holder.children as AnyNode[] | undefined) ?? []).filter(k => !(k.type === 'JSXText' && !keepText(String(k.value))) && !(k.type === 'JSXExpressionContainer' && (k.expression as AnyNode).type === 'JSXEmptyExpression'));
+  const slot = kids.findIndex(k => k.start <= node.start && node.end <= k.end);
+  return slot < 0 ? null : { slot, list: between.some(a => FUNCTION.test(a.type)), only: kids.length === 1 };
+}
+type Call = NonNullable<Drawn['calls']>[number];
+/** The place of `call.name` the page's record names by its child slot: in the DOM element at `holderLine` (or in the
+ *  component tag it names `within`, which sits in that element), in its owner's code. → the place, why not, or null
+ *  when the file does not say. */
+function placeBySlot(file: string, text: string, call: Call, holderLine: number): { place: Place } | { why: string } | null {
+  const program = parse(file, text); if (!program) return null;
+  const stack: AnyNode[] = [], hits: Place[] = [];
+  let list = false;
+  const fnName = (fn: AnyNode, parent: AnyNode | undefined) => (fn.type === 'FunctionDeclaration' && isNode(fn.id) ? String(fn.id.name) : parent?.type === 'VariableDeclarator' && isNode(parent.id) ? String(parent.id.name) : '');
+  const ownerOk = (upto: number) => { for (let i = upto; i >= 0; i--) { const a = stack[i]!; if (FUNCTION.test(a.type)) { const n = fnName(a, stack[i - 1]); if (/^[A-Z]/.test(n)) return (call.owner ?? null) === null || n === call.owner; } } return false; };
+  const nearestEl = (from: number) => { for (let i = from; i >= 0; i--) if (stack[i]!.type === 'JSXElement') return i; return -1; };
+  const fits = (s: { slot: number; list: boolean; only: boolean } | null, slot?: number, item?: number) => Boolean(s) && (s!.list ? (s!.only ? item === undefined : item !== undefined && s!.slot === slot) : item === undefined && s!.slot === slot);
+  const visit = (n: AnyNode) => {
+    if (n.type === 'JSXElement' && tagName(n) === call.name) {
+      const h = nearestEl(stack.length - 1);
+      if (h >= 0) {
+        const H = stack[h]!, mine = slotIn(H, n, stack.slice(h + 1));
+        if (call.within) {
+          const d = nearestEl(h - 1), D = d >= 0 ? stack[d]! : null;
+          if (D && tagName(H) === call.within.name && /^[a-z]/.test(tagName(D)) && lineAt(text, D.start) === holderLine && fits(slotIn(D, H, stack.slice(d + 1, h)), call.within.slot, call.within.item) && fits(mine, call.slot, call.item) && ownerOk(d)) hits.push({ el: n, inList: Boolean(mine?.list), holder: D, line: lineAt(text, n.start) });
+        } else if (/^[a-z]/.test(tagName(H)) && lineAt(text, H.start) === holderLine && fits(mine, call.slot, call.item) && ownerOk(h)) {
+          hits.push({ el: n, inList: Boolean(mine?.list), holder: H, line: lineAt(text, n.start) });
+          if (mine?.list) list = true;
+        }
+      }
+    }
+    stack.push(n); for (const c of kids(n)) visit(c); stack.pop();
+  };
+  visit(program);
+  if (hits.length !== 1) return hits.length ? { why: `${hits.length} places in ${file.split('/').pop()} fit where the page says this one is drawn, so which is this one is not certain` } : null;
+  if (list) return { why: `one line in a list draws all {words} (${file.split('/').pop()}:${hits[0]!.line})` };
+  return { place: hits[0]! };
+}
+
 function offsetOf(text: string, line: number, column: number): number {
   let offset = 0;
   for (let n = 1; n < line; n++) { const next = text.indexOf('\n', offset); if (next < 0) return -1; offset = next + 1; }
@@ -256,15 +311,26 @@ const usesOf = (looks: { cls: string; box: [number, number, number, number] }[],
 /** Which of the site's pages use the token, one line a page: `/team: uses your s4 token in 6 places`. Read with
  *  src/shape-site.ts (the routes the home page leads to and the router files name), in a browser of its own. */
 export async function lookSite(root: string, look: LookAsk): Promise<LayoutSkip[]> {
+  const got = await lookSitePages(root, look);
+  const out: LayoutSkip[] = got.pages.map(r => ({ piece: r.path, reason: r.uses ? `uses your ${look.name} token in ${plural(r.uses, 'place')}` : 'does not use it' }));
+  if (got.unread) out.push({ piece: 'more', reason: `${plural(got.unread, 'more page')} found and not read` });
+  return out;
+}
+
+/** What a look at the site answers the live view with, as data: each page read and how many places on it use the
+ *  token, and how many pages were found and not read. */
+export interface LookAnswer { name: string; pages: { path: string; uses: number }[]; unread: number }
+
+/** Which of the site's pages use the token, as data (the live view's ask `look`, src/cli.ts). The reading is kept for
+ *  the proof of the token's write, as lookSite keeps it. */
+export async function lookSitePages(root: string, look: LookAsk): Promise<LookAnswer> {
   const [{ readSite, readersFor }, { launchChromium }] = await Promise.all([import('./shape-site.js'), import('./craft-run.js')]);
   const browser = await launchChromium(), width = look.width ?? 1280, classes = new Set(look.classes);
   try {
     const site = await readSite(browser, { root, origin: look.address, seeds: [new URL(look.address).pathname], max: 12, width, wait: 600, timeout: 30000, jobs: Math.min(2, readersFor().jobs) });
     const routes = site.read.map(r => { const users = usesOf(r.looks, classes); return { path: r.path, address: r.address, image: r.image, tall: r.tall, boxes: users.map(u => u.box), uses: users.length }; });
     looked.set(lookKey(root, look.var), { routes, classes: [...classes], name: look.name, address: look.address, width });
-    const out: LayoutSkip[] = routes.map(r => ({ piece: r.path, reason: r.uses ? `uses your ${look.name} token in ${plural(r.uses, 'place')}` : 'does not use it' }));
-    if (site.unread.length) out.push({ piece: 'more', reason: `${plural(site.unread.length, 'more page')} found and not read` });
-    return out;
+    return { name: look.name, pages: routes.map(r => ({ path: r.path, uses: r.uses })), unread: site.unread.length };
   } finally { await browser.close().catch(() => {}); }
 }
 
@@ -274,25 +340,35 @@ export function proofFor(root: string, v: string): string | null {
   return join(cacheDirectory(root), 'shape-edit', `token-${v.replace(/^--/, '')}-${new Date().toISOString().replace(/[:.]/g, '-')}.html`);
 }
 
-/** After the token's write: every page looked at is read again, and the proof page is written beside the history. */
-export async function proveToken(root: string, v: string, file: string): Promise<void> {
+/**
+ * After the token's write: every page looked at is read again, and the proof page is written beside the history.
+ * `written` is the write as kept in the history (each file and its hash once written): the after pictures count only
+ * while the files still hold the write, from before the pages are read again to after. A U (or `plumber fix --undo`)
+ * that lands first takes the write back under the reading, so the pictures would show the page undone and call it
+ * the after: the proof then says the change was taken back, and shows no after.
+ */
+export async function proveToken(root: string, v: string, file: string, written: { file: string; hashAfter: string }[] = []): Promise<void> {
   const kept = looked.get(lookKey(root, v)); if (!kept) return;
   looked.delete(lookKey(root, v));
+  const holds = async () => (await Promise.all(written.map(f => readSource(root, join(root, f.file)).then(got => got.hash === f.hashAfter, () => false)))).every(Boolean);
   await new Promise(r => setTimeout(r, 2500)); // the dev server's update: a page loaded now is drawn from the files as written
-  const [{ readSite }, { launchChromium }] = await Promise.all([import('./shape-site.js'), import('./craft-run.js')]);
-  const browser = await launchChromium(), classes = new Set(kept.classes);
-  let after: Map<string, { image: Buffer | null; tall: number; boxes: [number, number, number, number][] }> = new Map();
-  try {
-    const site = await readSite(browser, { root, origin: kept.address, seeds: kept.routes.map(r => r.path), max: kept.routes.length, width: kept.width, wait: 600, timeout: 30000, jobs: 2 });
-    after = new Map(site.read.map(r => [r.path, { image: r.image, tall: r.tall, boxes: usesOf(r.looks, classes).map(u => u.box) }]));
-  } finally { await browser.close().catch(() => {}); }
+  let after: Map<string, { image: Buffer | null; tall: number; boxes: [number, number, number, number][] }> = new Map(), undone = !(await holds());
+  if (!undone) {
+    const [{ readSite }, { launchChromium }] = await Promise.all([import('./shape-site.js'), import('./craft-run.js')]);
+    const browser = await launchChromium(), classes = new Set(kept.classes);
+    try {
+      const site = await readSite(browser, { root, origin: kept.address, seeds: kept.routes.map(r => r.path), max: kept.routes.length, width: kept.width, wait: 600, timeout: 30000, jobs: 2 });
+      after = new Map(site.read.map(r => [r.path, { image: r.image, tall: r.tall, boxes: usesOf(r.looks, classes).map(u => u.box) }]));
+    } finally { await browser.close().catch(() => {}); }
+    undone = !(await holds());
+  }
   ignoreCache(root);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, proofHtml(kept, after));
+  await writeFile(file, proofHtml(kept, undone ? new Map() : after, undone));
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-function proofHtml(kept: Kept, after: Map<string, { image: Buffer | null; tall: number; boxes: [number, number, number, number][] }>): string {
+function proofHtml(kept: Kept, after: Map<string, { image: Buffer | null; tall: number; boxes: [number, number, number, number][] }>, undone = false): string {
   // each page cut to where the token is used (before and after together, so the two line up), a little round it
   type Box = [number, number, number, number];
   const W = kept.width, cropOf = (boxes: Box[], tall: number): Box => {
@@ -302,15 +378,15 @@ function proofHtml(kept: Kept, after: Map<string, { image: Buffer | null; tall: 
     return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
   };
   const pct = (v: number, of: number) => `${Math.round((10000 * v) / of) / 100}%`;
-  const shot = (image: Buffer | null, crop: Box, boxes: Box[], said: string) => {
+  const shot = (image: Buffer | null, crop: Box, boxes: Box[], said: string, none = 'not read') => {
     const [cx, cy, cw, ch] = crop;
     return image
       ? `<figure><figcaption>${said}</figcaption><div class="shot" style="aspect-ratio:${cw}/${ch}"><img src="data:image/jpeg;base64,${image.toString('base64')}" alt="" style="width:${pct(W, cw)};left:${pct(-cx, cw)};top:${pct(-cy, ch)}">${boxes.map(([x, y, w, h]) => `<i style="left:${pct(x - cx, cw)};top:${pct(y - cy, ch)};width:${pct(w, cw)};height:${pct(h, ch)}"></i>`).join('')}</div></figure>`
-      : `<figure><figcaption>${said}</figcaption><p class="none">not read</p></figure>`;
+      : `<figure><figcaption>${said}</figcaption><p class="none">${none}</p></figure>`;
   };
   const uses = kept.routes.filter(r => r.uses), rows = kept.routes.map(r => {
     const a = after.get(r.path), crop = cropOf([...r.boxes, ...(a?.boxes ?? [])], Math.min(r.tall, a?.tall ?? r.tall, 12000));
-    return `<section><h2>${esc(r.path)} <span>${r.uses ? `${plural(r.uses, 'place')} use it` : 'does not use it'}</span></h2><div class="pair">${shot(r.image, crop, r.boxes, 'Before')}${a ? shot(a.image, crop, a.boxes, 'After') : shot(null, crop, [], 'After')}</div></section>`;
+    return `<section><h2>${esc(r.path)} <span>${r.uses ? `${plural(r.uses, 'place')} use it` : 'does not use it'}</span></h2><div class="pair">${shot(r.image, crop, r.boxes, 'Before')}${a ? shot(a.image, crop, a.boxes, 'After') : shot(null, crop, [], 'After', undone ? 'taken back before it was read' : 'not read')}</div></section>`;
   }).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your ${esc(kept.name)} token</title><style>
 :root { color-scheme: light dark; --ink: #1c1b19; --ink-2: #5f5d58; --paper: #fbfaf7; --rule: #e4e1da; --sky: #3d8bfd; }
@@ -322,5 +398,5 @@ section { border-top: 1px solid var(--rule); padding: 20px 0; } h2 { font-size: 
 .shot { position: relative; width: 100%; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px var(--rule); background: #fff; }
 .shot img { position: absolute; display: block; height: auto; max-width: none; } .shot i { position: absolute; box-sizing: border-box; border: 1.5px solid var(--sky); border-radius: 2px; }
 .none { color: var(--ink-2); } @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
-</style></head><body><main><h1>Your ${esc(kept.name)} token, before and after</h1><p class="lede">${plural(uses.length, 'page')} of ${kept.routes.length} use it. Every place that uses it is outlined, on each page as it was and as your code draws it now.</p>${rows}</main></body></html>`;
+</style></head><body><main><h1>Your ${esc(kept.name)} token, before and after</h1><p class="lede">${plural(uses.length, 'page')} of ${kept.routes.length} use it. ${undone ? 'You took the change back before your pages were read again, so there are no after pictures. Each place that uses the token is outlined on your pages as they were.' : 'Every place that uses it is outlined, on each page as it was and as your code draws it now.'}</p>${rows}</main></body></html>`;
 }

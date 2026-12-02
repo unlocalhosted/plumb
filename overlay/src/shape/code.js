@@ -73,16 +73,62 @@ const shorthands = (property) => {
   return [];
 };
 
+// A selector's specificity against an element: of a list, the most specific part that matches it; ids, then classes,
+// attributes and pseudo-classes, then types and pseudo-elements. :where() counts nothing; :is(), :not() and :has()
+// count their most specific argument.
+const parts = (sel) => { const out = []; let depth = 0, from = 0; for (let i = 0; i < sel.length; i++) { const c = sel[i]; if (c === '(' || c === '[') depth++; else if (c === ')' || c === ']') depth--; else if (c === ',' && !depth) { out.push(sel.slice(from, i)); from = i + 1; } } out.push(sel.slice(from)); return out.map((x) => x.trim()).filter(Boolean); };
+function specOf(sel) {
+  const n = [0, 0, 0];
+  for (let i = 0; i < sel.length;) {
+    const c = sel[i];
+    if (c === '\\') { i += 2; continue; }
+    if (c === '#') { n[0]++; i++; while (i < sel.length && /[\w-]|\\/.test(sel[i])) i += sel[i] === '\\' ? 2 : 1; continue; }
+    if (c === '.') { n[1]++; i++; while (i < sel.length && /[\w-]|\\/.test(sel[i])) i += sel[i] === '\\' ? 2 : 1; continue; }
+    if (c === '[') { n[1]++; let d = 1; i++; while (i < sel.length && d) { if (sel[i] === '[') d++; else if (sel[i] === ']') d--; i++; } continue; }
+    if (c === ':') {
+      const el2 = sel[i + 1] === ':'; i += el2 ? 2 : 1;
+      let name = ''; while (i < sel.length && /[\w-]/.test(sel[i])) name += sel[i++];
+      let arg = null;
+      if (sel[i] === '(') { let d = 1, from = ++i; while (i < sel.length && d) { if (sel[i] === '(') d++; else if (sel[i] === ')') d--; i++; } arg = sel.slice(from, i - 1); }
+      if (el2) { n[2]++; continue; }
+      if (name === 'where') continue;
+      if (/^(?:is|not|has|matches)$/.test(name) && arg !== null) { const best = parts(arg).map(specOf).sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0] ?? [0, 0, 0]; n[0] += best[0]; n[1] += best[1]; n[2] += best[2]; continue; }
+      n[1]++; continue;
+    }
+    if (/[a-zA-Z]/.test(c)) { n[2]++; while (i < sel.length && /[\w-]/.test(sel[i])) i++; continue; }
+    i++;
+  }
+  return n;
+}
+function specificity(el, selector) {
+  let best = [0, 0, 0];
+  for (const p of parts(selector)) {
+    let hit = false; try { hit = el.matches(p); } catch { hit = false; }
+    if (!hit) continue;
+    const s = specOf(p);
+    if (s[0] > best[0] || (s[0] === best[0] && (s[1] > best[1] || (s[1] === best[1] && s[2] > best[2])))) best = s;
+  }
+  return best;
+}
+
 export function declaredBy(win, el, property) {
   if ([property, ...shorthands(property)].some((p) => el.style.getPropertyValue(p))) return { inline: true, at: stampOf(el) };
   // a side may be written by its logical name or through a shorthand; the browser keeps the longhand either way
   const side = { left: 'inline-start', right: 'inline-end', top: 'block-start', bottom: 'block-end' }, m = /^(margin|padding)-(left|right|top|bottom)$/.exec(property);
   const names = m ? [property, `${m[1]}-${side[m[2]]}`] : [property];
   const hits = (selector) => { try { return el.matches(selector); } catch { return false; } }; // a selector this browser cannot read
-  let best = null, order = 0;
+  let best = null, rank = null, order = 0;
   // `order`: where the rule stands among every rule on the page, and `layer` the cascade layer it is in, so two classes
   // that set one property can be told apart by which one the browser lets win (src/shape-write.ts, an override)
+  // The rule that wins is the browser's: a rule outside every layer beats one inside a layer, a later layer beats an
+  // earlier one, then the more specific selector, then the later rule (a plain stylesheet's `.panel { padding }` beats
+  // Tailwind's reset in its base layer, whichever is loaded last)
+  const layers = new Map(), layerAt = (name) => { if (!layers.has(name)) layers.set(name, layers.size); return layers.get(name); };
   const take = (style, top, match, sheet, file, layer) => {
+    const mine = [layer ? 0 : 1, layer ? layerAt(layer) : 0, ...specificity(el, match), order];
+    const k = rank ? mine.findIndex((v, i) => v !== rank[i]) : -1;
+    if (rank && k >= 0 && mine[k] < rank[k]) return;
+    rank = mine;
     const name = names.find((n) => style.getPropertyValue(n)), cls = oneClass(top);
     best = { selector: top.trim().slice(0, 120), sheet, ...(file ? { file } : {}), value: style.getPropertyValue(name).trim(), sets: [...style].slice(0, 24), match, ...(cls && el.classList.contains(cls) ? { cls } : {}), at: stampOf(el), order, ...(layer ? { layer } : {}) };
   };
@@ -91,6 +137,8 @@ export function declaredBy(win, el, property) {
   const walk = (rules, sheet, file, outer = null, top = null, layer = '') => {
     for (const rule of rules) {
       order++;
+      // `@layer a, b;` orders layers before any of their rules
+      if (win.CSSLayerStatementRule && rule instanceof win.CSSLayerStatementRule) { for (const n of rule.nameList ?? []) layerAt(layer ? `${layer}.${n}` : n); continue; }
       if (!rule.selectorText) {
         // declarations inside a nested block: the enclosing rule's
         if (rule.style && outer && !rule.cssRules) { if (names.some((n) => rule.style.getPropertyValue(n)) && hits(outer)) take(rule.style, top, outer, sheet, file, layer); continue; }
@@ -98,6 +146,7 @@ export function declaredBy(win, el, property) {
         // a media, supports or layer block: only when it applies
         if (rule.media && !win.matchMedia(rule.media.mediaText).matches) continue;
         const named = win.CSSLayerBlockRule && rule instanceof win.CSSLayerBlockRule ? rule.name : null;
+        if (named) layerAt(layer ? `${layer}.${named}` : named);
         walk(rule.cssRules, sheet, file, outer, top, named ? (layer ? `${layer}.${named}` : named) : layer); continue;
       }
       const own = rule.selectorText, match = outer ? (own.includes('&') ? own.replaceAll('&', `:is(${outer})`) : `:is(${outer}) ${own}`) : own;
@@ -115,6 +164,25 @@ export function declaredBy(win, el, property) {
 }
 
 const drawnEls = (win) => [...win.document.querySelectorAll(`[${STAMP}]`)].filter((el) => el.getClientRects().length > 0);
+
+/**
+ * For an edit on a page not drawn with utility classes (the edit mode, src/shape-edit-write.ts): a property's new
+ * value, as the rule that sets it now (a plain stylesheet's, a CSS module's) and the file the dev server names for it.
+ *   ruleOp(win, el, property, px) → { kind: 'rule', file, selector, property, to: px, matches } | { why }
+ * `matches`: how many elements on the page the rule draws, so the writer can tell a rule that also draws what the edit
+ * leaves alone. A value in a style attribute, a rule inside another (nesting, a variant), or a sheet with no file is
+ * said with why.
+ */
+export function ruleOp(win, el, property, to) {
+  const w = declaredBy(win, el, property);
+  if (!w) return { why: `its ${property} is the browser's own, set by no rule` };
+  if (w.inline) return { why: `its ${property} is set in its style attribute` };
+  if (!w.file) return { why: `its ${property} is written by ${w.selector} in ${w.sheet}, whose file the page does not name` };
+  if (w.match !== w.selector) return { why: `its ${property} is written by ${w.selector} inside another rule, which plumber does not write into` };
+  let matches = 0;
+  try { matches = [...win.document.querySelectorAll(w.match)].filter((x) => x.getClientRects().length > 0).length; } catch { return { why: `${w.selector} cannot be read back on the page` }; }
+  return { kind: 'rule', file: w.file, selector: w.selector, property, to, matches };
+}
 
 // Whether an element draws anything a person can see: words, a box (a fill, an outline, a shadow, a background
 // picture), a picture or a control, inside it or before and after it. An empty span drawn by a line of labels does not.
@@ -167,11 +235,44 @@ function holderOf(c, owner) {
   }
   return undefined;
 }
+// The component tag that holds a component's place in its owner's JSX (`<Box><Tag/></Box>`): Box's fiber, when Box is
+// written by the same owner; else none.
+function wrapperOf(c, owner) {
+  for (let r = c.return; r; r = r.return) {
+    if (same(r, owner) || same(owner, r)) return null;
+    if (!same(r._debugOwner, owner)) continue;
+    return COMPONENT.has(r.tag) ? r : null;
+  }
+  return null;
+}
+// Where a fiber's element sits among the children its holder was given in the owner's JSX: the child's place (`slot`,
+// as the JSX writes them, React's children array), and inside a list there (a `.map`), its place in the list
+// (`item`). Found by the element's props, which React hands the fiber as they are; null when they are not (a memo
+// that kept its old props), and then the place is matched by its count as before.
+function slotOf(c, holder) {
+  const kids = holder?.memoizedProps?.children, list = Array.isArray(kids) ? kids : [kids], p = c.memoizedProps;
+  if (!p || typeof p !== 'object') return null;
+  for (let k = 0; k < list.length; k++) {
+    const x = list[k];
+    if (x && typeof x === 'object' && x.props === p) return { slot: k };
+    if (Array.isArray(x)) { const i = x.findIndex((y) => y && typeof y === 'object' && y.props === p); if (i >= 0) return { slot: k, item: i }; }
+  }
+  return null;
+}
 function callOf(c, memo) {
   const owner = c._debugOwner && typeof c._debugOwner === 'object' && 'tag' in c._debugOwner ? current(c._debugOwner) : c._debugOwner, name = nameOfType(c.type), ownerName = owner && typeof owner === 'object' ? nameOfType(owner.type) || null : null;
   if (!owner || typeof owner !== 'object' || !('tag' in owner)) return { name, owner: ownerName };
   const holder = holderOf(c, owner);
-  if (holder === undefined) return { name, owner: ownerName };
+  if (holder === undefined) {
+    // held by another component's tag the owner writes: the place is said by where that tag sits (its own place) and
+    // where this one sits among the children it is given
+    const wrap = wrapperOf(c, owner), at = wrap ? slotOf(c, current(wrap)) : null;
+    if (!wrap || !at) return { name, owner: ownerName };
+    if (!memo.has(wrap)) memo.set(wrap, callOf(current(wrap), memo));
+    const w = memo.get(wrap);
+    if (w.parent === undefined || w.slot === undefined) return { name, owner: ownerName };
+    return { name, owner: ownerName, parent: w.parent, ...at, within: { name: w.name, slot: w.slot, ...(w.item !== undefined ? { item: w.item } : {}) } };
+  }
   const parent = holder ? stampOf(holder.stateNode) : null;
   if (holder && !parent) return { name, owner: ownerName };
   // the places alike: fibers of the same component, made by the same owner, held by the same element, in order
@@ -185,8 +286,8 @@ function callOf(c, memo) {
     if (!lists.has(top)) lists.set(top, new Map());
     lists.get(top).set(key, list);
   }
-  const index = list.findIndex((x) => same(x, c));
-  return index < 0 ? { name, owner: ownerName } : { name, owner: ownerName, parent, index, count: list.length };
+  const index = list.findIndex((x) => same(x, c)), at = holder ? slotOf(c, holder) : null;
+  return index < 0 ? { name, owner: ownerName } : { name, owner: ownerName, parent, index, count: list.length, ...(at ?? {}) };
 }
 
 /** Every stamped element on screen, in the page's order, with its classes and the start of its text. */
