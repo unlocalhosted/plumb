@@ -88,6 +88,14 @@ reserved.)
 
 ## Doesn't do yet
 
+- **Two tests red in the 0.9.0 release run (2026-12-02).** (1) The type proposal sometimes has nothing to write:
+  "a page title keeps its own headline step" passed 2 of 4 runs at one commit, then 6 of 6 once the test waited a
+  little longer before asking. My guess: the page asks before the session has read the code. It needs checking in
+  the product: an overlay that asks right after load would get an empty write too. (2) The caps label in the verdict
+  test shows one mark (its tight capitals) where it had two: the CLI still finds the 11px size
+  (`provenance/arbitrary`), but the page folds it away. It was already red in the 2026-12-01 run. Is folding the
+  size into the caps mark what one verdict per element should do, or a lost mark? Decide that, then fix the test or the fold.
+
 - ~~**The page check's own server starts from nothing on every run (2026-11-29).**~~ Fixed 2026-11-30: the server
   stays on for 5 minutes between checks (journey entry 213). Still open from it: the first check still pays the
   start (about 24 s on cal.com), and the four extra views share one slow Next dev server (37 s together).

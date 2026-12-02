@@ -165,7 +165,7 @@ test('--help describes supported commands, flags and exits', () => {
   const result = run(['--help', '--root', fixture('bad-config')]);
   assert.equal(result.status, 0);
   assert.equal(result.stderr, '');
-  for (const text of ['plumber [check]', '--json', '--verbose', '--root', '--config', '--version', '--help', 'Exit codes:']) {
+  for (const text of ['plumber check', '--json', '--verbose', '--root', '--config', '--version', '--help', 'Exit codes:']) {
     assert.ok(result.stdout.includes(text), text);
   }
 });

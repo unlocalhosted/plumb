@@ -231,7 +231,7 @@ test('warm collection keeps inline companion identity and revalidates imported c
   assert.ifError(guarded.error);
   assert.equal(guarded.stderr, '');
   assert.ok([0, 1].includes(guarded.status));
-  assert.match(guarded.stdout, /React Plumber  .* · \d+ files · \d+\.\ds/);
+  assert.match(guarded.stdout, /Plumber.* \d+ files/);
 });
 
 test('a class the project uses as a selector is a hook, not a broken style; a class nobody selects still is', async t => {

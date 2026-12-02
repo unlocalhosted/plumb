@@ -89,7 +89,7 @@ test('--yes stops at the same gates: a dev config with uncommitted changes, and 
 
 test('--yes on a host Plumber cannot edit says so and writes nothing', { timeout: 120000 }, async (t) => {
   const root = await app(t);
-  await writeFile(join(root, 'vite.config.ts'), "import { defineConfig } from 'vite';\nexport default defineConfig(() => ({ plugins: [] }));\n");
+  await writeFile(join(root, 'vite.config.ts'), "import { defineConfig } from 'vite';\nconst made = () => [];\nexport default defineConfig({ plugins: made() });\n");
   git(root, 'add', '.'); git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'composed');
   const before = await snapshot(root);
   const result = run(['--root', root, '--yes']);
