@@ -79,6 +79,20 @@ const placeOf = (el) => (el.closest('[data-plumb-source]')?.getAttribute('data-p
 const atPlace = (p) => `[data-plumb-source^="${CSS.escape(p.file).replace(/\\\//g, '/')}:${p.line}:"]`;
 const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
 export const shown = (place) => [...document.querySelectorAll(atPlace(place))].find(visible) ?? null;
+/**
+ * The component's root on the page: the element its table names, or, when that one isn't drawn (a placeholder the
+ * component draws only before it mounts, as a theme toggle that reads storage first), the outermost element its file
+ * draws inside the component's own function.
+ */
+export function rootOf(m) {
+  const at = m?.root ? shown(m.root) : null;
+  if (at || !m?.file || !m.function) return at;
+  return drawnBy(m.file).find((e) => {
+    const k = Object.keys(e).find((x) => x.startsWith('__reactFiber$'));
+    for (let f = k ? e[k] : null; f; f = f.return) if (typeof f.type === 'function') return (f.type.displayName ?? f.type.name) === m.function;
+    return false;
+  }) ?? null;
+}
 
 /** The machines of the component an element is in: those whose component draws it (its root holds it). */
 export async function statesOf(el) {
@@ -156,7 +170,7 @@ async function take(step, vocabulary, { errorAnswer = false } = {}) {
 
 /** The value a component's hook holds, read from React: for a phase, whether one of its hooks holds `state`. */
 function holds(m, state) {
-  const el = m.root ? shown(m.root) : null;
+  const el = rootOf(m);
   if (!el) return null;
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
   for (let f = key ? el[key] : null; f; f = f.return) {
@@ -164,6 +178,26 @@ function holds(m, state) {
     // a node's fiber may be the copy from before the last render (its alternate holds the current one): both are read
     for (const g of [f, f.alternate].filter(Boolean)) for (let h = g.memoizedState; h; h = h.next) if (h.memoizedState === state) return true;
     return false;
+  }
+  return null;
+}
+
+/**
+ * The phase the component is in now, as React last drew it (a hook's queue holds that, shared by both copies of the
+ * component): one of the machine's state names, or null when none of its hooks holds one or it is not drawn. A theme
+ * read from storage on mount starts wherever the person left it, not at the table's initial state.
+ */
+export function heldNow(m) {
+  const el = rootOf(m);
+  const key = el && Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+  const names = new Set((m?.states ?? []).map((x) => x.state));
+  for (let f = key ? el[key] : null; f; f = f.return) {
+    if (typeof f.type !== 'function' || (f.type.displayName ?? f.type.name) !== m.function) continue;
+    for (let h = f.memoizedState; h; h = h.next) {
+      const v = h.queue && 'lastRenderedState' in h.queue ? h.queue.lastRenderedState : null;
+      if (typeof v === 'string' && names.has(v)) return v;
+    }
+    return null;
   }
   return null;
 }
@@ -183,7 +217,7 @@ async function play(m, state, { errorAnswer = false } = {}) {
     steps.push(await take(step, m.actions ?? [], { errorAnswer }));
     if (seen) { await new Promise((r) => requestAnimationFrame(r)); seen.push([flagValues(m), step.to]); }
   }
-  await settle(m.root ? shown(m.root) : null);
+  await settle(rootOf(m));
   if (seen) seen.push([flagValues(m), state]);
   // a phase is a value one hook holds (`'copied'`): read back. A state made of flags (`down over`) is read back by them
   const phase = m.states.some((s) => holds(m, s.state) === true);
@@ -197,7 +231,7 @@ async function play(m, state, { errorAnswer = false } = {}) {
 // The component's state values now, by hook: a useState's value, a ref's `current`. Only what a flag can hold is kept
 // (a word, a number, true or false, nothing). null when the component is not drawn.
 function flagValues(m) {
-  const el = m.root ? shown(m.root) : null;
+  const el = rootOf(m);
   const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   let f = k ? el[k] : null;
   for (; f; f = f.return) if ((f.type?.displayName ?? f.type?.name) === m.function && typeof f.type === 'function') break;
@@ -502,7 +536,7 @@ const nameOf = (f) => f?.type?.displayName ?? f?.type?.name ?? f?.type?.render?.
 
 /** The component's fiber on the page now: the machine's function above its root, else the component that drew its file's outermost element. */
 export function fiberOf(c) {
-  const el = (c.m?.root ? shown(c.m.root) : null) ?? drawnBy(c.file)[0];
+  const el = rootOf(c.m) ?? drawnBy(c.file)[0];
   const k = el && Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
   let f = k ? el[k] : null;
   // it draws nothing in this state: found in React's tree by its name, and by its place there when two share the name
@@ -612,7 +646,7 @@ async function showState(c, key, chip) {
   control.hold = true;
   const now = new Map(hooksOf(f));
   for (const [i, v] of want) if (v !== SKIP && i != null && !same(now.get(i), v)) setHook(f, i, v);
-  await settle(fiberOf(c) ? (c.m?.root ? shown(c.m.root) : null) ?? drawnBy(c.file)[0] : null);
+  await settle(fiberOf(c) ? rootOf(c.m) ?? drawnBy(c.file)[0] : null);
   return { state: chip, steps: ['set in place'], reached: true, instant: true };
 }
 
@@ -633,7 +667,7 @@ async function lookAround(c, key, chips, look) {
     for (const chip of chips) {
       if (!instant(c, key, chip)) continue;
       await showState(c, key, chip);
-      const root = (c.m?.root ? shown(c.m.root) : null) ?? drawnBy(c.file)[0];
+      const root = rootOf(c.m) ?? drawnBy(c.file)[0];
       out[chip] = root ? look(root) : 'gone';
     }
   } finally {

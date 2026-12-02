@@ -24,7 +24,7 @@
  * ───────────────────────────────────────────────────────── */
 import { Scope } from './scope.js';
 import { esc } from './choices.js';
-import { statesOf, requestsOf, requestsIn, sendsOf, sendsIn, playSend, go, goNet, back, forget, resuming, wanted, machinesIn, versionOf, shown, drawnBy, instant, setState, snapshot, learn, learned, lookAll, restore, fiberOf } from './every-state.js';
+import { statesOf, requestsOf, requestsIn, sendsOf, sendsIn, playSend, go, goNet, back, forget, resuming, wanted, machinesIn, versionOf, shown, drawnBy, instant, setState, snapshot, learn, learned, lookAll, restore, fiberOf, heldNow, rootOf } from './every-state.js';
 
 export const STATES_ROW_CSS = `
   .st-row { position: fixed; z-index: 3; display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 16px;
@@ -84,7 +84,7 @@ const triggerOf = (s) => { const t = lastStep(s)?.how?.triggers?.[0]?.element; r
 const nearest = (el, machines) => {
   let best = null, depth = Infinity;
   for (const m of machines) {
-    const root = m.root ? shown(m.root) : null;
+    const root = rootOf(m);
     if (!root) continue;
     let d = 0; for (let n = el; n && n !== root; n = n.parentElement) d++;
     const inside = root.contains(el) ? d : root === el ? 0 : 1000;
@@ -220,7 +220,7 @@ export class StatesRow {
   // the component on the page: its machine's root, else the outermost element its file draws
   #anchor() {
     const c = this.#c;
-    return (c?.m?.root ? shown(c.m.root) : null) ?? (c ? drawnBy(c.file)[0] : null) ?? null;
+    return (c?.m ? rootOf(c.m) : null) ?? (c ? drawnBy(c.file)[0] : null) ?? null;
   }
 
   // the element is the shown component's own: inside it, and drawn by its file (a component nested inside it is its own)
@@ -258,6 +258,7 @@ export class StatesRow {
     if (!m && !data && !sends.length) { if (this.#send('none')) this.#hide(); return; }
     const file = m?.file ?? data?.file ?? el.closest('[data-plumb-source]').getAttribute('data-plumb-source').replace(/:\d+:\d+(#.*)?$/, '');
     this.#c = { file, name: data?.name ?? m?.function ?? file.split('/').pop().replace(/\.[jt]sx?$/, ''), m, paths: data?.paths ?? null, sends, version };
+    if (m) this.#c.start = `m:${heldNow(m) ?? m.initial}`;
     this.#at = this.#start(); this.#wrong.clear();
     // the page is at its start: its values kept, for Esc and for scrubbing back to it
     const root = this.#anchor();
@@ -283,7 +284,9 @@ export class StatesRow {
     if (this.#send('looked')) { this.#draw(); this.#watch(); }
   }
 
-  #start() { return this.#c?.m ? `m:${this.#c.m.initial}` : 'net:through'; }
+  // where the component was when the row opened: the phase it held (a theme read from storage), else its table's
+  // start. Read once and kept, so Esc puts back that, whatever has been played since
+  #start() { return this.#c?.start ?? (this.#c?.m ? `m:${this.#c.m.initial}` : 'net:through'); }
 
   async #go(id) {
     const c = this.#c;
