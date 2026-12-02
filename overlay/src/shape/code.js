@@ -38,9 +38,17 @@
 //   foldSources(win, reading) → for each fold of a live reading (survey.js, `live`), every piece and the piece drawn
 //               in the style it takes, each changed property with the `written` of both: what src/shape-write.ts
 //               turns into edits of the code. Each piece (and the model) carries `n`, its place in `drawn(win)`.
-//   drawn(win) → every stamped element on screen, in the page's order: { at, cls, text }. One line of JSX can draw
-//               several looks (a badge whose colours come from a lookup); the writer follows each class to the text
-//               it is written in, and needs every element that text draws, with the classes it has, to judge it.
+//               A value handed down from an element round the piece (`from`) also says that element's place
+//               (`fromN`), and what its value reaches: every element whose words (or icon) take the value from it
+//               (`reached`, places in `drawn`), and how many such elements carry no stamp (`unseen`).
+//   drawn(win) → every stamped element on screen, in the page's order: { at, cls, text, shows, calls }. One line of
+//               JSX can draw several looks (a badge whose colours come from a lookup); the writer follows each class
+//               to the text it is written in, and needs every element that text draws, with the classes it has, to
+//               judge it. `shows` is false for an element that draws nothing a person can see (no words, no box, no
+//               picture). `calls` says, for each component round the element (nearest first), where it is drawn:
+//               its name, the component whose code draws it (`owner`), the stamp of the element round that place
+//               (`parent`, null when it is the owner's outermost JSX), and which of the alike places there it is
+//               (`index` of `count`), read from React's own record of who made what (its fibers, in development).
 
 const SAME = 1; // a pixel: what a browser's rounding can produce (chance.js)
 const px = (v) => parseFloat(v) || 0;
@@ -104,9 +112,87 @@ export function declaredBy(win, el, property) {
 
 const drawnEls = (win) => [...win.document.querySelectorAll(`[${STAMP}]`)].filter((el) => el.getClientRects().length > 0);
 
+// Whether an element draws anything a person can see: words, a box (a fill, an outline, a shadow, a background
+// picture), a picture or a control, inside it or before and after it. An empty span drawn by a line of labels does not.
+const PICTURE = 'img,svg,video,canvas,picture,iframe,input,textarea,select,object,embed';
+const clear = (c) => !c || c === 'transparent' || /^rgba\(.*,\s*0\)$/.test(c) || /\/\s*0\)$/.test(c);
+function shows(win, el) {
+  if ((el.textContent ?? '').trim() || el.matches(PICTURE) || el.querySelector(PICTURE)) return true;
+  for (const e of [el, ...el.querySelectorAll('*')].slice(0, 40)) {
+    const s = win.getComputedStyle(e);
+    if (!clear(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none') return true;
+    if (['top', 'right', 'bottom', 'left'].some((sd) => parseFloat(s.getPropertyValue(`border-${sd}-width`)) > 0 && s.getPropertyValue(`border-${sd}-style`) !== 'none' && !clear(s.getPropertyValue(`border-${sd}-color`)))) return true;
+    if (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) return true;
+    for (const pseudo of ['::before', '::after']) { const c = win.getComputedStyle(e, pseudo).content; if (c && c !== 'none' && c !== 'normal') return true; }
+  }
+  return false;
+}
+
+// React's record, in development: the fiber of an element, the component that made it (`_debugOwner`), and for each
+// component, the place it is drawn at in its owner's JSX. Two fibers of one thing (React keeps a current and an
+// alternate) are the same.
+const same = (a, b) => Boolean(a) && (a === b || a.alternate === b);
+// the fiber of the tree on screen: an element keeps the fiber it was made with, which after an update may be the
+// other of the two, whose links are stale
+const current = (f) => {
+  let top = f; while (top?.return) top = top.return;
+  return top?.tag === 3 && top.stateNode?.current !== top && f.alternate ? f.alternate : f;
+};
+const fiberOf = (el) => { const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$')); return k ? current(el[k]) : null; };
+const eq = (a, b) => a === b || (Boolean(a) && Boolean(b) && same(a, b));
+const nameOfType = (t) => (typeof t === 'function' ? t.displayName || t.name : t && typeof t === 'object' ? t.displayName || nameOfType(t.render) || nameOfType(t.type) : '') || '';
+const COMPONENT = new Set([0, 1, 11, 14, 15]);
+function callsOf(el, memo) {
+  const out = [];
+  let c = fiberOf(el)?._debugOwner;
+  for (let level = 0; c && typeof c === 'object' && 'tag' in c && level < 4; level++, c = c._debugOwner) {
+    c = current(c);
+    if (!memo.has(c)) memo.set(c, callOf(c, memo));
+    out.push(memo.get(c));
+  }
+  return out;
+}
+// the element round a component's place in its owner's JSX: a DOM element the owner wrote (its fiber), null for the
+// owner's outermost JSX, undefined when another component's tag holds it (its children are drawn where that one says)
+function holderOf(c, owner) {
+  for (let r = c.return; r; r = r.return) {
+    if (same(r, owner) || same(owner, r)) return null;
+    if (!same(r._debugOwner, owner)) continue;
+    if (r.tag === 5) return r;
+    if (COMPONENT.has(r.tag)) return undefined;
+  }
+  return undefined;
+}
+function callOf(c, memo) {
+  const owner = c._debugOwner && typeof c._debugOwner === 'object' && 'tag' in c._debugOwner ? current(c._debugOwner) : c._debugOwner, name = nameOfType(c.type), ownerName = owner && typeof owner === 'object' ? nameOfType(owner.type) || null : null;
+  if (!owner || typeof owner !== 'object' || !('tag' in owner)) return { name, owner: ownerName };
+  const holder = holderOf(c, owner);
+  if (holder === undefined) return { name, owner: ownerName };
+  const parent = holder ? stampOf(holder.stateNode) : null;
+  if (holder && !parent) return { name, owner: ownerName };
+  // the places alike: fibers of the same component, made by the same owner, held by the same element, in order
+  const key = `${parent}|${name}`, top = holder ?? owner;
+  const lists = memo.lists ??= new Map();
+  let list = lists.get(top)?.get(key);
+  if (!list) {
+    list = [];
+    const walk = (f) => { for (let x = f.child; x; x = x.sibling) { if (x.type !== c.type) walk(x); else if (same(x._debugOwner, owner) && eq(holderOf(x, owner), holder)) list.push(x); } };
+    walk(top);
+    if (!lists.has(top)) lists.set(top, new Map());
+    lists.get(top).set(key, list);
+  }
+  const index = list.findIndex((x) => same(x, c));
+  return index < 0 ? { name, owner: ownerName } : { name, owner: ownerName, parent, index, count: list.length };
+}
+
 /** Every stamped element on screen, in the page's order, with its classes and the start of its text. */
 export function drawn(win) {
-  return drawnEls(win).map((el) => ({ at: stampOf(el), cls: el.getAttribute('class') ?? '', text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30) }));
+  const memo = new Map();
+  return drawnEls(win).map((el) => {
+    let calls = [];
+    try { calls = callsOf(el, memo); } catch { /* no React record: the writer matches places by their words */ }
+    return { at: stampOf(el), cls: el.getAttribute('class') ?? '', text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30), shows: shows(win, el), ...(calls.length ? { calls } : {}) };
+  });
 }
 
 /** For each fold of a live reading, where the code draws each piece and the piece it is to look like. */
@@ -115,7 +201,32 @@ export function foldSources(win, reading) {
   const order = new Map(drawnEls(win).map((el, n) => [el, n])), place = (el) => (order.has(el) ? { n: order.get(el) } : {});
   const text = (el) => (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
   // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it
-  const source = (el, property) => { for (let e = el, n = 0; e && e !== doc.documentElement && n < 12; e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
+  const holder = (el, property) => { for (let e = el, n = 0; e && e !== doc.documentElement && n < 12; e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return { e, w }; } return null; };
+  // what an element round a piece hands its value down to: every element inside it (itself too) with words of its own
+  // (or an icon, for a colour) whose value comes from it; those with no stamp are counted
+  const handed = new Map();
+  const reachOf = (e, property) => {
+    const key = `${property}`, mine = handed.get(e) ?? handed.set(e, new Map()).get(e);
+    if (mine.has(key)) return mine.get(key);
+    const all = [e, ...e.querySelectorAll('*')], got = { reached: [], unseen: 0 };
+    if (all.length > 80) { mine.set(key, null); return null; }
+    for (const d of all) {
+      if (!seen(d)) continue;
+      const words = [...d.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()), icon = property === 'color' && d.localName === 'svg';
+      if (!words && !icon) continue;
+      if (holder(d, property)?.e !== e) continue;
+      const own = d.closest(`[${STAMP}]`), n = own && e.contains(own) ? order.get(own) : undefined;
+      if (n === undefined) got.unseen++; else if (!got.reached.includes(n)) got.reached.push(n);
+    }
+    mine.set(key, got); return got;
+  };
+  const source = (el, property) => {
+    const h = holder(el, property);
+    if (!h) return null;
+    if (h.e === el) return h.w;
+    const reach = order.has(h.e) ? reachOf(h.e, property) : null;
+    return { ...h.w, from: `<${h.e.localName}>`, ...(order.has(h.e) ? { fromN: order.get(h.e) } : {}), ...(reach ? reach : {}) };
+  };
   const stamped = [...doc.querySelectorAll(`[${STAMP}]`)];
   // the value an element has without one of its classes: taken off, measured and put back in one task, never drawn
   const without = (el, cls, property) => { const was = el.getAttribute('class'); el.classList.remove(cls); const v = style(el).getPropertyValue(property); el.setAttribute('class', was); return v; };

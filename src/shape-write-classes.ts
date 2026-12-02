@@ -11,8 +11,12 @@
  *   shared                  whether something other than this tag can reach it: a name used again in its file, an
  *                           exported or imported constant, a cva recipe exported for other components
  *
- * What cannot be followed (a prop passed in, a function's result, a spread) is said in `open`, in words, so a class
- * that is not found in any text can be refused with the reason. Nothing is evaluated: the project's code never runs.
+ * A local function's result is followed into what it returns (`full()`, `size(dense)`), with each parameter read as the
+ * argument written where it is called, or its default; props spread onto the tag (`{...props}`, `{...rest}`) carry the
+ * className written where the component is used; a constant imported under another name (`export { x as y }`, a
+ * re-export) is followed to where it is written. What cannot be followed (a value worked out at run time, a spread of
+ * something else) is said in `open`, in words, so a class that is not found in any text can be refused with the
+ * reason. Nothing is evaluated: the project's code never runs.
  */
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, relative } from 'node:path';
@@ -38,7 +42,17 @@ export interface ClassLeaf {
   quasi: boolean; before: boolean; after: boolean;
   /** passed in as a prop: the source of the place that passes it, and which prop of which component (`group`) */
   site?: string; group?: string;
+  /** passed in as a prop: where that place is among the places that draw the component, to be matched to the page */
+  call?: CallSite;
 }
+/**
+ * One place a component is drawn, said the way the page can say it of an element (overlay/src/shape/code.js, `calls`):
+ * the component, the component whose code holds the place (`owner`), the JSX element that holds it there (its file,
+ * line and column, as a stamp says them; none when it is the owner's outermost JSX), and which of the places drawing
+ * the component in that element it is, of how many. `certain` is false when the count on the page cannot be trusted
+ * to pair up one to one with the places in the code (a place inside a callback, or held by another component's tag).
+ */
+export interface CallSite { name: string; owner: string | null; file: string; line: number; column: number; index: number; count: number; certain: boolean }
 export interface ClassTrace {
   leaves: ClassLeaf[];
   /** what the classes also come from that cannot be followed, in words */
@@ -50,9 +64,11 @@ export interface ClassTrace {
 type AnyNode = Node & { start: number; end: number; type: string; [key: string]: unknown };
 interface Parsed { file: string; text: string; ast: Program; lines: number[] }
 /** A function's parameter: of its first, the prop it takes (`{ tone = 'x' }`), or the whole props (`props`). */
-interface Param { kind: 'param'; fn: AnyNode; prop?: string; props?: true; def?: AnyNode }
+interface Param { kind: 'param'; fn: AnyNode; prop?: string; props?: true; def?: AnyNode; rest?: string[]; index?: number }
 interface Scope { start: number; end: number; names: Map<string, Param | { kind: 'const' | 'let'; init: AnyNode | null; exported: boolean; start: number }> }
-interface Module { parsed: Parsed; scopes: Scope[]; imports: Map<string, { from: string; name: string }>; refs: Map<string, number[]>; exported: Set<string> }
+/** What a module exports under each name: a name of its own, or one it passes on from another module. */
+type Export = { local: string } | { from: string; name: string };
+interface Module { parsed: Parsed; scopes: Scope[]; imports: Map<string, { from: string; name: string }>; refs: Map<string, number[]>; exported: Set<string>; exports: Map<string, Export> }
 
 const HELPERS = new Set(['cn', 'clsx', 'cx', 'twMerge', 'twJoin', 'classNames', 'classnames', 'cnMerge', 'mergeClasses']);
 const RECIPES = new Set(['cva', 'tv']);
@@ -89,18 +105,24 @@ const lineOf = (p: Parsed, offset: number) => { let lo = 0, hi = p.lines.length 
 function moduleOf(parsed: Parsed): Module {
   const program = parsed.ast as unknown as AnyNode;
   const top: Scope = { start: program.start, end: program.end, names: new Map() }, scopes: Scope[] = [top];
-  const imports = new Map<string, { from: string; name: string }>(), refs = new Map<string, number[]>(), exported = new Set<string>();
+  const imports = new Map<string, { from: string; name: string }>(), refs = new Map<string, number[]>(), exported = new Set<string>(), exports = new Map<string, Export>();
   // `first`: the function's first parameter, a component's props: each name it binds knows its prop
-  const bindings = (pattern: AnyNode | null | undefined, into: Scope, fn: AnyNode, first: boolean, prop?: string, def?: AnyNode) => {
+  // `index`: which parameter a plain name is, so a call's argument can stand for it
+  const bindings = (pattern: AnyNode | null | undefined, into: Scope, fn: AnyNode, first: boolean, prop?: string, def?: AnyNode, index?: number) => {
     if (!pattern) return;
     const p = unwrap(pattern);
-    if (p.type === 'Identifier') into.names.set(String(p.name), { kind: 'param', fn, ...(first && prop ? { prop } : first ? { props: true as const } : {}), ...(def ? { def } : {}) });
+    if (p.type === 'Identifier') into.names.set(String(p.name), { kind: 'param', fn, ...(first && prop ? { prop } : first ? { props: true as const } : {}), ...(def ? { def } : {}), ...(index !== undefined ? { index } : {}) });
     else if (p.type === 'ObjectPattern') for (const x of (p.properties as AnyNode[])) {
-      if (x.type === 'RestElement') bindings(x.argument as AnyNode, into, fn, false);
+      // the rest of a component's props: every prop but those taken out beside it (`{ label, ...rest }`)
+      if (x.type === 'RestElement') {
+        const arg = unwrap(x.argument as AnyNode), taken = (p.properties as AnyNode[]).filter(o => o.type !== 'RestElement').map(o => nameOf(o.key as AnyNode));
+        if (first && !prop && arg.type === 'Identifier') into.names.set(String(arg.name), { kind: 'param', fn, rest: taken });
+        else bindings(arg, into, fn, false);
+      }
       else bindings(x.value as AnyNode, into, fn, first && !prop && !x.computed, nameOf(x.key as AnyNode));
     }
     else if (p.type === 'ArrayPattern') for (const el of (p.elements as (AnyNode | null)[])) bindings(el, into, fn, false);
-    else if (p.type === 'AssignmentPattern') bindings(p.left as AnyNode, into, fn, first, prop, p.right as AnyNode);
+    else if (p.type === 'AssignmentPattern') bindings(p.left as AnyNode, into, fn, first, prop, p.right as AnyNode, index);
     else if (p.type === 'RestElement') bindings(p.argument as AnyNode, into, fn, false);
   };
   // a name read: every Identifier but a declared one, a property's name, or a key
@@ -109,8 +131,9 @@ function moduleOf(parsed: Parsed): Module {
     let here = scope;
     if (FUNCTION.test(node.type)) {
       here = { start: node.start, end: node.end, names: new Map() }; scopes.push(here);
-      for (const [k, param] of (node.params as AnyNode[] ?? []).entries()) { bindings(param, here, node, k === 0); markPattern(param); }
-      if (node.type === 'FunctionDeclaration' && isNode(node.id)) { scope.names.set(String(node.id.name), { kind: 'const', init: null, exported: exporting, start: node.start }); skip.add(node.id); if (exporting) exported.add(String(node.id.name)); }
+      for (const [k, param] of (node.params as AnyNode[] ?? []).entries()) { bindings(param, here, node, k === 0, undefined, undefined, k); markPattern(param); }
+      // a function declared by name stands for itself, so a call of it can be followed into what it returns
+      if (node.type === 'FunctionDeclaration' && isNode(node.id)) { scope.names.set(String(node.id.name), { kind: 'const', init: node, exported: exporting, start: node.start }); skip.add(node.id); if (exporting) { exported.add(String(node.id.name)); exports.set(String(node.id.name), { local: String(node.id.name) }); } }
     }
     if (node.type === 'ImportDeclaration') {
       for (const s of (node.specifiers as AnyNode[])) {
@@ -120,15 +143,20 @@ function moduleOf(parsed: Parsed): Module {
       return;
     }
     if (node.type === 'ExportNamedDeclaration') {
-      for (const s of (node.specifiers as AnyNode[] ?? [])) exported.add(nameOf(s.local as AnyNode));
+      // `export { x as y }` names x outside the file as y; `export { x as y } from './z'` passes z's x on as y
+      const from = isNode(node.source) ? String(node.source.value) : null;
+      for (const s of (node.specifiers as AnyNode[] ?? [])) {
+        const local = nameOf(s.local as AnyNode), as = nameOf(s.exported as AnyNode) || local;
+        if (from) exports.set(as, { from, name: local }); else { exported.add(local); exports.set(as, { local }); }
+      }
       if (isNode(node.declaration)) visit(node.declaration, scope, true);
       return;
     }
-    if (node.type === 'ExportDefaultDeclaration' && isNode(node.declaration) && node.declaration.type === 'Identifier') exported.add(String(node.declaration.name));
+    if (node.type === 'ExportDefaultDeclaration' && isNode(node.declaration) && node.declaration.type === 'Identifier') { exported.add(String(node.declaration.name)); exports.set('default', { local: String(node.declaration.name) }); }
     if (node.type === 'VariableDeclaration') {
       for (const d of (node.declarations as AnyNode[])) {
         const id = d.id as AnyNode;
-        if (id.type === 'Identifier') { here.names.set(String(id.name), { kind: node.kind === 'const' ? 'const' : 'let', init: isNode(d.init) ? d.init : null, exported: exporting, start: d.start }); skip.add(id); if (exporting) exported.add(String(id.name)); }
+        if (id.type === 'Identifier') { here.names.set(String(id.name), { kind: node.kind === 'const' ? 'const' : 'let', init: isNode(d.init) ? d.init : null, exported: exporting, start: d.start }); skip.add(id); if (exporting) { exported.add(String(id.name)); exports.set(String(id.name), { local: String(id.name) }); } }
         else { bindings(id, here, node, false); markPattern(id); }
       }
     }
@@ -139,7 +167,7 @@ function moduleOf(parsed: Parsed): Module {
   };
   const markPattern = (pattern: AnyNode) => { const walk = (n: AnyNode) => { if (n.type === 'Identifier') skip.add(n); for (const c of children(n)) walk(c); }; walk(pattern); };
   for (const statement of (program.body as AnyNode[])) visit(statement, top, false);
-  return { parsed, scopes, imports, refs, exported };
+  return { parsed, scopes, imports, refs, exported, exports };
 }
 
 /** The name a component function is declared with: `function NavItem`, `const NavItem = (…) =>`, `memo(…)`. */
@@ -181,14 +209,15 @@ export async function traceClasses(file: string, text: string, offset: number, l
   const opening = tag as AnyNode;
   const leaves: ClassLeaf[] = [], open: string[] = [];
   const attrs = opening.attributes as AnyNode[], at = attrs.findIndex(a => a.type === 'JSXAttribute' && /^(?:className|class)$/.test(nameOf(a.name as AnyNode)));
-  if (at < 0) return { leaves, open: attrs.some(a => a.type === 'JSXSpreadAttribute') ? ['props spread into the tag'] : [], attr: false };
-  if (attrs.slice(at + 1).some(a => a.type === 'JSXSpreadAttribute')) open.push('props spread into the tag after its className');
 
-  interface Ctx { mod: Module; always: boolean; shared: boolean; where: string; seen: Set<string>; site?: { text: string; group: string } }
+  // `bound`: a function's parameters while what it returns is followed, each as the argument written where it is
+  // called (or its default); null when nothing is passed for it
+  interface Ctx { mod: Module; always: boolean; shared: boolean; where: string; seen: Set<string>; site?: { text: string; group: string; call?: CallSite }; bound?: Map<string, { node: AnyNode; ctx: Ctx } | null> }
   const leaf = (ctx: Ctx, start: number, end: number, quasi: boolean, before = false, after = false) => {
     const t = ctx.mod.parsed.text.slice(start, end);
-    leaves.push({ file: ctx.mod.parsed.file, start, end, text: t, classes: wholeClasses(t, before, after), always: ctx.always, shared: ctx.shared, where: ctx.where, line: lineOf(ctx.mod.parsed, start), quasi, before, after, ...(ctx.site ? { site: ctx.site.text, group: ctx.site.group } : {}) });
+    leaves.push({ file: ctx.mod.parsed.file, start, end, text: t, classes: wholeClasses(t, before, after), always: ctx.always, shared: ctx.shared, where: ctx.where, line: lineOf(ctx.mod.parsed, start), quasi, before, after, ...(ctx.site ? { site: ctx.site.text, group: ctx.site.group, ...(ctx.site.call ? { call: ctx.site.call } : {}) } : {}) });
   };
+  const boundKey = (mod: Module, fn: AnyNode, name: string) => `${mod.parsed.file}:${fn.start}:${name}`;
   // a name, as the place it is read from sees it: the innermost function that declares it, else the module, else an import
   const binding = async (ctx: Ctx, name: string, from: number): Promise<{ init: AnyNode; mod: Module; shared: boolean } | { why: string; param?: Param }> => {
     const scope = ctx.mod.scopes.filter(s => s.start <= from && from < s.end && s.names.has(name)).sort((a, b) => b.start - a.start)[0];
@@ -201,13 +230,21 @@ export async function traceClasses(file: string, text: string, offset: number, l
       return { init: b.init, mod: ctx.mod, shared: b.exported || ctx.mod.exported.has(name) || reads > 1 };
     }
     const imp = ctx.mod.imports.get(name);
-    if (!imp || imp.name === '*' || imp.name === 'default') return { why: imp ? `${name}, imported whole` : `${name}, which is not declared in the file` };
-    const got = resolver.sync(dirname(ctx.mod.parsed.file), imp.from);
-    if (!got.path || /(?:^|\/)node_modules\//.test(got.path)) return { why: `${name}, from ${imp.from}` };
-    const other = await moduleFor(got.path);
-    const b = other?.scopes[0]!.names.get(imp.name);
-    if (!other || !b || b.kind !== 'const' || !b.init) return { why: `${name}, from ${relative(dirname(file), got.path) || got.path}` };
-    return { init: b.init, mod: other, shared: true };
+    if (!imp || imp.name === '*') return { why: imp ? `${name}, imported whole` : `${name}, which is not declared in the file` };
+    // the module it is imported from, and on through every module that passes it on under a name (a re-export)
+    let spec = imp.from, wanted = imp.name, dir = dirname(ctx.mod.parsed.file);
+    for (let hop = 0; hop < 6; hop++) {
+      const got = resolver.sync(dir, spec);
+      if (!got.path || /(?:^|\/)node_modules\//.test(got.path)) return { why: `${name}, from ${spec}` };
+      const other = await moduleFor(got.path), out = other?.exports.get(wanted);
+      // a module whose exports are not listed by name (`export *`) is looked in for a top-level name as before
+      const local = out && 'local' in out ? out.local : !out && wanted !== 'default' ? wanted : null;
+      if (out && 'from' in out) { spec = out.from; wanted = out.name; dir = dirname(got.path); continue; }
+      const b = other && local ? other.scopes[0]!.names.get(local) : undefined;
+      if (!other || !b || b.kind !== 'const' || !b.init) return { why: `${name}, from ${relative(dirname(file), got.path) || got.path}` };
+      return { init: b.init, mod: other, shared: true };
+    }
+    return { why: `${name}, passed on through too many files` };
   };
   // the objects or arrays an expression like `MAP`, `MAP[k]`, `MAP.a[k]` stands for, each with what reaches it
   const targets = async (node: AnyNode, ctx: Ctx): Promise<{ node: AnyNode; ctx: Ctx; name: string }[] | { why: string }> => {
@@ -279,9 +316,16 @@ export async function traceClasses(file: string, text: string, offset: number, l
         if (name === 'undefined') return;
         if (ctx.seen.has(name)) { open.push(`${name}, which refers to itself`); return; }
         const b = await binding(ctx, name, node.start);
-        if ('why' in b) { if (b.param?.prop) await passedIn(ctx, b.param.fn, b.param.prop, b.param.def); else open.push(b.why); return; }
+        if ('why' in b) {
+          // a parameter of a function whose result is being followed: the argument passed for it, where it is called
+          const key = b.param ? boundKey(ctx.mod, b.param.fn, name) : '';
+          if (b.param && ctx.bound?.has(key)) { const arg = ctx.bound.get(key); if (arg) await walk(arg.node, { ...arg.ctx, always: arg.ctx.always && ctx.always }); return; }
+          if (b.param?.prop) await passedIn(ctx, b.param.fn, b.param.prop, b.param.def); else open.push(b.why);
+          return;
+        }
         const v = unwrap(b.init);
         if (v.type === 'CallExpression' && RECIPES.has(nameOf(v.callee as AnyNode))) { open.push(`${name}, a recipe used as a value`); return; }
+        if (FUNCTION.test(v.type)) { open.push(`${name}, a function`); return; }
         await walk(b.init, { ...ctx, mod: b.mod, shared: ctx.shared || b.shared, seen: new Set([...ctx.seen, name]), where: ctx.where === "the tag's own classes" ? name : ctx.where });
         return;
       }
@@ -317,6 +361,8 @@ export async function traceClasses(file: string, text: string, offset: number, l
               await recipe(v, { ...ctx, mod: b.mod, shared: ctx.shared || b.shared, seen: new Set([...ctx.seen, name]) }, name);
               return;
             }
+            // a function of the project: what it returns
+            if (FUNCTION.test(v.type) && !ctx.seen.has(name)) { await called(v, args, node, ctx, { ...ctx, mod: b.mod, shared: ctx.shared || b.shared, seen: new Set([...ctx.seen, name]) }, name); return; }
           }
         }
         open.push(`what ${name || 'a function'}() returns`);
@@ -325,6 +371,27 @@ export async function traceClasses(file: string, text: string, offset: number, l
       default: open.push('an expression');
     }
   };
+  // A function's result: every value it returns, each drawn only when it is the one returned (unless there is one),
+  // with its parameters read as the arguments of this call. What it works out any other way is said as open.
+  const called = async (fn: AnyNode, args: AnyNode[], call: AnyNode, caller: Ctx, inner: Ctx, name: string) => {
+    const body = fn.body as AnyNode, returns: AnyNode[] = [];
+    if (body.type !== 'BlockStatement') returns.push(body);
+    else {
+      const look = (n: AnyNode) => { if (FUNCTION.test(n.type) || n.type === 'ClassBody') return; if (n.type === 'ReturnStatement') { if (isNode(n.argument)) returns.push(n.argument); return; } for (const c of children(n)) look(c); };
+      for (const st of (body.body as AnyNode[])) look(st);
+    }
+    if (!returns.length) { open.push(`what ${name}() returns`); return; }
+    const bound = new Map(inner.bound ?? []), line = lineOf(caller.mod.parsed, call.start);
+    for (const [k, param] of (fn.params as AnyNode[]).entries()) {
+      if (args.slice(0, k + 1).some(a => a.type === 'SpreadElement')) break;
+      const p = unwrap(param), id = p.type === 'AssignmentPattern' ? unwrap(p.left as AnyNode) : p, def = p.type === 'AssignmentPattern' ? p.right as AnyNode : null;
+      if (id.type !== 'Identifier') continue;
+      const arg = args[k];
+      bound.set(boundKey(inner.mod, fn, String(id.name)), arg ? { node: arg, ctx: { ...caller, where: `the argument to ${name}() at line ${line}` } } : def ? { node: def, ctx: { ...inner, bound, where: `the default ${String(id.name)} of ${name}()` } } : null);
+    }
+    for (const r of returns) await walk(r, { ...inner, bound, always: inner.always && returns.length === 1, where: `what ${name}() returns` });
+  };
+
   // cva(base, { variants: { size: { sm: '…' } }, compoundVariants: [{ …, class: '…' }] }) and tv({ base, variants })
   const recipe = async (call: AnyNode, ctx: Ctx, name: string) => {
     const args = call.arguments as AnyNode[], tv = nameOf(call.callee as AnyNode) === 'tv';
@@ -362,23 +429,65 @@ export async function traceClasses(file: string, text: string, offset: number, l
       // the same component: drawn in its own file, or imported from it
       const imp = mod.imports.get(name);
       if (path !== ctx.mod.parsed.file && (!imp || resolver.sync(dirname(path), imp.from).path !== ctx.mod.parsed.file)) continue;
-      const uses: AnyNode[] = [];
-      const look = (n: AnyNode) => { if (n.type === 'JSXElement' && nameOf((n.openingElement as AnyNode).name as AnyNode) === name) uses.push(n); for (const c of children(n)) look(c); };
+      const uses: AnyNode[] = [], places = new Map<AnyNode, Place>(), stack: AnyNode[] = [];
+      const look = (n: AnyNode) => {
+        if (n.type === 'JSXElement' && nameOf((n.openingElement as AnyNode).name as AnyNode) === name) { uses.push(n); places.set(n, placeOf(mod, stack)); }
+        stack.push(n); for (const c of children(n)) look(c); stack.pop();
+      };
       look(mod.parsed.ast as unknown as AnyNode);
       for (const use of uses) {
         found++;
         const attrs = (use.openingElement as AnyNode).attributes as AnyNode[], given = attrs.find(a => a.type === 'JSXAttribute' && nameOf(a.name as AnyNode) === prop);
-        const line = lineOf(mod.parsed, use.start), site = { text: mod.parsed.text.slice(use.start, Math.min(use.end, use.start + 600)), group: key };
+        // which of the places drawing it in the element that holds it this one is, as the page can count them
+        const place = places.get(use)!, mates = uses.filter(u => places.get(u)!.holder === place.holder && places.get(u)!.fn === place.fn);
+        const holderAt = place.holder ? lineOf(mod.parsed, place.holder.start) : 0;
+        const call: CallSite = { name, owner: place.owner, file: path, line: holderAt, column: place.holder ? place.holder.start - mod.parsed.lines[holderAt - 1]! + 1 : 0, index: mates.indexOf(use), count: mates.length, certain: place.certain };
+        const line = lineOf(mod.parsed, use.start), site = { text: mod.parsed.text.slice(use.start, Math.min(use.end, use.start + 600)), group: key, call };
         if (!given) { if (attrs.some(a => a.type === 'JSXSpreadAttribute')) open.push(`the ${prop} spread into <${name}> at line ${line}`); continue; }
         if (given.value) await walk(given.value as AnyNode, { mod, always: false, shared: ctx.shared, seen, site, where: `the ${prop} passed to <${name}> at ${relative(dirname(file), path) || path.split('/').pop()}:${line}` });
       }
     }
     if (!found) open.push(`${prop}, passed to ${name} where it is used, and no use of it was found`);
   };
+  // Where a place that draws a component sits: the JSX element round it (a DOM tag, whose stamp the page has), or the
+  // outermost JSX of the component it is written in. Certain only when nothing between them can draw it a number of
+  // times other than once (a callback, a map) and the element round it is not another component's tag.
+  interface Place { holder: AnyNode | null; fn: AnyNode | null; owner: string | null; certain: boolean }
+  const owners = new Map<AnyNode, string | null>();
+  const ownerOf = (mod: Module, fn: AnyNode) => { if (!owners.has(fn)) owners.set(fn, componentName(mod, fn)); return owners.get(fn)!; };
+  const placeOf = (mod: Module, up: AnyNode[]): Place => {
+    let holder: AnyNode | null = null, fn: AnyNode | null = null, certain = true;
+    for (let i = up.length - 1; i >= 0; i--) {
+      const a = up[i]!;
+      if (a.type === 'JSXAttribute') { certain = false; continue; }
+      if (a.type === 'JSXElement' && !holder) { holder = a; const tag = (a.openingElement as AnyNode).name as AnyNode; if (tag.type !== 'JSXIdentifier' || !/^[a-z]/.test(String(tag.name))) certain = false; }
+      if (FUNCTION.test(a.type)) {
+        const owner = ownerOf(mod, a);
+        if (!owner) { if (!holder) certain = false; continue; }
+        return { holder, fn: holder ? null : a, owner, certain };
+      }
+    }
+    return { holder, fn: null, owner: null, certain: false };
+  };
 
-  const value = attrs[at]!.value as AnyNode | null;
+  const value = at < 0 ? null : attrs[at]!.value as AnyNode | null;
   if (value) await walk(value, { mod: home, always: true, shared: false, where: "the tag's own classes", seen: new Set() });
-  return { leaves, open: [...new Set(open)], attr: true };
+  // props spread onto the tag after its className (or with none): the className written where the component is used,
+  // which takes the place of the tag's own wherever it is passed
+  const own = leaves.length;
+  let carried = false;
+  for (const [i, a] of attrs.entries()) {
+    if (a.type !== 'JSXSpreadAttribute' || (at >= 0 && i < at)) continue;
+    const arg = unwrap(a.argument as AnyNode), said = at < 0 ? 'props spread into the tag' : 'props spread into the tag after its className';
+    const b = arg.type === 'Identifier' ? await binding({ mod: home, always: false, shared: false, where: '', seen: new Set() }, String(arg.name), arg.start) : null;
+    const param = b && 'why' in b ? b.param : undefined;
+    if (!param || !(param.props || param.rest)) { open.push(said); continue; }
+    if (param.rest?.includes('className')) continue;
+    await passedIn({ mod: home, always: false, shared: false, where: "the className passed in", seen: new Set() }, param.fn, 'className');
+    carried = true;
+  }
+  if (carried) for (const l of leaves.slice(0, own)) l.always = false;
+  return { leaves, open: [...new Set(open)], attr: at >= 0 || carried };
 }
 
 /** The whole classes in class text: a word touching a `${…}` before or after it is only part of a class. */

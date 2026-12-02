@@ -14,9 +14,11 @@
  *   applyShapeWrite(root, plan)    writes every file as one transaction, kept for `plumber undo <id>`
  *
  * A fold takes the code its target style is drawn with: the piece's class becomes the class the target piece uses
- * (`text-[12px]` → `text-[11px]`, `text-fg` → `text-draw`), a value handed down from a wrapper is set on the piece
- * itself with that class, and a stylesheet rule's value becomes the value the target's rule writes (`var(--…)` when
- * it is a token). Nothing is invented: every class and value written is one the page already draws with.
+ * (`text-[12px]` → `text-[11px]`, `text-fg` → `text-draw`), and a stylesheet rule's value becomes the value the
+ * target's rule writes (`var(--…)` when it is a token). A value handed down from a wrapper (a link's grey on the label
+ * inside it) is changed on the wrapper when everything the wrapper hands it to asks the same change (the wrapper's
+ * own words too), and otherwise set on the piece itself with that class, the edit saying why the wrapper was left.
+ * Nothing is invented: every class and value written is one the page already draws with.
  *
  * A class is changed where it is written, which is not always on the tag: one line can draw several looks (a badge
  * whose colours come from `PRIORITY[level]`, a ternary, `cn(base, sizes[size])`, a cva variant, a constant imported
@@ -26,12 +28,16 @@
  * An edit is written only where it is certain: the class is written once among the texts that draw the piece, the
  * class sets nothing else the piece would lose, and every element that text draws, on every page read, asks the same
  * change of it (a base shared by High, Medium and Low changes only if all three fold the same way; the Low entry alone
- * changes when only Low folds). A piece is written whole or not at all. Anything else is "not written", with its reason.
+ * changes when only Low folds). An element that draws nothing a person can see (an empty span on a line of labels)
+ * never stands in the way. Where one component is drawn at several places that pass it the same class text, an
+ * element is matched to its place by where React says it was drawn (the element round the place, and which of the
+ * alike places there), else by the words the place holds; when neither is certain, it is not written. A piece is
+ * written whole or not at all. Anything else is "not written", with its reason.
  *
  * The role tokens (`plumber shape --system`) can go into the theme stylesheet too (`tokens: true`), in a `:root` block
  * that no utility reads: they describe the page, and nothing on screen changes when they are added.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
@@ -55,6 +61,9 @@ export interface Written {
   at?: string | null; inline?: true;
   /** set when the value is handed down: the tag of the element round it that sets it */
   from?: string;
+  /** handed down: that element's place in the reading's `drawn`, the places of every element it hands the value to
+   *  (itself too, when it has words of its own), and how many such elements carry no stamp */
+  fromN?: number; reached?: number[]; unseen?: number;
 }
 export interface PieceChange {
   property: string; from: string; to: string | null; written: Written | null;
@@ -69,7 +78,13 @@ export interface FoldPiece {
   n?: number;
 }
 /** One element on the page that a stamped line draws: its classes as the browser has them (code.js `drawn`). */
-export interface Drawn { at: string | null; cls: string; text: string }
+export interface Drawn {
+  at: string | null; cls: string; text: string;
+  /** false when it draws nothing a person can see: no words, no box, no picture */
+  shows?: boolean;
+  /** for each component round it, nearest first: where that component is drawn (code.js `calls`) */
+  calls?: { name: string; owner: string | null; parent?: string | null; index?: number; count?: number }[];
+}
 export interface FoldCode {
   from: string; to: string; into: string; style: number; on: string;
   /** a fold of text, or of boxes (only their fill, outline colour and corners change) */
@@ -149,11 +164,15 @@ const BOX = /^(?:background-color|border(?:-[a-z]+)*-(?:radius|color)|--tw-.+)$/
 const family = (property: string) => (BOX.test(property) && !property.startsWith('--') ? BOX : TEXT);
 const real = (sets: readonly string[] = []) => sets.filter(p => !p.startsWith('--'));
 
-type Op = { kind: 'swap'; from: string; to: string[] } | { kind: 'add'; to: string[] } | { kind: 'remove'; from: string };
+/** A value handed down from an element round the piece: that element, and what its class reaches, or why it is left. */
+type Handed = { tag: string; why: string } | { tag: string; n: number; from: string; reached: number[]; unseen: number; sets: string[]; keep: string[]; property: string };
+type Op = { kind: 'swap'; from: string; to: string[] } | { kind: 'add'; to: string[]; handed?: Handed } | { kind: 'remove'; from: string };
+// the properties a child takes from the element round it
+const INHERITED = /^(?:color|font-(?:size|weight|family|style)|line-height|letter-spacing|text-transform)$/;
 interface Value { kind: 'value'; file: string; selector: string; property: string; value: string }
 /** What one page asks of one element it draws, and the element as the page draws it. */
 interface Ask { ops: Op[]; fold: string; piece: string }
-interface El { k: number; n: number; at: string; classes: Set<string>; text: string; ask?: Ask }
+interface El { k: number; n: number; at: string; classes: Set<string>; text: string; shows: boolean; calls?: Drawn['calls']; ask?: Ask }
 const opWords = (op: Op) => (op.kind === 'swap' ? `${op.from} → ${op.to.join(' ')}` : op.kind === 'add' ? `+ ${op.to.join(' ')}` : `- ${op.from}`);
 
 /**
@@ -197,9 +216,16 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
           const lost = (cls: string, sets: string[] | undefined, kept: string[]) => { const gone = real(sets).filter(p => !piece.changes.some(c => c.property === p) && !kept.includes(p)); return gone.length ? `${prop}: ${cls} also sets ${gone.join(', ')}${kept.length ? `, which ${target?.[0]} does not` : ''}; removing it would change that too` : null; };
           if (w?.inline) { why = `${prop}: set in its style attribute`; break; }
           if (!w || w.from) {
-            // set on nothing in the piece's code: the piece takes the class itself, which wins over what is handed down
+            // set on nothing in the piece's code: the piece takes the class itself, which wins over what is handed down,
+            // unless the element round it can change instead (decided once every piece of the page is known)
             const no = takes(); if (no) { why = no; break; }
-            ops.push({ kind: 'add', to: target! });
+            const tag = w?.from ?? '', handed: Handed | undefined = !w?.from ? undefined
+              : !INHERITED.test(change.property) ? undefined
+              : !w.cls ? { tag, why: `the ${tag} round it sets ${change.property} ${w.inline ? 'in its style attribute' : `with ${w.selector ?? 'a rule'}, not a class of its own`}` }
+              : w.fromN === undefined ? { tag, why: `the ${tag} round it carries no stamp, so the line that draws it is not known` }
+              : !w.reached ? { tag, why: `the ${tag} round it holds too much to tell what else it hands ${change.property} to` }
+              : { tag, n: w.fromN, from: w.cls, reached: w.reached, unseen: w.unseen ?? 0, sets: w.sets ?? [], keep: real(m?.sets), property: change.property };
+            ops.push({ kind: 'add', to: target!, ...(handed ? { handed } : {}) });
           } else if (w.cls && !target && change.without === change.to) {
             // the style it takes has no class for it, and the piece's own class is all that keeps it from that value:
             // the class goes (measured on the page: without it, the piece has the value the style has)
@@ -238,10 +264,18 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
   // (the tag's own, one entry of a lookup, one side of a ternary, a cva variant), and only when every element that
   // text draws, on every page read, asks the same change of it. A text that also draws something that does not fold,
   // or folds another way, is left, and so is every change of an element one of whose changes cannot be written.
-  const els = pages.map((p, k) => (p.drawn ?? []).map((d, n): El => ({ k, n, at: d.at ?? '', classes: new Set(d.cls.split(/\s+/).filter(Boolean)), text: d.text, ...(asks[k]!.has(n) ? { ask: asks[k]!.get(n)! } : {}) })));
-  const everyEl = els.flat(), byLine = new Map<string, El[]>();
-  for (const e of everyEl) if (e.at) (byLine.get(e.at) ?? byLine.set(e.at, []).get(e.at)!).push(e);
-  const asked = everyEl.filter((e): e is El & { ask: Ask } => Boolean(e.ask));
+  //
+  // A value handed down from an element round the pieces moves to that element first, when everything it hands the
+  // value to asks the same change: the pieces' added classes become one change of the wrapper's class. When the
+  // wrapper's change is then not written (its class text draws something else), the pieces take the class again.
+  const notes = new Map<string, string>(), lifts = liftHanded(pages, asks, notes);
+  let els: El[][] = [], everyEl: El[] = [], byLine = new Map<string, El[]>(), asked: (El & { ask: Ask })[] = [];
+  const build = () => {
+    els = pages.map((p, k) => (p.drawn ?? []).map((d, n): El => ({ k, n, at: d.at ?? '', classes: new Set(d.cls.split(/\s+/).filter(Boolean)), text: d.text, shows: d.shows !== false, ...(d.calls ? { calls: d.calls } : {}), ...(asks[k]!.has(n) ? { ask: asks[k]!.get(n)! } : {}) })));
+    everyEl = els.flat(); byLine = new Map();
+    for (const e of everyEl) if (e.at) (byLine.get(e.at) ?? byLine.set(e.at, []).get(e.at)!).push(e);
+    asked = everyEl.filter((e): e is El & { ask: Ask } => Boolean(e.ask));
+  };
   const path = (k: number) => new URL(pages[k]!.address).pathname;
   const rel = (file: string) => relative(root, file);
 
@@ -250,7 +284,8 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
   let listed: Promise<string[]> | null = null;
   const sources = () => (listed ??= glob(['**/*.{jsx,tsx,js,ts,mjs,mts}'], { cwd: root, absolute: true, ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.next/**', '**/.git/**', '**/*.d.ts'] }).catch(() => [] as string[]));
   const traces = new Map<string, { file: string; offset: number; trace: ClassTrace } | { why: string }>();
-  for (const at of new Set(asked.map(e => e.at))) {
+  const traceLines = async () => { for (const at of new Set(asked.map(e => e.at))) {
+    if (traces.has(at)) continue;
     const stamp = parseStamp(at)!;
     let file: string;
     try { file = stampedFile(root, stamp.source); } catch { traces.set(at, { why: `its stamp names ${stamp.source}, which is not in the project` }); continue; }
@@ -260,22 +295,38 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
     const offset = offsetOf(got.text, stamp.line, stamp.column - 1);
     const trace = offset < 0 || got.text[offset] !== '<' ? null : await traceClasses(file, got.text, offset, async (f) => { const path = await inside(root, f); return path ? (await read(path).catch(() => null))?.text ?? null : null; }, sources);
     traces.set(at, trace ? { file, offset, trace } : { why: `${rel(file)}:${stamp.line} is not the tag the page was drawn from (the file has changed since)` });
-  }
+  } };
   // what a piece of class text draws: a text only this tag reaches draws its line's elements (every one when nothing
   // chooses it, else those that have its classes); a text other code can reach draws whatever has its classes
   // Text passed in as a prop draws the elements that have its classes; when several places pass text an element has
   // (two nav links both given tone="text-gray-500"), the place whose source holds the element's words is the one
   const has = (l: ClassLeaf, e: El) => l.classes.length > 0 && l.classes.every(c => e.classes.has(c));
+  // the place an element was drawn from, as React tells it: the same component, owner, element round it and position
+  const realPaths = new Map<string, string>();
+  const realFile = (f: string) => { if (!realPaths.has(f)) { let r = f; try { r = realpathSync(f); } catch { /* as named */ } realPaths.set(f, r); } return realPaths.get(f)!; };
+  const placed = (l: ClassLeaf, e: El): boolean => {
+    const c = l.call, p = c?.certain ? e.calls?.find(x => x.name === c.name) : undefined;
+    if (!c || !p || p.index === undefined || p.parent === undefined || p.index !== c.index || p.count !== c.count || (p.owner ?? null) !== c.owner) return false;
+    if (p.parent === null) return c.line === 0;
+    const s = parseStamp(p.parent);
+    if (!s || s.line !== c.line || s.column !== c.column) return false;
+    try { return realFile(stampedFile(root, s.source)) === realFile(c.file); } catch { return false; }
+  };
   const uses = (l: ClassLeaf, at: string, e: El): boolean => {
     if (l.always && e.at === at) return true;
     if (!has(l, e)) return false;
     if (!l.group) return true;
     const t = traces.get(at), rivals = t && !('why' in t) ? t.trace.leaves.filter(x => x.group === l.group && has(x, e)) : [l];
     if (rivals.length < 2) return true;
+    // several places pass text this element has: the one React says drew it, else the one whose words it shows
+    const at1 = rivals.filter(x => placed(x, e));
+    if (at1.length === 1) return at1[0] === l;
     const words = e.text.match(/[\p{L}]{3,}/gu) ?? [], score = (x: ClassLeaf) => words.filter(w => x.site!.includes(w)).length, best = Math.max(...rivals.map(score));
     return best === 0 || score(l) === best;
   };
-  const users = (l: ClassLeaf, at: string) => (l.shared ? everyEl : byLine.get(at) ?? []).filter(e => uses(l, at, e));
+  // an element that draws nothing a person can see never stands in the way of a change
+  const counts = (u: El) => u.shows || Boolean(u.ask);
+  const users = (l: ClassLeaf, at: string) => (l.shared ? everyEl : byLine.get(at) ?? []).filter(e => counts(e) && uses(l, at, e));
   const refused = new Map<El, string>();
   const takes = (u: El, op: Op) => Boolean(u.ask && !refused.has(u) && u.ask.ops.some(o => opWords(o) === opWords(op)));
   // what else a text draws, said by the one that says most: one that does not fold, then one folding another way
@@ -289,7 +340,7 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
   const resolveOp = (e: El & { ask: Ask }, op: Op): Step | { why: string } => {
     const t = traces.get(e.at)!;
     if ('why' in t) return t;
-    const { trace } = t, line = byLine.get(e.at) ?? [];
+    const { trace } = t, line = (byLine.get(e.at) ?? []).filter(counts);
     if (op.kind === 'add') {
       // a tag with no className takes one, when every element it draws asks it
       if (!trace.attr) {
@@ -302,35 +353,48 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
       const good = fit.filter(f => f.us.every(u => takes(u, op))).sort((a, b) => b.us.length - a.us.length || Number(b.l.always) - Number(a.l.always))[0];
       if (good) return { leaf: good.l, op };
       const near = fit.sort((a, b) => Number(b.l.always) - Number(a.l.always))[0];
-      return { why: near ? `${op.to.join(' ')} would go into ${near.l.where} (${rel(near.l.file)}:${near.l.line}), which also draws ${others(near.us.filter(u => !takes(u, op)))}` : `its classes are not written as text in the code that draws it${trace.open.length ? ` (they come from ${trace.open.join(', ')})` : ''}` };
+      const maybe = [...new Set(trace.leaves.filter(l => !l.always).map(l => l.where))];
+      return { why: near ? `${op.to.join(' ')} would go into ${near.l.where} (${rel(near.l.file)}:${near.l.line}), which also draws ${others(near.us.filter(u => !takes(u, op)))}`
+        : maybe.length ? `none of the texts its classes can come from is certain to be the one drawn on it (${maybe.join('; ')})${trace.open.length ? `, and some come from ${trace.open.join(', ')}` : ''}`
+        : `its classes are not written as text in the code that draws it${trace.open.length ? ` (they come from ${trace.open.join(', ')})` : ''}` };
     }
     const from = op.from;
     const found = trace.leaves.filter(l => l.classes.includes(from) && uses(l, e.at, e));
     if (!found.length) return { why: `${from} is not written in the code that draws it${trace.open.length ? `; it comes from ${trace.open.join(', ')}` : ''}` };
+    if (found.length > 1 && found.every(l => l.group)) return { why: `${from} is passed in at ${found.length} places, and which of them drew this element cannot be told: its words are not written at any of them, and the page does not say which place it was drawn at (${found.map(l => l.where).join('; ')})` };
     if (found.length > 1 || found[0]!.classes.filter(c => c === from).length > 1) return { why: `${from} is written in ${found.length > 1 ? `${found.length} places that draw it (${found.map(l => l.where).join('; ')})` : `${found[0]!.where} twice`}` };
     const leaf = found[0]!, bad = users(leaf, e.at).filter(u => u !== e && !takes(u, op));
     return bad.length ? { why: `${from} is written in ${leaf.where} (${rel(leaf.file)}:${leaf.line}), which also draws ${others(bad)}` } : { leaf, op };
   };
   // an element whose change cannot be written leaves the text it shares with others too: until nothing more is refused
   const steps = new Map<El, Step[]>();
-  for (let again = true; again;) {
-    again = false; steps.clear();
-    for (const e of asked) {
-      if (refused.has(e)) continue;
-      const list: Step[] = [];
-      for (const op of e.ask.ops) {
-        const got = resolveOp(e, op);
-        if ('why' in got) { refused.set(e, got.why); again = true; break; }
-        list.push(got);
+  for (;;) {
+    build(); await traceLines(); refused.clear();
+    for (let again = true; again;) {
+      again = false; steps.clear();
+      for (const e of asked) {
+        if (refused.has(e)) continue;
+        const list: Step[] = [];
+        for (const op of e.ask.ops) {
+          const got = resolveOp(e, op);
+          if ('why' in got) { refused.set(e, got.why); again = true; break; }
+          list.push(got);
+        }
+        if (!refused.has(e)) steps.set(e, list);
       }
-      if (!refused.has(e)) steps.set(e, list);
     }
+    // a wrapper whose change is not written, or a piece it serves that is not written whole: the pieces take the
+    // class themselves again, and the reason goes with their edit
+    const back = lifts.filter(l => { const w = els[l.k]![l.wrapper]!, why = refused.get(w); if (why) l.why = `the ${l.tag} round it is not changed: ${why}`; else { const p = l.pieces.find(x => refused.has(els[l.k]![x.n]!)); if (p) l.why = `the ${l.tag} round it would change "${els[l.k]![p.n]!.text}" too, whose own change is not written`; } return Boolean(why) || l.pieces.some(x => refused.has(els[l.k]![x.n]!)); });
+    if (!back.length) break;
+    for (const l of back) { unlift(l, asks); lifts.splice(lifts.indexOf(l), 1); for (const x of l.pieces) notes.set(`${l.k}:${x.n}`, l.why!); }
   }
   // each refused element's reason, said once more as things finally stand, so alike elements are said alike
   for (const e of refused.keys()) {
     let why = refused.get(e)!;
     for (const op of e.ask!.ops) { const got = resolveOp(e as El & { ask: Ask }, op); if ('why' in got) { why = got.why; break; } }
-    const t = traces.get(e.at), stamp = parseStamp(e.at)!;
+    const t = traces.get(e.at), stamp = parseStamp(e.at)!, note = notes.get(`${e.k}:${e.n}`);
+    if (note && e.ask!.ops.some(o => o.kind === 'add')) why += `; and not on the element round it: ${note}`;
     skip(e.ask!.fold, e.ask!.piece, t && !('why' in t) && !why.includes(`${rel(t.file)}:`) ? `${rel(t.file)}:${stamp.line}: ${why}` : why);
   }
 
@@ -346,6 +410,8 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
   }
   for (const g of groups.values()) {
     const first = g.els[0]!, piece = g.els.length > 1 ? `${first.ask.piece} and ${g.els.length - 1} more` : first.ask.piece;
+    // a class added on a piece whose value is handed down: why the element round it was left
+    const note = g.ops.some(o => o.kind === 'add') ? g.els.map(e => notes.get(`${e.k}:${e.n}`)).find(Boolean) : undefined, said = note ? `; kept on the piece: ${note}` : '';
     if (g.leaf) {
       const l = g.leaf, all = users(l, g.at);
       let text = l.text, why: string | null = null;
@@ -353,13 +419,13 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
       const file = l.file;
       if (why) { skip(first.ask.fold, piece, `${rel(file)}:${l.line}: ${why}`); continue; }
       if (!texts.has(file) || texts.get(file)!.text.slice(l.start, l.end) !== l.text) { skip(first.ask.fold, piece, `${rel(file)}:${l.line} changed while it was read`); continue; }
-      if (place(file, l.start, l.end, text)) edits.push({ file: rel(file), line: l.line, fold: first.ask.fold, piece, change: `${g.ops.map(opWords).join(', ')}${l.where === "the tag's own classes" ? '' : ` (in ${l.where})`}` });
+      if (place(file, l.start, l.end, text)) edits.push({ file: rel(file), line: l.line, fold: first.ask.fold, piece, change: `${g.ops.map(opWords).join(', ')}${l.where === "the tag's own classes" ? '' : ` (in ${l.where})`}${said}` });
       else skip(first.ask.fold, piece, `${rel(file)}:${l.line}: another change is written over the same text`);
     } else {
       const t = traces.get(g.at) as { file: string; offset: number; trace: ClassTrace }, got = texts.get(t.file)!, end = tagEnd(got.text, t.offset), stamp = parseStamp(g.at)!;
       const next = end < 0 ? { why: 'the tag cannot be read' } : addClasses(got.text.slice(t.offset, end), g.ops.flatMap(o => (o.kind === 'add' ? o.to : [])));
       if (typeof next !== 'string') { skip(first.ask.fold, piece, `${rel(t.file)}:${stamp.line}: ${next.why}`); continue; }
-      if (place(t.file, t.offset, end, next)) edits.push({ file: rel(t.file), line: stamp.line, fold: first.ask.fold, piece, change: g.ops.map(opWords).join(', ') });
+      if (place(t.file, t.offset, end, next)) edits.push({ file: rel(t.file), line: stamp.line, fold: first.ask.fold, piece, change: `${g.ops.map(opWords).join(', ')}${said}` });
     }
   }
   for (const v of values) {
@@ -397,6 +463,59 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
     }
   }
   return { files, edits, skipped, tokens, folds: pages.reduce((n, p) => n + p.folds.length, 0) };
+}
+
+/** A value handed down, moved to the element round the pieces: what it took from each piece, to give back. */
+interface Lift { k: number; wrapper: number; tag: string; swap: Op; pieces: { n: number; op: Op; ask: Ask }[]; created: boolean; added: boolean; why?: string }
+
+/**
+ * The pieces whose value is handed down by one element round them, grouped by that element and the change: when
+ * everything the element hands the value to asks that change (its own words too, and nothing without a stamp), and its
+ * class sets nothing else the change would lose, the element's class changes instead of each piece taking a class.
+ * Otherwise each piece is noted with why.
+ */
+function liftHanded(pages: ShapeWriteReading[], asks: Map<number, Ask>[], notes: Map<string, string>): Lift[] {
+  const out: Lift[] = [];
+  for (const [k, map] of asks.entries()) {
+    const drawnK = pages[k]!.drawn ?? [];
+    const words = (r: number) => (drawnK[r]?.text ? `"${drawnK[r]!.text}"` : 'an element with no text');
+    type To = Extract<Handed, { n: number }>;
+    const groups = new Map<string, { h: To; op: Op; pieces: Lift['pieces'] }>();
+    for (const [n, ask] of map) for (const op of ask.ops) {
+      if (op.kind !== 'add' || !op.handed) continue;
+      const h = op.handed;
+      if ('why' in h) { notes.set(`${k}:${n}`, h.why); continue; }
+      const key = `${h.n}|${h.from}|${opWords(op)}`;
+      (groups.get(key) ?? groups.set(key, { h, op, pieces: [] }).get(key)!).pieces.push({ n, op, ask });
+    }
+    for (const g of groups.values()) {
+      const { h } = g, swap: Op = { kind: 'swap', from: h.from, to: g.op.kind === 'add' ? [...g.op.to] : [] };
+      const gone = real(h.sets).filter(p => p !== h.property && !h.keep.includes(p) && !g.pieces.some(x => x.ask.ops.some(o => o.kind === 'add' && o.handed && 'n' in o.handed && o.handed.property === p)));
+      let why: string | null = h.unseen ? `the ${h.tag} round it also hands its ${h.property} to ${h.unseen} ${h.unseen === 1 ? 'element' : 'elements'} with no stamp`
+        : gone.length ? `the ${h.tag} round it: ${h.from} also sets ${gone.join(', ')}, which ${swap.kind === 'swap' ? swap.to.join(' ') : ''} does not` : null;
+      for (const r of why ? [] : h.reached) {
+        const a = map.get(r);
+        if (r === h.n) { if (!a?.ops.some(o => opWords(o) === opWords(swap))) { why = `the ${h.tag} round it has words of its own (${words(r)}), ${a ? 'which fold another way' : 'which are not part of this fold'}`; break; } continue; }
+        if (!a?.ops.some(o => o.kind === 'add' && opWords(o) === opWords(g.op) && o.handed && 'n' in o.handed && o.handed.n === h.n)) { why = `the ${h.tag} round it also hands its ${h.property} to ${words(r)}, which ${a ? 'folds another way' : 'is not part of this fold'}`; break; }
+      }
+      if (why) { for (const p of g.pieces) notes.set(`${k}:${p.n}`, why); continue; }
+      for (const p of g.pieces) { p.ask.ops = p.ask.ops.filter(o => o !== p.op); if (!p.ask.ops.length) map.delete(p.n); }
+      const had = map.get(h.n), first = g.pieces[0]!.ask;
+      let added = false;
+      if (had) { if (!had.ops.some(o => opWords(o) === opWords(swap))) { had.ops.push(swap); added = true; } }
+      else map.set(h.n, { ops: [swap], fold: first.fold, piece: `the ${h.tag} round ${first.piece}` });
+      out.push({ k, wrapper: h.n, tag: h.tag, swap, pieces: g.pieces, created: !had, added });
+    }
+  }
+  return out;
+}
+
+/** A lift taken back: each piece adds its class again, and the element round them is asked nothing for it. */
+function unlift(l: Lift, asks: Map<number, Ask>[]) {
+  const map = asks[l.k]!;
+  for (const p of l.pieces) { if (!p.ask.ops.includes(p.op)) p.ask.ops.push(p.op); map.set(p.n, p.ask); }
+  const w = map.get(l.wrapper);
+  if (w && (l.created || l.added)) { w.ops = w.ops.filter(o => o !== l.swap); if (!w.ops.length) map.delete(l.wrapper); }
 }
 
 /** The tokens of a `plumber shape --system` sheet, each under the comment it is written with. */
