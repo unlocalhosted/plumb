@@ -287,6 +287,15 @@ export function underWords(win, media, texts, holders = [], had0 = null) {
   let data;
   try { data = g.getImageData(0, 0, W, H).data; } catch { return { why: 'it comes from another site, and the browser keeps its pixels from the page' }; }
   const lines = [], r = win.document.createRange(); let unknown = 0, total = 0;
+  // words laid over a picture are drawn over it, or there is nothing to judge: where a line of them is on the screen,
+  // what is drawn there first must be the words, not the picture (a picture in a layer of its own covers them)
+  const onTop = (el) => {
+    r.selectNodeContents(el); const q = [...r.getClientRects()].find((x) => x.width > 2 && x.height > 2); if (!q) return true;
+    const x = q.left + Math.min(q.width / 2, 12), y = q.top + q.height / 2; if (x < 0 || y < 0 || x >= win.innerWidth || y >= win.innerHeight) return true;
+    for (const e of win.document.elementsFromPoint(x, y)) { if (el === e || el.contains(e) || e.contains(el)) return true; if (e === s.el || media.contains(e)) return false; }
+    return true;
+  };
+  for (const el of texts) if (!onTop(el)) return { why: `the picture would be drawn over the words ("${(el.textContent ?? '').trim().slice(0, 24)}"): it sits in a layer of its own` };
   for (const el of texts) {
     const ts = win.getComputedStyle(el), ink = rgba(win, ts.color); if (!ink) continue;
     const fs = parseFloat(ts.fontSize) || 16, bold = (Number(ts.fontWeight) || 400) >= 700, wcag = fs >= 24 || (bold && fs >= 18.66) ? 3 : 4.5;

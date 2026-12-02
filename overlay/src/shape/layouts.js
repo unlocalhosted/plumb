@@ -659,8 +659,10 @@ function prune(win, comp, pick) {
   let sets = pick.sets;
   try {
     setAll(sets); const target = seen();
-    // (a veil's colour moves nothing a box shows, and is the layout all the same)
-    for (const k of [...new Set(sets.map(key))]) { if (/\|background-/.test(k)) continue; const trial = sets.filter((x) => key(x) !== k); putBack(snap); setAll(trial); if (seen() === target) sets = trial; }
+    // (a veil's colour and which part is drawn on top move nothing a box shows, and are the layout all the same: words
+    // over a picture with their z-index taken away were drawn under it, 2026-12-03)
+    // (nor does the inset of words laid on a veil, which is a box of its own: the words never touch the picture's edge)
+    for (const k of [...new Set(sets.map(key))]) { if (/\|(background-|z-index)/.test(k) || (pick.flow === 'over' && /\|padding-/.test(k))) continue; const trial = sets.filter((x) => key(x) !== k); putBack(snap); setAll(trial); if (seen() === target) sets = trial; }
   } finally { putBack(snap); }
   pick.sets = sets;
 }
