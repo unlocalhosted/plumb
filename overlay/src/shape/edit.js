@@ -19,6 +19,9 @@
 //             too, ⌘ all four. Alt, held, lets a value off the system, and the chip says so in coral.
 //   ↑ ↓       with words in hand: their size, through the page's own type levels; ⇧ ↑ ↓ their weight, through the
 //             weights the page uses. The bar names the level and the role that is set at it.
+//   1 2 3     where the change in hand lands (level.js), on a small control beside the part: only this one, every
+//             copy (or every part of its variant), or the token its value comes from, so every use of it follows.
+//             What follows is shown on the page before W: the parts outlined, and changed live.
 //   W         writes every change into the code (src/shape-edit-write.ts), one change with one undo (U, and
 //             `plumber fix --undo`); the view does that, through the function the command lends.
 //   Esc       before writing, puts the page back to the letter (layouts.js snapshot/putBack).
@@ -41,6 +44,7 @@ import { BEAT, SPRING } from '../motion-beats.js';
 import { declaredBy, drawn as drawnRecords } from './code.js';
 import { snapshot, putBack } from './layouts.js';
 import * as NAMES from './names.js';
+import { tokenOf, tokenUsers, variantOf, asks, levelControl, LEVEL_CSS } from './level.js';
 
 /** @machine */
 export const SHAPE_EDIT = {
@@ -72,6 +76,8 @@ export const SHAPE_EDIT = {
 
 const STAMP = 'data-plumb-source';
 const px = (v) => parseFloat(v) || 0;
+// a length as written (`1rem`, `16px`, `600`) in px, against the page's root size; null when it is worked out
+const inPx = (win, v) => { const m = /^\s*(-?[\d.]+)(px|rem|em)?\s*$/.exec(String(v)); if (!m) return null; return Number(m[1]) * (m[2] === 'rem' || m[2] === 'em' ? px(win.getComputedStyle(win.document.documentElement).fontSize) || 16 : 1); };
 const r1 = (v) => Math.round(v * 10) / 10;
 const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
 const words = (el) => (el.textContent ?? '').trim().replace(/\s+/g, ' ');
@@ -79,6 +85,7 @@ const cut = (t, n = 28) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 const SIDES = ['top', 'right', 'bottom', 'left'];
 const PAD = SIDES.map((s) => `padding-${s}`);
 const WEIGHT_NAMES = { 100: 'thin', 200: 'extralight', 300: 'light', 400: 'normal', 500: 'medium', 600: 'semibold', 700: 'bold', 800: 'extrabold', 900: 'black' };
+const LEVELS = ['one', 'every', 'token'];
 const LANDMARK = { header: 'Header', footer: 'Footer', nav: 'Menu', aside: 'Sidebar', main: 'Main', section: 'Section', article: 'Article', form: 'Form' };
 
 export const EDIT_CSS = `
@@ -340,11 +347,19 @@ class EditMode {
   #held = false;         // the preview was handed to the view to keep through a write
   #records = null;       // where React drew each stamped element, read once: the page does not change while edited
   #calls() { return (this.#records ??= callsOf(this.#win)); }
+  #inline0 = new WeakMap(); // element → Map(prop → its inline value before the edit touched it)
+  #current = null;       // the change the level control is for: the last one made
+  #levelFor = new Map(); // a change's level, kept if it goes back to nothing and is made again
+  #keptLevels = new Map(); // and what each level changes
+  #lv = null;            // the level control's box, kept while its part is in hand
+  #peek = null;          // a level pointed at on the control: what it would change, outlined
+  #asks;                 // what is asked of the command without writing (level.js)
 
   constructor(win, { root, layer, reading, say, list, offer, calm }) {
     this.#win = win; this.#root = root; this.#layer = layer; this.#reading = reading; this.#io = { say, list, offer, calm };
     for (const x of reading?.roleEls ?? []) this.#roleOf.set(x.el, x);
-    if (!root.querySelector('style[data-edit]')) { const st = win.document.createElement('style'); st.dataset.edit = ''; st.textContent = EDIT_CSS; root.prepend(st); }
+    if (!root.querySelector('style[data-edit]')) { const st = win.document.createElement('style'); st.dataset.edit = ''; st.textContent = EDIT_CSS + LEVEL_CSS; root.prepend(st); }
+    this.#asks = asks(win, { answer: (kind, key, v) => this.#answered(kind, key, v) });
   }
 
   get count() { return this.#changes.size; }
@@ -352,9 +367,11 @@ class EditMode {
     const s = this.#sel, d = this.#drag;
     return { phase: this.#phase, pointed: this.#pointed ? nameOf(this.#win, this.#pointed, this.#roleOf) : null, selected: s ? { name: s.name, copies: s.copies.length, text: cut(words(s.el), 40) } : null,
       drag: d ? { kind: d.kind, props: d.props, value: d.value, words: d.said, off: d.off, line: d.line ?? null } : null,
-      changes: [...this.#changes.values()].map((c) => ({ words: c.words, to: Object.fromEntries(c.to) })) };
+      changes: [...this.#changes.values()].map((c) => ({ words: c.words, to: Object.fromEntries(c.to), level: c.level })),
+      level: (() => { const c = this.#mine(); return c ? { ...this.#levelState(c), follows: this.#follows(c, c.level).length, token: c.token.var ? { name: c.token.name, var: c.token.var, uses: c.token.els.length } : { why: c.token.why }, one: { ok: c.oneOk, why: c.oneWhy }, site: c.site, variant: c.every.variant ? c.every.variant.words : null } : null; })() };
   }
-  get checks() { return [...this.#changes.values()].map((c) => ({ els: c.els, to: [...c.to] })); }
+  // what the written code is held to: the parts the level changed (for a token, the part it was made on)
+  get checks() { return [...this.#changes.values()].map((c) => ({ els: c.level === 'token' ? [c.one] : this.#follows(c, c.level), to: [...c.to] })); }
 
   async open() {
     const scope = this.#scope, run = this.#run;
@@ -376,8 +393,9 @@ class EditMode {
     if (!this.#send('close')) return;
     this.#run++;
     this.#fresh();
+    this.#asks.close();
     if (!this.#held) putBack(this.#snap);
-    this.#clear(); this.#chip?.remove(); this.#chip = null; this.#catch?.remove(); this.#catch = null;
+    this.#clear(); this.#chip?.remove(); this.#chip = null; this.#catch?.remove(); this.#catch = null; this.#lv = null;
   }
 
   /** The preview, handed to the view to keep on the page while it is written. */
@@ -396,6 +414,8 @@ class EditMode {
     }
     if (e.type !== 'keydown') return false;
     if (e.key === 'Escape' && this.#phase === 'dragging') { e.preventDefault(); this.#cancel(); return true; }
+    // where the change in hand lands: 1 only this one, 2 every copy, 3 the token (3 again reads the site's pages)
+    if (/^[123]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && this.#phase === 'chosen' && this.#mine()) { e.preventDefault(); this.#choose(LEVELS[Number(e.key) - 1]); return true; }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && this.#phase === 'chosen') { e.preventDefault(); this.#nudge(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey); return true; }
     return false;
   }
@@ -495,10 +515,13 @@ class EditMode {
   // Everything drawn for the part in hand, from where things are now: its outline, its copies', its padding sides, the
   // gaps it holds and the one after it, the grips on edges whose size is written
   #paint() {
-    this.#clear('.ed:not(.ed-chip):not(.ed-hover):not(.hov):not(.handle)');
-    const S = this.#sel; if (!S || !S.el.isConnected) return;
+    this.#clear('.ed:not(.ed-chip):not(.ed-hover):not(.hov):not(.handle):not(.ed-lv)');
+    const S = this.#sel; if (!S || !S.el.isConnected) { this.#paintLevel(); return; }
     const win = this.#win, el = S.el, b = this.#box(el), s = win.getComputedStyle(el);
-    for (const c of S.copies) if (c !== el) { const q = this.#box(c); this.#mk('ed-copy', { x: q.x - 2, y: q.y - 2, w: q.w + 4, h: q.h + 4 }); }
+    // what follows the part in hand: its copies, or, once a change is made, what the level it lands at changes (a
+    // level pointed at on the control is outlined dashed, before it is chosen)
+    const mine = this.#mine(), level = this.#peek ?? mine?.level, follow = mine ? this.#follows(mine, level) : S.copies;
+    for (const c of follow.slice(0, 200)) if (c !== el) { const q = this.#box(c); this.#mk(mine && (level === 'token' || this.#peek) ? `ed-follow${this.#peek ? ' peek' : ''}` : 'ed-copy', { x: q.x - 2, y: q.y - 2, w: q.w + 4, h: q.h + 4 }); }
     this.#mk('ed-sel', { x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 });
     const d = this.#drag, held = (kind) => d && d.kind === kind;
     const bw = SIDES.map((x) => px(s.getPropertyValue(`border-${x}-width`))), p = PAD.map((x) => px(s.getPropertyValue(x)));
@@ -525,6 +548,7 @@ class EditMode {
     for (const g of this.#gaps(el)) { const e = this.#mk(`ed-band gap ${g.axis}${g.axis === 'y' ? ' down' : ''}${g.w < 1 && g.h < 1 ? ' none' : ''}`, g.hit); e.dataset.handle = g.id; const i = this.#win.document.createElement('i'); e.append(i); if (held('gap') && d.id === g.id) e.dataset.held = ''; }
     for (const g of this.#grips(el, b)) { const e = this.#mk(`ed-grip ${g.axis}`, g.hit); e.dataset.handle = g.id; e.append(this.#win.document.createElement('i')); if (d?.id === g.id) e.dataset.held = ''; }
     if (d) this.#paintDrag();
+    this.#paintLevel();
   }
 
   // The spaces a gap handle stands for: between the part's own children, and between it and the part after it
@@ -644,19 +668,32 @@ class EditMode {
       // motion) the computed value is the new one at once, so it is never read after (found by a test)
       const base = this.#base.get(el) ?? this.#base.set(el, new Map()).get(el);
       for (const [p] of pairs) if (!base.has(p)) base.set(p, this.#win.getComputedStyle(el).getPropertyValue(p));
+      const i0 = this.#inline0.get(el) ?? this.#inline0.set(el, new Map()).get(el);
+      for (const [p] of pairs) if (!i0.has(p)) i0.set(p, el.style.getPropertyValue(p));
       for (const [p, v] of pairs) { el.style.setProperty(p, v); now.set(p, v); }
     }
   }
   // One change, kept by what it changes on which parts: a second drag of the same side updates it. `from` is what the
   // page drew before any change.
-  #record(set, group, els, pairs, said) {
-    const key = `${set}|${group}`, c = this.#changes.get(key) ?? { set, group, els, from: new Map(), to: new Map(), words: '' };
-    const s0 = this.#win.getComputedStyle(els[0]);
-    for (const [p, v] of pairs) { if (!c.from.has(p)) c.from.set(p, this.#orig(els[0], p) ?? this.#base.get(els[0])?.get(p) ?? s0.getPropertyValue(p)); c.to.set(p, v); }
-    c.words = said;
+  // `meta` (when the change is new): the part it is made on, what writes its value now, its name: what each level
+  // it can land at changes. → the change, or null when it is back where the page had it
+  #record(set, group, els, pairs, what, meta = null) {
+    const key = `${set}|${group}`;
+    let c = this.#changes.get(key);
+    if (!c) c = { key, set, group, els, from: new Map(), to: new Map(), what: '', words: '', shown: [], ...(this.#keptLevels.get(key) ?? this.#levelsOf(els, meta, key)), level: this.#levelFor.get(key) ?? 'every' };
+    // (what the page had is read on the part the change was made on: copies drawn in different variants differ)
+    const rep = c.one && els.includes(c.one) ? c.one : els[0], s0 = this.#win.getComputedStyle(rep);
+    for (const [p, v] of pairs) { if (!c.from.has(p)) c.from.set(p, this.#orig(rep, p) ?? this.#base.get(rep)?.get(p) ?? s0.getPropertyValue(p)); c.to.set(p, v); }
+    c.what = what; c.words = this.#wordsOf(c);
     // a change that is back where the page had it is no change
-    if ([...c.to].every(([p, v]) => px(v) === px(c.from.get(p)) && String(v).trim() === String(c.from.get(p)).trim() || px(v) === px(c.from.get(p)) && /px$/.test(v))) this.#changes.delete(key); else this.#changes.set(key, c);
+    const back = [...c.to].every(([p, v]) => px(v) === px(c.from.get(p)) && String(v).trim() === String(c.from.get(p)).trim() || px(v) === px(c.from.get(p)) && /px$/.test(v));
+    if (back) {
+      // (what each level changes is kept: the same drag may take the value away again)
+      const { part, one, name, every, token, oneOk, oneWhy, oneSame, site } = c; this.#keptLevels.set(key, { part, one, name, every, token, oneOk, oneWhy, oneSame, site });
+      this.#changes.delete(key); this.#unshow(c); if (this.#current === key) this.#current = null;
+    } else { this.#changes.set(key, c); this.#current = key; }
     this.#offerWrite();
+    return back ? null : c;
   }
   #orig(el, p) { for (const c of this.#changes.values()) if (c.els.includes(el) && c.from.has(p)) return c.from.get(p); return null; }
   #idOf(el) { if (!this.#setId.has(el)) this.#setId.set(el, ++this.#sets); return this.#setId.get(el); }
@@ -664,6 +701,198 @@ class EditMode {
     const n = this.#changes.size;
     this.#io.offer(n ? 'write' : null);
     this.#io.list([...this.#changes.values()].map((c) => c.words));
+  }
+
+
+  // ── where a change lands (level.js) ───────────────────────────────────────
+
+  // What a new change needs to know of the part it is made on, read before the preview changes it: the element that is
+  // this one, what writes the value now (its class, its token), and its name
+  #metaFor(el, prop, name, group, owner = el) {
+    const key = `${this.#idOf(owner)}|${group}`;
+    if (this.#changes.has(key)) return null;
+    return { one: el, w: el ? declared(this.#win, el, prop) : null, name, part: this.#sel?.el ?? el };
+  }
+  // The three places a change can land, each with what it changes: this one; every copy (or every part of its
+  // variant); the token its value comes from, with everything on the page that uses it
+  #levelsOf(els, meta, key) {
+    const win = this.#win, one = meta?.one ?? els[0], name = meta?.name ?? 'Part', w = meta?.w ?? null;
+    const variant = w?.cls ? variantOf(win, one, w.cls, name) : null;
+    const every = variant ? { els: variant.els, variant } : { els };
+    let token = tokenOf(win, w, this.#theme);
+    if (token.var) {
+      const u = tokenUsers(win, token.var, this.#root.host);
+      token = u.els.length ? { ...token, els: u.els, classes: u.classes, was: win.getComputedStyle(win.document.documentElement).getPropertyValue(token.var).trim(), wasPx: inPx(win, win.getComputedStyle(win.document.documentElement).getPropertyValue(token.var)) }
+        : { why: `your ${token.name} token is written into its classes as a number (@theme inline), so a change to it cannot be shown here` };
+    }
+    const same = every.els.length === 1 && every.els[0] === one;
+    return { part: meta?.part ?? one, one, name, every, token, level: this.#levelFor.get(key) ?? 'every', oneOk: same ? true : null, oneWhy: null, oneSame: same, site: null };
+  }
+  // the change the level control is for, when it was made on the part in hand
+  #mine() { const c = this.#current ? this.#changes.get(this.#current) : null; return c && this.#sel && c.part === this.#sel.el ? c : null; }
+  #follows(c, level) { return level === 'one' ? [c.one] : level === 'token' ? (c.token.els ?? []) : c.every.els; }
+  // the token's new value, and the line height a text size brings with it when the theme writes that as a length
+  #tokenPairs(c) {
+    const t = c.token, to = c.to, v = t.kind === 'text' ? to.get('font-size') : t.kind === 'weight' ? to.get('font-weight') : [...to.values()][0], out = [[t.var, v]];
+    const lh = t.kind === 'text' && to.has('line-height') ? this.#theme.leading.get(t.name) : null;
+    if (lh && /(px|rem)$/.test(lh.trim())) out.push([`${t.var}--line-height`, to.get('line-height')]);
+    return out;
+  }
+  #targets(c) {
+    if (c.level === 'token' && c.token.var) { const root = this.#win.document.documentElement; return this.#tokenPairs(c).map(([p, v]) => [root, p, v]); }
+    return (c.level === 'one' ? [c.one] : c.every.els).flatMap((el) => [...c.to].map(([p, v]) => [el, p, v]));
+  }
+  // The change shown at its level: what it set before and does not set now is put back, the rest set (a token on the
+  // page's root, so everything that uses it follows at once)
+  #show(c, ms = 0) {
+    const want = this.#targets(c), root = this.#win.document.documentElement;
+    for (const [el, p] of c.shown) if (!want.some(([e, q]) => e === el && q === p)) this.#unset(el, p);
+    const by = new Map(); for (const [el, p, v] of want) (by.get(el) ?? by.set(el, []).get(el)).push([p, v]);
+    for (const [el, pairs] of by) this.#set([el], pairs, el === root ? 0 : ms);
+    c.shown = want.map(([el, p]) => [el, p]);
+  }
+  #unshow(c) { for (const [el, p] of c.shown ?? []) this.#unset(el, p); c.shown = []; }
+  #unset(el, p) { const was = this.#inline0.get(el)?.get(p); if (was) el.style.setProperty(p, was); else el.style.removeProperty(p); this.#now.get(el)?.delete(p); }
+  #wordsOf(c) {
+    const n = c.every.els.length; let lname = c.name.toLowerCase();
+    lname = lname.replace(/, .*$/, '');
+    const where = c.level === 'one' ? `only this ${lname}` : c.level === 'token' ? `your ${c.token.name} token` : c.every.variant ? c.every.variant.words : n > 1 ? `all ${n} ${plural(c.name, n)}` : `the ${lname}`;
+    return `${c.what} · ${where}`;
+  }
+  // `file:line` of the line that draws an element, from its stamp
+  #lineAt(el) { const m = /([^/]+):(\d+):\d+#/.exec(el?.getAttribute?.(STAMP) ?? ''); return m ? ` · ${m[1]}:${m[2]}` : ''; }
+
+  #levelState(c) {
+    const n = c.every.els.length, v = c.every.variant;
+    return { level: c.level, options: [
+      { level: 'one', label: 'This one', refused: c.oneWhy, busy: c.oneOk == null && !c.oneWhy && this.#asks.can },
+      { level: 'every', label: v ? (v.prop ? `Every ${v.value ?? 'default'}` : `All ${n} like it`) : n > 1 ? `All ${n}` : 'Its line' },
+      { level: 'token', label: c.token.var ? `${c.token.name} token` : 'Token', refused: c.token.why ?? null },
+    ] };
+  }
+  // The control beside the part in hand, once a change is made on it: drawn once, moved with the part
+  #paintLevel() {
+    const c = this.#mine(), S = this.#sel;
+    if (!c || !S?.el.isConnected || !['chosen', 'dragging'].includes(this.#phase)) { this.#lv?.remove(); this.#lv = null; return; }
+    const state = this.#levelState(c), sig = JSON.stringify(state);
+    if (!this.#lv?.isConnected) { this.#lv = this.#win.document.createElement('div'); this.#lv.className = 'ed ed-lv'; this.#layer.append(this.#lv); }
+    const box = this.#lv;
+    if (box.dataset.sig !== sig) { levelControl(box, state, { pick: (l) => this.#choose(l), peek: (l) => this.#peekAt(l) }); box.dataset.sig = sig; }
+    // placed again only when the part has moved or the control has changed size; while a drag follows the hand, only
+    // when the part has grown under it
+    const b = this.#box(S.el), w = box.offsetWidth || 260, h = box.offsetHeight || 32, at = [b.x, b.y, b.w, b.h, w, h].map(Math.round).join();
+    if (box.dataset.at === at) return;
+    const x0 = parseFloat(box.style.left), y0 = parseFloat(box.style.top);
+    if (this.#phase === 'dragging' && box.dataset.at && !(x0 < b.x + b.w && x0 + w > b.x && y0 < b.y + b.h && y0 + h > b.y)) return;
+    box.dataset.at = at;
+    box.style.visibility = 'hidden';
+    const [x, y] = this.#spot(w, h, b);
+    box.style.left = `${r1(x)}px`; box.style.top = `${r1(y)}px`; box.style.visibility = '';
+  }
+  // Beside the part, never on it: above it, at its sides or below, slid along each, at the place that covers the
+  // fewest words (none, where there is room), the nearest of those. The words are looked for where they are drawn now
+  // (the page may have moved since it was read)
+  #spot(w, h, b) {
+    const win = this.#win, wide = win.document.documentElement.scrollWidth, top = win.scrollY + 2, G = 10;
+    const covers = (x, y) => { let n = 0; for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) if (this.#wordsAt(x + (w * i) / 6, y + (h * j) / 2)) n++; return n; };
+    const along = (from, to) => [0, 0.25, 0.5, 0.75, 1].map((k) => from + (to - from) * k);
+    const tries = [
+      ...along(b.x, b.x + b.w - w).concat(along(b.x - w, b.x + b.w)).map((x) => [x, b.y - h - G]),
+      ...along(b.y, b.y + b.h - h).flatMap((y) => [[b.x - w - G, y], [b.x + b.w + G, y]]),
+      ...along(b.x, b.x + b.w - w).concat(along(b.x - w, b.x + b.w)).map((x) => [x, b.y + b.h + G]),
+    ].map(([x, y]) => [Math.max(4, Math.min(x, wide - w - 4)), y])
+      // never over the part itself, nor off the top of the page
+      .filter(([x, y]) => y >= top && !(x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y));
+    let best = null, least = Infinity, near = Infinity;
+    for (const [x, y] of tries) {
+      const n = covers(x, y); if (n > least) continue;
+      const d = Math.hypot(Math.max(b.x - (x + w), x - (b.x + b.w), 0), Math.max(b.y - (y + h), y - (b.y + b.h), 0)) + Math.abs(x - b.x) * 0.05;
+      if (n < least || d < near) { least = n; near = d; best = [x, y]; }
+    }
+    return best ?? [Math.max(4, b.x), b.y + b.h + G];
+  }
+  // whether a point of the page (page coordinates) is on words the page draws
+  #wordsAt(x, y) {
+    const win = this.#win, cx = x - win.scrollX, cy = y - win.scrollY, host = this.#root.host;
+    if (cx < 0 || cy < 0 || cx >= win.innerWidth || cy >= win.innerHeight) return false;
+    for (const e of win.document.elementsFromPoint(cx, cy)) {
+      if (e === host || host?.contains(e)) continue;
+      for (const n of e.childNodes) {
+        if (n.nodeType !== 3 || !n.nodeValue.trim()) continue;
+        const r = win.document.createRange(); r.selectNodeContents(n);
+        for (const q of r.getClientRects()) if (cx >= q.left - 3 && cx <= q.right + 3 && cy >= q.top - 3 && cy <= q.bottom + 3) return true;
+      }
+    }
+    return false;
+  }
+
+  // 1 2 3, or a press on the control: the change lands there, and the page shows what follows
+  #choose(level) {
+    const c = this.#mine(); if (!c) return;
+    if ((level === 'token' && c.token.why) || (level === 'one' && c.oneWhy)) { this.#sayLevel(c, level); return; }
+    if (level === 'token' && c.level === 'token') { this.#lookSite(c); return; }
+    if (level !== c.level) { c.level = level; this.#levelFor.set(c.key, level); c.words = this.#wordsOf(c); this.#show(c, this.#io.calm ? 0 : BEAT.move); this.#offerWrite(); }
+    this.#peek = null; this.#paint(); this.#sayLevel(c);
+    if (level === 'one') this.#checkOne();
+    // the outlines follow the parts as they move on the spring
+    if (!this.#io.calm) { const until = performance.now() + BEAT.move + 60; this.#scope.frames((t) => { this.#paint(); return t < until; }); }
+  }
+  // a level pointed at on the control: what it would change, outlined dashed, and said, before the press
+  #peekAt(level) {
+    const c = this.#mine(); if (!c || this.#phase !== 'chosen') return;
+    this.#peek = level && level !== c.level ? level : null;
+    this.#paint(); this.#sayLevel(c, level ?? c.level);
+  }
+  // What a level changes, in plain words, in the bar
+  #sayLevel(c, level = c.level) {
+    const lname = c.name.toLowerCase().replace(/, .*$/, ''), n = c.every.els.length, v = c.every.variant;
+    // this one alone: the copies it leaves, and whether they keep one value
+    const left = c.els.filter((e) => e !== c.one), p0 = [...c.to.keys()][0], kept = new Set(left.map((e) => r1(px(this.#base.get(e)?.get(p0) ?? this.#win.getComputedStyle(e).getPropertyValue(p0)))));
+    // (the bar shows its first part whole and drops the rest when it is short of room: what the level changes comes
+    // first)
+    if (level === 'one') {
+      if (c.oneWhy) return this.#io.say(`Can't change this one alone: ${c.oneWhy}`, 'butter');
+      if (c.oneSame) return this.#io.say(`Only this ${lname} changes · its line draws nothing else${this.#lineAt(c.one)}`, 'sky');
+      return this.#io.say(c.oneOk ? `Only this ${lname} changes · the other ${left.length} keep ${kept.size === 1 ? `${[...kept][0]}px` : 'theirs'}` : `Only this ${lname} changes · finding where your code draws it…`, 'sky');
+    }
+    if (level === 'every') return this.#io.say(v ? `${v.prop ? `Every ${v.value ?? 'default'} ${lname}` : `All ${n} ${plural(c.name, n)} drawn like it`} changes, ${n} here · from ${v.prop ? `its ${v.prop}` : v.kind}${this.#lineAt(c.one)}` : `${n > 1 ? `All ${n} ${plural(c.name, n)} change` : `The ${lname} changes`}${this.#lineAt(c.one)}`, 'sky');
+    if (c.token.why) return this.#io.say(`No token to change: ${c.token.why}`, 'butter');
+    const k = c.token.els.length, site = c.site, used = site?.pages?.filter((p) => p.uses) ?? [];
+    const head = `Your ${c.token.name} token: ${k} ${k === 1 ? 'place' : 'places'} here${site?.pages ? `, ${used.length} of ${site.pages.length} pages` : ''} ${k === 1 && !site?.pages ? 'follows' : 'follow'}`;
+    const more = site?.pages ? (used.length ? ` · ${used.map((p) => p.path).slice(0, 4).join(', ')}` : '') : site?.reading ? ' · reading your other pages…' : site?.error ? ` · your pages could not be read: ${site.error}` : this.#asks.can ? ' · 3 again: your other pages' : '';
+    return this.#io.say(`${head} · ${c.token.wasPx == null ? c.token.was : r1(c.token.wasPx)} → ${r1(px(this.#tokenPairs(c)[0][1]))}${c.token.kind === 'weight' ? '' : 'px'}${more}`, 'sky');
+  }
+
+  // Whether this one has a place of its own in the code, asked of the command once the hand has let go
+  #checkOne() {
+    const c = this.#mine(); if (!c || c.oneOk != null || c.oneWhy || !this.#asks.can || this.#asks.busy === 'looking') return;
+    const a = this.#askFor([{ ...c, level: 'one' }]);
+    if (!a.els.length) { c.oneOk = false; c.oneWhy = (a.skipped[0]?.reason ?? 'the page cannot say where it is written'); this.#paintLevel(); return; }
+    this.#asks.check(c.key, a);
+    this.#paintLevel();
+  }
+  #lookSite(c) {
+    if (!this.#asks.can) { this.#io.say('Reading your other pages needs the window plumber shape --live opens', 'butter'); return; }
+    if (this.#asks.busy === 'looking') { this.#io.say(`Your ${c.token.name} token · still reading your other pages…`, 'sky'); return; }
+    const win = this.#win;
+    c.site = { reading: true };
+    this.#asks.look(c.key, { address: win.location.href, var: c.token.var, name: c.token.name, classes: c.token.classes, width: win.innerWidth });
+    this.#io.say(`Your ${c.token.name} token: reading your other pages · it takes a while · keep going`, 'sky');
+    this.#paintLevel();
+  }
+  // what the command said, kept on the change it was about
+  #answered(kind, key, v) {
+    const c = this.#changes.get(key); if (!c) return;
+    if (kind === 'check') {
+      c.oneOk = v.ok; c.oneWhy = v.ok ? null : v.why;
+      // chosen before the answer came: it goes back to every copy, and the bar says why
+      if (!v.ok && c.level === 'one') { c.level = 'every'; this.#levelFor.set(key, 'every'); c.words = this.#wordsOf(c); this.#show(c, this.#io.calm ? 0 : BEAT.move); this.#offerWrite(); this.#paint(); this.#io.say(`Can't change this one alone: ${v.why}`, 'butter'); return; }
+      if (this.#mine() === c && c.level === 'one') this.#sayLevel(c);
+    } else if (kind === 'look') {
+      c.site = v.error ? { error: v.error } : v;
+      if (this.#mine() === c) this.#sayLevel(c, 'token');
+    }
+    this.#paintLevel();
   }
 
   // ── a drag ────────────────────────────────────────────────────────────────
@@ -678,7 +907,7 @@ class EditMode {
       const sides = e.metaKey || e.ctrlKey ? [side, ...[0, 1, 2, 3].filter((x) => x !== side)] : e.shiftKey ? [side, opp] : [side];
       const now = px(s.getPropertyValue(PAD[side]));
       const lines = side === 3 ? this.#lines('start', b).map((l) => ({ ...l, v: r1(l.x - b.x - px(s.borderLeftWidth)) })) : side === 1 ? this.#lines('end', b).map((l) => ({ ...l, v: r1(b.x + b.w - px(s.borderRightWidth) - l.x) })) : [];
-      d = { kind: 'pad', id, side, axis, sign: side === 0 || side === 3 ? 1 : -1, props: sides.map((x) => PAD[x]), els: S.copies, set: this.#idOf(el), group: 'padding', now, cands: this.#spaceSteps(now), lines: lines.filter((l) => l.v >= 0 && l.v <= Math.max(160, now * 2)), max: Math.max(160, now * 2) };
+      d = { kind: 'pad', id, side, axis, sign: side === 0 || side === 3 ? 1 : -1, props: sides.map((x) => PAD[x]), els: S.copies, set: this.#idOf(el), group: 'padding', now, cands: this.#spaceSteps(now), lines: lines.filter((l) => l.v >= 0 && l.v <= Math.max(160, now * 2)), max: Math.max(160, now * 2), meta: this.#metaFor(el, PAD[side], S.name, 'padding') };
     } else if (id.startsWith('gap-')) {
       const g = this.#gaps(el).find((x) => x.id === id); if (!g) return;
       const self = g.prop.endsWith('@self'), prop = g.prop.replace('@self', ''), owner = self ? el : g.owner;
@@ -688,18 +917,21 @@ class EditMode {
       const props = both ? ['row-gap', 'column-gap'] : [prop];
       // whose gap it is: the part's own (its copies' too), or its container's (one, or each copy's container)
       const owners = g.owner === el || self ? S.copies : prop.startsWith('margin') ? S.copies.map((c) => c.nextElementSibling).filter(Boolean) : [...new Set(S.copies.map((c) => c.parentElement))];
-      d = { kind: 'gap', id, axis: g.axis, sign: 1, props, els: owners, set: this.#idOf(owners[0]), group: GROUP(prop), now, cands: this.#spaceSteps(now), lines: [], max: Math.max(160, now * 2), prop };
+      // the part this one is: the element whose gap (or margin) it is, for the part in hand
+      const mineOwner = self ? el : prop.startsWith('margin') ? el.nextElementSibling ?? owners[0] : g.owner;
+      d = { kind: 'gap', id, axis: g.axis, sign: 1, props, els: owners, set: this.#idOf(owners[0]), group: GROUP(prop), now, cands: this.#spaceSteps(now), lines: [], max: Math.max(160, now * 2), prop, meta: this.#metaFor(mineOwner, prop, mineOwner === el ? S.name : nameOf(win, mineOwner, this.#roleOf), GROUP(prop), owners[0]) };
     } else if (id.startsWith('size-')) {
       const prop = id.slice(5), axis = prop === 'width' ? 'x' : 'y', now = prop === 'width' ? b.w : b.h, u = this.#theme.unit || 4, cands = [];
       for (let v = u; v <= Math.max(now * 2, 480); v += u) cands.push({ v, unit: true });
       cands.push({ v: r1(now), written: true });
       const lines = axis === 'x' ? [...this.#lines('end', b), ...this.#lines('start', b)].map((l) => ({ ...l, v: r1(l.x - b.x) })).filter((l) => l.v > 16) : [];
-      d = { kind: 'size', id, axis, sign: 1, props: [prop], els: S.copies, set: this.#idOf(el), group: prop, now, cands, lines, max: Math.max(now * 2, 480) };
+      d = { kind: 'size', id, axis, sign: 1, props: [prop], els: S.copies, set: this.#idOf(el), group: prop, now, cands, lines, max: Math.max(now * 2, 480), meta: this.#metaFor(el, prop, S.name, prop) };
     }
     if (!d || !this.#send('grab')) return;
     this.#fresh();
     this.#tip(null);
-    Object.assign(d, { x0: e.clientX, y0: e.clientY, value: d.now, start: new Map(d.els.map((x) => [x, new Map(d.props.map((p) => [p, x.style.getPropertyValue(p)]))])), began: this.#changes.get(`${d.set}|${d.group}`) ? new Map(this.#changes.get(`${d.set}|${d.group}`).to) : null });
+    const had = this.#changes.get(`${d.set}|${d.group}`) ?? null;
+    Object.assign(d, { x0: e.clientX, y0: e.clientY, value: d.now, change: had, began: had ? new Map(had.to) : null, what: had?.what ?? '' });
     this.#drag = d;
     // the whole window takes the pointer while the handle is held: the drag goes on wherever the hand goes
     const c = this.#catch = this.#win.document.createElement('div'); c.className = 'ed-catch'; c.style.cursor = d.axis === 'x' ? 'ew-resize' : 'ns-resize';
@@ -741,9 +973,8 @@ class EditMode {
     d.value = got.v; d.off = !!got.off; d.line = got.line ? { x: got.line.x, from: got.line.from, to: got.line.to } : null; d.step = got.step ?? null;
     d.said = this.#valueWords(d, got);
     if (changed) {
-      const v = `${r1(got.v)}px`;
-      this.#set(d.els, d.props.map((p) => [p, v]), Math.min(BEAT.out, 220));
-      this.#record(d.set, d.group, d.els, d.props.map((p) => [p, v]), this.#changeWords(d, got.v));
+      const v = `${r1(got.v)}px`, c = this.#record(d.set, d.group, d.els, d.props.map((p) => [p, v]), this.#changeWords(d, got.v), d.meta);
+      if (c) this.#show(c, Math.min(BEAT.out, 220));
     }
     this.#chipAt(at, `${r1(got.v)}`, 'px', d.said, d.off, changed ? dir : 0);
     this.#sayDrag(d);
@@ -757,6 +988,7 @@ class EditMode {
     this.#fadeChip();
     this.#enter();
     this.#sayChosen(d.said ? `${this.#propWords(d)} ${r1(d.value)} · ${d.said}` : null, d.off ? 'coral' : 'sky');
+    this.#checkOne();
   }
 
   // Esc while a handle is held: the values go back to where the drag began
@@ -764,9 +996,9 @@ class EditMode {
     const d = this.#drag; if (!d || !this.#send('cancel')) return;
     this.#fresh();
     this.#drag = null;
-    for (const [el, props] of d.start) for (const [p, v] of props) { if (v) el.style.setProperty(p, v); else el.style.removeProperty(p); const now = this.#now.get(el); if (now) { if (v) now.set(p, v); else now.delete(p); } }
-    const key = `${d.set}|${d.group}`;
-    if (d.began) { const c = this.#changes.get(key); if (c) c.to = d.began; } else this.#changes.delete(key);
+    const key = `${d.set}|${d.group}`, c = this.#changes.get(key) ?? d.change;
+    if (d.began && c) { c.to = new Map(d.began); c.what = d.what; c.words = this.#wordsOf(c); this.#changes.set(key, c); this.#current = key; this.#show(c, 0); }
+    else if (c) { this.#unshow(c); this.#changes.delete(key); if (this.#current === key) this.#current = null; }
     this.#offerWrite();
     this.#fadeChip();
     this.#enter();
@@ -795,8 +1027,7 @@ class EditMode {
     const S = this.#sel, from = r1(px(this.#orig(d.els[0], d.props[0]) ?? d.now)), k = S.copies.length;
     // the space after a part, held by a margin: said by the part it follows, not the one that carries the margin
     if (d.kind === 'gap' && d.prop?.startsWith('margin')) return `space under ${k > 1 ? `${k} ${plural(S.name, k)}` : `"${cut(words(S.el), 20) || S.name.toLowerCase()}"`} ${from} → ${r1(v)}`;
-    const n = d.els.length, name = d.kind === 'gap' && d.els[0] !== S.el ? nameOf(this.#win, d.els[0], this.#roleOf) : S.name;
-    return `${this.#propWords(d).toLowerCase().replace(',', '')} ${from} → ${r1(v)} · ${n > 1 ? `${n} ` : 'the '}${plural(name, n)}`;
+    return `${this.#propWords(d).toLowerCase().replace(',', '')} ${from} → ${r1(v)}`;
   }
 
   // ── type: ↑ ↓ its size through the page's levels, ⇧ ↑ ↓ its weight ──────
@@ -811,8 +1042,8 @@ class EditMode {
     if (weight) {
       const now = Number(s.fontWeight) || 400, list = this.#weightSteps(now), at = list.indexOf(now), next = list[Math.max(0, Math.min(list.length - 1, at + dir))];
       if (next !== now) {
-        this.#set(S.copies, [['font-weight', String(next)]], this.#io.calm ? 0 : BEAT.move);
-        this.#record(this.#idOf(el), 'font-weight', S.copies, [['font-weight', String(next)]], `font weight ${this.#origWeight(el, now)} → ${next} · ${S.copies.length > 1 ? `${S.copies.length} ` : 'the '}${plural(S.name, S.copies.length)}`);
+        const c = this.#record(this.#idOf(el), 'font-weight', S.copies, [['font-weight', String(next)]], `font weight ${this.#origWeight(el, now)} → ${next}`, this.#metaFor(el, 'font-weight', S.name, 'font-weight'));
+        if (c) this.#show(c, this.#io.calm ? 0 : BEAT.move);
       }
       const t = this.#theme.weight.find((x) => x.v === next);
       this.#io.say(`${S.name} · weight ${next}${t ? `, your ${t.name}` : WEIGHT_NAMES[next] ? `, ${WEIGHT_NAMES[next]}` : ''} · ${list.indexOf(next) + 1} of the ${list.length} weights this page uses${next === now ? ` · the ${dir > 0 ? 'heaviest' : 'lightest'}` : ''}`, 'sky');
@@ -821,8 +1052,8 @@ class EditMode {
       if (Math.abs(next.v - now) > 0.25) {
         const pairs = [['font-size', `${r1(next.v)}px`]], lead = this.#leading(el, next);
         if (lead) pairs.push(['line-height', lead]);
-        this.#set(S.copies, pairs, this.#io.calm ? 0 : BEAT.move);
-        this.#record(this.#idOf(el), 'font-size', S.copies, pairs, `font size ${r1(px(this.#orig(el, 'font-size') ?? now))} → ${r1(next.v)} · ${S.copies.length > 1 ? `${S.copies.length} ` : 'the '}${plural(S.name, S.copies.length)}`);
+        const c = this.#record(this.#idOf(el), 'font-size', S.copies, pairs, `font size ${r1(px(this.#orig(el, 'font-size') ?? now))} → ${r1(next.v)}`, this.#metaFor(el, 'font-size', S.name, 'font-size'));
+        if (c) this.#show(c, this.#io.calm ? 0 : BEAT.move);
       }
       const role = next.role ?? null, lvl = list.filter((c) => !c.written || c.token || c.role);
       const k = lvl.indexOf(next);
@@ -831,6 +1062,7 @@ class EditMode {
     this.#enter();
     // the outline follows the words as they grow or shrink on the spring
     if (!this.#io.calm) { const until = performance.now() + BEAT.move + 60; this.#scope.frames((t) => { this.#paint(); return t < until; }); }
+    this.#checkOne();
   }
   #origWeight(el, now) { return this.#orig(el, 'font-weight') ?? now; }
 
@@ -862,7 +1094,8 @@ class EditMode {
     const n = S.copies.length, text = ownText(S.el) || this.#roleOf.has(S.el), size = r1(px(this.#win.getComputedStyle(S.el).fontSize));
     const what = `${S.name}${text ? ` · ${size}px` : ''}${n > 1 ? `, ${n} alike` : ''}`;
     const how = text ? '↑ ↓ font size · ⇧ ↑ ↓ font weight' : 'drag a side or a gap · ⇧ both sides · Alt off your steps';
-    this.#io.say(lead ? `${lead} · ${what}` : `${what} · ${how} · Alt the part round it`, hue);
+    const lv = this.#mine() ? ' · 1 2 3 where it lands' : '';
+    this.#io.say(lead ? `${lead} · ${what}${lv}` : `${what} · ${how}${lv} · Alt the part round it`, hue);
   }
   #sayDrag(d) {
     this.#io.say(d.off ? `${this.#propWords(d)} ${r1(d.value)}px · off your system, while Alt is held` : `${this.#propWords(d)} ${r1(d.value)}px · ${d.said || 'one of your steps'}${d.els.length > 1 ? ` · on all ${d.els.length}` : ''}`, d.off ? 'coral' : 'sky');
@@ -901,10 +1134,14 @@ class EditMode {
 
   // Pointing at a handle: it lights up, and the bar's line says what it is and its value now, before the press. The
   // words go in the bar, not in a pill on the page: a pill beside a side would sit on the words of the part next to it.
+  #tipped = null;
   #tip(h) {
     if (this.#drag || this.#phase !== 'chosen') return;
     const S = this.#sel; if (!S) return;
-    if (!h) { this.#sayChosen(); return; }
+    if (!h) { if (this.#tipped) { this.#tipped = null; this.#sayChosen(); } return; }
+    // (the handles are drawn again as the part moves: one drawn again under a pointer that has not moved is not news)
+    if (this.#tipped === h.dataset.handle) return;
+    this.#tipped = h.dataset.handle;
     const id = h.dataset.handle, s = this.#win.getComputedStyle(S.el), n = S.copies.length;
     let text = '';
     if (id.startsWith('pad-')) { const side = Number(id.slice(4)); text = `Padding, ${SIDES[side]} · ${r1(px(s.getPropertyValue(PAD[side])))}px · drag it · ⇧ both sides · ⌘ all four`; }
@@ -943,8 +1180,10 @@ class EditMode {
 
   // ── the write ────────────────────────────────────────────────────────────
 
-  /** The changes as class changes on the lines that draw them, read with the page as it was. */
-  ask() {
+  /** The changes as class changes on the lines that draw them, read with the page as it was: each at its level (this
+   *  one, every copy, or the token with its new value). */
+  ask() { return this.#askFor([...this.#changes.values()]); }
+  #askFor(list) {
     const win = this.#win, theme = this.#theme, spell = this.#spell;
     putBack(this.#snap);
     const out = { changes: [], els: [], skipped: [], drawn: [] };
@@ -952,9 +1191,11 @@ class EditMode {
       out.drawn = drawnRecords(win);
       const stamped = [...win.document.querySelectorAll(`[${STAMP}]`)].filter((e) => e.getClientRects().length > 0), index = new Map(stamped.map((e, k) => [e, k]));
       const byEl = new Map();
-      [...this.#changes.values()].forEach((c, k) => {
-        out.changes.push({ words: c.words });
-        for (const el of c.els) {
+      list.forEach((c, k) => {
+        const part = { one: c.name.toLowerCase(), many: plural(c.name, 2) };
+        if (c.level === 'token') { out.changes.push({ words: c.words, level: 'token', part, ...(c.token.var ? { token: { name: c.token.name, var: c.token.var, from: c.token.was, to: this.#tokenPairs(c)[0][1], also: this.#tokenPairs(c).slice(1).map(([v, to]) => ({ var: v, to })) } } : {}) }); return; }
+        out.changes.push({ words: c.words, level: c.level, part });
+        for (const el of c.level === 'one' ? [c.one] : c.every.els) {
           const at = el.getAttribute(STAMP), text = cut(words(el), 30);
           if (!at || !index.has(el)) { out.skipped.push({ piece: `<${el.localName}> "${text}"`, reason: 'it carries no stamp, so the line of code that draws it is not known' }); continue; }
           const ops = this.#opsFor(el, c, spell, theme);

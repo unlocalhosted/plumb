@@ -1478,7 +1478,10 @@ class ShapeView {
     }
     if (!this.#send('wrote')) return;
     this.#fresh();
-    this.#wrote = { ...got, edit: true, checks };
+    // a token's write with the site read for it: where the before and after of its pages is being made (a line of the
+    // writer's answer, not something left unwritten)
+    const proof = (got.skipped ?? []).map(String).find((x) => x.startsWith('proof: '))?.slice(7) ?? null;
+    this.#wrote = { ...got, skipped: (got.skipped ?? []).filter((x) => !String(x).startsWith('proof: ')), edit: true, checks, proof };
     this.#layer.setAttribute('data-mode', 'written');
     this.#sayWritten(null);
     this.#arm();
@@ -1508,6 +1511,7 @@ class ShapeView {
       this.#say(`Written · ${w.edits} ${w.edits === 1 ? 'edit' : 'edits'} in ${w.files} ${w.files === 1 ? 'file' : 'files'}${w.skipped?.length ? ` · ${w.skipped.length} not written` : ''}`, 'mint');
       // only what was written is held to the preview: a change that was not written draws as before
       this.#note(!w.skipped?.length && all ? (same === all ? 'Your code now draws what you previewed · U takes it back' : `${all - same} of ${all} values draw differently from the preview: ${off.join('; ')} · U takes it back`) : 'What was written is outlined · U takes it back');
+      if (w.proof) this.#note(`Your other pages, before and after, in a moment: ${w.proof}`);
     }
     this.#arm();
   }
@@ -1517,12 +1521,16 @@ class ShapeView {
   resume(wrote) {
     if (!wrote?.id || !this.#send('resume')) return;
     this.#fresh();
+    // (an edit's token proof comes back as a line of the answer: where it is, not something left unwritten)
+    const proof = (wrote.skipped ?? []).map(String).find((x) => x.startsWith('proof: '))?.slice(7) ?? null;
+    wrote = { ...wrote, skipped: (wrote.skipped ?? []).filter((x) => !String(x).startsWith('proof: ')) };
     this.#wrote = { ...wrote };
     this.#layer.setAttribute('data-mode', 'written');
     this.#sayWritten(null);
     for (const e of [...this.#one.open.querySelectorAll('.note')].filter((x) => /^Waiting for your dev server/.test(x.textContent))) e.remove();
     this.#say(`Written · ${wrote.edits} ${wrote.edits === 1 ? 'edit' : 'edits'} in ${wrote.files} ${wrote.files === 1 ? 'file' : 'files'}${wrote.skipped?.length ? ` · ${wrote.skipped.length} not written` : ''}`, 'mint');
     this.#note('Your dev server reloaded the page with it · U takes it back');
+    if (proof) this.#note(`Your other pages, before and after, in a moment: ${proof}`);
     this.#arm();
   }
 
