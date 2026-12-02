@@ -10240,6 +10240,24 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   was read from sm's own code.
 - **Media hooks:** sm's header in light and dark (sm `docs/readme/head-*.png`); the docs' State section.
 
+### 235. After an edit and its undo, Blueprint showed nothing (2026-12-02)
+
+- **The itch:** the 0.9.0 release run had one red test that was not the machine or old wording: with Blueprint open,
+  edit a file, put it back, open Blueprint again, and it showed no problems at all where it had shown 150.
+- **How we found it:** it failed every time here, so I bisected it in a throwaway clone: the 2026-12-01 commit that
+  grows a page-first working set from what the page uses (802d5f81). Switching parts off one at a time: no page
+  focus, pass; focus without growing the set, pass; no cache of one-file judgements, pass; no background build, pass.
+  A trace of the cache showed the cause.
+- **The system behind it:** after an edit the server rebuilds its whole-app report in the background, a slice at a
+  time, pausing whenever the page asks something. A page question in one of those pauses judged its files against
+  shared data the build had half changed: 3 findings instead of 13, kept in the cache and served from then on.
+  Growing the working set made the build run right after the page's own reads, so the two met nearly every time.
+- **The fix and the proof:** a page question that arrives while this version's build is running now waits for it
+  and reads its report. The test went from failing every run to passing 4 of 4 here and on vm-agent, with the
+  session tests beside it (reading cache, focus, serve, bursts, crashes) green. The cost: on a big app, the first
+  question after an edit waits for that edit's build instead of getting a wrong answer at once.
+- **Media hooks:** none; the before/after is Blueprint's count after an undo, 0 then 150.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12458,6 +12476,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- After you edit a file and undo it with Blueprint open, Blueprint shows the page's problems again instead of none.
+  [Entry 235](#235-after-an-edit-and-its-undo-blueprint-showed-nothing-2026-12-02)
 - An app styled with CSS-in-JS gets fixes it can take: plumber writes a class fix as the CSS it stands for into the
   element's styled block. Twenty's people page: 12 of 13 offered fixes written, where none could be before.
   [Entry 226](#226-fixes-written-as-css-into-a-styled-block-2026-12-02)
