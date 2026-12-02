@@ -79,6 +79,7 @@ import { tell } from './busy.js';
 import { together } from './mend.js';
 import { roleName, plural } from './names.js';
 import { balance } from './balance.js';
+import { hierarchyLine } from './hierarchy.js';
 
 // A role said as a designer says it (names.js `roleName`): "labels", not "text smaller than body"
 const calledBy = new WeakMap();
@@ -101,7 +102,7 @@ const hull = (bs) => { const x = Math.min(...bs.map((b) => b.x)), y = Math.min(.
 const same = (a, b) => { const s = Math.min(area(a), area(b)), l = Math.max(area(a), area(b)); return overlap(a, b) >= 0.8 * s && l <= 4 * s; };
 
 // The parts of the description an exception belongs to. Readings of one part may be one fact seen twice.
-const PART = { edge: 'place', space: 'place', copy: 'place', shape: 'drawing', type: 'drawing', style: 'drawing', deed: 'deed', group: 'grouping', heading: 'grouping' };
+const PART = { edge: 'place', space: 'place', copy: 'place', shape: 'drawing', type: 'drawing', style: 'drawing', deed: 'deed', group: 'grouping', heading: 'grouping', rank: 'drawing' };
 
 // where a piece of text is, from its words: the drawn block whose words are these, or begin with them
 function finder(d) {
@@ -181,6 +182,11 @@ export function cues(d) {
   // drift, priced and said with the rest of its family (`drift`, below). A group the eye makes that the code does not
   // never stands alone: it says the two pictures disagree, not that either is a slip. A cue that does not stand can still
   // add to a finding on its element, and is otherwise left out of what mending saves.
+  // words drawn louder than a part that ranks above them, in every copy that does it (hierarchy.js): what mending saves
+  // is one decision a copy where the page's other pairs say which way round is meant; its evidence is the page's own
+  // odds that its pairs are drawn the right way round
+  const H = d.hierarchy;
+  for (const x of H?.misses ?? []) out.push({ kind: 'rank', what: x.lowText ?? x.low, at: x.at, adds: round(x.wrongIn * (1 + whole(1))), evidence: H.odds ?? 0, says: hierarchyLine(x), fix: `draw the ${x.low.toLowerCase()} quieter than the ${x.high.toLowerCase()}` });
   for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind !== 'group' && c.kind !== 'style'; c.prior = d.prior?.[c.kind]?.bits ?? 0; }
   return out;
 }
