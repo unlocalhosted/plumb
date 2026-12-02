@@ -86,6 +86,17 @@ export async function lend(page) {
 // length. Four seconds for all of them; one that has not answered by then is read as it is (its box). Silent.
 export async function firstFrames(page) {
   await page.evaluate(async () => {
+    // A video a page loads only when it comes near the window keeps its address in a data attribute until then (on
+    // itself or on its sources): the address is put where the browser reads it, muted first
+    const LAZY = ['data-src', 'data-lazy-src', 'data-media-src', 'data-video-src', 'data-original', 'data-srcset', 'data-lazy-srcset'];
+    const kept = (e) => LAZY.map((a) => e.getAttribute(a)).find((a) => a && a.trim())?.trim().split(/[\s,]+/)[0];
+    for (const v of document.querySelectorAll('video')) {
+      if (v.poster || v.getAttribute('src') || v.querySelector('source[src]')) continue;
+      const own = kept(v), sources = [...v.querySelectorAll('source')].filter((s) => kept(s));
+      if (!own && !sources.length) continue;
+      v.muted = true;
+      if (own) v.src = own; else { for (const s of sources) s.src = kept(s); v.load(); }
+    }
     const bare = [...document.querySelectorAll('video')].filter((v) => !v.poster && v.readyState < 2 && (v.currentSrc || v.src || v.querySelector('source[src]')));
     if (!bare.length) return;
     const first = (v) => new Promise((done) => {
