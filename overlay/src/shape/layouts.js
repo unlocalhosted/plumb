@@ -110,7 +110,9 @@ export function componentAt(win, target) {
     root = chain[top]; copies = copiesOf(win, root, cache);
   } else {
     // drawn once: the nearest element of two or more parts that is drawn as a box, or holds two blocks side by side
-    root = chain.find((e) => fits(e) && kids(win, e).length >= 2 && parts(e) >= 2 && e.getBoundingClientRect().width < win.innerWidth * 0.9) ?? null;
+    // (a box drawn round it first: a hero's panel, a card; else the nearest element holding two blocks)
+    const can = (e) => fits(e) && kids(win, e).length >= 2 && parts(e) >= 2 && e.getBoundingClientRect().width < win.innerWidth * 0.9;
+    root = chain.find((e) => can(e) && drawnBox(win, e)) ?? chain.find(can) ?? null;
     if (!root) return null;
     copies = [root];
   }
@@ -167,14 +169,17 @@ const setAll = (sets) => { for (const [el, p, v] of sets) el.style.setProperty(p
 function gapsNow(win, comp) {
   const box = comp.box, s = win.getComputedStyle(box), flow = /flex|grid/.test(s.display);
   const own = comp.axis === 'y' ? px(s.rowGap) : px(s.columnGap);
-  return { own: flow ? own : 0, flow, margins: kids(win, box).map((c) => px(win.getComputedStyle(c).marginTop)), pad: px(s.paddingTop) };
+  return { own: flow ? own : 0, flow, display: s.display, margins: kids(win, box).map((c) => px(win.getComputedStyle(c).marginTop)), pad: px(s.paddingTop) };
 }
 
 function plans(win, comp, sys) {
   const out = [], slots = comp.slots, n = slots.length, media = slots.findIndex((x) => x.kind === 'media'), title = slots.findIndex((x) => x.kind === 'title');
   const g = gapsNow(win, comp), rb = comp.root.getBoundingClientRect();
-  // the space between parts today: a flex or grid gap, else the space the margins make
-  const inner = g.own || nearest(sys.steps, Math.max(4, ...g.margins.slice(1)));
+  // the space between parts today: a flex or grid gap, else the space the margins make. Parts of a row stacked one
+  // under another are held apart by more than the largest space inside any of them, by the ratio past which the eye
+  // reads two groups (seen.js), on the page's own step
+  const within = Math.max(0, ...slots.map((x) => innerGap(win, x.el)));
+  const inner = comp.axis === 'x' ? sys.steps.find((v) => v >= within * RATIO && v >= (g.own || 0)) ?? nearest(sys.steps, within * RATIO) : g.own || nearest(sys.steps, Math.max(4, ...g.margins.slice(1)));
   const C = comp.container, cs = C && win.getComputedStyle(C), cols = C ? new Set(comp.copies.map((c) => Math.round(c.root.getBoundingClientRect().left))).size : 1;
   const colGap = C ? (/grid|flex/.test(cs.display) ? px(cs.columnGap) || px(cs.rowGap) : 0) : 0, wideC = C ? C.getBoundingClientRect().width - px(cs.paddingLeft) - px(cs.paddingRight) : rb.width;
   const between = C ? (colGap || nearest(sys.steps, 24)) : 0;
@@ -183,25 +188,39 @@ function plans(win, comp, sys) {
   const add = (p) => out.push(p);
   const orders = [slots.map((_, i) => i)];
   // the loudest text first (a figure over its label), when it is not first already and the component has no picture
-  if (title > 0 && media < 0) orders.push([title, ...slots.map((_, i) => i).filter((i) => i !== title)]);
+  if (title > 0 && media < 0 && !slots.slice(0, title).every((x) => x.kind === 'mark')) orders.push([title, ...slots.map((_, i) => i).filter((i) => i !== title)]);
   // a picture after its words (a title over its picture), for a card whose picture leads
   if (media === 0 && n >= 2) orders.push([...slots.map((_, i) => i).filter((i) => i !== media), media]);
+  // (a small mark, an icon, leads what it marks and never trails it: only a bar may close a card)
+  // a drawn mark (a progress bar, a rule) moved to the card's top edge or its foot, where a mark closes or opens a card
+  if (comp.axis !== 'x') slots.forEach((x, i) => { if (x.kind !== 'mark') return; if (i !== 0) orders.push([i, ...slots.map((_, j) => j).filter((j) => j !== i)]); if (i !== n - 1 && markName(x) === 'bar') orders.push([...slots.map((_, j) => j).filter((j) => j !== i), i]); });
   // a row of many parts is not stacked into a tower: its details go under its title instead (`two`, below)
+  // A row in a list stacked as a card only pays as a grid of cards: one card to a row only makes the list longer
+  const many = comp.copies.length >= 2 && comp.container;
   if (comp.axis !== 'x' || n <= 3) for (const order of orders) for (const dn of densities) {
-    add({ flow: 'stack', order, gap: dn.v, density: dn.d, cols: null, align: 'start' });
-    if (media < 0 && comp.kind !== 'row') add({ flow: 'stack', order, gap: dn.v, density: dn.d, cols: null, align: 'center' });
+    if (comp.axis !== 'x' || !many) add({ flow: 'stack', order, gap: dn.v, density: dn.d, cols: null, align: 'start' });
+    // centred only when every part centres whole: a part that is itself a row (a title with its date at the far end)
+    // would stay spread while the rest centre, and the card would hold two alignments
+    if (media < 0 && comp.kind !== 'row' && slots.every((x) => x.kind === 'mark' || x.leaves === 1)) add({ flow: 'stack', order, gap: dn.v, density: dn.d, cols: null, align: 'center' });
     for (const k of [cols - 1, cols + 1, comp.axis === 'x' ? 2 : null, comp.axis === 'x' ? 3 : null]) if (colsTo(k)) add({ flow: 'stack', order, gap: dn.v, density: dn.d, cols: k, align: 'start' });
   }
   if (media >= 0 && n >= 2) {
     // the picture beside the words. In a grid of copies, half as many to a row, and the picture as wide as a column
     // was, so it keeps the column it had; alone, a third of the card, on the page's step
     const half = colsTo(Math.max(1, Math.round(cols / 2)));
+    // in a grid of an even number of columns, each copy spans two of them: the picture keeps the column it had, the
+    // words take the next, and whatever else shares the grid keeps its own single column
+    const tracks = C && /grid/.test(cs.display) ? cs.gridTemplateColumns.split(' ').filter(Boolean).length : 0;
+    const track = tracks ? r1((wideC - (tracks - 1) * between) / tracks) : 0;
+    for (const end of [false, true]) for (const dn of densities) if (tracks >= 2 && tracks % 2 === 0 && track - dn.v >= 180 - track) add({ flow: 'side', end, gap: dn.v, density: dn.d, cols: null, span: 2, pic: track, align: 'start' });
     for (const end of [false, true]) for (const dn of densities) {
       if (half) { const w = (wideC - (half - 1) * between); const card = w / half, pic = r1((wideC - (cols - 1) * between) / cols); if (card - pic - dn.v >= 180) add({ flow: 'side', end, gap: dn.v, density: dn.d, cols: half, pic, align: 'start' }); }
       const pic = Math.round(rb.width / 3 / sys.unit) * sys.unit;
       if (rb.width - pic - dn.v >= 180) add({ flow: 'side', end, gap: dn.v, density: dn.d, cols: null, pic, align: 'start' });
     }
   }
+  // two parts side by side, the other way round: a hero's figure at the start and its words after it
+  if (comp.axis === 'x' && n === 2 && /flex|grid/.test(g.display)) add({ flow: 'swap', gap: inner, density: 0, cols: null, align: 'start' });
   if (comp.axis === 'x' && title >= 0 && n >= 3) {
     // a row of many parts on two lines: what comes before the title (a mark) and a last action at the end each take
     // both lines; the title on the first, the details after it on the second, under the title, each as wide as it is
@@ -209,13 +228,14 @@ function plans(win, comp, sys) {
     const under = n - lead - 1 - tail;
     if (under >= 2) for (const dn of densities) for (const k of [null, comp.container ? 2 : null]) if (k === null || colsTo(k)) add({ flow: 'two', lead, tail, gap: dn.v, density: dn.d, cols: k, align: 'start' });
   }
-  if (comp.axis !== 'x' && title >= 0 && n >= 2 && media < 0) {
+  // (only a title that is one short piece of text: a figure, a name; a heading with its own row of parts is not)
+  if (comp.axis !== 'x' && title >= 0 && n >= 2 && media < 0 && slots[title].leaves === 1 && slots[title].chars <= 24) {
     // the words at the start of one line, the loudest part at its end: a figure beside its label
     for (const dn of densities) { add({ flow: 'line', gap: dn.v, density: dn.d, cols: null, align: 'start' }); for (const k of [1, 2]) if (colsTo(k)) add({ flow: 'line', gap: dn.v, density: dn.d, cols: k, align: 'start' }); }
   }
   return out.map((p) => ({ ...p, key: keyFor(p) }));
 }
-const keyFor = (p) => `${p.flow}${p.end ? '-end' : ''}|${p.order?.join('') ?? ''}|${p.align}|${p.cols ?? '-'}|${p.density}`;
+const keyFor = (p) => `${p.flow}${p.end ? '-end' : ''}${p.span ? `-span${p.span}` : ''}|${p.order?.join('') ?? ''}|${p.align}|${p.cols ?? '-'}|${p.density}`;
 
 // One arrangement as declarations on every copy (and the grid round them). Spaces belong to places: the part that
 // comes second takes the space the second part had, whatever it is.
@@ -230,8 +250,11 @@ function setsFor(win, comp, p, sys) {
       put(B, 'row-gap', `${g.flow || comp.axis === 'x' ? p.gap : 0}px`); put(B, 'column-gap', '0px'); put(B, 'justify-items', p.align === 'center' ? 'center' : 'start'); put(B, 'align-items', 'start');
       // one part moved to the front or the back: only it takes an order (the first, or the last), the rest keep theirs
       const moved = p.order[0] !== 0 ? p.order[0] : p.order.at(-1) !== n - 1 ? p.order.at(-1) : -1;
+      const inner = B.getBoundingClientRect().width - px(win.getComputedStyle(B).paddingLeft) - px(win.getComputedStyle(B).paddingRight);
       p.order.forEach((i, k) => {
         if (i === moved) put(S[i], 'order', k === 0 ? '-9999' : '9999');
+        // a part that ran the card's whole width (a progress bar, a rule, a row of its own) still does
+        if (S[i].getBoundingClientRect().width >= inner * 0.9 && comp.axis !== 'x') put(S[i], 'justify-self', 'stretch');
         put(S[i], 'grid-column', 'auto');
         // the margin of the place, not of the part: the part that comes second takes the space the second part had,
         // one step tighter or looser for a denser or a looser card
@@ -242,11 +265,14 @@ function setsFor(win, comp, p, sys) {
       if (p.align === 'center') { put(B, 'justify-items', 'center'); put(B, 'text-align', 'center'); }
     } else if (p.flow === 'side') {
       const m = comp.slots.findIndex((x) => x.kind === 'media'), rest = S.map((_, i) => i).filter((i) => i !== m);
+      if (p.span) put(c.root, 'grid-column', `span ${p.span} / span ${p.span}`);
       put(B, 'display', 'grid'); put(B, 'grid-template-columns', p.end ? `minmax(0, 1fr) ${p.pic}px` : `${p.pic}px minmax(0, 1fr)`);
       put(B, 'grid-template-rows', rest.length > 1 ? `${'auto '.repeat(rest.length)}1fr` : 'auto');
       put(B, 'column-gap', `${p.gap}px`); put(B, 'row-gap', g.flow ? `${g.own}px` : '0px'); put(B, 'align-items', 'start'); put(B, 'align-content', 'start');
       put(S[m], 'grid-column', p.end ? '2' : '1'); put(S[m], 'grid-row', `1 / span ${rest.length > 1 ? rest.length + 1 : 1}`); put(S[m], 'margin-top', '0px');
       rest.forEach((i, k) => { put(S[i], 'grid-column', p.end ? '1' : '2'); put(S[i], 'grid-row', 'auto'); if (k === 0) put(S[i], 'margin-top', '0px'); });
+    } else if (p.flow === 'swap') {
+      put(S[S.length - 1], 'order', '-9999');
     } else if (p.flow === 'two') {
       const t = comp.slots.findIndex((x) => x.kind === 'title'), lead = S.slice(0, p.lead), tail = p.tail ? [S.at(-1)] : [], cols = Math.max(1, S.length - p.tail - t - 1);
       // on the second line, the parts as wide in every copy come first and the ones whose width changes (a badge that
@@ -291,6 +317,7 @@ function measure(win, comp, lines) {
     out.tall = Math.max(out.tall, content); out.wide = Math.min(out.wide, R.width); out.height += content;
     tops.push({ top: R.top, parts: boxes.map((b) => b.top - R.top) });
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j], o = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)); if (o > 4) out.overlap++; }
+    for (const b of boxes) if (b.width < 2 || b.height < 1) out.gone = (out.gone ?? 0) + 1;
     for (const b of boxes) if (b.left < R.left - 1.5 || b.right > R.right + 1.5 || b.top < R.top - 1.5 || b.bottom > R.bottom + 1.5) out.outside++;
     // the largest space between a part and its nearest part, measured between what is drawn (the words' own ink, not
     // the box a grid stretches them in)
@@ -314,8 +341,9 @@ function measure(win, comp, lines) {
   for (let i = 0; i < tops.length; i++) for (let j = i + 1; j < tops.length; j++) if (Math.abs(tops[i].top - tops[j].top) < 2) tops[i].parts.forEach((t, k) => { if (Math.abs(t - tops[j].parts[k]) > 2) out.rows++; });
   // and copies one under another keep each part at one place across: a list's columns (only parts that sit at the
   // start of their own column count: a part after words of changing length moves with them)
-  const lefts = comp.copies.map((c) => ({ left: c.root.getBoundingClientRect().left, parts: c.slots.map((el) => el.getBoundingClientRect().left - c.root.getBoundingClientRect().left), widths: c.slots.map((el) => el.getBoundingClientRect().width) }));
-  for (let i = 0; i + 1 < lefts.length; i++) { const a = lefts[i], b = lefts[i + 1]; if (Math.abs(a.left - b.left) < 2) a.parts.forEach((x, k) => { if (Math.abs(x - b.parts[k]) > 2) out.cols = (out.cols ?? 0) + 1; }); }
+  // (a part may keep its start, its middle or its end: centred words of different lengths share a middle)
+  const lefts = comp.copies.map((c) => { const R = c.root.getBoundingClientRect(); return { left: R.left, parts: c.slots.map((el) => { const b = el.getBoundingClientRect(); return [b.left - R.left, b.left + b.width / 2 - R.left, b.right - R.left]; }) }; });
+  for (let i = 0; i + 1 < lefts.length; i++) { const a = lefts[i], b = lefts[i + 1]; if (Math.abs(a.left - b.left) < 2) a.parts.forEach((x, k) => { if (!x.some((v, j) => Math.abs(v - b.parts[k][j]) <= 2)) out.cols = (out.cols ?? 0) + 1; }); }
   // how far one copy is from its nearest neighbour copy: the copies must read apart more than their parts do
   // (a copy drawn as a box reads as one by its box; one that is not, by its ink)
   const rs = comp.copies.map((c) => (drawnBox(win, c.root) ? c.root.getBoundingClientRect() : inkOf(win, c.root)));
@@ -339,6 +367,12 @@ function pageLines(win, comp) {
   }
   return [...at].filter(([, n]) => n >= 3).map(([x]) => x);
 }
+// the largest space down an element between two of its blocks of words or pictures, one under the other
+function innerGap(win, el) {
+  const bs = leavesOf(win, el).map((l) => (l.kind === 'text' ? inkOf(win, l.el) : l.el.getBoundingClientRect())).sort((a, b) => a.top - b.top);
+  let most = 0; for (let i = 1; i < bs.length; i++) { const g = bs[i].top - Math.max(...bs.slice(0, i).map((b) => b.bottom)); if (g > most) most = g; }
+  return most;
+}
 // what is drawn of an element: the ink of its words and its pictures, one box round all of it
 function inkOf(win, el) {
   const rs = [];
@@ -350,7 +384,7 @@ function inkOf(win, el) {
   const left = Math.min(...rs.map((b) => b.left)), top = Math.min(...rs.map((b) => b.top)), right = Math.max(...rs.map((b) => b.right)), bottom = Math.max(...rs.map((b) => b.bottom));
   return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
-const drawnBox = (win, el) => { const s = win.getComputedStyle(el); return !/rgba\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor) || s.boxShadow !== 'none' || px(s.borderTopWidth) > 0 && px(s.borderLeftWidth) > 0; };
+const drawnBox = (win, el) => { const s = win.getComputedStyle(el); return !/rgba\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || px(s.borderTopWidth) > 0 && px(s.borderLeftWidth) > 0; };
 function gapBetween(a, b) {
   const dx = Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)), dy = Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
   return dx && dy ? Math.hypot(dx, dy) : dx || dy;
@@ -364,6 +398,7 @@ function bitsNow(win) {
 function verdict(m, base, bits, baseBits, win, comp) {
   const why = [];
   if (m.overlap > base.overlap) why.push('parts land on each other');
+  if ((m.gone ?? 0) > (base.gone ?? 0)) why.push('a part shrinks to nothing');
   if (m.outside > base.outside) why.push('a part spills out of its card');
   if (m.cut > base.cut) why.push('words are cut');
   if (m.narrow > base.narrow) why.push('a column of words too narrow to read');
@@ -394,15 +429,16 @@ export function threeLayouts(win, comp, sys) {
   const els = [...comp.copies.flatMap((c) => [c.box, ...c.slots]), ...(comp.container ? [comp.container] : [])];
   const snap = snapshot(els);
   // the page's lines, without the component's own: an arrangement is held to the lines the rest of the page keeps
-  const lines = pageLines(win, comp);
-  const base = measure(win, comp, lines), baseBits = bitsNow(win);
+  const lines = pageLines(win, comp); comp.lines = lines;
+  const base = measure(win, comp, lines), baseBits = bitsNow(win), baseSig = seenNow(win, comp);
   const all = [];
   for (const p of plans(win, comp, sys)) {
     const sets = setsFor(win, comp, p, sys);
     let m, bits;
-    try { setAll(sets); m = measure(win, comp, lines); bits = bitsNow(win); } finally { putBack(snap); }
+    let sig;
+    try { setAll(sets); sig = seenNow(win, comp); m = measure(win, comp, lines); bits = bitsNow(win); } finally { putBack(snap); }
     // the arrangement it already has is not a new one
-    if (same(m, base)) continue;
+    if (sig === baseSig) continue;
     all.push({ ...p, sets, measured: m, bits, ...verdict(m, base, bits, baseBits, win, comp) });
   }
   // keep the best of each family, then the best of what is left that differs in more than its spaces
@@ -410,19 +446,33 @@ export function threeLayouts(win, comp, sys) {
   const today = (x) => x.flow === 'stack' && !x.cols && x.align === 'start' && comp.axis === 'y' && x.order.every((i, k) => i === k);
   const good = all.filter((x) => x.ok && !today(x)).sort((a, b) => b.score - a.score), picks = [];
   const family = (x) => `${x.flow}${x.end ? '-end' : ''}|${x.order?.join('') ?? ''}|${x.align}`;
-  for (const x of good) if (picks.length < 3 && !picks.some((p) => family(p) === family(x))) picks.push(x);
-  for (const x of good) if (picks.length < 3 && !picks.includes(x) && !picks.some((p) => family(p) === family(x) && p.cols === x.cols)) picks.push(x);
+  // how unlike two arrangements are, as a designer would count it: another flow is a new layout, another order or
+  // another number to a row nearly one, centring a little, the spaces hardly (ours)
+  const apart = (a, b) => 3 * (a.flow !== b.flow || !!a.end !== !!b.end) + 2 * ((a.order?.join('') ?? '') !== (b.order?.join('') ?? '')) + 2 * ((a.cols ?? a.span ?? 0) !== (b.cols ?? b.span ?? 0)) + (a.align !== b.align) + 0.5 * (a.density !== b.density);
+  // the best first; then, of those far enough from every one taken, the one whose score and difference weigh most
+  // together, so three that differ are shown before three that are nearly one (the weight of a difference is ours)
+  if (good.length) picks.push(good[0]);
+  for (const need of [2, 1]) while (picks.length < 3) {
+    const far = good.filter((x) => !picks.includes(x)).map((x) => ({ x, d: Math.min(...picks.map((p) => apart(p, x))) })).filter(({ d }) => d >= need);
+    if (!far.length) break;
+    picks.push(far.reduce((a, b) => (b.x.score + 0.15 * b.d > a.x.score + 0.15 * a.d ? b : a)).x);
+  }
   for (const p of picks) { prune(win, comp, p); Object.assign(p, wordsFor(win, comp, p, sys)); }
   return { base: { measured: base, bits: baseBits }, all, picks };
 }
 // The fewest declarations that draw the arrangement: each one is taken off in turn (on every copy at once), and stays
 // off when nothing a person sees moves (each part's words and pictures, and any part drawn as a box, to half a pixel).
 // What is written into the code is then only what the layout needs.
-function prune(win, comp, pick) {
-  const role = new Map(); comp.copies.forEach((c) => { role.set(c.box, 'box'); c.slots.forEach((el, i) => role.set(el, `part ${i}`)); }); if (comp.container) role.set(comp.container, 'grid');
-  const key = ([el, p]) => `${role.get(el)}|${p}`, snap = snapshot(pick.sets.map((x) => x[0]));
+// what a person sees of the component, to half a pixel: each copy's box, and each part's words and pictures (a part
+// drawn as a box, by its box)
+function seenNow(win, comp) {
   const q = (b) => [b.left, b.top, b.width, b.height].map((v) => Math.round(v * 2) / 2).join(',');
-  const seen = () => comp.copies.map((c) => [q(c.root.getBoundingClientRect()), ...c.slots.map((el) => q(drawnBox(win, el) || el.matches(MEDIA) ? el.getBoundingClientRect() : inkOf(win, el)))].join(';')).join('|');
+  return comp.copies.map((c) => [q(c.root.getBoundingClientRect()), ...c.slots.map((el) => q(drawnBox(win, el) || el.matches(MEDIA) ? el.getBoundingClientRect() : inkOf(win, el)))].join(';')).join('|');
+}
+function prune(win, comp, pick) {
+  const role = new Map(); comp.copies.forEach((c) => { role.set(c.root, 'root'); role.set(c.box, 'box'); c.slots.forEach((el, i) => role.set(el, `part ${i}`)); }); if (comp.container) role.set(comp.container, 'grid');
+  const key = ([el, p]) => `${role.get(el)}|${p}`, snap = snapshot(pick.sets.map((x) => x[0]));
+  const seen = () => seenNow(win, comp);
   let sets = pick.sets;
   try {
     setAll(sets); const target = seen();
@@ -434,18 +484,25 @@ const same = (m, b) => ['tall', 'height', 'wide', 'inside', 'onLines', 'titleLin
 
 // ── the words ────────────────────────────────────────────────────────────────
 
+// a drawn mark by its shape: long and thin is a bar, anything else an icon
+const markName = (x) => (x.box.h <= 12 && x.box.w > 3 * x.box.h ? 'bar' : 'icon');
 const COUNT = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 function wordsFor(win, comp, p, sys) {
-  const title = comp.slots.find((x) => x.kind === 'title'), first = p.order ? comp.slots[p.order[0]] : null, figure = first && /^[\d.,%$€£+−-]+\w{0,2}$/.test(words(first.el));
+  // a figure: the loudest words are a number (142, 3.2d, 78%)
+  const FIG = /^[\d.,%$€£+−-]+\w{0,2}$/, loud = (slot) => { const t = slot && leavesOf(win, slot.el).filter((l) => l.kind === 'text'); return t?.length ? words(t.reduce((a, l) => (loudness(l) > loudness(a) ? l : a)).el) : ''; };
+  const title = comp.slots.find((x) => x.kind === 'title'), first = p.order ? comp.slots[p.order[0]] : null, figure = !!first && FIG.test(loud(first)), one = comp.copies.length < 2;
   // what it does, then why it suits this page, as a designer would say it to the person whose page it is
   let head, why;
-  if (p.flow === 'two') { head = 'Details under the title'; why = 'the title gets the whole line, and each detail keeps its own column from row to row'; }
-  else if (p.flow === 'side') { head = `Picture ${p.end ? 'after' : 'beside'} the words`; why = p.cols && comp.container ? 'each picture keeps the column it sat in, so the pictures still stand on the page\'s columns' : 'the picture takes a third of the card and the words read beside it'; }
-  else if (p.flow === 'line') { head = `${title && /^[\d.,%$€£+−-]+\w{0,2}$/.test(words(comp.slots[comp.slots.indexOf(title)].el)) ? 'Label and figure' : 'Words and title'} on one line`; why = 'read across like a list of totals: the label names it, the figure ends the line at full size'; }
+  if (p.flow === 'swap') { head = 'The other way round'; why = `${FIG.test(loud(comp.slots[1])) ? 'the figure' : 'the second part'} leads from the start of the line, and the words follow it`; }
+  else if (p.flow === 'two') { head = 'Details under the title'; why = 'the title gets the whole line, and each detail keeps its own column from row to row'; }
+  else if (p.flow === 'side') { head = `Picture ${p.end ? 'after' : 'beside'} the words`; why = p.span ? 'each card spans two of the grid\'s columns: the picture keeps the column it sat in, the words take the next' : p.cols && comp.container ? 'each picture keeps the column it sat in, so the pictures still stand on the page\'s columns' : 'the picture takes a third of the card and the words read beside it'; }
+  else if (p.flow === 'line') { head = `${FIG.test(loud(title)) ? 'Label and figure' : 'Words and title'} on one line`; why = 'read across like a list of totals: the label names it, the figure ends the line at full size'; }
+  else if (p.order && comp.slots[p.order[0]]?.kind === 'mark' && p.order[0] !== 0 && comp.axis !== 'x') { const m = markName(comp.slots[p.order[0]]); head = `The ${m} on top`; why = `the ${m} opens each card, and the words read as one block under it`; }
+  else if (p.order && comp.slots[p.order.at(-1)]?.kind === 'mark' && p.order.at(-1) !== comp.slots.length - 1) { const m = markName(comp.slots[p.order.at(-1)]); head = `The ${m} at the foot`; why = `the words read as one block, and the ${m} closes each card`; }
   else if (p.order && p.order[0] !== 0 && comp.slots[p.order.at(-1)]?.kind === 'media') { head = 'Title over the picture'; why = 'the words are read first and the picture closes each card, as an editorial list runs'; }
   else if (p.order && p.order[0] !== 0 && first?.kind === 'title') { head = `${figure ? 'The figure first' : 'The title first'}${p.align === 'center' ? ', centred' : ''}`; why = figure ? 'the figure is what a glance looks for, so it leads and its label names it from below' : 'the title leads and the rest follows it'; }
-  else if (p.align === 'center') { head = 'Centred'; why = 'each card balanced on its middle'; }
-  else { head = comp.axis === 'x' ? 'Each row as a card' : 'Stacked'; why = 'one part under another'; }
+  else if (p.align === 'center') { head = 'Centred'; why = one ? 'balanced on its middle' : 'each card balanced on its middle'; }
+  else { head = comp.axis === 'x' && !one ? 'Each row as a card' : 'Stacked'; why = comp.axis === 'x' ? 'one part under another, read top to bottom' : 'one part under another'; }
   const said = [why];
   if (p.cols) said.push(`${COUNT[p.cols] ?? p.cols} to a row`);
   if (p.density) said.push(`spaces one step ${p.density < 0 ? 'tighter' : 'looser'}, ${Math.round(p.gap)}px, a space the page already uses`);
@@ -460,11 +517,15 @@ function lineFriend(win, comp, p) {
   try {
     setAll(p.sets);
     const own = comp.copies.map((c) => c.root), xs = new Set();
-    for (const c of comp.copies.slice(0, 2)) for (const l of leavesOf(win, c.root)) xs.add(Math.round(l.el.getBoundingClientRect().left + win.scrollX));
+    if (p.align === 'center') return null;
+    // where the words of the first copies start: their ink, set at the start of their line
+    for (const c of comp.copies.slice(0, 2)) for (const l of leavesOf(win, c.root)) { if (l.kind !== 'text' || !/start|left/.test(win.getComputedStyle(l.el).textAlign)) continue; xs.add(Math.round(inkOf(win, l.el).left + win.scrollX)); }
     const outside = [...win.document.querySelectorAll('h1,h2,h3,h4,p,a,span,li,button,img,video')].filter((e) => !own.some((o) => o.contains(e)) && shown(win, e) && ownText(e) && words(e).length > 2).slice(0, 600);
     // the thing nearest above the component whose own edge it now shares, beyond the component's own first edge
     const top = Math.min(...own.map((o) => o.getBoundingClientRect().top));
-    const hit = outside.map((e) => ({ e, b: e.getBoundingClientRect() })).filter(({ b }) => [...xs].some((x) => Math.abs(b.left + win.scrollX - x) <= 1) && b.bottom <= top + 1).sort((a, b) => b.b.bottom - a.b.bottom)[0];
+    // a line the rest of the page keeps (three things or more), and a block of words that starts on it
+    const kept = comp.lines ?? [];
+    const hit = outside.map((e) => ({ e, b: inkOf(win, e) })).filter(({ b }) => [...xs].some((x) => Math.abs(b.left + win.scrollX - x) <= 1 && kept.some((v) => Math.abs(v - x) <= 1.5)) && b.bottom <= top + 1).sort((a, b) => b.b.bottom - a.b.bottom)[0];
     return hit ? words(hit.e).slice(0, 28) : null;
   } finally { putBack(snap); }
 }
@@ -492,6 +553,10 @@ export function writeAsk(win, comp, pick) {
       if (w?.cls) {
         const o = ops.find((x) => x.kind === 'swap' && x.from === w.cls);
         if (to === w.cls) continue;
+        // the class only holds the value away from the one wanted (mt-1 where 0 is wanted): it goes, and nothing takes
+        // its place
+        const had = el.getAttribute('class'); el.classList.remove(w.cls); const bare = win.getComputedStyle(el).getPropertyValue(prop); el.setAttribute('class', had);
+        if (bare === want && !(w.sets ?? []).some((x) => !x.startsWith('--') && x !== prop && !props.has(x))) { if (!ops.some((x) => x.kind === 'swap' && x.from === w.cls)) ops.push({ kind: 'swap', from: w.cls, to: [] }); continue; }
         if (o) { if (!o.to.includes(to)) o.to.push(to); } else ops.push({ kind: 'swap', from: w.cls, to: [to], sets: (w.sets ?? []).filter((x) => !x.startsWith('--')), prefix });
       }
       // a page's base rules (a reset's `*`, a tag's own rule) are under every class: a class added wins over them
@@ -521,7 +586,7 @@ export function writeAsk(win, comp, pick) {
 function prober(win) {
   const doc = win.document, host = doc.createElement('div'); host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;display:grid';
   const el = doc.createElement('div'); host.append(el); doc.body.append(host);
-  const base = new Map(), PROPS = ['display', 'grid-template-columns', 'grid-template-rows', 'grid-column', 'grid-row', 'row-gap', 'column-gap', 'align-items', 'align-content', 'justify-items', 'text-align', 'order', 'margin-top', 'margin-left', 'margin-right', 'width', 'align-self'];
+  const base = new Map(), PROPS = ['display', 'grid-template-columns', 'grid-template-rows', 'grid-column', 'grid-row', 'row-gap', 'column-gap', 'align-items', 'align-content', 'justify-items', 'text-align', 'order', 'margin-top', 'margin-left', 'margin-right', 'width', 'align-self', 'justify-self'];
   const read = () => { const s = win.getComputedStyle(el); return new Map(PROPS.map((p) => [p, s.getPropertyValue(p)])); };
   const blank = read(); for (const [k, v] of blank) base.set(k, v);
   const tw = !!win.getComputedStyle(doc.documentElement).getPropertyValue('--tw-border-style') || [...doc.styleSheets].some((s) => { try { return /tailwindcss/.test(s.ownerNode?.textContent?.slice(0, 200) ?? ''); } catch { return false; } }) || !!doc.querySelector('[class*="grid-cols-"],[class*="gap-"]');
@@ -561,7 +626,7 @@ function tailwind(prop, v) {
     case 'display': return s;
     case 'grid-template-columns': return m ? `grid-cols-${m[1]}` : s === 'minmax(0, 1fr)' ? 'grid-cols-1' : `grid-cols-${arb(s)}`;
     case 'grid-template-rows': return `grid-rows-${arb(s)}`;
-    case 'grid-column': return s === 'auto' ? 'col-auto' : /^\d+$/.test(s) ? `col-${s}` : `col-${arb(s)}`;
+    case 'grid-column': { const sp = /^span (\d+)(?: \/ span \1)?$/.exec(s); return s === 'auto' ? 'col-auto' : sp ? `col-span-${sp[1]}` : /^\d+$/.test(s) ? `col-${s}` : `col-${arb(s)}`; }
     case 'grid-row': return s === 'auto' ? 'row-auto' : /^\d+$/.test(s) ? `row-${s}` : `row-${arb(s)}`;
     case 'row-gap': return `gap-y-${sp(s)}`;
     case 'column-gap': return `gap-x-${sp(s)}`;
@@ -575,6 +640,7 @@ function tailwind(prop, v) {
     case 'margin-right': return `mr-${sp(s)}`;
     case 'width': return s === 'auto' ? 'w-auto' : `w-${arb(s)}`;
     case 'align-self': return `self-${s.replace('flex-', '')}`;
+    case 'justify-self': return `justify-self-${s}`;
     default: return null;
   }
 }

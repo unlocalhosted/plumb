@@ -1202,7 +1202,7 @@ class ShapeView {
     let over = null, comp = null;
     const ours = (t) => t === this.#host || this.#host?.contains(t);
     scope.listen(win, 'pointermove', (e) => { if (e.target === over || ours(e.target)) return; over = e.target; comp = LAYOUTS.componentAt(win, e.target); this.#outline(comp); }, { passive: true, capture: true });
-    scope.listen(win, 'click', (e) => { if (ours(e.target)) return; const c = (over === e.target && comp) || LAYOUTS.componentAt(win, e.target); e.preventDefault(); e.stopPropagation(); if (c) this.#pick(c); }, true);
+    scope.listen(win, 'click', (e) => { if (ours(e.target)) return; const c = (over === e.target && comp) || LAYOUTS.componentAt(win, e.target); e.preventDefault(); e.stopPropagation(); if (c) this.#pick(c, c.copies.find((x) => x.root.contains(e.target))?.root ?? null); }, true);
     scope.onEnd(() => { for (const e of [...(this.#layer?.querySelectorAll('.pick, .pick-pill') ?? [])]) e.remove(); });
   }
 
@@ -1222,10 +1222,11 @@ class ShapeView {
   }
 
   // The arrangements made and judged (layouts.js), after the bar has had a frame to say so
-  async #pick(comp) {
+  async #pick(comp, anchor = null) {
     if (!this.#send('picked')) return;
     this.#fresh();
-    this.#lay = { comp, picks: [], all: [], k: 0, snap: null };
+    // `anchor`: the copy that was clicked, kept where it is on the screen while the layouts change round it
+    this.#lay = { comp, picks: [], all: [], k: 0, snap: null, anchor: anchor ?? comp.copies[0]?.root ?? comp.root };
     this.#outline(comp);
     this.#say('Finding three layouts in this page\'s own spaces and lines…', 'sky');
     this.#arm();
@@ -1275,8 +1276,13 @@ class ShapeView {
     const rect = (el) => el.getBoundingClientRect(), before = new Map([...roots, ...parts.map((x) => x.el)].map((el) => [el, rect(el)]));
     // what every one of the three touches, kept once with the page as it was
     if (!L.snap) L.snap = LAYOUTS.snapshot(L.picks.flatMap((p) => p.sets.map((s) => s[0])));
+    const held = L.anchor.getBoundingClientRect().top;
     LAYOUTS.putBack(L.snap);
     for (const [el, p, v] of pick.sets) el.style.setProperty(p, v);
+    // the copy that was clicked stays where the eye is: the page scrolls by as much as the layout moved it (and goes
+    // back to where it was when the layouts are left)
+    const moved = L.anchor.getBoundingClientRect().top - held;
+    if (Math.abs(moved) > 0.5) { this.#modeScroll(); win.scrollBy({ top: moved, behavior: 'instant' }); for (const [el, r] of before) before.set(el, new DOMRect(r.x, r.y - moved, r.width, r.height)); }
     this.#undo = [{ back: () => LAYOUTS.putBack(L.snap), tidy: () => {} }];
     const land = () => this.#outline(L.comp, true);
     if (calm) { land(); return; }
@@ -1342,7 +1348,7 @@ class ShapeView {
   /** Where the layouts stand, as plain data, for a caller driving the view. */
   get layout() {
     const L = this.#lay; if (!L) return { phase: this.#phase };
-    return { phase: this.#phase, k: L.k, of: L.picks.length, picks: L.picks.map((p) => ({ key: p.key, words: p.words, fits: p.fits, score: p.score })), tried: L.all.length, lost: L.all.filter((x) => !x.ok).map((x) => [x.key, x.lost]), copies: L.comp.copies.length, kind: L.comp.kind, words: L.comp.words };
+    return { phase: this.#phase, k: L.k, of: L.picks.length, picks: L.picks.map((p) => ({ key: p.key, words: p.words, fits: p.fits, score: p.score })), tried: L.all.length, ok: L.all.filter((x) => x.ok).map((x) => [x.key, x.score]), lost: L.all.filter((x) => !x.ok).map((x) => [x.key, x.lost]), copies: L.comp.copies.length, kind: L.comp.kind, words: L.comp.words };
   }
 
   // Put the page back as it was. `again`: the thing travels back on the spring, and (`relight`) the same miss stays
