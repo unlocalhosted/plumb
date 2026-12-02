@@ -224,19 +224,30 @@ try {
           let comp = null; try { comp = L.componentAt(window, s.els[0]); } catch { comp = null; }
           if (!comp?.copies?.length || seen.has(comp.root)) continue; seen.add(comp.root);
           const reach = [...new Set(comp.copies.flatMap((c) => [c.root, c.root.parentElement, ...c.root.querySelectorAll('*')]))].filter(Boolean);
+          // (what the page itself rewrites with no one touching it, its own animation, is not ours to put back: two
+          // frames of the page alone first, 2026-12-03)
           const before = reach.map((e) => e.getAttribute('style')), snap = L.snapshot(reach), res = { copies: comp.copies.length, picks: [] };
+          await frame(); await frame(); const own = new Set(reach.filter((e, i) => e.getAttribute('style') !== before[i]));
+          // each part past its copy's edge by how far, and each pair of parts over each other by how much, at rest: a
+          // layout is held to what it adds, never to what the page draws already (a tag laid on its picture)
+          const now = () => comp.copies.map((c) => {
+            const cb = c.root.getBoundingClientRect(), boxes = (c.slots ?? []).map((el) => el.getBoundingClientRect());
+            const past = boxes.map((b) => (b.width > 0 && b.height > 0 ? Math.max(0, cb.left - b.left) + Math.max(0, b.right - cb.right) + Math.max(0, cb.top - b.top) + Math.max(0, b.bottom - cb.bottom) : 0));
+            const over = []; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j], w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); over.push(w > 2 && h > 2 && a.width > 0 && b.width > 0 ? w * h : 0); }
+            return { past, over };
+          });
+          const rest = now();
           let got = null; try { got = L.threeLayouts(window, comp, sys, reading); } catch (e) { res.error = String(e).slice(0, 120); }
           for (const p of got?.picks ?? []) {
             L.putBack(snap); for (const [el, prop, v] of p.sets) el.style.setProperty(prop, v); await frame();
-            const bad = [];
-            for (const c of comp.copies) {
-              const cb = c.root.getBoundingClientRect(), boxes = (c.slots ?? []).map((el) => el.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0);
-              for (const b of boxes) if (b.left < cb.left - 1 || b.right > cb.right + 1 || b.top < cb.top - 1 || b.bottom > cb.bottom + 1) bad.push('a part outside its copy');
-              for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j], w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top); if (w > 2 && h > 2 && !/over|background/i.test(p.key)) bad.push('two parts over each other'); }
-            }
+            const bad = [], then = now();
+            then.forEach((c, k) => {
+              if (c.past.some((v, i) => v > (rest[k]?.past[i] ?? 0) + 2)) bad.push('a part outside its copy');
+              if (!/over|background/i.test(p.key) && c.over.some((v, i) => v > (rest[k]?.over[i] ?? 0) * 1.1 + 4)) bad.push('two parts over each other');
+            });
             res.picks.push({ key: p.key, words: String(p.words ?? '').slice(0, 60), bad: [...new Set(bad)], n: bad.length, sideways: !wideBefore && document.documentElement.scrollWidth > innerWidth + 1 });
           }
-          L.putBack(snap); await frame(); res.restored = reach.every((e, i) => e.getAttribute('style') === before[i]);
+          L.putBack(snap); await frame(); res.restored = reach.every((e, i) => own.has(e) || e.getAttribute('style') === before[i]); res.ownMotion = own.size;
           out.push(res);
         }
         return out;

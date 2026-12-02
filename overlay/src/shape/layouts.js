@@ -201,6 +201,11 @@ function describe(win, root, copies) {
   const inner = (r) => { let b = r; for (let k = 0; k < 4; k++) { const c = kids(win, b); if (c.length === 1 && !ownText(b) && !c[0].matches(MEDIA)) b = c[0]; else break; } return b; };
   const box = inner(root), slotEls = kids(win, box);
   if (slotEls.length < 2 && !ownText(box)) return null;
+  // parts built alike, each a picture or a block of its own, are copies of one thing and not the parts of one: a
+  // carousel's slides, a gallery's tiles (a swiper read as one card of five parts, 2026-12-03). Its layout is theirs
+  const alike = new Map(); for (const e of slotEls) { const k = shapeKey(e); alike.set(k, (alike.get(k) ?? 0) + 1); }
+  const most = Math.max(0, ...alike.values());
+  if (most >= 3 && most * 3 >= slotEls.length * 2 && slotEls.every((e) => e.querySelector(MEDIA) || e.matches(MEDIA) || leavesOf(win, e).length >= 2)) return null;
   const leaves = leavesOf(win, root), texts = leaves.filter((l) => l.kind === 'text');
   const loudest = texts.length ? texts.reduce((a, l) => (loudness(l) > loudness(a) ? l : a)) : null;
   const rb = box.getBoundingClientRect();
@@ -481,9 +486,11 @@ function measure(win, comp, lines, p = null) {
     out.tall = Math.max(out.tall, content); out.wide = Math.min(out.wide, R.width); out.height += content;
     // (words laid over a picture at its foot line up by their foot: their tops follow how many lines each copy has)
     tops.push({ top: R.top, parts: boxes.map((b, i) => (ground >= 0 && i !== ground ? b.bottom - R.bottom : b.top - R.top)) });
-    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { if (i === ground || j === ground) continue; const a = boxes[i], b = boxes[j], o = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)); if (o > 4) out.overlap++; }
+    // (by how many, and by how much: a card that spills a little already and spills a picture's height once stacked
+    // keeps the same count, on a portfolio of fixed-height cards, 2026-12-03)
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { if (i === ground || j === ground) continue; const a = boxes[i], b = boxes[j], o = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)); if (o > 4) { out.overlap++; out.overArea = (out.overArea ?? 0) + o; } }
     for (const b of boxes) if (b.width < 2 || b.height < 1) out.gone = (out.gone ?? 0) + 1;
-    for (const b of boxes) if (b.left < R.left - 1.5 || b.right > R.right + 1.5 || b.top < R.top - 1.5 || b.bottom > R.bottom + 1.5) out.outside++;
+    for (const b of boxes) if (b.left < R.left - 1.5 || b.right > R.right + 1.5 || b.top < R.top - 1.5 || b.bottom > R.bottom + 1.5) { out.outside++; out.spill = (out.spill ?? 0) + Math.max(0, R.left - b.left) + Math.max(0, b.right - R.right) + Math.max(0, R.top - b.top) + Math.max(0, b.bottom - R.bottom); }
     // the largest space between a part and its nearest part, measured between what is drawn (the words' own ink, not
     // the box a grid stretches them in)
     // (an action or a mark at the end of a row sits at its end on purpose: it is the row's, not a part's)
@@ -566,9 +573,12 @@ function bitsNow(win) {
 
 function verdict(m, base, bits, baseBits, win, comp) {
   const why = [];
-  if (m.overlap > base.overlap) why.push('parts land on each other');
+  // (more of them, or the same ones further: a part a few pixels past its card's edge is the page's own; one a picture's
+  // height past it is the layout's. The slack is two pixels a copy, the edge test's own 1.5 and a rounding)
+  const slack = 2 * comp.copies.length;
+  if (m.overlap > base.overlap || (m.overArea ?? 0) > (base.overArea ?? 0) * 1.1 + slack * slack) why.push('parts land on each other');
   if ((m.gone ?? 0) > (base.gone ?? 0)) why.push('a part shrinks to nothing');
-  if (m.outside > base.outside) why.push('a part spills out of its card');
+  if (m.outside > base.outside || (m.spill ?? 0) > (base.spill ?? 0) * 1.1 + slack) why.push('a part spills out of its card');
   if (m.cut > base.cut) why.push('words are cut');
   if (m.narrow > base.narrow) why.push('a column of words too narrow to read');
   if (m.titleLines > Math.max(3, base.titleLines + 1)) why.push(`the title breaks into ${m.titleLines} lines`);
@@ -606,7 +616,11 @@ export function threeLayouts(win, comp, sys) {
   // how the words read where they sit now, for words over the picture: never asked to read better than the page has them
   const m0 = comp.slots.findIndex((x) => x.kind === 'media');
   if (m0 >= 0) { comp.inkNow = new Map(); for (const c of judgedCopies(win, comp, m0)) for (const el of c.slots.filter((_, i) => i !== m0)) for (const l of leavesOf(win, el)) if (l.kind === 'text') { const r = inkNow(win, l.el); if (r != null) comp.inkNow.set(l.el, r); } }
-  for (const p of plans(win, comp, sys)) {
+  // parts each placed by position take no part in a flow: an arrangement of them changes the box and not what is seen
+  // ("picture beside the words" on a tile whose tag stays on its picture, 2026-12-03). Only the spaces are tried, and
+  // whyNone says why the rest are not
+  const byHand = comp.slots.filter((x) => placed(win, x.el)).length * 2 >= comp.slots.length;
+  for (const p of plans(win, comp, sys).filter((x) => !byHand || x.flow === 'dense')) {
     const sets = setsFor(win, comp, p, sys);
     let m, bits;
     let sig;
