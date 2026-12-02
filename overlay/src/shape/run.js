@@ -80,6 +80,24 @@ export async function lend(page) {
   });
 }
 
+// A video with no poster draws nothing until it has a frame: a wall of them is a wall of empty tiles to the eye map
+// and to what reads pictures by their pixels (G's words over a picture, pixels.js). Each one that has an address and no
+// frame yet is given its first: muted, never played, asked to load and sought just past its start once it knows its
+// length. Four seconds for all of them; one that has not answered by then is read as it is (its box). Silent.
+export async function firstFrames(page) {
+  await page.evaluate(async () => {
+    const bare = [...document.querySelectorAll('video')].filter((v) => !v.poster && v.readyState < 2 && (v.currentSrc || v.src || v.querySelector('source[src]')));
+    if (!bare.length) return;
+    const first = (v) => new Promise((done) => {
+      v.muted = true;
+      const seek = () => { v.addEventListener('seeked', done, { once: true }); try { v.currentTime = Math.min(0.1, Number.isFinite(v.duration) ? v.duration / 2 : 0.1); } catch { done(); } };
+      v.addEventListener('error', done, { once: true });
+      if (v.readyState >= 1) seek(); else { v.addEventListener('loadedmetadata', seek, { once: true }); v.preload = 'auto'; v.load(); }
+    });
+    await Promise.race([Promise.all(bare.map(first)), new Promise((done) => setTimeout(done, 4000))]);
+  }).catch(() => {});
+}
+
 // Where the eye is pulled on the first screen: the text, the pictures and the things that can be pressed. `d` is a
 // reading with `shot` (and `again`, a moment later) of the first screen, and `tall` its height.
 // the text, the pictures and the things that can be pressed, between two heights of the page; a thing that can be
@@ -197,21 +215,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
       await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => i.decode().catch(() => {}))), pause(Math.max(0, end - Date.now()))]);
     }).catch(() => {});
     if (waiting) { await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); await still(page, Math.min(wait, 800)); }
-    // A video with no poster draws nothing until it has a frame: a wall of them is a wall of empty tiles to the eye map
-    // and to what reads pictures by their pixels. Each one that has an address and no frame yet is given its first:
-    // muted, never played, asked to load and sought just past its start once it knows its length. Four seconds for all
-    // of them; one that has not answered by then is read as it is (its box).
-    await page.evaluate(async () => {
-      const bare = [...document.querySelectorAll('video')].filter((v) => !v.poster && v.readyState < 2 && (v.currentSrc || v.src || v.querySelector('source[src]')));
-      if (!bare.length) return;
-      const first = (v) => new Promise((done) => {
-        v.muted = true;
-        const seek = () => { v.addEventListener('seeked', done, { once: true }); try { v.currentTime = Math.min(0.1, Number.isFinite(v.duration) ? v.duration / 2 : 0.1); } catch { done(); } };
-        v.addEventListener('error', done, { once: true });
-        if (v.readyState >= 1) seek(); else { v.addEventListener('loadedmetadata', seek, { once: true }); v.preload = 'auto'; v.load(); }
-      });
-      await Promise.race([Promise.all(bare.map(first)), new Promise((done) => setTimeout(done, 4000))]);
-    }).catch(() => {});
+    await firstFrames(page);
     lap('woken');
     if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
     // A page is read at rest: anything moving that will stop (a fade, a slide coming in) is waited for, by the same
@@ -328,6 +332,8 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   await page.goto(address, { waitUntil: 'load', timeout });
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
   await still(page, wait);
+  // (the live view shows the page as it is read: its videos with no poster get their first frame too)
+  await firstFrames(page);
   await lend(page);
   // the last write, for a dev server that reloads the page to show it: the view opened again says it, and U still works
   let wrote = null;
@@ -365,6 +371,7 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   page.on('load', () => {
     // (a load within a few seconds of a write is the dev server showing it: the view says it was written, and U works)
     const w = wrote && Date.now() - wrote.at < 15000 ? wrote : null; wrote = null;
+    firstFrames(page);
     open(page.url() === address ? eye : null).then(() => w && page.evaluate((w) => window.__plumberShape?.resume?.(w), w)).catch(() => {});
   });
   await page.waitForEvent('close', { timeout: 0 }).catch(() => {});
