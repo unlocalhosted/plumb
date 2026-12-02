@@ -144,6 +144,57 @@ async function takeLargerText(browser: Browser, url: string, timeout: number): P
   });
 }
 
+/**
+ * Dark and larger text taken on the open page: switched, read, put back. Dark is taken here when the page's code never
+ * asks for the scheme or listens for it to change (its stylesheets follow a switch by themselves); larger text through
+ * the same browser setting a reopening uses. Undefined for a condition this page can't take live; the caller opens a
+ * page for it. If the page doesn't come back as it was, it is opened again before the main read.
+ */
+async function liveConditions(main: Page, url: string, timeout: number, needs: { dark: boolean; bigtext?: boolean }): Promise<{ dark?: unknown; bigtext?: unknown }> {
+  const out: { dark?: unknown; bigtext?: unknown } = {};
+  if (!needs.dark && !needs.bigtext) return out;
+  // what the page draws, in one pass: each element's box, colours and size of text (a snapshot took seconds on Twenty)
+  const digest = () => main.evaluate(() => {
+    let h = 0; const add = (s: string) => { for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; };
+    for (const el of document.body.querySelectorAll('*')) {
+      if (el.closest('plumb-overlay')) continue;
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      add(`${el.tagName}${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}${s.color}${s.backgroundColor}${s.fontSize}`);
+    }
+    return `${h}:${document.body.innerText.length}`;
+  });
+  const before = await digest().catch(() => null);
+  if (!before) return out;
+  if (needs.dark) {
+    try {
+      await main.emulateMedia({ colorScheme: 'dark' });
+      await settle(main, 2000);
+      out.dark = await ask(main, { op: 'snapshot' });
+    } catch (error) { quiet('dark live')(error); delete out.dark; }
+    finally { await main.emulateMedia({ colorScheme: null }).catch(() => {}); }
+  }
+  if (needs.bigtext) {
+    const session = await main.context().newCDPSession(main).catch(() => null);
+    if (session) try {
+      await session.send('Page.setFontSizes' as never, { fontSizes: { standard: LARGER_TEXT, fixed: Math.round(LARGER_TEXT * 13 / 16) } } as never);
+      await settle(main, 2000);
+      const medium = await main.evaluate(() => { const i = document.createElement('i'); i.style.cssText = 'font-size:medium;position:absolute;visibility:hidden'; document.body.append(i); const v = parseFloat(getComputedStyle(i).fontSize); i.remove(); return v; });
+      if (Math.abs(medium - LARGER_TEXT) <= 0.5) out.bigtext = await ask(main, { op: 'snapshot' });
+    } catch (error) { quiet('bigtext live')(error); }
+    finally { await session.send('Page.setFontSizes' as never, { fontSizes: { standard: 16, fixed: 13 } } as never).catch(() => {}); await session.detach().catch(() => {}); }
+  }
+  if (out.dark === undefined && out.bigtext === undefined) return out;
+  // back as it was: the same snapshot as before the switch, or the page opened again
+  await settle(main, 2000);
+  let after = await digest().catch(() => null);
+  if (after !== before) { await settle(main, 3000); after = await digest().catch(() => null); }
+  if (after !== before) {
+    if (process.env.PLUMBER_TIME) process.stderr.write('time pair live: the page did not come back as it was; opened again\n');
+    await open(main, url, timeout, true); await settle(main, Math.min(timeout, 30000));
+  }
+  return out;
+}
+
 /** The pairs this page gives a reason to take, handed to the page that is read. A pair that fails is a rule that stays quiet. */
 async function takePairs(browser: Browser, url: string, main: Page, timeout: number): Promise<void> {
   // asked once the page has settled: what it fetches on mount (a list loading its rows) comes after the overlay is ready
@@ -153,17 +204,27 @@ async function takePairs(browser: Browser, url: string, main: Page, timeout: num
   // each condition is a page of its own: taken side by side, handed over in the same order (taken one after another
   // they were 45 s of cal.com's 109 s apps page, 2026-11-29)
   const takes: [string, Promise<unknown>][] = [];
-  if (needs.dark) takes.push(['dark', inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
+  // dark and larger text on the open page itself, switched and put back, when the page follows a switch: each was a
+  // reload of its own, four side by side, 16-21 s each on Twenty (2026-12-02). The page must come back as it was,
+  // since the main read comes after: a page that doesn't is opened again.
+  // the pages that must be opened start loading first; the live switches run on the main page while they load
+  const scheme = needs.dark ? await main.evaluate(() => (globalThis as unknown as { __plumbScheme?: { asked: boolean; listens: boolean } }).__plumbScheme ?? null).catch(() => null) : null;
+  const darkLive = !!scheme && (!scheme.asked || scheme.listens);
+  if (needs.dark && !darkLive) takes.push(['dark', inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'snapshot' });
   }).catch(quiet('dark'))]);
   if (needs.scrolled) takes.push(['scrolled', takeScrolled(browser, url, timeout).catch(quiet('scrolled'))]);
   if (needs.held) takes.push(['held', takeHeld(browser, url, timeout).catch(quiet('held'))]);
-  if (needs.bigtext) takes.push(['bigtext', takeLargerText(browser, url, timeout).catch(quiet('bigtext'))]);
+  const live = liveConditions(main, url, timeout, { dark: needs.dark && darkLive, bigtext: !!needs.bigtext });
+  if (needs.dark && darkLive) takes.push(['dark', live.then(found => found.dark)]);
+  // larger text that didn't take on the open page is opened on a page of its own
+  if (needs.bigtext) takes.push(['bigtext', live.then(found => found.bigtext !== undefined ? found.bigtext : takeLargerText(browser, url, timeout).catch(quiet('bigtext')))]);
   // other data: the page opened once more, only when it has a table; the page itself stretches a column and puts it back
   if (needs.data) takes.push(['data', inside(browser, url, { viewport: desktop }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
   }).catch(quiet('data'))]);
-  for (const [condition, taken] of takes) await give(condition, await taken);
+  const started = Date.now();
+  for (const [condition, taken] of takes) { await give(condition, await taken); if (process.env.PLUMBER_TIME) process.stderr.write(`time pair ${condition} ready at ${Date.now() - started} ms\n`); }
 }
 
 // The windows a page is read in: a full HD monitor, an HD laptop (the main read's own), an iPhone, a large Samsung phone.
@@ -311,9 +372,22 @@ function stampsKnown(browser: Browser, stamps: boolean): void {
   browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript(`globalThis.__plumbStamps = ${stamps};`); return context; };
   browser.newPage = async (options = {}) => { const context = await browser.newContext(options), page = await context.newPage(); page.once('close', () => { context.close().catch(() => {}); }); return page; };
 }
+/**
+ * Whether the page's own code asks for the colour scheme (matchMedia('(prefers-color-scheme: …)')) and whether it listens
+ * for it to change. A page that asks once and never listens has to be opened dark to be seen dark; any other follows the
+ * open page switched to dark, which takes a fraction of a reload (Twenty: each reopening 16-21 s, 2026-12-02).
+ */
+const SCHEME_ASKED = `(() => { const m = window.matchMedia; if (typeof m !== 'function') return; const rec = globalThis.__plumbScheme = { asked: false, listens: false };
+  const proto = window.MediaQueryList && MediaQueryList.prototype, onchange = proto && Object.getOwnPropertyDescriptor(proto, 'onchange');
+  window.matchMedia = function (query) { const list = m.call(this, query); if (!/prefers-color-scheme/.test(String(query))) return list; rec.asked = true;
+    const add = list.addEventListener.bind(list), old = typeof list.addListener === 'function' ? list.addListener.bind(list) : null;
+    list.addEventListener = (type, fn, options) => { if (type === 'change') rec.listens = true; return add(type, fn, options); };
+    if (old) list.addListener = (fn) => { rec.listens = true; return old(fn); };
+    if (onchange && onchange.set) Object.defineProperty(list, 'onchange', { configurable: true, get() { return onchange.get.call(list); }, set(fn) { rec.listens = true; onchange.set.call(list, fn); } });
+    return list; }; })();`;
 function headlessRun(browser: Browser): void {
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript('globalThis.__plumbCheck = true;'); return context; };
+  browser.newContext = async (options = {}) => { const context = await newContext(options); await context.addInitScript('globalThis.__plumbCheck = true;'); await context.addInitScript(SCHEME_ASKED); return context; };
   browser.newPage = async (options = {}) => { const context = await browser.newContext(options), page = await context.newPage(); page.once('close', () => { context.close().catch(() => {}); }); return page; };
 }
 

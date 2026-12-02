@@ -10526,6 +10526,56 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   dark scheme still matches against the default scheme's values.
 - **Media hooks:** the dark sidebar's edge before and after, the token named in the line.
 
+### 241. A page check sees dark and larger text without opening the page again (2026-12-02)
+
+- **The itch:** step 7 of the plan for big apps. Reopening a page dark, scrolled, with larger text and with other
+  data took about 23 s of Twenty's 61-64 s page check. The owner: "finish all steps dont wait for me".
+- **How we found it:** each pass timed with `PLUMBER_TIME`. Every pass opened Twenty again in a new browser, four at
+  once: each spent 9.6 s loading its 4,886 modules (2.9 s for the main page alone), then its whole 5 s settling, as
+  Twenty was still fetching its data. A look at the page found Twenty doesn't follow the browser's dark setting at all
+  (its theme is a user setting): its dark pass was 20 s spent reading the same page.
+- **The system behind it:** each condition was a fresh page because some apps read the colour scheme once, when they
+  load. Most don't: a stylesheet follows a switch at once, and so does a script that listens for it.
+- **What we built:**
+  - every page the check opens records whether its own code asks for the colour scheme, and whether it listens for it
+    to change;
+  - a page that never asks, or listens, is switched to dark where it stands, read, and switched back; only a page that
+    asks once and never listens is opened dark;
+  - larger text is set on the open page the same way, through the browser setting the reopening used;
+  - the pages still opened (scrolled, which needs a phone, and other data, which changes the page) start first, and
+    the switches run while they load;
+  - the main page is read after, so it must come back as it was: a fingerprint of every element's box, colours and
+    text size before and after; a page that doesn't match is opened again.
+- **The proof:** Twenty's people page, warm: 52 s instead of 61-64 s, the passes 18 s instead of 23 s, and the same
+  55 findings in every run, before and after.
+- **Media hooks:** the timeline of one check before and after, four page loads against two.
+
+### 242. A question confirms each file once per moment, not once per question (2026-12-02)
+
+- **The itch:** step 9. Every question confirmed on disk each file its answer depends on: about 4,000 for one file
+  on cal.com, 3-4 s a question on a busy machine.
+- **The system behind it:** reads were built to be right even when the operating system's file events come late or
+  not at all, so a question never trusts them. A page's read asks hundreds of questions in a few seconds, about the
+  same files.
+- **What we built:** a file a question has confirmed counts as confirmed for 2 s while the native watcher reports
+  nothing; any file event, and any write of plumber's own, clears them all. Polling and no watching check every time,
+  as before. The whole report still checks everything.
+- **The proof:** Twenty's dev server over a fresh start and a warm check: 48,722 files confirmed, 412,068 skipped as
+  confirmed a moment ago (89%). The first page check after a fresh start went from 117 s (step 1's measurement) to
+  63 s, with the same 55 findings.
+- **Media hooks:** the count of files checked per question, before and after.
+
+### 243. Reading the whole app at start for an app whose pages need most of it, tried and taken out (2026-12-02)
+
+- **The itch:** step 8. On Twenty, the first page check after a fresh start was slower page by page (117 s) than with
+  the whole app read at start (95 s), because its people page needs most of the app.
+- **What we tried:** the session kept the share of the app its first page needed; on the next start, 60% or more read
+  the whole app at once.
+- **What it measured:** with step 9 in, page by page won. Twenty's people page needed 65%. Page by page: plumber
+  ready at once, the check done 84 s after the dev server started. Whole app at start: ready after 48 s, the check
+  done after 101 s. Taken out; the first check after a fresh start is 63 s now, inside the bar of 90 s.
+- **Media hooks:** none.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
@@ -12667,13 +12717,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
-- **A page-first session's first check of a page is slower where the page needs most of the app** (2026-12-01):
-  Twenty's people page needs 78% of it, so its first check is 117 s against 95 s; the reading moved from the dev
-  server's start to the page's first visit. Reading the rest in a second worker was tried and gave nothing back
-  ([entry 215](#215-plumber-reads-what-the-open-page-needs-first-2026-12-01)).
-- **Each question stats thousands of files** (2026-12-01): a read confirms on disk every file the answer depends on,
-  about 4,000 for one file on cal.com, by design (a test holds reads to it). Cheap on a quiet machine, 3-4 s a check
-  on a loaded one.
+- ~~A page-first session's first check of a page is slower where the page needs most of the app~~ (closed
+  2026-12-02): with each file confirmed once per moment ([entry 242](#242-a-question-confirms-each-file-once-per-moment-not-once-per-question-2026-12-02)), Twenty's first check after a fresh start is 63 s; reading the
+  whole app at start was tried again and lost ([entry 243](#243-reading-the-whole-app-at-start-for-an-app-whose-pages-need-most-of-it-tried-and-taken-out-2026-12-02)).
+- ~~Each question stats thousands of files~~ (closed 2026-12-02): a file confirmed counts for 2 s while the native
+  watcher reports nothing; 89% of the checks skipped on Twenty ([entry 242](#242-a-question-confirms-each-file-once-per-moment-not-once-per-question-2026-12-02)).
 - **Plumber in a person's browser on a big app** (2026-12-01): the dock's setup list arrives about a minute after a
   fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards fill in within a second on Twenty and in
   0.3-1.7 s on cal.com ([entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)); `plumber fix` asks the running plumber (1 s,
@@ -12744,6 +12792,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A page check on a big app is faster: dark mode and larger text are read on the open page instead of reopening it,
+  and a burst of questions confirms each file once. Twenty's people page: 52 s warm (61-64 s before), 63 s for the
+  first check after a fresh start (117 s), the same 55 findings. [Entries 241](#241-a-page-check-sees-dark-and-larger-text-without-opening-the-page-again-2026-12-02) and [242](#242-a-question-confirms-each-file-once-per-moment-not-once-per-question-2026-12-02)
 - A translucent colour in a styled fix finds the token that draws the same on the surface it was judged on, so a
   light edge on a dark sidebar can take the app's edge token for dark surfaces. [Entry 240](#240-a-translucent-colour-is-matched-as-it-is-drawn-2026-12-02)
 - After an edit in M, choose where it lands: only this one, every copy (or every primary button), or the token itself

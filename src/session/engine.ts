@@ -85,6 +85,8 @@ import type { DarkPairs } from '../onboarding/dark-pairs.js';
 import type { PlanParams, RecipeContext } from '../recipes/service.js';
 export type { TextRun, TextResult } from './text.js';
 
+/** How long a file a question confirmed on disk counts as confirmed, while the native watcher reports nothing. */
+const CONFIRMED_FOR = 2000;
 export interface SessionOptions extends CheckOptions { watch?: boolean; pollInterval?: number; polling?: boolean; /** false: do not keep the reading table for the next start */ keep?: boolean; /** true: read only what the questions asked need, the rest when a whole-app question comes (engine.ts focus); the hosts and the page check's server set it. PLUMBER_PAGE_FIRST=1 or 0 overrides */ pageFirst?: boolean; /** ms of quiet before it is written (default 5000) */ keepAfter?: number;
   /** Maximum wait before read execution, in milliseconds (default 5000). */
   readQueueMs?: number
@@ -318,6 +320,10 @@ export class Session extends EventEmitter {
   private proposedCss: string[] = [];
   private native = false;
   private events = new Set<string>();
+  /** Files a question confirmed on disk, and when: a burst of questions about one page shares one check of each file,
+   *  while the native watcher reports nothing (any event clears them all). About 4,000 files a question on cal.com,
+   *  3-4 s each check on a busy machine (2026-12-01). */
+  private confirmed = new Map<string, number>();
   private inventoryDirty = false;
   private patternFiles = new Set<string>();
   private constructor(private options: SessionOptions) { super(); this.root = resolve(options.root ?? process.cwd()); this.focus = (environment('PAGE_FIRST') ?? (options.pageFirst ? '1' : '0')) === '1' ? new Set() : undefined; }
@@ -522,6 +528,14 @@ export class Session extends EventEmitter {
       for (const path of await this.inventory()) paths.add(path);
       this.inventoryDirty = false;
     }
+    // a file a question confirmed within the last moment, with no file event since, is not confirmed again (a native
+    // watcher only: polling and no watching check every time)
+    const now = Date.now();
+    if (local && this.native) {
+      const asked = paths.size;
+      for (const path of paths) if ((this.confirmed.get(path) ?? 0) >= now - CONFIRMED_FOR) paths.delete(path);
+      if (process.env.PLUMBER_TIME) process.stderr.write(`time confirm ${paths.size} of ${asked} (${asked - paths.size} confirmed a moment ago)\n`);
+    }
     const t2 = performance.now();
     if (local) {
       // Check only target membership. Do not acknowledge directory changes that
@@ -564,7 +578,7 @@ export class Session extends EventEmitter {
         this.stamps.delete(path);
       }
       if (hash === undefined) { this.hashes.delete(path); this.sourceTexts.delete(path); this.patternFiles.delete(path); } else this.hashes.set(path, hash);
-      if (hash !== old) changed.push(path);
+      if (hash !== old) changed.push(path); else if (hash !== undefined) this.confirmed.set(path, now);
     });
     if (process.env.PLUMBER_TIME && performance.now() - t0 > 1000) process.stderr.write(`time scan slow ${local ? 'named' : 'all'}: dependencies ${Math.round(t1 - t0)} ms, listing ${Math.round(t2 - t1)} ms, folders ${Math.round(t3 - t2)} ms, files ${Math.round(performance.now() - t3)} ms (${reread} of ${paths.size} read again)\n`);
     if (!local) this.selectAnalysisInputs();
@@ -638,6 +652,7 @@ export class Session extends EventEmitter {
           const path = name === undefined ? undefined : resolve(this.root, name);
           if (name === undefined || path !== undefined && this.dependencies.has(path) || !/(?:^|\/)(?:node_modules|\.git|dist|build|\.next|\.cache|\.plumb-cache|\.plumber\/cache|\.plumb\/cache)(?:\/|$)/.test(name) && !/(?:^|\/)\.plumb(?:er)?\/serve\.json$/.test(name)) {
             if (path && (tracked(name!) || this.dependencies.has(path) || this.directories.has(path))) this.events.add(path);
+            this.confirmed.clear();
             if (this.debounce) clearTimeout(this.debounce);
             // during a many-file write the files it writes are reconciled once at its end (manyFiles); a refresh for each
             // one would analyse the whole app between every two writes (161 files took two minutes), so it waits
@@ -2628,6 +2643,7 @@ export class Session extends EventEmitter {
   /** The one guarded write, under the policy: the hash re-checked on the bytes, the file's line endings and BOM kept, a
    * rename no reader sees half done, the result re-read and verified; then the engine's inventory moves on. */
   private async commit(file: string, read: Pick<SourceText, 'hash' | 'identity'>, next: string): Promise<Written> {
+    this.confirmed.clear();
     const written = await writeSource(this.root, this.editable(file), { expectHash: read.hash, expectIdentity: read.identity, next, boundary: sourceBoundary(this.root) });
     // inside a write of many files, the analysis waits for the last one (manyFiles)
     await this.settleWritten(written.path);
