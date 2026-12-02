@@ -5,6 +5,7 @@ import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { ResolverFactory } from 'oxc-resolver';
+import { colorDistance, oklab } from '../rules/families.js';
 
 /**
  * A class fix written as the CSS it stands for, into the styled block that draws the element (Linaria, styled-components,
@@ -368,6 +369,23 @@ const lengthPx = (value: string): number | null => {
   const n = Number(m[1]);
   return m[2] === 'rem' ? n * 16 : m[2] === 'px' || n === 0 ? n : null;
 };
+/** What a colour property is for, and the words a token's name uses for each job. */
+const JOBS = [
+  { job: 'background', words: /^(background|bg|surface|fill)$/ },
+  { job: 'text', words: /^(font|text|foreground|fg|ink)$/ },
+  { job: 'border', words: /^(border|outline|divider|stroke|ring)$/ },
+  { job: 'shadow', words: /^(shadow)$/ },
+];
+/** A plain step of the palette: `--t-color-gray4`, `--gray-200`, `--color-blue-500`. */
+const PALETTE = /^(colou?r|gr[ae]y|neutral|palette|[a-z]+\d+)$/;
+const jobOf = (prop: string): string | undefined =>
+  /^background(-color)?$/.test(prop) ? 'background' : /^(color|-webkit-text-fill-color|caret-color|text-decoration-color)$/.test(prop) ? 'text'
+  : /^(border(-[a-z]+)?-color|outline-color|column-rule-color)$/.test(prop) ? 'border' : undefined;
+/** A colour in OKLab with alpha; a hue or chroma CSS leaves out (`oklch(92% 0 none)`) is 0. */
+const labOf = (value: string): [number, number, number, number] | undefined => {
+  const lab = oklab(value.trim());
+  return lab ? lab.map(n => Number.isNaN(n) ? 0 : n) as [number, number, number, number] : undefined;
+};
 const familyOf = (prop: string): string | null =>
   /^(gap|row-gap|column-gap|padding|margin|inset|top|right|bottom|left|scroll-(margin|padding))/.test(prop) ? 'spacing'
   : /^(width|height|min-|max-|size|flex-basis)/.test(prop) ? 'size'
@@ -438,8 +456,22 @@ export function projectSpell(decisions: { name: string; value: string; resolved?
     }
     const values = new Map([...seen].filter(([, s]) => s.size === 1).map(([k, s]) => [k, [...s][0]!]));
     besides.set(dir, values);
+    // colours differ by scheme: a page check reads the page in its default scheme and its fixes are judged there, so a
+    // colour is matched to the values of the files that aren't the dark scheme's (Twenty: theme-light.css). Matching
+    // the dark values too was tried: black text became `font.color.inverted`, white in light mode (2026-12-02).
+    const schemes: Map<string, string>[] = [];
+    const defaults = names.filter(n => !/dark/i.test(n));
+    for (const name of defaults.length ? defaults : names) {
+      let css = ''; try { css = read(join(dir, name)); } catch { continue; }
+      const scheme = new Map<string, string>();
+      for (const m of css.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+);/g)) if (!scheme.has(m[1]!)) scheme.set(m[1]!, m[2]!.trim());
+      schemes.push(scheme);
+    }
+    lights.set(dir, schemes);
     return values;
   };
+  const lights = new Map<string, Map<string, string>[]>();
+  const schemesBeside = (file: string): Map<string, string>[] => { valuesBeside(file); return lights.get(dirname(file)) ?? []; };
   const leavesFor = (file: string, text: string): { leaves: Map<string, string>; file: string }[] => {
     const used = new Set([...text.matchAll(/\$\{\s*([A-Za-z_$][\w$]*)\./g)].map(m => m[1]!));
     const out: { leaves: Map<string, string>; file: string }[] = [];
@@ -469,10 +501,48 @@ export function projectSpell(decisions: { name: string; value: string; resolved?
     }
     return out;
   };
+  /** The colour token nearest the fix's colour: one named for this property's job first, then a plain palette step;
+   * never one named for another job (a text colour on a background). */
+  const colourToken = (prop: string, value: string, candidates: { name: string; value: string; spell?: string }[]): { name: string; spell?: string } | undefined => {
+    const want = labOf(value);
+    if (!want) return undefined;
+    const job = jobOf(prop);
+    if (!job) return undefined;
+    let best: { name: string; spell?: string; tier: number; distance: number } | undefined;
+    for (const candidate of candidates) {
+      // a job word near the front names a role (`--t-background-quaternary`); further in, a component's own colour
+      // (`--t-tag-background-mauve`, `--t-code-text-gray`), which is never borrowed
+      const parts = candidate.name.replace(/^--/, '').split('-');
+      const at = JOBS.map(j => ({ job: j.job, index: parts.findIndex(part => j.words.test(part)) })).filter(j => j.index >= 0).sort((a, b) => a.index - b.index)[0];
+      // a grey wanted takes a grey step before a tinted one (`gray4` before `sage4`, both within sight of it)
+      const grey = Math.hypot(want[1], want[2]) < 0.01;
+      const tier = !at ? (!parts.some(part => PALETTE.test(part)) ? -1 : grey && !parts.some(part => /^(gr[ae]y|neutral)/i.test(part)) ? 2 : 1) : at.index <= 1 && at.job === job ? 0 : -1;
+      if (tier < 0) continue;
+      const lab = labOf(candidate.value);
+      if (!lab || Math.abs(lab[3] - want[3]) > 0.03) continue;
+      // alpha counts as much as lightness: black at 5% is the 3.9% token, not the 7.8% one
+      const distance = Math.hypot(colorDistance(lab, want), lab[3] - want[3]);
+      if (distance > (tier === 0 ? 0.03 : 0.02)) continue;
+      if (!best || tier < best.tier || tier === best.tier && distance < best.distance) best = { name: candidate.name, ...(candidate.spell ? { spell: candidate.spell } : {}), tier, distance };
+    }
+    return best;
+  };
   const nameFamily = (name: string, family: string) => family === 'spacing' || family === 'size' ? /spac|gap|gutter/.test(name) : family === 'radius' ? /radius|round/.test(name) : family === 'type' ? /font-size|text/.test(name) : /colou?r/.test(name);
   return (prop, value, file, text) => {
     const family = familyOf(prop), px = lengthPx(value);
     if (!family || px === 0) return value;
+    if (family === 'color') {
+      const objects = leavesFor(file, text);
+      const candidates = [
+        ...decisions.filter(d => d.family === 'color' && d.name.startsWith('--')).map(d => ({ name: d.name, value: d.resolved ?? d.value })),
+        ...objects.flatMap(({ leaves, file: at }) => schemesBeside(at).flatMap(scheme => [...leaves].flatMap(([leaf, path]) => { const name = /^var\((--[\w-]+)\)$/.exec(leaf)?.[1]; return name && scheme.has(name) ? [{ name, value: scheme.get(name)!, spell: `\${${path}}` }] : []; }))),
+      ];
+      const token = colourToken(prop, value, candidates);
+      if (!token) return value;
+      if (token.spell) return token.spell;
+      for (const { leaves } of objects) { const path = leaves.get(`var(${token.name})`); if (path) return `\${${path}}`; }
+      return `var(${token.name})`;
+    }
     const same = (v: string) => px !== null ? lengthPx(v) === px : v.trim() === value;
     const objects = leavesFor(file, text);
     const token = tokens.find(t => (t.family === family || family === 'size' && t.family === 'spacing') && (px !== null ? t.px === px : t.value === value));
