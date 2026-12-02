@@ -1307,7 +1307,7 @@ class ShapeView {
     // (a press is kept from the page too: a link pressed would take the focus, and draw its focus ring on the layouts)
     scope.listen(win, 'pointerdown', (e) => { if (!ours(e.target)) e.preventDefault(); }, true);
     scope.listen(win, 'mousedown', (e) => { if (!ours(e.target)) e.preventDefault(); }, true);
-    scope.listen(win, 'click', (e) => { if (ours(e.target)) return; const c = (over === e.target && comp) || LAYOUTS.componentAt(win, e.target); e.preventDefault(); e.stopPropagation(); if (c) this.#pick(c, c.copies.find((x) => x.root.contains(e.target))?.root ?? null); }, true);
+    scope.listen(win, 'click', (e) => { if (ours(e.target)) return; const c = (over === e.target && comp) || LAYOUTS.componentAt(win, e.target); e.preventDefault(); e.stopPropagation(); if (c) this.#pick(c, c.copies.find((x) => x.root.contains(e.target))?.root ?? null); else this.#say('No card, row or header here: nothing round it is drawn more than once, or as one box of parts · point at another part', 'butter'); }, true);
     scope.onEnd(() => { for (const e of [...(this.#layer?.querySelectorAll('.pick, .pick-pill') ?? [])]) e.remove(); });
   }
 
