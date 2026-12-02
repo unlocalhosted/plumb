@@ -169,7 +169,7 @@ function pass(req, res, { name, set, app }) {
   const headers = { ...req.headers, host: app.host };
   // a public site is asked as a visitor to that site would ask it
   if (secure) { delete headers.origin; headers.referer = `${app.origin}/`; }
-  const up = (secure ? https : http).request({ hostname: app.hostname, port: app.port || (secure ? 443 : 80), path: req.url, method: req.method, headers, servername: secure ? app.hostname : undefined }, (answer) => {
+  const up = (secure ? https : http).request({ hostname: app.hostname, port: app.port || (secure ? 443 : 80), path: req.url, method: req.method, headers, servername: secure ? app.hostname : undefined, agent: false }, (answer) => {
     const out = { ...answer.headers };
     // a redirect to the app's own full address would take the frame off this origin: keep it here
     if (typeof out.location === 'string') {
@@ -187,9 +187,16 @@ function pass(req, res, { name, set, app }) {
     // its scripts break when they find themselves at another address
     if (set.scripts === false) out['content-security-policy'] = "script-src 'none'";
     res.writeHead(answer.statusCode ?? 502, out); answer.pipe(res);
+    // a browser that lets go (a page closed while it loads) lets go of the app's answer too
+    res.on('close', () => { if (!res.writableFinished) answer.destroy(); });
   });
   up.on('error', (e) => { if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' }); res.end(`${set.app} did not answer (${e.code ?? e.message}). If it is a local app, start it, then reload.`); });
   req.pipe(up);
+  // Each request asks the app on a connection of its own (agent: false) that ends with it, and is let go with the
+  // browser's: a connection left open when the browser went held its buffers, and in a few minutes of reading pages
+  // the machine ran out of them and every browser on it failed (ERR_NO_BUFFER_SPACE)
+  res.on('close', () => { if (!res.writableFinished) up.destroy(); });
+  req.on('aborted', () => up.destroy());
 }
 
 const server = http.createServer(async (req, res) => {
@@ -221,6 +228,9 @@ server.on('upgrade', async (req, socket, head) => {
   });
   up.on('error', () => socket.destroy());
   socket.on('error', () => up.destroy());
+  // either side closing closes the other, not only an error
+  up.on('close', () => socket.destroy());
+  socket.on('close', () => up.destroy());
 });
 
 server.listen(port, '127.0.0.1', async () => {
