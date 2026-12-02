@@ -9055,14 +9055,50 @@ into its own browser. Your app isn't changed.", then the findings.
     read; reading it first settles it. The eight shape test files pass on vm-agent, 38 of 38.
 - **Media hooks:** the messy stat cards' three layouts; the crafting-ui proof page with its proposed list.
 
+### 236. Editing on the page in the page's own system, and the page naming itself (2026-12-02)
+
+- **The itch:** the vision's next pieces. "The visual editor will become similar to wix, figma and such thing" (the
+  owner, 2026-11-13), and the first of the "magic" moments: "the page explains itself in human terms" (2026-11-05).
+  Every mode named parts in the engine's words ("Text larger than body", "Item"), not a designer's.
+- **How we found it:** the plan after entry 235: the next round is the vision's biggest unbuilt piece.
+- **The system behind it:** the engine knew the page's system (its steps, lines, type, tokens, copies) and could write
+  where a class is defined, but nothing let a person move a value by hand within that system; and its names were the
+  names of its own readings.
+- **What we tried, what we chose and why:**
+  - **M, edit on the page.** Pointing names the part at the level a designer means; a click takes it and every copy
+    drawn from the same place. Handles for padding, gaps and fixed sizes; a drag follows the hand and snaps to the
+    project's tokens, to values the page already uses and to lines other things keep, with a chip saying what the value
+    means ("24 · your s6 token", "lines up with Open tasks"); Alt allows a value off the system and says so. ↑↓ steps
+    type through the page's sizes, ⇧ its weights. W writes class swaps where each value is written; U takes it back,
+    now also after a dev server's full reload, for every kind of write.
+  - **Names a designer would give.** A vocabulary of about seventy names (Stat card, Figure, Delta, Eyebrow, Badge, Nav
+    link, current, List row, Hero, Empty state …), each with the evidence it needs, checked against the component
+    lists of Material 3, Carbon, Atlassian, Primer and Apple's guidelines (read; Polaris could not be). Thin evidence
+    says the plain word. The names are used by every mode, the report and the proof page; the JSON keeps the engine's
+    role names and adds `called`. Holding Shift over any part says what it is and what it belongs to.
+- **The fix and the proof:**
+  - Looked at three drags: a stat card's padding (one pale band, a ruler outside the card, all four cards following),
+    the hero's padding landing on the line "Open tasks" starts on, a crafting-ui grid's gap: a calm instrument, not a
+    debug overlay. On the messy dashboard and a crafting-ui copy the written code drew exactly what the preview showed.
+  - Names, judged on 893 parts over 12 pages: 826 right, 9 wrong, 58 plain (the agent's count, not checked by a second
+    reader). Looked at: "Label, in a Stat card · 4 alike · Label, Figure, Delta" is right; on crafting-ui's issues
+    page, the status group heading "In progress" is called a label in a list row, which is wrong.
+  - The edit mode's end-to-end test found that with reduced motion no edit was kept (the drawn value was read after
+    the preview set the new one); fixed. The nine shape test files pass on vm-agent, 43 of 43.
+- **Media hooks:** a padding drag landing on "your s6 token" with all four cards following; Shift over a stat card.
+
 ## Open gaps
 
-- From the vision run, after [entry 235](#235-three-layouts-for-a-card-and-the-whole-site-tidied-in-one-touch-2026-12-02):
+- From the vision run, after [entry 236](#236-editing-on-the-page-in-the-pages-own-system-and-the-page-naming-itself-2026-12-02):
   G has no "picture as background" (contrast on an image cannot be judged yet), and unstamped or Framer pages often
-  read as one pile, so their copies are not found; U is lost after a full reload. The site tidy reads 3 pages a
+  read as one pile, so their copies are not found. The site tidy reads 3 pages a
   template, and its route set can change at the default cap of 40. The level reading takes one typeface a page, so a
   mono label shared by two kinds of page is never written (crafting-ui's 01–05). The 3-to-1 bar, the judge's weights
   and two cited sources not re-read are ours. `plumber fix --undo` refuses in a folder with no package.json.
+  The edit mode writes only Tailwind classes; top and bottom have no row lines to snap to; widths snap to the 4px
+  unit; the lit line brushes the start of words. Names: a status group's heading is called a label in a list row;
+  single big components fall back to Group or Panel; names come from one moment's styles, so a hover fill can pass
+  for current.
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -12603,6 +12639,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- Press M in the live view to edit on the page: drag padding, gaps and sizes, and each value snaps to your tokens, the
+  values the page already uses and the lines it keeps; W writes it where the class is defined. Every part is now
+  named as a designer would (Stat card, Figure, Eyebrow, Badge …); hold Shift over any part to hear what it is.
+  [Entry 236](#236-editing-on-the-page-in-the-pages-own-system-and-the-page-naming-itself-2026-12-02)
 - A styled-components app gets the fixes a Tailwind app gets: any class plumber suggests is written as its exact CSS,
   states and screen sizes as nested rules, values as the app's own tokens, into the block that draws the element even
   when it lives in another file or behind a component. Twenty's people page: 13 of 13 offered fixes written.
