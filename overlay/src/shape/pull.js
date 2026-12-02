@@ -20,7 +20,9 @@
 // once a thing has been looked at the whole of it is set aside (`stops`).
 //
 //   pull(picture)          picture: { width, height, channels: 3 | 4, data }  one byte per channel, rows from the top
-//                          → { map: Float32Array, width, height, cell }  one value per square of `cell` pixels (16)
+//                          → { map: Float32Array, width, height, cell, colours }  one value per square of `cell`
+//                            pixels (16); colours: { lab, width, height, cell } the mean OKLab colour of each square
+//                            of 8 pixels (balance.js)
 //   stops(pulled, things, most = 5)   things: [{ x, y, w, h }] in the picture's pixels
 //                          → [{ thing, share, peak, at: { x, y } }]  the things in the order their strongest place
 //                             is reached; share: how much of the screen's whole pull lies on the thing; peak: how
@@ -88,7 +90,25 @@ export function pull({ width: w, height: h, channels, data }) {
   const lap = pI.map((level, k) => (k >= 2 ? laplace(level) : null)), ways = WAYS.map((k) => { const O = lap.map((L) => L && oriented(L, k)), maps = []; for (const c of [2, 3, 4]) for (const d of [3, 4]) maps.push(weigh(across(O[c], O[c + d]))); return weigh(add(maps, four.w, four.h)); });
   const a = weigh(add(bright, four.w, four.h)), b = weigh(add(colour, four.w, four.h)), e = weigh(add(ways, four.w, four.h)), map = new Float32Array(four.w * four.h);
   for (let i = 0; i < map.length; i++) map[i] = (a.a[i] + b.a[i] + e.a[i]) / 3;
-  return { map, width: four.w, height: four.h, cell: w / four.w };
+  return { map, width: four.w, height: four.h, cell: w / four.w, colours: colours({ width: w, height: h, channels, data }) };
+}
+
+// The screen's colours, as the eye's colour space has them, square by square: the mean OKLab colour of each square of
+// COLOUR_CELL pixels (Ottosson's matrices, as roles.js converts). For balance.js, which weighs the halves of a thing
+// by how far their pixels stand from its ground. The squares are as small as a line of small text is tall, so a
+// label and the space beside it are not one square.
+export const COLOUR_CELL = 8;
+const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+function colours({ width: w, height: h, channels, data }) {
+  const cw = Math.ceil(w / COLOUR_CELL), ch = Math.ceil(h / COLOUR_CELL), lab = new Float32Array(cw * ch * 3), n = new Float32Array(cw * ch);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = (y * w + x) * channels, R = lin(data[p]), G = lin(data[p + 1]), B = lin(data[p + 2]);
+    const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+    const k = Math.floor(y / COLOUR_CELL) * cw + Math.floor(x / COLOUR_CELL);
+    lab[k * 3] += 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s; lab[k * 3 + 1] += 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s; lab[k * 3 + 2] += 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s; n[k]++;
+  }
+  for (let k = 0; k < n.length; k++) if (n[k]) { lab[k * 3] /= n[k]; lab[k * 3 + 1] /= n[k]; lab[k * 3 + 2] /= n[k]; }
+  return { lab, width: cw, height: ch, cell: COLOUR_CELL };
 }
 
 // which thing each square of the map belongs to: the smallest thing that holds its middle, or -1 on bare ground.

@@ -78,6 +78,7 @@ import { within } from './pull.js';
 import { tell } from './busy.js';
 import { together } from './mend.js';
 import { roleName, plural } from './names.js';
+import { balance } from './balance.js';
 
 // A role said as a designer says it (names.js `roleName`): "labels", not "text smaller than body"
 const calledBy = new WeakMap();
@@ -398,7 +399,10 @@ export function story(d) {
   const saved = own.reduce((s, c) => s + c.adds, 0) + driftSaved, likely = own.reduce((s, c) => s + c.adds * slip(c.evidence, c.prior), 0) + (D.families.length ? driftLikely : 0);
   return { bits: round(bits), recipeBits: round(recipeBits), dataBits: round(bits - recipeBits), perThing: Math.round((bits / Math.max(1, every)) * 100) / 100, perScreen: round(bits / screens), things: every,
     saved: round(saved), likely: round(likely), after: round(bits - saved), cues: own.length + D.families.reduce((x, f) => x + f.folds.length, 0), heard: all.length, findings: findings.length, changes: mended.changes + D.families.reduce((x, f) => x + f.changes.length, 0),
-    looks: { bits: D.before, after: D.after, ways: D.ways, waysAfter: D.waysAfter ?? D.ways, families: D.families.length }, first: findings };
+    looks: { bits: D.before, after: D.after, ways: D.ways, waysAfter: D.waysAfter ?? D.ways, families: D.families.length }, first: findings,
+    // copies on the first screen that lean where their siblings sit even (balance.js); it needs the screen's pixels,
+    // which only this moment of the reading still holds
+    balance: (() => { try { return balance(d); } catch { return null; } })() };
 }
 
 const KIND = { drift: 'the page\'s drift', edge: 'off its line', space: 'a space off its step', type: 'a type size off its level', shape: 'a shape off the page\'s', copy: 'a copy that differs', deed: 'drawn like things that do something else', style: 'nearly one of the page\'s styles', group: 'grouped by the eye, not the code', heading: 'a heading that reads with what is above' };

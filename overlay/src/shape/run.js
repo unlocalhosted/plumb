@@ -837,6 +837,18 @@ export function formatShape(data) {
       for (const w of R.order.worst.slice(0, 3)) out.push(`    h${w.high.level} "${cut(w.high.text, 30)}" is ${w.high.size}px, smaller than h${w.low.level} "${cut(w.low.text, 30)}" at ${w.low.size}px.`);
       if (R.order.wrong) out.push('    A small label over larger titles is often drawn this way on purpose. Then the drawing is right and the markup ranks the label above what it labels.');
     }
+    // pairs of words inside one component, a lower role louder than a higher (hierarchy.js)
+    const H = data.hierarchy;
+    if (H?.pairs) {
+      out.push(`  Words against their rank inside a component: ${H.right} of ${H.pairs} kinds of pair are drawn the right way round (a title louder than its date, a heading than the words under it)${H.held ? '' : `, which chance could nearly have done (${H.weigh} odds), so none is held against the page`}.`);
+      for (const line of (H.lines ?? []).slice(0, 4)) out.push(`    ${line}.`);
+    }
+    // copies on the first screen that lean where their siblings sit even (balance.js)
+    const Bal = data.story?.balance;
+    if (Bal?.sets) {
+      out.push(`  Balance of copies on the first screen (the weight of each half, from its pixels): ${Bal.leans.length ? `${Bal.leans.length} of ${Bal.tested} ${Bal.leans.length === 1 ? 'leans' : 'lean'} where ${Bal.leans.length === 1 ? 'its' : 'their'} siblings sit even` : `none of ${Bal.tested} in ${Bal.sets} ${Bal.sets === 1 ? 'set' : 'sets'} leans where its siblings sit even`}.`);
+      for (const line of (Bal.lines ?? []).slice(0, 4)) out.push(`    ${line}.`);
+    }
     // the views against each other (section 31)
     const V = R.views ?? {}, said = (v, what, deeds) => v && `${what}: ${Math.round(v.shared * 100)}% shared. ${deeds.one} is drawn ${v.ways < 1.05 ? 'one way' : `about ${v.ways.toFixed(1)} ways`}, and ${v.open < 1.05 ? `one look always tells ${deeds.which}` : `one look leaves about ${v.open.toFixed(1)} ${deeds.many} open`}`;
     const vs = [said(V.text, 'how text is drawn and what it does', { one: 'Each thing text does', many: 'deeds', which: 'what it does' }), said(V.headings, 'how headings are drawn and their levels', { one: 'Each level', many: 'levels', which: 'the level' }), said(V.boxes, 'how boxes are drawn and what they do', { one: 'Each thing a box does', many: 'deeds', which: 'what it does' })].filter(Boolean);
