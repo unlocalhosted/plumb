@@ -82,7 +82,9 @@ export function alikeSets(cands, units, lookOf = () => '') {
   cands.forEach((c, k) => { const us = c.units.filter((i) => units[i].kind !== 'line'); if (us.length < 2 || us.length > MOST) return; const key = [...us].sort((a, b) => a - b).join(','); if (!seen.has(key)) seen.set(key, { k, us }); });
   const all = [...seen.values()].map(({ k, us }) => { const o = order(us, units); return { k, us: o, box: bound(o.map((i) => units[i])), sig: build(o, units, lookOf) }; });
   // the things drawn on the page, to tell whether two copies are neighbours
-  const drawn = units.map((u, i) => i).filter((i) => units[i].kind !== 'line');
+  // (a thing past a strip's edge, `past`, is not on the page where it rests: the rows of a list scrolled out of view
+  // rest over whatever is drawn below the list, and keep nothing there apart)
+  const drawn = units.map((u, i) => i).filter((i) => units[i].kind !== 'line' && !units[i].past);
   const bySig = new Map(); for (const c of all) (bySig.get(c.sig) ?? bySig.set(c.sig, []).get(c.sig)).push(c);
   const out = [];
   for (const group of bySig.values()) {
@@ -222,10 +224,17 @@ let cache = null;
 function reading(win) {
   const doc = win.document, count = doc.getElementsByTagName('*').length, at = `${count}|${win.scrollX}|${win.scrollY}|${win.innerWidth}`;
   if (cache && cache.win === win && cache.at === at) return cache;
-  const got = read(win), holds = new Map();
+  // The copies of a strip (a marquee, a carousel, a row that scrolls) are read as the whole row: the ones slid past
+  // its edge (read.js `past`) are read beside the ones that show, and one half slid out is read as the whole tile
+  // (`whole`). Only here, for finding copies: they are never part of what is judged as seen.
+  const seen = read(win), holds = new Map(), past = seen.past ?? { units: [], els: [] };
+  const got = { ...seen, units: [...seen.units.map((u, i) => (seen.els[i].whole ? { ...u, ...seen.els[i].whole } : u)), ...past.units], els: [...seen.els, ...past.els] };
   const elOf = (i) => { const e = got.els[i].el; return e.nodeType === 1 ? e : e.parentElement; };
   const units = resting(win, got, elOf);
-  units.forEach((u, i) => { if (u.kind === 'line' || (u.turned && u.shown === 'said')) return; for (let e = elOf(i); e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) (holds.get(e) ?? holds.set(e, []).get(e)).push(i); });
+  // A thing past a strip's edge is held only inside the strip: the strip is a window on its row, and what is round it
+  // sees what shows through (two cards that each hold a carousel of their own, of five slides and of four, are still
+  // copies of one card)
+  units.forEach((u, i) => { if (u.kind === 'line' || (u.turned && u.shown === 'said')) return; const stop = got.els[i].strip; for (let e = elOf(i); e && e !== stop && e !== doc.body && e !== doc.documentElement; e = e.parentElement) (holds.get(e) ?? holds.set(e, []).get(e)).push(i); });
   // each set of drawn things at its outermost element (the walk up meets the outermost last)
   // (an element with no box of its own, a wrapper of size nothing round positioned things, cannot be pointed at nor
   // outlined: the next one in that has a box is the copy)

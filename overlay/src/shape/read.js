@@ -39,11 +39,24 @@ export function read(win) {
     return slant.get(e);
   };
   const lay = [];  // every block's own left and right edge: the lines the layout has set
+  // A strip is a box that clips along one way only, with what it holds running on past its edge that way: a
+  // marquee, a carousel, a row that scrolls sideways, a list that scrolls down. A person takes what is past its edge
+  // as more of the same row (they have seen it go by, or can scroll to it), so the things there are kept apart, in
+  // `past`: never units, so nothing judged on screen (lines, the eye, contrast) sees them, but there for finding the
+  // copies of a component (alike.js). `far` is the clip with each strip's own way left open, and `whole` a unit's box
+  // as far as that clip lets it run: the tile half slid out of a marquee is still a whole tile.
+  const past = { units: [], els: [] };
   const push = (kind, el, parent, r, parts, clip) => {
     const x0 = Math.max(r.left, clip.x0), y0 = Math.max(r.top, clip.y0), x1 = Math.min(r.left + r.width, clip.x1), y1 = Math.min(r.top + r.height, clip.y1);
-    if (kind === 'line' ? x1 - x0 <= 0 || y1 - y0 <= 0 : x1 - x0 < 3 || y1 - y0 < 3) return -1;
+    const f = clip.far, fx0 = Math.max(r.left, f.x0), fy0 = Math.max(r.top, f.y0), fx1 = Math.min(r.left + r.width, f.x1), fy1 = Math.min(r.top + r.height, f.y1);
+    const whole = kind !== 'line' && fx1 - fx0 >= 3 && fy1 - fy0 >= 3 && (fx0 < x0 - 0.5 || fy0 < y0 - 0.5 || fx1 > x1 + 0.5 || fy1 > y1 + 0.5) ? { x: fx0, y: fy0, w: fx1 - fx0, h: fy1 - fy0 } : null;
+    if (kind === 'line' ? x1 - x0 <= 0 || y1 - y0 <= 0 : x1 - x0 < 3 || y1 - y0 < 3) {
+      // `strip`: the outermost strip that hides it. What lies outside the strip sees only what shows through it
+      if (whole) { past.units.push({ parent: -1, kind, ...whole, past: true, ...(turned(el) ? { turned: true } : {}) }); past.els.push({ el, parts, clips: clip.by, strip: clip.by.find((b) => b.strip)?.el ?? null }); }
+      return -1;
+    }
     units.push({ parent, kind, x: x0, y: y0, w: x1 - x0, h: y1 - y0, cut: { l: x0 - r.left, r: r.left + r.width - x1, t: y0 - r.top, b: r.top + r.height - y1 }, ...(turned(el) ? { turned: true } : {}) });
-    els.push({ el, parts, clips: clip.by }); return units.length - 1;
+    els.push({ el, parts, clips: clip.by, ...(whole ? { whole } : {}) }); return units.length - 1;
   };
   const inline = (s) => s.display === 'inline' || s.display === 'contents';
   // the lines of text a block sets itself: its own text, and the text of what flows in its lines
@@ -77,12 +90,16 @@ export function read(win) {
       let inner = clip;
       const cx = s.overflowX !== 'visible', cy = s.overflowY !== 'visible';
       if ((cx || cy) && s.display !== 'contents' && !inline(s)) {
-        const x0 = r.left + c.clientLeft, y0 = r.top + c.clientTop;
-        inner = { x0: cx ? Math.max(clip.x0, x0) : clip.x0, x1: cx ? Math.min(clip.x1, x0 + c.clientWidth) : clip.x1, y0: cy ? Math.max(clip.y0, y0) : clip.y0, y1: cy ? Math.min(clip.y1, y0 + c.clientHeight) : clip.y1, by: [...clip.by, { el: c, x: cx, y: cy }] };
+        const x0 = r.left + c.clientLeft, y0 = r.top + c.clientTop, f = clip.far;
+        // a strip one way: what it holds runs past it that way and not the other (a pixel of rounding is not a run)
+        const runX = c.scrollWidth > c.clientWidth + 1, runY = c.scrollHeight > c.clientHeight + 1, stripX = cx && runX && !runY, stripY = cy && runY && !runX;
+        inner = { x0: cx ? Math.max(clip.x0, x0) : clip.x0, x1: cx ? Math.min(clip.x1, x0 + c.clientWidth) : clip.x1, y0: cy ? Math.max(clip.y0, y0) : clip.y0, y1: cy ? Math.min(clip.y1, y0 + c.clientHeight) : clip.y1, by: [...clip.by, { el: c, x: cx, y: cy, ...(stripX || stripY ? { strip: stripX ? 'x' : 'y' } : {}) }],
+          far: { x0: stripX ? -Infinity : cx ? Math.max(f.x0, x0) : f.x0, x1: stripX ? Infinity : cx ? Math.min(f.x1, x0 + c.clientWidth) : f.x1, y0: stripY ? -Infinity : cy ? Math.max(f.y0, y0) : f.y0, y1: stripY ? Infinity : cy ? Math.min(f.y1, y0 + c.clientHeight) : f.y1, sx: f.sx || stripX, sy: f.sy || stripY } };
       }
       if (big && !inline(s) && s.display !== 'contents') lay.push({ el: c, x0: r.left, x1: r.right });
-      // parked above or left of the page, where no scrolling reaches it (a "skip to content" link at rest)
-      if (big && (r.bottom + win.scrollY <= 0 || r.right + win.scrollX <= 0)) continue;
+      // parked above or left of the page, where no scrolling reaches it (a "skip to content" link at rest); inside a
+      // strip that way it is only slid out of view, and is read on into `past`
+      if (big && ((r.bottom + win.scrollY <= 0 && !clip.far.sy) || (r.right + win.scrollX <= 0 && !clip.far.sx))) continue;
       // an element with no box of its own (display: contents) still shows what is inside it, and the browser's own
       // "is it visible" says no for it. One such wrapper round a whole app left the page read as empty.
       if (s.display !== 'contents' && c.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false) continue;
@@ -114,6 +131,7 @@ export function read(win) {
   // the page itself hides what lies past its right edge when there is nowhere to scroll to
   const wide = Math.max(doc.documentElement.scrollWidth, vw);
   const page = { x0: -win.scrollX, x1: wide - win.scrollX, y0: -Infinity, y1: Infinity, by: [] };
+  page.far = { x0: page.x0, x1: page.x1, y0: page.y0, y1: page.y1, sx: false, sy: false };
   walk(doc.body, -1, (() => { const b = colour(win.getComputedStyle(doc.body).backgroundColor); return b[3] >= 128 ? b : colour(win.getComputedStyle(doc.documentElement).backgroundColor)[3] >= 128 ? colour(win.getComputedStyle(doc.documentElement).backgroundColor) : [255, 255, 255, 255]; })(), page);
   // A picture that the page builds out of HTML (section 21.26): a card that shows a product's screen, a preview at
   // half size, a mascot made of twelve shapes. It is on the page as a picture is, and what is inside it is not the
@@ -141,7 +159,7 @@ export function read(win) {
   // a part drawn at another size that holds half the page or more is the page itself, drawn at that size
   const all = units.filter((u) => u.kind !== 'line').length;
   for (const [f, list] of held) { if (list.length < 3 || (frames.get(f) === 'scaled' && list.length * 2 >= all)) continue; for (const i of list) { if (!units[i].turned) units[i].upright = true; units[i].turned = true; units[i].shown = frames.get(f); } const r = f.getBoundingClientRect(); shown.push({ el: f, why: frames.get(f), things: list.length, at: { x: Math.round(r.left + win.scrollX), y: Math.round(r.top + win.scrollY), w: Math.round(r.width), h: Math.round(r.height) } }); }
-  return { units, els, lay, vw, shown, shownIn: (el) => shown.some((s) => s.el.contains(el)) };
+  return { units, els, lay, vw, shown, past, shownIn: (el) => shown.some((s) => s.el.contains(el)) };
 }
 // one box round every line of a block's text
 export function inkBox(parts) {
