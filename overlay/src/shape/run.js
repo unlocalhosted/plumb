@@ -197,6 +197,21 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
       await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => i.decode().catch(() => {}))), pause(Math.max(0, end - Date.now()))]);
     }).catch(() => {});
     if (waiting) { await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); await still(page, Math.min(wait, 800)); }
+    // A video with no poster draws nothing until it has a frame: a wall of them is a wall of empty tiles to the eye map
+    // and to what reads pictures by their pixels. Each one that has an address and no frame yet is given its first:
+    // muted, never played, asked to load and sought just past its start once it knows its length. Four seconds for all
+    // of them; one that has not answered by then is read as it is (its box).
+    await page.evaluate(async () => {
+      const bare = [...document.querySelectorAll('video')].filter((v) => !v.poster && v.readyState < 2 && (v.currentSrc || v.src || v.querySelector('source[src]')));
+      if (!bare.length) return;
+      const first = (v) => new Promise((done) => {
+        v.muted = true;
+        const seek = () => { v.addEventListener('seeked', done, { once: true }); try { v.currentTime = Math.min(0.1, Number.isFinite(v.duration) ? v.duration / 2 : 0.1); } catch { done(); } };
+        v.addEventListener('error', done, { once: true });
+        if (v.readyState >= 1) seek(); else { v.addEventListener('loadedmetadata', seek, { once: true }); v.preload = 'auto'; v.load(); }
+      });
+      await Promise.race([Promise.all(bare.map(first)), new Promise((done) => setTimeout(done, 4000))]);
+    }).catch(() => {});
     lap('woken');
     if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
     // A page is read at rest: anything moving that will stop (a fade, a slide coming in) is waited for, by the same
