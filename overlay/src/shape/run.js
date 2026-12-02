@@ -348,6 +348,24 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   // (the live view shows the page as it is read: its videos with no poster get their first frame too)
   await firstFrames(page);
   await lend(page);
+  // What a page cannot read of itself, for words a layout lays over a picture (pixels.js): `{ url }`, a picture from
+  // another site fetched again as the page's own browser fetches it (its cookies), its bytes handed to the page, which
+  // decodes them as its own; `{ x, y, width, height }`, a rectangle of the screen as it shows now, as a PNG (a drawing,
+  // a canvas, a video)
+  await page.exposeFunction('__plumberPixels', async (r = {}) => {
+    try {
+      if (r.url) {
+        if (!/^https?:\/\//.test(String(r.url))) return { error: 'only a picture with a web address is fetched' };
+        const res = await page.context().request.get(String(r.url), { timeout: 15000, headers: { referer: page.url() } });
+        if (!res.ok()) return { error: `the picture's address answered ${res.status()}` };
+        const body = await res.body();
+        if (body.length > 15e6) return { error: 'the picture is larger than 15 MB' };
+        return { bytes: body.toString('base64'), type: res.headers()['content-type'] ?? '' };
+      }
+      const clip = { x: Math.max(0, Number(r.x) || 0), y: Math.max(0, Number(r.y) || 0), width: Math.max(1, Number(r.width) || 1), height: Math.max(1, Number(r.height) || 1) };
+      return { png: (await page.screenshot({ type: 'png', scale: 'css', clip, caret: 'initial', animations: 'allow' })).toString('base64') };
+    } catch (error) { return { error: String(error?.message ?? error).split('\n')[0] }; }
+  });
   // the last write, for a dev server that reloads the page to show it: the view opened again says it, and U still works
   let wrote = null;
   if (writer) await page.exposeFunction('__plumberWrite', async (ask = {}) => {

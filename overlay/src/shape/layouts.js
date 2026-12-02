@@ -32,8 +32,10 @@
 //   columns      the copies two, three or four to a row on the page's own column gap; with the picture beside the
 //                words, half as many, so each picture keeps the column it had
 //   over         the picture as the card's ground and its words over it at its foot: offered only when the words read
-//                on the picture's own pixels under them (pixels.js), as they are or on the veil or fade the page
-//                itself lays over a picture somewhere; never a scrim of our own colours
+//                on the picture's own pixels under them (pixels.js; a picture the page cannot read, from the screen),
+//                as they are, or on a veil of one of the page's own colours at a strength it lays colour at elsewhere
+//                (light under dark words, dark under light ones: the weakest that makes them read), or on a fade the
+//                page lays over a picture somewhere; never a colour or a strength the page does not use
 //   dense        a long list (a feed, a register) as it is, its spaces one step tighter or looser on the page's own
 //                steps: what a list read down one column can change and still be itself
 //   compact      each row of a list on one line, the title taking the room and its details a column at the end
@@ -51,11 +53,12 @@ import { declaredBy, drawn as drawnEls } from './code.js';
 import { read } from './read.js';
 import { settle, grow, boxOf as nodeBox } from './seen.js';
 import { copies as copySets, shapeOf } from './copies.js';
-import { wordsOnPicture, pageScrim } from './pixels.js';
+import { underWords, judge, readAhead, pageVeils, chooseVeil, veilOf, inkNow } from './pixels.js';
 import { plural } from './names.js';
 import { copiesAt } from './alike.js';
 
 const STAMP = 'data-plumb-source';
+const VEIL = 'rgba(0, 0, 0, 0)'; // the veil's place, held while the page's own veil is chosen under the words
 const RATIO = 1.5; // seen.js: past this ratio of gaps the farther grouping is almost never seen (Kubovy and Wagemans)
 const MEDIA = 'img,video,canvas,picture,svg,iframe';
 const px = (v) => parseFloat(v) || 0;
@@ -152,7 +155,7 @@ export function componentAt(win, target) {
   const el0 = target?.nodeType === 1 ? target : target?.parentElement;
   // a page with no stamps: its copies as they are drawn (alike.js: the same parts in the same arrangement, set out as a
   // series, wherever each part is placed), else as the seen picture groups them
-  if (el0 && !doc.querySelector(`[${STAMP}]`)) { let got = null; try { got = copiesAt(win, el0); } catch { got = null; } got ??= seenCopies(win, el0); if (got) return describe(win, got.root, got.copies); }
+  if (el0 && !doc.querySelector(`[${STAMP}]`)) { let got = null; try { got = copiesAt(win, el0); } catch { got = null; } got ??= seenCopies(win, el0); if (got) return ahead(win, describe(win, got.root, got.copies)); }
   for (let e = target?.nodeType === 1 ? target : target?.parentElement; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) chain.push(e);
   const tall = win.innerHeight * 1.4, wide = win.innerWidth * 0.97;
   const fits = (e) => { const r = e.getBoundingClientRect(); return r.height <= tall && r.width <= wide; };
@@ -176,7 +179,21 @@ export function componentAt(win, target) {
     if (!root) return null;
     copies = [root];
   }
-  return describe(win, root, copies);
+  return ahead(win, describe(win, root, copies));
+}
+
+// The copies whose pictures a layout over them is judged on: the one pointed at first, then those on the screen, then
+// the rest, eight at most (a picture read from its own bytes needs no screen; one read from the screen does)
+const judgedCopies = (win, comp, m) => {
+  const on = (c) => { const b = c.slots[m]?.getBoundingClientRect(); return !!b && b.bottom > 0 && b.top < win.innerHeight && b.right > 0 && b.left < win.innerWidth; };
+  const first = comp.copies.find((c) => c.root === comp.root) ?? comp.copies[0], rest = comp.copies.filter((c) => c !== first);
+  return [first, ...rest.filter(on), ...rest.filter((c) => !on(c))].filter(Boolean).slice(0, 8);
+};
+// A component pointed at: the pictures of its copies the page cannot read itself start being read (pixels.js: fetched
+// again by the window, or taken from the screen), so that by the time it is chosen they can be judged
+function ahead(win, comp) {
+  try { const m = comp?.slots.findIndex((x) => x.kind === 'media') ?? -1; if (m >= 0 && comp.axis === 'y') for (const c of judgedCopies(win, comp, m)) readAhead(win, c.slots[m]); } catch { /* reading ahead never stops pointing */ }
+  return comp;
 }
 
 function describe(win, root, copies) {
@@ -296,8 +313,17 @@ function plans(win, comp, sys) {
   // the one the veil is laid on)
   if (media >= 0 && n >= 2 && comp.axis === 'y' && slots[media].box.w >= 0.6 * comp.box.getBoundingClientRect().width && slots.every((x, i) => i === media || x.kind !== 'media')) {
     add({ flow: 'over', gap: 0, density: 0, cols: null, align: 'start' });
-    const veil = sys.scrim === undefined ? (sys.scrim = pageScrim(win, comp.copies.map((c) => c.root))) : sys.scrim;
-    if (veil && n === 2) add({ flow: 'over', scrim: veil, gap: 0, density: 0, cols: null, align: 'start' });
+    // under the words, a veil of one of the page's own colours at a strength it lays elsewhere (the weakest that makes
+    // them read, chosen as they are judged), a fade of one of its colours from solid at the words' foot to clear above
+    // them, or a fade it lays over a picture somewhere. Only under words in one part: a veil is one band, and laid on
+    // each of several parts it falls into stripes with the picture between them (seen on a blog card, 2026-12-03)
+    if (n === 2) {
+      const veils = sys.veils ??= pageVeils(win, comp.copies.map((c) => c.root));
+      // (tried even on a page with no strength of its own, so it says why none is laid)
+      add({ flow: 'over', scrim: 'choose', gap: 0, density: 0, cols: null, align: 'start' });
+      add({ flow: 'over', scrim: 'choose', ramp: true, gap: 0, density: 0, cols: null, align: 'start' });
+      veils.fades.slice(0, 2).forEach((f, k) => add({ flow: 'over', scrim: f, fade: k + 1, gap: 0, density: 0, cols: null, align: 'start' }));
+    }
   }
   // a list read down one column (a feed, a register): it stays as it is, its spaces one step tighter or looser on the
   // page's own steps; and, where each row stacks a title over a few short details, each row on one line
@@ -311,7 +337,7 @@ function plans(win, comp, sys) {
   }
   return out.map((p) => ({ ...p, key: keyFor(p) }));
 }
-const keyFor = (p) => `${p.flow}${p.end ? '-end' : ''}${p.span ? `-span${p.span}` : ''}${p.scrim ? '-veil' : ''}|${p.order?.join('') ?? ''}|${p.align}|${p.cols ?? '-'}|${p.density}`;
+const keyFor = (p) => `${p.flow}${p.end ? '-end' : ''}${p.span ? `-span${p.span}` : ''}${p.scrim ? `-veil${p.fade ?? ''}${p.ramp ? '-fade' : ''}` : ''}|${p.order?.join('') ?? ''}|${p.align}|${p.cols ?? '-'}|${p.density}`;
 
 // A list's spaces one step tighter (-1) or looser (+1) on the page's own steps: the padding at the top and bottom of
 // each row (of its cells, in a table), the space between its parts, and the gap between the rows. `probe`: only
@@ -383,16 +409,30 @@ function setsFor(win, comp, p, sys) {
       // one cell: the picture fills it, the words in rows at its foot, over it
       const m = comp.slots.findIndex((x) => x.kind === 'media'), rest = S.map((_, i) => i).filter((i) => i !== m), pic = S[m].matches('img,video,canvas') ? S[m] : S[m].querySelector('img,video,canvas');
       const inset = nearest(sys.steps, 16);
-      put(B, 'display', 'grid'); put(B, 'grid-template-columns', 'minmax(0, 1fr)'); put(B, 'grid-template-rows', `minmax(0, 1fr)${' auto'.repeat(rest.length)}`); put(B, 'row-gap', '0px'); put(B, 'column-gap', '0px'); put(B, 'align-content', 'stretch');
-      put(S[m], 'grid-column', '1'); put(S[m], 'grid-row', '1 / -1'); put(S[m], 'align-self', 'stretch'); put(S[m], 'justify-self', 'stretch'); put(S[m], 'margin-top', '0px');
-      if (pic) { put(pic, 'width', '100%'); put(pic, 'height', '100%'); put(pic, 'object-fit', 'cover'); }
+      // the words in one part, after a picture that leads: they share the picture's own cell, at its foot, and the
+      // picture keeps its shape (it is only held in that cell: a grid places what has no place of its own after what
+      // has one); words in several parts take rows of their own at its foot, and the picture is stretched behind them
+      const cell = rest.length === 1 && m === 0;
+      if (cell) { put(B, 'display', 'grid'); put(B, 'grid-template-columns', 'minmax(0, 1fr)'); put(B, 'row-gap', '0px'); put(B, 'column-gap', '0px'); put(S[m], 'grid-column', '1'); put(S[m], 'grid-row', '1'); put(S[m], 'margin-top', '0px'); }
+      else {
+        put(B, 'display', 'grid'); put(B, 'grid-template-columns', 'minmax(0, 1fr)'); put(B, 'grid-template-rows', `minmax(0, 1fr)${' auto'.repeat(rest.length)}`); put(B, 'row-gap', '0px'); put(B, 'column-gap', '0px'); put(B, 'align-content', 'stretch');
+        put(S[m], 'grid-column', '1'); put(S[m], 'grid-row', '1 / -1'); put(S[m], 'align-self', 'stretch'); put(S[m], 'justify-self', 'stretch'); put(S[m], 'margin-top', '0px');
+        if (pic) { put(pic, 'width', '100%'); put(pic, 'height', '100%'); put(pic, 'object-fit', 'cover'); }
+      }
       rest.forEach((i, k) => {
         const es = win.getComputedStyle(S[i]);
-        put(S[i], 'grid-column', '1'); put(S[i], 'grid-row', String(k + 2)); put(S[i], 'z-index', '1'); put(S[i], 'margin-top', '0px');
+        put(S[i], 'grid-column', '1'); put(S[i], 'grid-row', cell ? '1' : String(k + 2)); put(S[i], 'z-index', '1'); put(S[i], 'margin-top', '0px');
+        if (cell) put(S[i], 'align-self', 'end');
         // words never touch the picture's edge: a part without padding of its own takes the page's step inside it
         if (px(es.paddingLeft) < 8) { put(S[i], 'padding-left', `${inset}px`); put(S[i], 'padding-right', `${inset}px`); }
         if (k === rest.length - 1 && px(es.paddingBottom) < 8) put(S[i], 'padding-bottom', `${inset}px`);
-        if (p.scrim) { put(S[i], 'background-image', p.scrim.image); put(S[i], 'background-color', p.scrim.color); if (px(es.paddingTop) < 8) put(S[i], 'padding-top', `${inset * 2}px`); }
+        // the veil under the words, on the one part that holds them; a fade needs room above the words to fade in, a
+        // veil only the inset
+        if (p.scrim) {
+          const fade = p.ramp || (p.scrim !== 'choose' && !!p.scrim.image && p.scrim.image !== 'none');
+          put(S[i], 'background-image', p.scrim === 'choose' ? 'none' : fade ? p.scrim.image : 'none'); put(S[i], 'background-color', p.scrim === 'choose' ? VEIL : p.scrim.color);
+          if (k === 0 && px(es.paddingTop) < 8) put(S[i], 'padding-top', `${fade ? inset * 2 : inset}px`);
+        }
       });
     } else if (p.flow === 'compact') {
       const t = comp.slots.findIndex((x) => x.kind === 'title');
@@ -429,7 +469,8 @@ function measure(win, comp, lines, p = null) {
     // how tall its content is, not the box a grid row may stretch it to
     const content = Math.max(...boxes.map((b) => b.bottom)) - R.top;
     out.tall = Math.max(out.tall, content); out.wide = Math.min(out.wide, R.width); out.height += content;
-    tops.push({ top: R.top, parts: boxes.map((b) => b.top - R.top) });
+    // (words laid over a picture at its foot line up by their foot: their tops follow how many lines each copy has)
+    tops.push({ top: R.top, parts: boxes.map((b, i) => (ground >= 0 && i !== ground ? b.bottom - R.bottom : b.top - R.top)) });
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { if (i === ground || j === ground) continue; const a = boxes[i], b = boxes[j], o = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)); if (o > 4) out.overlap++; }
     for (const b of boxes) if (b.width < 2 || b.height < 1) out.gone = (out.gone ?? 0) + 1;
     for (const b of boxes) if (b.left < R.left - 1.5 || b.right > R.right + 1.5 || b.top < R.top - 1.5 || b.bottom > R.bottom + 1.5) out.outside++;
@@ -442,7 +483,8 @@ function measure(win, comp, lines, p = null) {
     const ls = leavesOf(win, c.root), texts = ls.filter((l) => l.kind === 'text'), loud = texts.length ? texts.reduce((a, l) => (loudness(l) > loudness(a) ? l : a)) : null;
     for (const l of ls) {
       const e = l.el, b = e.getBoundingClientRect();
-      if (k < 2) { out.edges++; const x = b.left + win.scrollX; if (lines.some((v) => Math.abs(v - x) <= 1.01)) out.onLines++; }
+      // (words laid over a picture keep to its edge, inset; the picture keeps to the page's lines for them)
+      if (k < 2 && !(ground >= 0 && l.kind === 'text')) { out.edges++; const x = b.left + win.scrollX; if (lines.some((v) => Math.abs(v - x) <= 1.01)) out.onLines++; }
       if (l.kind !== 'text') continue;
       const s = win.getComputedStyle(e);
       if (s.overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1 && s.textOverflow !== 'ellipsis') out.cut++;
@@ -550,6 +592,10 @@ export function threeLayouts(win, comp, sys) {
   const base = measure(win, comp, lines), baseBits = bitsNow(win), baseSig = seenNow(win, comp);
   comp.pitch = base.pitch;
   const all = [];
+  let bare = false;
+  // how the words read where they sit now, for words over the picture: never asked to read better than the page has them
+  const m0 = comp.slots.findIndex((x) => x.kind === 'media');
+  if (m0 >= 0) { comp.inkNow = new Map(); for (const c of judgedCopies(win, comp, m0)) for (const el of c.slots.filter((_, i) => i !== m0)) for (const l of leavesOf(win, el)) if (l.kind === 'text') { const r = inkNow(win, l.el); if (r != null) comp.inkNow.set(l.el, r); } }
   for (const p of plans(win, comp, sys)) {
     const sets = setsFor(win, comp, p, sys);
     let m, bits;
@@ -557,15 +603,26 @@ export function threeLayouts(win, comp, sys) {
     let ground = null;
     try {
       setAll(sets); sig = seenNow(win, comp); m = measure(win, comp, lines, p); bits = bitsNow(win);
-      if (p.flow === 'over') ground = groundOf(win, comp, p);
+      if (p.flow === 'over') ground = groundOf(win, comp, p, sys);
     } finally { putBack(snap); }
     // the arrangement it already has is not a new one
     if (sig === baseSig) continue;
     const v = verdict(m, base, bits, baseBits, win, comp);
-    if (ground?.why) { v.ok = false; v.lost.push(`the words' contrast on the picture cannot be judged: ${ground.why}`); }
+    let scrim = p.scrim, set = sets;
+    if (p.scrim === 'choose') {
+      // the veil chosen under the words takes its place in what is set on the page
+      scrim = ground?.veil ?? null;
+      if (scrim) set = sets.map(([el, prop, value]) => (prop === 'background-color' && value === VEIL ? [el, prop, scrim.color] : prop === 'background-image' ? [el, prop, scrim.image] : [el, prop, value]));
+    }
+    if (p.flow === 'over' && p.scrim && bare) { v.ok = false; v.lost.push('the words read on the picture without a veil'); }
+    else if (ground?.why && ground.veil) { v.ok = false; v.lost.push(`the words would not read on the picture under a veil of the page's own: ${ground.why}`); }
+    else if (ground?.why) { v.ok = false; v.lost.push(`the words' contrast on the picture cannot be judged: ${ground.why}`); }
     else if (ground && !ground.ok) { v.ok = false; v.lost.push(`the words would not read on the picture: "${ground.worst.words}" meets ${Number(ground.worst.ratio).toFixed(1)} : 1 on its weakest tenth, where ${ground.worst.need} : 1 is needed`); }
     else if (ground?.cover) { v.ok = false; v.lost.push('the words would cover most of the picture'); }
-    all.push({ ...p, sets, measured: m, bits, ground, ...v });
+    // (words that read on the picture as it is need no veil: the bare one is judged first)
+    if (p.flow === 'over' && !p.scrim && v.ok) bare = true;
+    if (scrim === 'choose') scrim = null;
+    all.push({ ...p, scrim, sets: set, measured: m, bits, ground, ...v });
   }
   // keep the best of each family, then the best of what is left that differs in more than its spaces
   // an arrangement that only changes the spaces of the one the component already has is not another layout
@@ -602,24 +659,30 @@ function prune(win, comp, pick) {
   let sets = pick.sets;
   try {
     setAll(sets); const target = seen();
-    for (const k of [...new Set(sets.map(key))]) { const trial = sets.filter((x) => key(x) !== k); putBack(snap); setAll(trial); if (seen() === target) sets = trial; }
+    // (a veil's colour moves nothing a box shows, and is the layout all the same)
+    for (const k of [...new Set(sets.map(key))]) { if (/\|background-/.test(k)) continue; const trial = sets.filter((x) => key(x) !== k); putBack(snap); setAll(trial); if (seen() === target) sets = trial; }
   } finally { putBack(snap); }
   pick.sets = sets;
 }
-// The words of an "over" arrangement on its picture, judged on its pixels under them (pixels.js), on the first copies
-// (the weakest of them decides); and whether the words leave the picture to be seen
-function groundOf(win, comp, p) {
-  const m = comp.slots.findIndex((x) => x.kind === 'media'); let worst = null;
-  for (const c of comp.copies.slice(0, 4)) {
-    const texts = c.slots.filter((_, i) => i !== m).flatMap((el) => leavesOf(win, el).filter((l) => l.kind === 'text').map((l) => l.el));
-    const veil = p.scrim ? { ...p.scrim, on: c.slots.filter((_, i) => i !== m) } : null;
-    const got = wordsOnPicture(win, c.slots[m], texts, veil);
-    if (got.why) return got;
-    if (!worst || got.worst.ratio / got.worst.need < worst.worst.ratio / worst.worst.need) worst = got;
-    const pic = c.slots[m].getBoundingClientRect(), words = c.slots.filter((_, i) => i !== m).map((el) => inkOf(win, el)), top = Math.min(...words.map((b) => b.top));
-    if (pic.height && (pic.bottom - top) / pic.height > 0.7) worst = { ...worst, cover: true };
+// The words of an "over" arrangement on its picture, judged on its pixels under them (pixels.js), on the copy pointed at
+// and up to seven others (the weakest of them decides); a veil of the page's own chosen under them when asked
+// (`scrim: 'choose'`); and whether the words leave the picture to be seen
+function groundOf(win, comp, p, sys) {
+  const m = comp.slots.findIndex((x) => x.kind === 'media'), copies = judgedCopies(win, comp, m), read = [];
+  let why = null, cover = false;
+  for (const c of copies) {
+    const parts = c.slots.filter((_, i) => i !== m), texts = parts.flatMap((el) => leavesOf(win, el).filter((l) => l.kind === 'text').map((l) => l.el));
+    const u = underWords(win, c.slots[m], texts, p.scrim ? parts : [], comp.inkNow);
+    if (u.why) { why ??= u.why; continue; }
+    read.push(u);
+    const pic = c.slots[m].getBoundingClientRect(), top = Math.min(...parts.map((el) => inkOf(win, el).top));
+    if (pic.height && (pic.bottom - top) / pic.height > 0.7) cover = true;
   }
-  return worst;
+  // a copy that could not be read is left out when another was: the pointed one, read from the screen, says it
+  if (!read.length) return { why: why ?? 'no words sit over the picture' };
+  const tops = read.map((u) => u.top).filter((t) => t != null), under = { lines: read.flatMap((u) => u.lines), top: tops.length ? Math.min(...tops) : null }, from = read.some((u) => u.read === 'screen') ? 'screen' : 'picture', note = { from, judged: read.length, of: copies.length, cover };
+  if (p.scrim === 'choose') { const got = chooseVeil(under, sys.veils, !!p.ramp); return got.why ? { why: got.why, veil: true } : { ...got.got, ...note, veil: got.veil }; }
+  return { ...judge(under, p.scrim ? veilOf(win, p.scrim) : null), ...note };
 }
 const same = (m, b) => ['tall', 'height', 'wide', 'inside', 'onLines', 'titleLines'].every((k) => Math.abs((m[k] ?? 0) - (b[k] ?? 0)) < 0.5 || (!Number.isFinite(m[k]) && !Number.isFinite(b[k])));
 
@@ -638,7 +701,12 @@ function wordsFor(win, comp, p, sys) {
   const screen = () => { const a = comp.pitch, b = p.measured?.pitch; if (!a || !b || comp.copies.length < 4) return null; const now = Math.floor(win.innerHeight / a), then = Math.floor(win.innerHeight / b); return now === then ? null : `${then} to a screen, ${now} now`; };
   // what it does, then why it suits this page, as a designer would say it to the person whose page it is
   let head, why;
-  if (p.flow === 'over') { const g = p.ground?.worst; head = 'Words over the picture'; why = `the picture fills each ${it} and its words sit at its foot, over it${p.scrim ? `, on ${p.scrim.words}` : ''}: they read there, ${g ? `${Number(g.ratio).toFixed(1)} : 1 on the picture's own pixels, ${g.need} : 1 needed` : 'judged on the picture\'s own pixels'}`; }
+  if (p.flow === 'over') {
+    const g = p.ground?.worst, seen = p.ground?.from === 'screen' ? 'on the picture as the screen shows it' : 'on the picture\'s own pixels';
+    head = p.scrim ? `Words over the picture, on a ${p.fade || p.ramp ? 'fade' : 'veil'}` : 'Words over the picture';
+    why = `${comp.slots.length === 2 && comp.slots[0].kind === 'media' ? `the words of each ${it} sit over the foot of its picture, which keeps its shape` : `the picture fills each ${it} and its words sit at its foot, over it`}${p.scrim ? `, on ${p.scrim.words}` : ''}: they read there, ${g ? `${Number(g.ratio).toFixed(1)} : 1 ${seen}, ${g.asNow ? `as well as they read on your page now (${g.need} : 1)` : `${g.need} : 1 needed`}` : `judged ${seen}`}`;
+    if (p.ground && p.ground.judged < p.ground.of) why += ` · judged on the ${p.ground.judged} of its ${p.ground.of} ${them} whose pictures could be read`;
+  }
   else if (p.flow === 'dense') {
     // the values, as the page has them now and as they would be: "12px → 8px at the top and bottom of each row"
     const pad = p.sets.find((x) => x[1] === 'padding-top'), was = pad ? Math.round(px(win.getComputedStyle(pad[0]).paddingTop)) : null;
