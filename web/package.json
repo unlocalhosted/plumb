@@ -15,7 +15,8 @@
     "next": "16.4.6",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "remark-gfm": "^4.0.0"
+    "remark-gfm": "^4.0.0",
+    "shiki": "^3.23.0"
   },
   "devDependencies": {
     "@unlocalhosted/react-plumber": "0.6.0"

@@ -3,6 +3,7 @@
 import { Children, isValidElement } from 'react';
 import { Toy } from '../site/Toy.jsx';
 import { CodeCopy } from './CodeCopy.jsx';
+import { tokensOf } from './highlight.js';
 
 const textOf = (children) => Children.toArray(children).map((c) => (typeof c === 'string' ? c : isValidElement(c) ? textOf(c.props.children) : '')).join('');
 const slugOf = (children) => textOf(children).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -14,12 +15,16 @@ export function Heading({ as: Tag, children }) {
 // inline code is a small chip; a block keeps its own ground (the block's <code> is drawn by Pre)
 export const Code = ({ className, children, ...rest }) => <code className={className} {...rest}>{children}</code>;
 // A code block: a well pressed into the page, as the hero's install command is (a place you read or copy text), with
-// its language and a quiet Copy above it. A comment line (# or //) is said in the secondary ink, so the commands lead.
+// its language and a quiet Copy above it. Its code is coloured at build time in the site's hues (highlight.js); text
+// with no language (a command's output) keeps one ink, its comment lines in the secondary ink.
 const LANG = { sh: 'Terminal', bash: 'Terminal', shell: 'Terminal', json: 'JSON', js: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', tsx: 'TSX', css: 'CSS', text: 'Output', yaml: 'YAML', md: 'Markdown', mdx: 'MDX' };
-export function Pre({ children }) {
+export async function Pre({ children }) {
   const lang = isValidElement(children) ? (children.props.className ?? '').replace('language-', '') : '';
   const text = textOf(children).replace(/\n$/, '');
-  const lines = text.split('\n').map((line, i) => /^\s*(#|\/\/)/.test(line) ? <span key={i} className="c">{line}{'\n'}</span> : <span key={i}>{line}{'\n'}</span>);
+  const tokens = await tokensOf(text, lang);
+  const lines = tokens
+    ? tokens.map((line, i) => <span key={i}>{line.map((t, k) => <span key={k} style={{ color: t.color, fontStyle: t.fontStyle === 1 ? 'italic' : undefined }}>{t.content}</span>)}{'\n'}</span>)
+    : text.split('\n').map((line, i) => <span key={i} className={/^\s*(#|\/\/)/.test(line) ? 'c' : undefined}>{line}{'\n'}</span>);
   return (
     <figure className="code" data-lang={lang || undefined}>
       <figcaption><span>{LANG[lang] ?? lang}</span><CodeCopy text={text} /></figcaption>

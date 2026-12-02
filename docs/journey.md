@@ -10489,6 +10489,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   text of the JSON block on a stand-in clipboard; with the pane's real clipboard refused, the fallback selected
   the block.
 - **Media hooks:** Quick start before (black slabs) and after (wells).
+- **Second round, the same day:** "still ugly no code highlight". The wells had one ink for everything. Code is
+  now coloured when the site is built, by Shiki (the grammars VS Code uses), so the page ships no highlighter. Its
+  theme is CSS variables, each one of our hues mixed 30% toward ink: keywords pink, functions sky, names lilac,
+  strings mint, numbers butter, comments and punctuation the secondary ink. The ink mix darkens a hue on the light
+  well and lightens it in dark (the ink flips), so one rule serves both; the weakest pair is butter at 4.8:1.
+  Looked at on the overlay guide (TypeScript, TSX), the sm page (Terminal, JSON) and in dark mode.
 
 ### 240. A translucent colour is matched as it is drawn (2026-12-02)
 
