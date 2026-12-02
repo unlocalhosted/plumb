@@ -69,6 +69,9 @@ export interface ClassTrace {
   leaves: ClassLeaf[];
   /** what the classes also come from that cannot be followed, in words */
   open: string[];
+  /** each prop the class text reads where the component is used (`className`), with the joiner it is an argument of:
+   *  whether a class passed in there comes after the tag's own and wins over them */
+  reads: { prop: string; join?: ClassLeaf['join'] }[];
   /** whether the tag has a className at all */
   attr: boolean;
 }
@@ -219,7 +222,7 @@ export async function traceClasses(file: string, text: string, offset: number, l
   find(home.parsed.ast as unknown as AnyNode);
   if (!tag) return null;
   const opening = tag as AnyNode;
-  const leaves: ClassLeaf[] = [], open: string[] = [];
+  const leaves: ClassLeaf[] = [], open: string[] = [], reads: ClassTrace['reads'] = [];
   const attrs = opening.attributes as AnyNode[], at = attrs.findIndex(a => a.type === 'JSXAttribute' && /^(?:className|class)$/.test(nameOf(a.name as AnyNode)));
 
   // `bound`: a function's parameters while what it returns is followed, each as the argument written where it is
@@ -332,7 +335,7 @@ export async function traceClasses(file: string, text: string, offset: number, l
           // a parameter of a function whose result is being followed: the argument passed for it, where it is called
           const key = b.param ? boundKey(ctx.mod, b.param.fn, name) : '';
           if (b.param && ctx.bound?.has(key)) { const arg = ctx.bound.get(key); if (arg) await walk(arg.node, { ...arg.ctx, always: arg.ctx.always && ctx.always }); return; }
-          if (b.param?.prop) await passedIn(ctx, b.param.fn, b.param.prop, b.param.def); else open.push(b.why);
+          if (b.param?.prop) { reads.push({ prop: b.param.prop, ...(ctx.join ? { join: ctx.join } : {}) }); await passedIn(ctx, b.param.fn, b.param.prop, b.param.def); } else open.push(b.why);
           return;
         }
         const v = unwrap(b.init);
@@ -346,7 +349,7 @@ export async function traceClasses(file: string, text: string, offset: number, l
         const object = unwrap(node.object as AnyNode);
         if (object.type === 'Identifier' && !node.computed) {
           const b = await binding(ctx, String(object.name), object.start);
-          if ('why' in b && b.param?.props) { await passedIn(ctx, b.param.fn, nameOf(node.property as AnyNode)); return; }
+          if ('why' in b && b.param?.props) { reads.push({ prop: nameOf(node.property as AnyNode), ...(ctx.join ? { join: ctx.join } : {}) }); await passedIn(ctx, b.param.fn, nameOf(node.property as AnyNode)); return; }
         }
         const got = await targets(node.object as AnyNode, ctx);
         if ('why' in got) { open.push(got.why); return; }
@@ -533,7 +536,7 @@ export async function traceClasses(file: string, text: string, offset: number, l
     carried = true;
   }
   if (carried) for (const l of leaves.slice(0, own)) l.always = false;
-  return { leaves, open: [...new Set(open)], attr: at >= 0 || carried };
+  return { leaves, open: [...new Set(open)], attr: at >= 0 || carried, reads };
 }
 
 /** The whole classes in class text: a word touching a `${…}` before or after it is only part of a class. */

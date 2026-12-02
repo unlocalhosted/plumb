@@ -30,6 +30,7 @@ import { glob } from 'tinyglobby';
 import { cacheDirectory, ignoreCache } from './paths.js';
 import { parseStamp, stampedFile } from './stamp.js';
 import { readSource } from './write/source-file.js';
+import { traceClasses } from './shape-write-classes.js';
 import type { LayoutEdit, LayoutOp, LayoutSkip } from './shape-layout-write.js';
 import type { Drawn } from './shape-write.js';
 
@@ -174,6 +175,25 @@ export async function placeOne(root: string, texts: Texts, el: { n: number; at: 
   const place = bySlot ?? places[call.index ?? 0]!, text = await texts.get(file), open = place.el.openingElement as AnyNode;
   const put = [...new Set(el.ops.flatMap(o => o.to))];
   if (!put.length) return { why: 'there is no class to put on it' };
+  // The class goes in at the place and the component's own stays, so it must win over it: the component joins the
+  // class passed in after its own with tailwind-merge (a cn made with it, twMerge), or the page measured the class it
+  // takes later in the stylesheet than the one it replaces. Otherwise it is not written, and the reason says why.
+  const swaps = el.ops.filter((o): o is Extract<LayoutOp, { kind: 'swap' }> => o.kind === 'swap');
+  if (swaps.length) {
+    const sources = () => glob(['**/*.{jsx,tsx,js,ts,mjs,mts}'], { cwd: root, absolute: true, ignore: ['**/node_modules/**', '**/dist/**', '**/.*/**', '**/*.d.ts'] }).catch(() => [] as string[]);
+    const trace = await traceClasses(own, ownText, at, async f => texts.get(f).catch(() => null), sources);
+    const passed = trace?.reads.find(r => r.prop === 'className');
+    for (const o of swaps) {
+      if (!o.to.length) return { why: `${o.from} would have to come off ${call.name}'s own classes, which a class passed in at the place cannot do` };
+      const mine = (trace?.leaves ?? []).filter(l => l.classes.includes(o.from) && !l.group);
+      const merged = mine.length > 0 && mine.every(l => l.join && passed?.join && l.join.call === passed.join.call && passed.join.merges && passed.join.arg > l.join.arg);
+      if (merged || o.wins === true) continue;
+      const where = mine[0] ? ` (${base(own)}:${mine[0].line})` : '';
+      return { why: o.wins === false
+        ? `${o.from} stays in ${call.name}'s own classes${where}, and ${o.to.join(' ')} passed in at the place comes earlier in your stylesheet, so ${o.from} would still win`
+        : `${o.from} stays in ${call.name}'s own classes${where}, and ${call.name} does not join the class passed in after it with tailwind-merge, so which of ${o.from} and ${o.to.join(' ')} wins is up to your stylesheet's order, which the page did not measure` };
+    }
+  }
   const attr = (open.attributes as AnyNode[]).find(a => a.type === 'JSXAttribute' && isNode(a.name) && /^(?:className|class)$/.test(String((a.name as AnyNode).name)));
   let next: string, change: string;
   if (!attr) {

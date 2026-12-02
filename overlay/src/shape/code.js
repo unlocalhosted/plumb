@@ -163,6 +163,30 @@ export function declaredBy(win, el, property) {
   return best;
 }
 
+/**
+ * Whether one class wins over another where an element has both (the edit's "this one": the class it takes is passed
+ * in at the place, and the component's own stays): both as single-class rules on the page, the later layer winning,
+ * then the later rule. → true, false, or null when either has no rule of its own on the page (a class not drawn yet).
+ *   classWins(win, 'text-xs', 'text-sm')
+ */
+export function classWins(win, from, to) {
+  const want = new Map([[`.${win.CSS.escape(from)}`, 'from'], [`.${win.CSS.escape(to)}`, 'to']]), got = {}, layers = new Map();
+  let order = 0;
+  const layerAt = (name) => { if (!layers.has(name)) layers.set(name, layers.size); return layers.get(name); };
+  const walk = (rules, layer) => {
+    for (const rule of rules) {
+      order++;
+      if (win.CSSLayerStatementRule && rule instanceof win.CSSLayerStatementRule) { for (const n of rule.nameList ?? []) layerAt(layer ? `${layer}.${n}` : n); continue; }
+      if (win.CSSLayerBlockRule && rule instanceof win.CSSLayerBlockRule) { const n = layer ? `${layer}.${rule.name}` : rule.name; layerAt(n); walk(rule.cssRules, n); continue; }
+      if (rule.selectorText && want.has(rule.selectorText.trim())) { const k = want.get(rule.selectorText.trim()); got[k] = { order, layer: layer ? layerAt(layer) : Infinity }; continue; }
+      if (!rule.selectorText && rule.cssRules && !(rule.media && !win.matchMedia(rule.media.mediaText).matches)) walk(rule.cssRules, layer);
+    }
+  };
+  for (const sheet of win.document.styleSheets) { let rules; try { rules = sheet.cssRules; } catch { continue; } walk(rules, ''); }
+  if (!got.from || !got.to) return null;
+  return got.to.layer !== got.from.layer ? got.to.layer > got.from.layer : got.to.order > got.from.order;
+}
+
 const drawnEls = (win) => [...win.document.querySelectorAll(`[${STAMP}]`)].filter((el) => el.getClientRects().length > 0);
 
 /**

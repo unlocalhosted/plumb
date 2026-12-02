@@ -29,7 +29,10 @@ import type { ClassLeaf, ClassTrace } from './shape-write-classes.js';
 import type { Drawn } from './shape-write.js';
 import { appendClasses, emptyWhy } from './shape-write-tag.js';
 
-export type LayoutOp = { kind: 'swap'; from: string; to: string[] } | { kind: 'add'; to: string[] };
+/** `wins` (of a swap, measured on the page: overlay/src/shape/code.js `classWins`): whether the class it takes wins
+ *  over the class it replaces where both are on one element, for "this one", which puts the class at the place the
+ *  component is drawn and leaves the component's own */
+export type LayoutOp = { kind: 'swap'; from: string; to: string[]; wins?: boolean } | { kind: 'add'; to: string[] };
 /** One element the layout moves: its place in `drawn`, its stamp, and the class changes it asks. */
 export interface LayoutEl { n: number; at: string; text: string; tag: string; ops: LayoutOp[] }
 export interface LayoutAsk { words?: string; els: LayoutEl[]; drawn: Drawn[]; skipped?: LayoutSkip[] }
