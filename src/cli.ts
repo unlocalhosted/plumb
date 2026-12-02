@@ -325,6 +325,7 @@ async function main(): Promise<void> {
     const budget = args.values['probe-budget'] === undefined ? 24 : Number(args.values['probe-budget']);
     if (!Number.isInteger(budget) || budget < 1) throw new UsageError('--probe-budget is how many elements to try per kind of gesture, at least 1.\n  → plumber check --url <address> --probe-budget 24');
     const pages = await craftRun({ url: args.values.url, routes: routes.length ? routes : ['/'], root: options.root, timeout, pairs: !args.values['no-pairs'], probe: !args.values['no-probe'], ...(args.values.only?.length ? { only: args.values.only.flatMap(v => v.split(',')).filter(Boolean) } : {}), probeBudget: budget, probeDrag: (args.values.probe ?? []).includes('drag'), judge: !!args.values.judge, ...(args.values.scope ? { scope: args.values.scope } : {}), ...(args.values['record-probe'] ? { recordProbe: resolve(args.values['record-probe']) } : {}) });
+    await (await import('./session/styled-css.js')).loadClassCss();
     const findings = craftFindings(pages, options.root);
     await confirmWhereWritten(findings, pages, options.root);
     // the fixes plumber can write, kept for `plumber fix p…` (cli-apply.ts); kept even when there are none, so the pages
@@ -400,6 +401,15 @@ async function main(): Promise<void> {
           const plan = await planLayoutWrite(options.root, want);
           const done = plan.files.length ? await applyLayoutWrite(options.root, plan) : { id: '', files: [] as string[] };
           process.stdout.write(`${describeLayoutWrite(plan)}${done.id ? `Written to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id} (or U in the window)\n` : ''}`);
+          return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(x => `${x.piece}: ${x.reason}`), id: done.id };
+        },
+        // M in the view: the values changed by hand, as the page's own classes on the lines that draw them
+        // (src/shape-edit-write.ts)
+        edit: async (want: import('./shape-edit-write.js').EditAsk) => {
+          const { planEditWrite, describeEditWrite, applyEditWrite } = await import('./shape-edit-write.js');
+          const plan = await planEditWrite(options.root, want);
+          const done = plan.files.length ? await applyEditWrite(options.root, plan) : { id: '', files: [] as string[] };
+          process.stdout.write(`${describeEditWrite(plan)}${done.id ? `Written to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id} (or U in the window)\n` : ''}`);
           return { edits: plan.edits.length, files: done.files.length, skipped: plan.skipped.map(x => `${x.piece}: ${x.reason}`), id: done.id };
         },
       };
@@ -746,7 +756,10 @@ async function confirmWhereWritten(findings: import('./report.js').Finding[], pa
       const answer = await session.classSite(site.file, site.line, site.column, from || undefined, []);
       placed = from ? !!answer.classes.find(entry => entry.class === from)?.sites.length : !!answer.add;
     } catch { /* not placed */ }
-    if (!placed) delete (finding as { apply?: unknown }).apply;
+    if (!placed) {
+      finding.held = { from: finding.apply!.from, to: finding.apply!.to, why: `${fixesToConfirm.get(finding)}; no class string the element reads takes it` };
+      delete (finding as { apply?: unknown }).apply;
+    }
   }
   await session?.close();
 }
