@@ -409,7 +409,7 @@ const rgba = (s) => {
   const d = paint.getImageData(0, 0, 1, 1).data, c = [d[0], d[1], d[2], d[3] / 255]; painted.set(s, c); return c;
 };
 // how a piece of words shows: its size, weight and contrast on what is behind it (for hierarchy.js)
-export const shownOf = (win, el) => { const t = ownText(el) ? el : [...el.querySelectorAll('*')].find((x) => ownText(x)) ?? el, s = win.getComputedStyle(t), c = rgba(s.color), g = groundOf(win, t); return { size: parseFloat(s.fontSize) || 16, weight: Number(s.fontWeight) || 400, lift: c ? Math.abs(oklab([...c.slice(0, 3)].map((v, j) => (v * c[3] + g[j] * (1 - c[3])) / 255))[0] - oklab(g.slice(0, 3).map((v) => v / 255))[0]) : 1 }; };
+export const shownOf = (win, el) => { const t = ownText(el) ? el : [...el.querySelectorAll('*')].find((x) => ownText(x)) ?? el, s = win.getComputedStyle(t), c = rgba(s.color), g = groundOf(win, t); return { size: parseFloat(s.fontSize) || 16, weight: Number(s.fontWeight) || 400, caps: s.textTransform === 'uppercase' || capsOf(textOf(t)), lift: c ? Math.abs(oklab([...c.slice(0, 3)].map((v, j) => (v * c[3] + g[j] * (1 - c[3])) / 255))[0] - oklab(g.slice(0, 3).map((v) => v / 255))[0]) : 1 }; };
 const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const chroma = (c) => { const mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]); return (mx - mn) / 255; };

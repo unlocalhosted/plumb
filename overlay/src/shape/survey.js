@@ -32,6 +32,7 @@ import { mend } from './mend.js';
 import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
 import { roles, folds, jnds, rgb } from './roles.js';
+import { hierarchy } from './hierarchy.js';
 
 // The page's own design system, as far as its root declares it: the custom properties on :root that name a colour of
 // text or a size of text for a job (`--color-muted`, `--text-caption`). A framework's own scale (Tailwind's
@@ -320,6 +321,8 @@ export function survey(win, site, { live = false } = {}) {
     ...(live ? { solid: got.units.filter((u) => u.kind === 'text' || u.kind === 'picture').map((u) => ({ x: u.x, y: u.y, w: u.w, h: u.h, words: u.kind === 'text' })) } : {}),
     // the roles text plays, and headings against their levels (section 24)
     roles: { list: played.roles, order: played.order, torn, views: played.views },
+    // pairs of words in one component drawn the wrong way round, a lower role louder than a higher (hierarchy.js)
+    hierarchy: (() => { try { return hierarchy(win, { roles: { list: played.roles }, roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, look: r.look, size: r.size })) }); } catch { return null; } })(),
     folds: tidy,
     // The shadows its boxes are drawn with (section 37), as the code writes them, with how many boxes have each and
     // the roles those boxes play. A shadow's lift is the furthest any of its layers reaches (offset down plus blur):
