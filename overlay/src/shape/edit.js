@@ -794,7 +794,10 @@ class EditMode {
   // (the page may have moved since it was read)
   #spot(w, h, b) {
     const win = this.#win, wide = win.document.documentElement.scrollWidth, top = win.scrollY + 2, G = 10;
-    const covers = (x, y) => { let n = 0; for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) if (this.#wordsAt(x + (w * i) / 6, y + (h * j) / 2)) n++; return n; };
+    // words are looked for over the whole control and a 4px margin round it, finely enough that a short label under
+    // its edge is not missed between two looks (found by looking: the control sat on a card's "Hours out")
+    const M = 4, I = Math.max(8, Math.ceil(w / 16)), J = Math.max(4, Math.ceil(h / 8));
+    const covers = (x, y) => { let n = 0; for (let i = 0; i <= I; i++) for (let j = 0; j <= J; j++) if (this.#wordsAt(x - M + ((w + 2 * M) * i) / I, y - M + ((h + 2 * M) * j) / J)) n++; return n; };
     const along = (from, to) => [0, 0.25, 0.5, 0.75, 1].map((k) => from + (to - from) * k);
     const tries = [
       ...along(b.x, b.x + b.w - w).concat(along(b.x - w, b.x + b.w)).map((x) => [x, b.y - h - G]),
