@@ -34,13 +34,14 @@ export function boxOf(node) {
 }
 
 // the things in a row along one axis, cut wherever nothing is drawn: bands, and the gap before each band but the first
-function bands(nodes, axis) {
+// `seams`: cut where things only touch, too (a gap of nothing, where no thing crosses the line)
+function bands(nodes, axis, seams = false) {
   const span = far(axis), sorted = [...nodes].sort((a, b) => span(boxOf(a))[0] - span(boxOf(b))[0]);
   const out = [[sorted[0]]], gaps = [];
   let end = span(boxOf(sorted[0]))[1];
   for (const n of sorted.slice(1)) {
     const [from, to] = span(boxOf(n));
-    if (from - end > TOUCH) { gaps.push(from - end); out.push([n]); } else out.at(-1).push(n);
+    if (from - end > (seams ? -TOUCH : TOUCH)) { gaps.push(Math.max(0, from - end)); out.push([n]); } else out.at(-1).push(n);
     end = Math.max(end, to);
   }
   return { axis, bands: out, gaps, widest: gaps.length ? Math.max(...gaps) : 0 };
@@ -52,6 +53,22 @@ function byChance(t, depth) {
   const odds = chances(t.gaps), nest = grouped(t.gaps), next = (band) => cut(band, depth + 1, 'chance');
   const run = (a, b) => {
     if (a === b) return next(t.bands[a]);
+    // A group found is read again as one thing, as the ratio's groups are (`cut`, below): a row of cards cut along
+    // the page's widest strip first comes out as a band of pictures over a band of titles, and the space between the
+    // cards, wider than any space inside a card, is where the eye splits it. Only when the other way has a strip wider
+    // than every space of this run, so the reading cannot come back to the same cut.
+    // A run of bands built alike (the rows of a list or a table: a date and a title, again and again) is the rows it
+    // looks like, whatever its columns' spaces: only bands built differently (pictures over titles over
+    // lines of text) are taken apart the other way.
+    const all = t.bands.slice(a, b + 1).flat(), other = bands(all, t.axis === 'y' ? 'x' : 'y');
+    const build = (band) => { const at = far(t.axis === 'y' ? 'x' : 'y'); return [...band].sort((p, q) => at(boxOf(p))[0] - at(boxOf(q))[0]).map((n) => (n.type === 'unit' ? KIND?.[n.unit]?.kind ?? 'unit' : n.type)).join(','); };
+    // (three or more, all of them or all but one at either end: a list under its heading. A card's picture band over
+    // two bands of words is not a list, nor are two bands of words, a row of titles over a row of lines, which is a
+    // row of cards as often as a list. *Ours:* three as the fewest rows that make a list here.)
+    const bs = t.bands.slice(a, b + 1).map(build), builds = new Map(); for (const k of bs) builds.set(k, (builds.get(k) ?? 0) + 1);
+    const [top, n] = [...builds].sort((x, y) => y[1] - x[1])[0];
+    const alike = n >= 3 && (n === bs.length || (n === bs.length - 1 && (bs[0] !== top || bs.at(-1) !== top)));
+    if (!alike && other.gaps.length && other.widest > Math.max(...t.gaps.slice(a, b))) return cut(all, depth + 1, 'chance');
     const inner = t.gaps.slice(a, b).sort((x, y) => x - y);
     return { type: 'run', axis: t.axis, gap: Math.round(inner[Math.floor(inner.length / 2)]), breaks: odds ? odds.breaks.slice(a, b) : null, children: t.bands.slice(a, b + 1).map(next) };
   };
@@ -65,10 +82,53 @@ function byChance(t, depth) {
   return make(nest);
 }
 
+// Things the eye sees as the ground of others: each lies under two things or more and round their middles (a picture
+// set behind a section, a shape under a row of cards, a backdrop the size of the page). The surrounding region is the
+// one seen as ground (surroundedness, Rubin 1915, as Palmer reports it in Vision Science, 1999; not read first-hand).
+// Taken out one at a time, the one round the most first, until what is left can be cut by an empty strip: then the
+// ground stands beside what lies on it, and that is read as it would be without it. Without this a page made in a
+// site builder, whose sections each have a picture or a shape behind them, read as one pile, and nothing in it was
+// a row, a column or a copy. → the nodes taken out, or null when taking them out does not open a strip.
+// *Ours:* "round the middle of two things or more" as what makes a ground; taking out at most half of the things.
+function grounds(nodes) {
+  // First what runs the whole length of the set: a strip down each side of the page, a rule along its top (a frame,
+  // or rulers drawn round a portfolio). Each crosses every line a cut along that direction could take, so with it there
+  // nothing can be cut; it is read as the frame round the rest. Down the page first, as the eye reads.
+  const all = { x: Math.min(...nodes.map((n) => boxOf(n).x)), y: Math.min(...nodes.map((n) => boxOf(n).y)) };
+  all.w = Math.max(...nodes.map((n) => boxOf(n).x + boxOf(n).w)) - all.x; all.h = Math.max(...nodes.map((n) => boxOf(n).y + boxOf(n).h)) - all.y;
+  for (const axis of ['y', 'x']) {
+    const long = nodes.filter((n) => (axis === 'y' ? boxOf(n).h >= all.h - 2 * TOUCH - 1 : boxOf(n).w >= all.w - 2 * TOUCH - 1));
+    if (!long.length || long.length * 3 > nodes.length) continue;
+    const rest = nodes.filter((n) => !long.includes(n));
+    if (rest.length === 1 || bands(rest, axis, true).gaps.length) return { out: long, rest };
+  }
+  const rest = [...nodes], out = [];
+  const round = (g, n) => { const a = boxOf(g), b = boxOf(n), x = b.x + b.w / 2, y = b.y + b.h / 2; return g !== n && a.w * a.h > b.w * b.h && x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h; };
+  while (out.length * 2 < nodes.length && rest.length >= 2) {
+    let best = null, most = 1;
+    for (const g of rest) { const k = rest.filter((n) => round(g, n)).length; if (k > most || (k === most && best && k > 1 && boxOf(g).w * boxOf(g).h > boxOf(best).w * boxOf(best).h)) { best = g; most = k; } }
+    if (!best) return null;
+    rest.splice(rest.indexOf(best), 1); out.push(best);
+    if (rest.length === 1 || bands(rest, 'y', true).gaps.length || bands(rest, 'x', true).gaps.length) return { out, rest };
+  }
+  return null;
+}
+
+// Where no empty strip runs across, things that only meet are still apart: sections drawn edge to edge down a page, a
+// band of colour under the next. The line where they meet is crossed by nothing, and the eye cuts there as it cuts
+// at a gap (the edge between two regions is a border, and what lies wholly on either side is that side's). Only
+// asked when there is no empty strip, so a page read by its gaps is read as before.
+const seamed = (nodes) => [bands(nodes, 'y', true), bands(nodes, 'x', true)].filter((t) => t.gaps.length).sort((a, b) => b.bands.length - a.bands.length);
+
 function cut(nodes, depth = 0, by = 'ratio') {
   if (nodes.length === 1) return nodes[0];
-  const tries = depth > 24 ? [] : [bands(nodes, 'y'), bands(nodes, 'x')].filter((t) => t.gaps.length);
-  if (!tries.length) return { type: 'pile', children: nodes };
+  let tries = depth > 24 ? [] : [bands(nodes, 'y'), bands(nodes, 'x')].filter((t) => t.gaps.length);
+  if (!tries.length && depth <= 24) tries = seamed(nodes).slice(0, 1);
+  if (!tries.length) {
+    // the grounds beside what lies on them: still a pile, of the grounds and one node that is cut as usual
+    const g = depth > 24 ? null : grounds(nodes);
+    return g ? { type: 'pile', ground: g.out.length, children: [...g.out, cut(g.rest, depth + 1, by)] } : { type: 'pile', children: nodes };
+  }
   // the direction with the widest empty strip is the one the eye cuts along first
   const t = tries.sort((a, b) => b.widest - a.widest)[0];
   if (by === 'chance') return byChance(t, depth);
@@ -106,7 +166,10 @@ export function settle(units) {
   return out;
 }
 
+// the units of the picture being grown, for `byChance` to tell what kind of thing each unit is
+let KIND = null;
 export function grow(units, by = 'ratio') {
+  KIND = units;
   const kids = new Map();
   units.forEach((u, i) => { if (u.kind !== 'line') (kids.get(u.parent) ?? kids.set(u.parent, []).get(u.parent)).push(i); });
   const node = (i) => {
@@ -205,6 +268,8 @@ export function levels(tree) {
   const walk = (n, level) => { out.push({ node: n, level }); for (const c of n.children ?? []) walk(c, level + 1); };
   // the root is the page itself, and so is a box that holds everything on it: their parts are level 1
   let page = tree;
+  // a frame or a backdrop round the whole page (`grounds`) is not one of its parts: the page is what it frames
+  while (page.type === 'pile' && page.ground && page.children.length) page = page.children.at(-1);
   while (page.type === 'box' && !page.how && page.children[0].type === 'box') page = page.children[0];
   if (page.type === 'unit' || (page.type === 'box' && !page.how)) walk(page, 1); else for (const c of page.children) walk(c, 1);
   return out;
