@@ -9154,15 +9154,66 @@ into its own browser. Your app isn't changed.", then the findings.
     passing alone, 7 of 7); the nine shape test files pass at the last commit, 43 of 43.
 - **Media hooks:** the crafting-ui proof page; H walking a break on the Framer page; the Search box named.
 
+### 246. The shape engine's last edges closed and checked on every page (2026-12-03)
+
+- **The itch:** the owner: "fix all the edges in engine and do a empirical check for correctness". The edges were the
+  ones entry 238 left open: words over a picture from another site or a CSS background, balance and hierarchy that said
+  something on few pages, marquee tiles out of view and videos with no poster, a stretched part's bottom padding, and a
+  component that would not take the class it is passed.
+- **How we found it:** the open gaps of entry 238, split four ways by the files they touch, built at once; then one
+  pass on vm-agent over the 40 saved pages and the messy dashboard, a write and undo on the dashboard, the changes
+  reading on nine pages, and the site tidy on a fresh copy of crafting-ui.
+- **The system behind it:** the layouts G offers were judged against the page at rest only by counts: how many parts
+  spill, how many overlap. A count stays the same when a spill grows from a few pixels to a picture's height. And a
+  layout was tried on anything whose children differ, including a carousel's slides and parts the page places by
+  position, where a flow moves the box and not what is seen.
+- **What we tried, what we chose and why:**
+  - **Words over a picture.** A picture from another site, a CSS background or an SVG is now read: fetched again by the
+    window, or taken from the screen. A veil is chosen from the page's own colours in both directions, the texture under
+    the words is judged by its masking (Scharff, Hill and Ahumada), and words in several parts lay one band, not
+    stripes.
+  - **Balance and hierarchy.** Pairs are found on 30 pages, where they were on 24, and balance weighs 17 pages, where it
+    weighed 5. Planted faults are caught; the real pages stay quiet. The title is taken from the markup and the order
+    the page is built in.
+  - **Marquees and video.** Copies clipped out of view in a strip are counted; a video with no poster, or a lazy one,
+    gets its first frame; a scroller the size of the window is read as the page.
+  - **The editor.** "This one" rewrites a component to take the class it is passed, proved by measuring every other
+    copy unchanged; a stretched part's bottom padding offers what moves, and A changes the row's alignment when nothing
+    does. A class edit inside a TypeScript template string could land one character off; fixed in the shared tracer.
+  - **What the pass found, fixed in one batch:** a layout is held to how far its parts spill and overlap, not only how
+    many; parts placed by position are offered only their spaces, with the reason said; parts built alike (slides,
+    tiles) are copies, not one card's parts; a page that reloads itself while it is read (a cold Vite server) is read
+    once it has come back. The check itself now holds a layout only to what it adds over the page at rest.
+- **The fix and the proof:**
+  - The pass on vm-agent, 40 saved pages and the messy dashboard, after the fixes: token colours 834 of 834; faint
+    text 130 of 130 and fine 209 of 209 against the pixels; every live mode, F among them, puts the page back 200 of
+    200; the view closes clean 40 of 40; the tidier sheet touches only what it outlines 40 of 40. The new check on G:
+    each layout offered, set on every copy and measured. Before the fixes 10 of 59 put a part outside its copy or on
+    another, on three pages; after them 46 of 46 are clean and 45 of 45 components go back to the letter (one
+    portfolio's scroll box resets its own height after a resize, and is counted as the page's answer).
+  - The write and undo on the dashboard: 12 edits, looks 54 → 51, files back byte for byte. The changes reading on
+    nine pages: the dashboard breaks at a phone's width and names why (its sidebar keeps 240px and leaves 150px), and
+    each designer page shows at most one real break (a title cut at twice its length, a button that wraps at larger
+    text).
+  - The site tidy on a fresh copy of crafting-ui, on a cold dev server, 38 routes: 16 edits in 9 files, looks 300 →
+    293, text in a token 96% → 97%, undone to the letter. Its first run counted the home page as empty before and
+    sixteen looks after: pages already loading when Vite swaps its prepared dependencies never draw (five of six opened
+    together stayed blank), so both readers now read a page that drew nothing once more, and wait out a reload.
+  - The one test run, the full suite on vm-agent: 1,017 passed, 2 failed. Both were the tests' own: a wait that threw
+    while the page was between two renders (fixed), and a temporary folder still being written when it was removed.
+    Both pass run again, 6 of 6.
+- **Not done:** writing a class through crafting-ui's `Link` wrapper needs three changes to the layout writer that
+  the permission check refused to the agent; they wait for the owner's word.
+- **Media hooks:** the andersdrage tile where "picture beside the words" only slid the tag across the photo; the
+  crafting-ui proof page.
+
 ## Open gaps
 
-- From the vision run, after [entry 238](#238-the-shape-engines-open-list-finished-and-tested-once-2026-12-02): the
+- From the vision run, after [entry 246](#246-the-shape-engines-last-edges-closed-and-checked-on-every-page-2026-12-03): the
   owner's own judging of the marks (no number has been set against screens a person marked) and a model of where
-  people look trained on interfaces (paid) are the owner's. Left in the engine: a veil under words on a picture was
-  never offered on a real page, and a picture from another site or a CSS background cannot be judged; balance applies
-  to few pages and hierarchy finds no pairs on 17 of 41; marquee tiles clipped out of view and videos with no poster
-  are not read; a bottom padding on a part its row stretches has no rows to snap to; a component that does not merge
-  classes is refused "this one" rather than rewritten to take the passed class last.
+  people look trained on interfaces (paid) are the owner's. Writing a class through a wrapper component (crafting-ui's
+  `Link`) needs three changes to the layout writer that wait for the owner's word. The engine's edges listed after
+  entry 238 are closed.
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -12887,6 +12938,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The shape engine's last edges are closed and checked on every saved page: words over any picture are judged on
+  the texture under them, layouts G offers never spill or pile up (46 of 46 clean, from 49 of 59), a carousel is read as
+  its slides, and the site tidy reads a cold dev server right (crafting-ui: 16 edits, looks 300 → 293, undone to the
+  letter). [Entry 246](#246-the-shape-engines-last-edges-closed-and-checked-on-every-page-2026-12-03)
 - The dock's setup list comes back at once after you edit a component, and a page check on a big app is faster again:
   Twenty's warm check 44-46 s (52 s). Released as 0.10.0. [Entry 245](#245-the-big-app-tests-findings-worked-through-2026-12-03)
 - `plumber fix` on a big app answers in about 3.5 s instead of 14-17 s: the after picture is taken in the background

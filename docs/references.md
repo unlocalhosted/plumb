@@ -734,3 +734,15 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   (Atlassian text/subtle 0.153, Material on-surface/variant 0.172); a fold moves a size at most 14/12. The old 1.2
   cited Tailwind's 20→24 step, which is not a small-text step.
 - Used in: `overlay/src/shape/roles.js`, [journey entry 238](journey.md#238-the-shape-engines-open-list-finished-and-tested-once-2026-12-02).
+
+## 2026-12-03 · Scharff, Hill and Ahumada, text on textured backgrounds (found by us)
+- What: Scharff's own write-up of Scharff, Hill and Ahumada, "Discriminability measures for predicting readability of
+  text on textured backgrounds" (SPIE 3644, 1999; laurenscharff.com/research/spie99.html), with the abstracts of its
+  Optics Express version (6(4), 2000) and of Scharff and Ahumada, "Predicting the readability of transparent text"
+  (JOV 2(9), 2002). The full papers were not reachable. Read first-hand by the agent building words over a picture.
+- Why: words laid over a photo were judged only by their contrast with the photo's darkest or lightest tenth, which
+  says nothing about the texture under them.
+- What it changed: a global masking index, CM = CT / sqrt(1 + (CRMS / 0.05)^2), turns the text's contrast and the
+  picture's RMS contrast under it into the contrast the words would have on a plain ground, which must then meet the
+  ratio WCAG asks there.
+- Used in: `overlay/src/shape/pixels.js`, [journey entry 246](journey.md#246-the-shape-engines-last-edges-closed-and-checked-on-every-page-2026-12-03).
