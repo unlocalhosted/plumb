@@ -390,6 +390,9 @@ export function pieces(win, site, seen) {
       // next things beside it or as the children of the next one (a heading is held by its level, not by this)
       heads: role === 'plain' && !el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]') && text.trim().split(/\s+/).length <= 4 && heads(el),
       brand: brand(el, text, box),
+      // a link in the page's navigation to the section the page you are on sits in (/docs/ on /docs/guide): it is the
+      // current item of that navigation, drawn apart on purpose, though it is not the page itself
+      section: role === 'page' && !!carrier?.closest('nav, header, aside, [role="navigation"]') && (() => { try { const to = new URL(carrier.getAttribute('href'), win.location.href).pathname.replace(/\/$/, ''); return to.length > 1 && here.pathname.startsWith(`${to}/`); } catch { return false; } })(),
       // words on a fill drawn tightly round them (a chip, a badge, a pill): the fill is theirs, and its words do a job of
       // their own. Tight is under two of its own line heights tall and holding no other words: Material 3's assist
       // chip is a 32dp container round a 20dp line of Label Large (AssistChipTokens, androidx source, read)

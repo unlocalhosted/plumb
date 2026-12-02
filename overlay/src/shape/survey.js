@@ -124,7 +124,7 @@ export function survey(win, site, { live = false } = {}) {
   // still a copy of the next row. What is off inside such a picture is not said (section 21.26).
   const open = got.shown.length > 0, every = open ? got.units.map((u) => (u.upright ? { ...u, turned: false } : u)) : got.units;
   // a copy that is the link to the page you are on is drawn apart on purpose: it is the picked one, never drift
-  const same = copies(tree2, every, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0, (i) => drawnAs.get(i)?.role === 'here');
+  const same = copies(tree2, every, boxOf, (i) => drawnAs.get(i)?.look, (look) => lookCount.get(look) ?? 0, (i) => drawnAs.get(i)?.role === 'here' || !!drawnAs.get(i)?.section);
   same.strays = same.strays.filter((c) => !c.at.some((n) => unitsIn(n).some((i) => got.units[i].shown)));
 
   // how sure the page's groups are
@@ -145,7 +145,8 @@ export function survey(win, site, { live = false } = {}) {
 
   const onPage = (el) => { const r = el.getBoundingClientRect(); return { x: r.x + win.scrollX, y: r.y + win.scrollY, w: r.width, h: r.height }; };
   // what each unit does: a thing that can be pressed anywhere in it counts as that
-  const doing = new Map(); for (const r of found.rows) if (r.unit >= 0 && r.role && r.role !== 'part' && (!doing.has(r.unit) || doing.get(r.unit) === 'plain')) doing.set(r.unit, r.role);
+  // (a link to the section the page sits in counts as the current item, as the link to the page itself does)
+  const doing = new Map(); for (const r of found.rows) if (r.unit >= 0 && r.role && r.role !== 'part' && (!doing.has(r.unit) || doing.get(r.unit) === 'plain')) doing.set(r.unit, r.section ? 'here' : r.role);
   // How busy a page is counts everything the eye takes in, so it opens the pictures of interfaces that the judging
   // leaves shut: the same rows and columns, with those things back in.
   const sidesAll = open ? sided(tree, every, faces(win, got)) : sides, linesAll = open ? aligned(sidesAll).lines : edges.lines;
