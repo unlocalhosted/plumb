@@ -90,6 +90,8 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
                                      How one page is laid out: the lines, spaces and sizes it keeps, and what misses them
        plumber shape --write [<route>...] [--tokens]
                                      The tidier system written into your code, every route read first
+       plumber shape --site [--write] [--max <routes>] [--no-open]
+                                     The whole site: its routes found, read, tidied in one change, with a before/after page
 
   --json           Print the JSON report
   --verbose        Include internal notes in text output
@@ -130,7 +132,9 @@ async function main(): Promise<void> {
       return parseArgs({ args: argv,
         options: { ...options, agent: probe.positionals[0] === 'install' ? { type: 'string', multiple: true } : { type: 'boolean' },
           // craft writes its SARIF to a file; check prints it
-          ...(probe.positionals[0] === 'craft' ? { sarif: { type: 'string' } } : {}) } as typeof options & { agent: { type: 'boolean' } },
+          ...(probe.positionals[0] === 'craft' ? { sarif: { type: 'string' } } : {}),
+          // shape --site is the whole site, not a value
+          ...(probe.positionals[0] === 'shape' ? { site: { type: 'boolean' }, dry: { type: 'boolean' } } : {}) } as typeof options & { agent: { type: 'boolean' } },
         allowPositionals: true,
         strict: true,
       });
@@ -408,6 +412,16 @@ async function main(): Promise<void> {
     const { shapeRun, shapeSite, formatShape, formatSite, formatSystem, formatSiteSystem, formatTokens, pooled } = await import('../overlay/src/shape/run.js');
     // Several routes: the site's pages read together, each as it is and what they say differently (section 25)
     const routes = args.positionals.slice(1);
+    if (args.values.site) {
+      // The whole site in one touch (src/shape-site.ts): its routes found from the dev server and the router files,
+      // read together, the tidy written as one change (one undo), and a page of before and after pictures as proof.
+      // Without --write (or with --dry) it is the plan only.
+      const max = args.values.max === undefined ? 40 : Number(args.values.max);
+      if (!Number.isInteger(max) || max < 1) throw new UsageError('--max is how many routes to read at most, at least 1.\n  → plumber shape --site --max 80');
+      const { shapeSiteCommand } = await import('./shape-site.js');
+      await shapeSiteCommand({ root: options.root, url: args.values.url!, seeds: routes.map(r => new URL(r, args.values.url).pathname), write: Boolean(args.values.write) && !(args.values as { dry?: boolean }).dry, tokens: Boolean(args.values.tokens), open: !args.values['no-open'], json: Boolean(args.values.json), max, width: ask.width, wait: ask.wait, timeout: ask.timeout });
+      return;
+    }
     if (args.values.write) {
       // The tidier sheet written into the code (src/shape-write.ts): every route given is read, so a line drawn on
       // several pages is changed only when every page asks the same of it. --tokens also writes the role tokens.
