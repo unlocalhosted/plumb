@@ -1,0 +1,93 @@
+/* sm's own look, for its page in these docs (docs/pages/sm.mdx). Not the site's: sm is a state oracle, its tables are
+   text, so its type is monospace; what it does is try every order of events and find the one that breaks a promise,
+   so it has two colours of its own, red for broken and green for kept, on ink and paper. The same primitives as its
+   README art (github.com/unlocalhosted/sm, docs/readme/art.html). Scoped to .sm-look; the docs' frame stays Plumber's. */
+.sm-look {
+  --sm-paper: #f5f3ee; --sm-ink: #191817; --sm-muted: #6f6b63; --sm-rule: #d6d1c6; --sm-faint: #c3bdb0; --sm-tint: #ebe8e0;
+  --sm-broken: #c93a2a; --sm-kept: #1f7f54;
+  --sm-mono: 'SF Mono', ui-monospace, Menlo, 'JetBrains Mono', Consolas, monospace;
+}
+:root[data-scheme="dark"] .sm-look {
+  --sm-paper: #141413; --sm-ink: #eeebe4; --sm-muted: #a19d94; --sm-rule: #34322e; --sm-faint: #4a4741; --sm-tint: #1d1c1a;
+  --sm-broken: #ff6a55; --sm-kept: #4bc58f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme="light"]) .sm-look {
+    --sm-paper: #141413; --sm-ink: #eeebe4; --sm-muted: #a19d94; --sm-rule: #34322e; --sm-faint: #4a4741; --sm-tint: #1d1c1a;
+    --sm-broken: #ff6a55; --sm-kept: #4bc58f;
+  }
+}
+
+/* the page: a sheet of sm's paper inside the docs' frame */
+.prose.sm-look { padding: 36px 40px 28px; border: 1.5px solid var(--sm-rule); border-radius: 12px; background: var(--sm-paper);
+  color: var(--sm-ink); font: 450 15px/26px var(--sm-mono); }
+.sm-look .sm-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the head: the name, what it is, and the tree of every order with the broken one traced */
+.sm-head { margin: 0 0 8px; }
+.sm-name { margin: 0; font: 800 76px/1 var(--sm-mono); letter-spacing: -0.05em; }
+.sm-line { margin: 14px 0 0; color: var(--sm-muted); font-size: 15px; line-height: 24px; }
+.sm-line b { color: var(--sm-ink); font-weight: 600; }
+.sm-tree { display: block; width: 100%; height: auto; margin: 18px 0 0; }
+.sm-head .sm-steps { margin: 2px 0 18px; }
+.sm-tree text { font-family: var(--sm-mono); paint-order: stroke; stroke: var(--sm-paper); stroke-width: 6px; stroke-linejoin: round; }
+.sm-cmd { display: inline-flex; gap: 10px; margin: 6px 0 0; padding: 9px 14px; border: 1.5px solid var(--sm-rule); border-radius: 10px; font-size: 14px; }
+.sm-cmd span { color: var(--sm-muted); user-select: none; }
+
+/* words */
+.sm-look h2 { margin: 44px 0 10px; padding-top: 18px; border-top: 1.5px solid var(--sm-rule); font: 800 21px/28px var(--sm-mono); letter-spacing: -0.02em; }
+.sm-look h3 { margin: 0 0 4px; font: 700 15px/22px var(--sm-mono); }
+.sm-look h2 a:hover::after, .sm-look h3 a:hover::after { content: ' #'; color: var(--sm-muted); }
+.sm-look p { margin: 12px 0; }
+.sm-look a { font-weight: 600; color: inherit; text-decoration: underline; text-decoration-color: var(--sm-faint); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.sm-look a:hover { text-decoration-color: var(--sm-ink); }
+.sm-look strong { font-weight: 700; }
+.sm-look ul, .sm-look ol { padding-left: 22px; }
+.sm-look li::marker { color: var(--sm-muted); font-weight: 400; }
+.sm-look :not(pre) > code { padding: 1px 5px; border-radius: 5px; background: var(--sm-tint); font: 500 14px/1.4 var(--sm-mono); }
+
+/* tables are sm's own medium: hairlines, no fill, the header in small capitals */
+.sm-look .table { margin: 18px 0; border-radius: 0; background: none; border-block: 1.5px solid var(--sm-ink); }
+.sm-look table { font: 450 14px/21px var(--sm-mono); }
+.sm-look th { padding: 10px 12px 8px 0; font: 600 11.5px/1 var(--sm-mono); color: var(--sm-muted); text-transform: uppercase; letter-spacing: .06em; }
+.sm-look td { padding: 10px 12px 10px 0; border-top: 1px solid var(--sm-rule); }
+.sm-look td:last-child, .sm-look th:last-child { padding-right: 0; }
+
+/* commands: a terminal drawn on the paper, not a dark slab */
+.sm-look .code { margin: 18px 0; border: 1.5px solid var(--sm-rule); border-radius: 10px; background: none; color: var(--sm-ink); }
+.sm-look .code figcaption { padding: 9px 14px 0; font: 600 11px/1 var(--sm-mono); color: var(--sm-muted); letter-spacing: .06em; }
+.sm-look .code pre { padding: 10px 14px 12px; font: 450 13.5px/22px var(--sm-mono); }
+
+/* the four things it does, each with its drawing */
+.sm-features { display: grid; grid-template-columns: 1fr 1fr; margin: 22px 0 8px; border-top: 1.5px solid var(--sm-ink); }
+.sm-features > div { padding: 18px 18px 16px 0; border-bottom: 1px solid var(--sm-rule); }
+.sm-features > div:nth-child(even) { padding: 18px 0 16px 18px; border-left: 1px solid var(--sm-rule); }
+.sm-features svg { display: block; width: 44px; height: 44px; margin: 0 0 8px -4px; }
+.sm-features p { margin: 0; color: var(--sm-muted); font-size: 13.5px; line-height: 22px; }
+
+/* a finding, as sm reports it: the rule and where, what broke, the steps, and the fix */
+.sm-finding { margin: 18px 0; padding: 14px 16px; border-left: 3px solid var(--sm-broken); background: var(--sm-tint); font-size: 13.5px; line-height: 22px; }
+.sm-finding p { margin: 0; }
+.sm-finding .where { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; }
+.sm-finding .rule { color: var(--sm-broken); font-weight: 700; }
+.sm-finding .file { color: var(--sm-muted); }
+/* a broken order's steps, numbered as on the tree's path */
+.sm-look .sm-steps { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0; padding: 0; list-style: none; color: var(--sm-broken); font-size: 13.5px; line-height: 22px; }
+.sm-look .sm-steps li { display: inline-flex; align-items: center; gap: 7px; }
+.sm-look .sm-steps li::marker { content: none; }
+.sm-look .sm-steps li b { display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: var(--sm-broken); color: var(--sm-paper); font-size: 11px; font-weight: 800; }
+.sm-finding .fix b { color: var(--sm-kept); }
+
+/* the turn to the next page sits on the sheet's own rule: plain links in its type, not the site's soft blocks */
+.sm-look .turn { margin-top: 40px; padding-top: 18px; border-top: 1.5px solid var(--sm-rule); }
+.sm-look a.sm-turn { padding: 8px 12px; border: 1.5px solid var(--sm-rule); border-radius: 10px; font-weight: 600; font-size: 13.5px; text-decoration: none; }
+.sm-look a.sm-turn:hover { border-color: var(--sm-ink); }
+.sm-look a.sm-turn:focus-visible { outline: 2px solid var(--sm-ink); outline-offset: 2px; }
+
+@media (max-width: 860px) {
+  .prose.sm-look { padding: 24px 18px 20px; border-radius: 10px; }
+  .sm-name { font-size: 56px; }
+  .sm-features { grid-template-columns: 1fr; }
+  .sm-features > div:nth-child(even) { padding: 18px 0 16px; border-left: 0; }
+}
+.sm-look .sm-finding :not(pre) > code { background: var(--sm-paper); }

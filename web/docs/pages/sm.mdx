@@ -1,6 +1,10 @@
+import { SmFeatures, SmFinding } from '../sm.jsx';
+
 sm is the part of React Plumber that knows your app's state. It is a package of its own, `@unlocalhosted/sm`, and Plumber installs it for you. It reads the state in your components (the values they keep with `useState` and refs) and works out each one's table: the states it can be in, and what moves it from one to the next. It does this by reading the code, never by running it, and the same code always gives the same table.
 
 Plumber uses those tables for the [states row](/docs/states-row): hold Alt over a component and its states are there to play on your page. You can also use sm on its own, to check that your code still does what its tables say.
+
+<SmFeatures />
 
 ## What sm reads from your code
 
@@ -22,14 +26,22 @@ sm reads React's own state only. `useReducer`, and state kept in a store (Redux,
 Plumber drafts a component's table each time it is asked and keeps nothing in your project. To keep a table, so you can read it, review it and add what the code cannot say, write the drafts out:
 
 ```sh
-npx sm draft src/components/CopyButton.tsx   # print one file's table
-npx sm draft --write                         # write them all to .state/machines/
+# print one file's table
+npx sm draft src/components/CopyButton.tsx
+
+# write them all to .state/machines/
+npx sm draft --write
 ```
 
 `--write` never replaces a table that is already there. A table you keep is read before any draft, so what you write in it is what the row plays. sm needs to be told which files to read first, in `.state/config.json`:
 
 ```json
-{ "schema": 1, "mode": "both", "include": ["src/**/*.tsx"], "exclude": ["**/*.test.*"] }
+{
+  "schema": 1,
+  "mode": "both",
+  "include": ["src/**/*.tsx"],
+  "exclude": ["**/*.test.*"]
+}
 ```
 
 ## Checking your code against its tables
@@ -37,11 +49,18 @@ npx sm draft --write                         # write them all to .state/machines
 With tables kept, sm checks that the code still does what they say, and tries every order of events against what they promise. `check` also flags state that acts like a machine but has no table; `prove` tries clicks, late answers and closes in every order:
 
 ```sh
-npx sm check    # code its table doesn't allow
-npx sm prove    # every promise, over every order of events
+# code its table doesn't allow
+npx sm check
+
+# every promise, over every order of events
+npx sm prove
 ```
 
-A broken promise comes back at the line that made it, with the order of events that breaks it and the edit that fixes it, in plain words and as JSON for an agent. Plumber does not run these for you; they are for a project that keeps its tables.
+A broken promise comes back at the line that made it, with the order of events that breaks it and the edit that fixes it:
+
+<SmFinding />
+
+The same finding comes as JSON for an agent. Plumber does not run these for you; they are for a project that keeps its tables.
 
 ## Learn more
 

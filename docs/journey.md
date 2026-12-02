@@ -10317,6 +10317,26 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   (same clone, the fix taken out and put back). On vm-agent the 14 files around both fixes pass, 50 tests.
 - **Media hooks:** none.
 
+### 237. sm's page in the docs, in sm's own look (2026-12-02)
+
+- **The itch:** the owner asked whether the sm docs page had its own primitives rather than Plumber's. It didn't: it
+  was plain Markdown in the docs' prose, so it wore Plumber's rounded face, pink links, tables and dark code slabs.
+  The same thing the owner had stopped on sm's README earlier the same day ("use the ideas from sm to come up with its
+  own style").
+- **The system behind it:** every docs page goes through one shell (Plumber's toy eyebrow and title) and one prose
+  style. There was no way for a page to belong to another product.
+- **What we chose:** a page can now say it has another look (`look: 'sm'` in the docs manifest). The sm page is drawn
+  on its own sheet inside the docs' frame. It uses sm's primitives from its README art: monospace type; ink and
+  paper; red for broken and green for kept; hairline tables with small-caps headers; commands drawn as a terminal on
+  the paper; plain mono links to turn the page. Its head is the README's tree of every order, drawn live as SVG
+  (light and dark follow the site's switch), with the broken order's steps as text below so they read on a phone. Its
+  four features carry the README's drawings, and a finding shows as sm reports one: the rule, the file, the steps
+  numbered as on the tree, and the fix in green. The sidebar and top bar stay Plumber's. Plumber's visual language
+  does not apply inside the sheet: sm is its own product.
+- **The proof:** looked at in light and dark at 1280 wide and at 375; nothing wider than the page; the two code blocks
+  that ran off the edge were rewritten to fit.
+- **Media hooks:** /docs/sm in light and dark, beside a Plumber docs page.
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
