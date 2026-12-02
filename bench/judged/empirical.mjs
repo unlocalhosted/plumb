@@ -238,7 +238,11 @@ try {
           });
           const rest = now();
           let got = null; try { got = L.threeLayouts(window, comp, sys, reading); } catch (e) { res.error = String(e).slice(0, 120); }
+          // what the layouts set, by element: a property none of them set that changes after they are taken off is the
+          // page's own script answering the resize (a scroll box that sets its max-height from its tiles, 2026-12-03)
+          const ours = new Map();
           for (const p of got?.picks ?? []) {
+            for (const [el, prop] of p.sets) (ours.get(el) ?? ours.set(el, new Set()).get(el)).add(prop);
             L.putBack(snap); for (const [el, prop, v] of p.sets) el.style.setProperty(prop, v); await frame();
             const bad = [], then = now();
             then.forEach((c, k) => {
@@ -247,7 +251,10 @@ try {
             });
             res.picks.push({ key: p.key, words: String(p.words ?? '').slice(0, 60), bad: [...new Set(bad)], n: bad.length, sideways: !wideBefore && document.documentElement.scrollWidth > innerWidth + 1 });
           }
-          L.putBack(snap); await frame(); res.restored = reach.every((e, i) => own.has(e) || e.getAttribute('style') === before[i]); res.ownMotion = own.size;
+          L.putBack(snap); await frame(); const decl = (t) => new Map(String(t ?? '').split(';').map((d) => d.split(':')).filter((d) => d.length >= 2).map(([k, ...v]) => [k.trim(), v.join(':').trim()]));
+          const differs = (e, was) => { const a = decl(was), b = decl(e.getAttribute('style')); return [...new Set([...a.keys(), ...b.keys()])].filter((k) => a.get(k) !== b.get(k)); };
+          const answered = reach.filter((e, i) => !own.has(e) && e.getAttribute('style') !== before[i] && differs(e, before[i]).every((k) => !ours.get(e)?.has(k)));
+          res.restored = reach.every((e, i) => own.has(e) || answered.includes(e) || e.getAttribute('style') === before[i]); res.ownMotion = own.size; res.pageAnswered = answered.length; if (!res.restored) res.notBack = reach.map((e, i) => [e, before[i]]).filter(([e, was]) => !own.has(e) && !answered.includes(e) && e.getAttribute('style') !== was).slice(0, 4).map(([e, was]) => `${e.tagName.toLowerCase()}.${String(e.className).trim().split(/\s+/)[0] ?? ''} ${JSON.stringify(was)} → ${JSON.stringify(e.getAttribute('style'))}`);
           out.push(res);
         }
         return out;
