@@ -144,7 +144,7 @@ export const EDIT_CSS = `
 const LIBRARY_TEXT = /^(?:xs|sm|base|lg|[2-9]?xl)$/;
 async function themeOf(win) {
   const doc = win.document, root = px(win.getComputedStyle(doc.documentElement).fontSize) || 16, toPx = (v) => { const m = /^(-?[\d.]+)(px|rem)$/.exec(String(v).trim()); return m ? Number(m[1]) * (m[2] === 'px' ? 1 : root) : null; };
-  const out = { spacing: [], text: [], weight: [], leading: new Map(), unit: 4 };
+  const out = { spacing: [], text: [], weight: [], container: [], leading: new Map(), unit: 4 };
   const take = (text, own) => {
     for (const block of text.matchAll(/@theme[^{]*\{([^}]*)\}/g)) {
       const body = block[1], reset = /--text-\*\s*:\s*initial/.test(body);
@@ -155,6 +155,8 @@ async function themeOf(win) {
         else if ((m = /^--text-([\w-]+)--line-height$/.exec(name))) out.leading.set(m[1], value.trim());
         else if ((m = /^--text-([\w-]+)$/.exec(name)) && toPx(value) != null && (own || reset || !LIBRARY_TEXT.test(m[1]))) out.text.push({ name: m[1], v: toPx(value) });
         else if ((m = /^--font-weight-([\w-]+)$/.exec(name)) && /^\d{3}$/.test(value.trim())) out.weight.push({ name: m[1], v: Number(value) });
+        // the widths a theme names for its containers (Tailwind's `w-md` is `--container-md`)
+        else if ((m = /^--container-([\w-]+)$/.exec(name)) && toPx(value) != null) out.container.push({ name: m[1], v: toPx(value) });
       }
     }
   };
@@ -166,7 +168,7 @@ async function themeOf(win) {
   return fromRoot(win, out, files);
 }
 // the theme as :root holds it alone: the tokens the page's classes use, the framework's sizes, its unit
-const blankTheme = () => ({ spacing: [], text: [], weight: [], leading: new Map(), unit: 4 });
+const blankTheme = () => ({ spacing: [], text: [], weight: [], container: [], leading: new Map(), unit: 4 });
 function fromRoot(win, out, files = []) {
   const doc = win.document, root = px(win.getComputedStyle(doc.documentElement).fontSize) || 16, toPx = (v) => { const m = /^(-?[\d.]+)(px|rem)$/.exec(String(v).trim()); return m ? Number(m[1]) * (m[2] === 'px' ? 1 : root) : null; };
   // what :root holds besides (a framework's sizes the page uses, and its unit)
@@ -176,6 +178,8 @@ function fromRoot(win, out, files = []) {
     if (name === '--spacing' && toPx(v) != null && !files.length) out.unit = toPx(v);
     if ((m = /^--spacing-([\w-]+)$/.exec(name)) && toPx(v) != null && !out.spacing.some((t) => t.name === m[1])) out.spacing.push({ name: m[1], v: toPx(v) });
     if ((m = /^--text-([\w-]+)--line-height$/.exec(name)) && !out.leading.has(m[1])) out.leading.set(m[1], v);
+    // (a container width :root holds and the project's theme does not name is Tailwind's own)
+    if ((m = /^--container-([\w-]+)$/.exec(name)) && toPx(v) != null && !out.container.some((t) => t.name === m[1])) out.container.push({ name: m[1], v: toPx(v), lib: true });
   }
   out.library = []; // a framework's text sizes, for spelling a class only
   for (let k = 0; k < s.length; k++) { const name = s[k], m = /^--text-([\w-]+)$/.exec(name), v = m && toPx(s.getPropertyValue(name)); if (m && v != null && !out.text.some((t) => t.name === m[1])) out.library.push({ name: m[1], v }); }
@@ -219,12 +223,11 @@ export function levelsAt(win, target, host = null) {
   return out;
 }
 // What a designer calls a part (names.js): a piece of text, a picture or a control by what it is and does, a box of
-// parts by the component it is (Stat card, List row, Sidebar). `copies`: how many the page draws alike.
-const named = new WeakMap();
-function nameOf(win, el, roleOf, copies = 1) {
-  let got = named.get(roleOf);
-  if (!got || got.size !== roleOf.size) { const xs = [...roleOf.values()]; got = { size: roleOf.size, ctx: { body: xs.find((x) => /^(Body|Main text)$/.test(x.role))?.size ?? 16, largest: Math.max(0, ...xs.map((x) => x.size ?? 0)) } }; named.set(roleOf, got); }
-  try { return NAMES.partAt(win, el, { ...got.ctx, copies }).name; } catch { return 'Box'; }
+// parts by the component it is (Stat card, List row, Sidebar). `ctx`: what naming needs from the view's reading
+// (names.js contextOf), the same the view's own pills use, so a part has one name in every mode. `copies`: how many
+// the page draws alike.
+function nameOf(win, el, ctx, copies = 1) {
+  try { return NAMES.partAt(win, el, { ...ctx, copies }).name; } catch { return 'Box'; }
 }
 const plural = (name, n) => (n === 1 ? name.toLowerCase() : NAMES.plural(name));
 
@@ -330,6 +333,7 @@ class EditMode {
 
   #win; #root; #layer; #reading; #io; #theme = null; #spell = null;
   #roleOf = new Map();   // each piece of text → { role, size, weight } (the view's reading)
+  #ctx = {};             // what naming needs from the view's reading (names.js contextOf)
   #levels = [];          // the parts under the pointer, nearest first
   #hoverUp = 0;          // how many parts out from the nearest the outline is
   #pointed = null;       // the part outlined under the pointer
@@ -358,6 +362,7 @@ class EditMode {
   constructor(win, { root, layer, reading, say, list, offer, calm }) {
     this.#win = win; this.#root = root; this.#layer = layer; this.#reading = reading; this.#io = { say, list, offer, calm };
     for (const x of reading?.roleEls ?? []) this.#roleOf.set(x.el, x);
+    try { this.#ctx = NAMES.contextOf(reading); } catch { this.#ctx = {}; }
     if (!root.querySelector('style[data-edit]')) { const st = win.document.createElement('style'); st.dataset.edit = ''; st.textContent = EDIT_CSS + LEVEL_CSS; root.prepend(st); }
     this.#asks = asks(win, { answer: (kind, key, v) => this.#answered(kind, key, v) });
   }
@@ -365,8 +370,8 @@ class EditMode {
   get count() { return this.#changes.size; }
   get state() {
     const s = this.#sel, d = this.#drag;
-    return { phase: this.#phase, pointed: this.#pointed ? nameOf(this.#win, this.#pointed, this.#roleOf) : null, selected: s ? { name: s.name, copies: s.copies.length, text: cut(words(s.el), 40) } : null,
-      drag: d ? { kind: d.kind, props: d.props, value: d.value, words: d.said, off: d.off, line: d.line ?? null } : null,
+    return { phase: this.#phase, pointed: this.#pointed ? nameOf(this.#win, this.#pointed, this.#ctx) : null, selected: s ? { name: s.name, copies: s.copies.length, text: cut(words(s.el), 40) } : null,
+      drag: d ? { kind: d.kind, props: d.props, value: d.value, words: d.said, off: d.off, line: d.line ? { axis: d.line.axis, at: d.line.at, kind: d.line.kind ?? null } : null, lines: d.lines.map((l) => [l.v, l.kind ?? 'column', l.friend?.text ?? null]), steps: d.cands.map((c) => c.v) } : null,
       changes: [...this.#changes.values()].map((c) => ({ words: c.words, to: Object.fromEntries(c.to), level: c.level })),
       level: (() => { const c = this.#mine(); return c ? { ...this.#levelState(c), follows: this.#follows(c, c.level).length, token: c.token.var ? { name: c.token.name, var: c.token.var, uses: c.token.els.length } : { why: c.token.why }, one: { ok: c.oneOk, why: c.oneWhy }, site: c.site, variant: c.every.variant ? c.every.variant.words : null } : null; })() };
   }
@@ -464,7 +469,7 @@ class EditMode {
     if (!this.#send('pick')) return;
     this.#fresh();
     const copies = copiesOf(this.#win, el, this.#calls());
-    this.#sel = { el, copies, name: nameOf(this.#win, el, this.#roleOf, copies.length) };
+    this.#sel = { el, copies, name: nameOf(this.#win, el, this.#ctx, copies.length) };
     this.#pointed = null; this.#hoverUp = 0;
     this.#paintHover();
     this.#enter();
@@ -495,7 +500,7 @@ class EditMode {
     const el = this.#pointed; if (!el || (this.#sel && el === this.#sel.el)) return;
     const b = this.#box(el); this.#mk('ed-hover', { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
     // its name, and how many the page draws from the same line, above it: one pill, beside the part, not on it
-    const n = copiesOf(this.#win, el, this.#calls()).length, name = nameOf(this.#win, el, this.#roleOf, n);
+    const n = copiesOf(this.#win, el, this.#calls()).length, name = nameOf(this.#win, el, this.#ctx, n);
     this.#pill(`${name}${n > 1 ? ` · ${n} alike` : ''}`, b, 'hov');
   }
 
@@ -617,7 +622,7 @@ class EditMode {
     const where = this.#reading?.spacing?.where, list = where?.get?.(v) ?? where?.get?.(Math.round(v * 100) / 100) ?? [];
     if (!list.length) return null;
     const by = new Map();
-    for (const { el, property } of list) { if (!el.isConnected) continue; const what = property.startsWith('padding') ? 'padding' : /gap/.test(property) ? 'gap' : 'margin', k = `${what}|${nameOf(this.#win, el, this.#roleOf)}`; (by.get(k) ?? by.set(k, new Set()).get(k)).add(el); }
+    for (const { el, property } of list) { if (!el.isConnected) continue; const what = property.startsWith('padding') ? 'padding' : /gap/.test(property) ? 'gap' : 'margin', k = `${what}|${nameOf(this.#win, el, this.#ctx)}`; (by.get(k) ?? by.set(k, new Set()).get(k)).add(el); }
     // a named part (cards, rows, buttons) says more than a plain box, so it is said first when there is one
     const top = [...by].sort((a, b) => (a[0].endsWith('|Box') - b[0].endsWith('|Box')) || b[1].size - a[1].size)[0]; if (!top) return null;
     const [what, name] = top[0].split('|'), n = top[1].size;
@@ -754,19 +759,26 @@ class EditMode {
   #unshow(c) { for (const [el, p] of c.shown ?? []) this.#unset(el, p); c.shown = []; }
   #unset(el, p) { const was = this.#inline0.get(el)?.get(p); if (was) el.style.setProperty(p, was); else el.style.removeProperty(p); this.#now.get(el)?.delete(p); }
   #wordsOf(c) {
-    const n = c.every.els.length; let lname = c.name.toLowerCase();
-    lname = lname.replace(/, .*$/, '');
-    const where = c.level === 'one' ? `only this ${lname}` : c.level === 'token' ? `your ${c.token.name} token` : c.every.variant ? c.every.variant.words : n > 1 ? `all ${n} ${plural(c.name, n)}` : `the ${lname}`;
+    const lname = c.name.toLowerCase().replace(/, .*$/, '');
+    const where = c.level === 'one' ? `only this ${lname}` : c.level === 'token' ? `your ${c.token.name} token` : this.#everyWords(c);
     return `${c.what} · ${where}`;
   }
   // `file:line` of the line that draws an element, from its stamp
   #lineAt(el) { const m = /([^/]+):(\d+):\d+#/.exec(el?.getAttribute?.(STAMP) ?? ''); return m ? ` · ${m[1]}:${m[2]}` : ''; }
 
+  // Every copy, by the part's name (names.js): "every primary button", "all 4 stat cards". A variant's value is said
+  // once, where the name already says it ("primary" in "Primary button")
+  #everyWords(c) {
+    const n = c.every.els.length, v = c.every.variant, lname = c.name.toLowerCase().replace(/, .*$/, '');
+    if (v?.prop) { const val = String(v.value ?? 'default').toLowerCase(); return `every ${lname.split(/\s+/).includes(val) ? '' : `${val} `}${lname}`; }
+    if (v) return `all ${n} ${plural(c.name, n)} drawn like it`;
+    return n > 1 ? `all ${n} ${plural(c.name, n)}` : `the ${lname}`;
+  }
   #levelState(c) {
-    const n = c.every.els.length, v = c.every.variant;
+    const n = c.every.els.length, lname = c.name.toLowerCase().replace(/, .*$/, ''), every = this.#everyWords(c);
     return { level: c.level, options: [
-      { level: 'one', label: 'This one', refused: c.oneWhy, busy: c.oneOk == null && !c.oneWhy && this.#asks.can },
-      { level: 'every', label: v ? (v.prop ? `Every ${v.value ?? 'default'}` : `All ${n} like it`) : n > 1 ? `All ${n}` : 'Its line' },
+      { level: 'one', label: n > 1 ? `This ${lname}` : 'This one', refused: c.oneWhy, busy: c.oneOk == null && !c.oneWhy && this.#asks.can },
+      { level: 'every', label: n > 1 || c.every.variant ? `${every[0].toUpperCase()}${every.slice(1)}` : 'Its line' },
       { level: 'token', label: c.token.var ? `${c.token.name} token` : 'Token', refused: c.token.why ?? null },
     ] };
   }
@@ -858,7 +870,8 @@ class EditMode {
       if (c.oneSame) return this.#io.say(`Only this ${lname} changes · its line draws nothing else${this.#lineAt(c.one)}`, 'sky');
       return this.#io.say(c.oneOk ? `Only this ${lname} changes · the other ${left.length} keep ${kept.size === 1 ? `${[...kept][0]}px` : 'theirs'}` : `Only this ${lname} changes · finding where your code draws it…`, 'sky');
     }
-    if (level === 'every') return this.#io.say(v ? `${v.prop ? `Every ${v.value ?? 'default'} ${lname}` : `All ${n} ${plural(c.name, n)} drawn like it`} changes, ${n} here · from ${v.prop ? `its ${v.prop}` : v.kind}${this.#lineAt(c.one)}` : `${n > 1 ? `All ${n} ${plural(c.name, n)} change` : `The ${lname} changes`}${this.#lineAt(c.one)}`, 'sky');
+    const every = this.#everyWords(c), Every = `${every[0].toUpperCase()}${every.slice(1)}`;
+    if (level === 'every') return this.#io.say(v ? `${Every} changes, ${n} here · from ${v.prop ? `its ${v.prop}` : v.kind}${this.#lineAt(c.one)}` : `${Every} ${n > 1 ? 'change' : 'changes'}${this.#lineAt(c.one)}`, 'sky');
     if (c.token.why) return this.#io.say(`No token to change: ${c.token.why}`, 'butter');
     const k = c.token.els.length, site = c.site, used = site?.pages?.filter((p) => p.uses) ?? [];
     const head = `Your ${c.token.name} token: ${k} ${k === 1 ? 'place' : 'places'} here${site?.pages ? `, ${used.length} of ${site.pages.length} pages` : ''} ${k === 1 && !site?.pages ? 'follows' : 'follow'}`;
@@ -909,8 +922,11 @@ class EditMode {
       // ⇧ as it starts moves the opposite side too, ⌘ all four: the keys the product's spacing already uses (18d)
       const sides = e.metaKey || e.ctrlKey ? [side, ...[0, 1, 2, 3].filter((x) => x !== side)] : e.shiftKey ? [side, opp] : [side];
       const now = px(s.getPropertyValue(PAD[side]));
-      const lines = side === 3 ? this.#lines('start', b).map((l) => ({ ...l, v: r1(l.x - b.x - px(s.borderLeftWidth)) })) : side === 1 ? this.#lines('end', b).map((l) => ({ ...l, v: r1(b.x + b.w - px(s.borderRightWidth) - l.x) })) : [];
-      d = { kind: 'pad', id, side, axis, sign: side === 0 || side === 3 ? 1 : -1, props: sides.map((x) => PAD[x]), els: S.copies, set: this.#idOf(el), group: 'padding', now, cands: this.#spaceSteps(now), lines: lines.filter((l) => l.v >= 0 && l.v <= Math.max(160, now * 2)), max: Math.max(160, now * 2), meta: this.#metaFor(el, PAD[side], S.name, 'padding') };
+      // the left and right land on the columns things start and end on; the top and bottom on the rows the parts beside
+      // it keep (its first line on their baselines, its bottom edge on their bottoms)
+      const max = Math.max(160, now * 2);
+      const lines = side === 3 ? this.#lines('start', b).map((l) => ({ ...l, v: r1(l.x - b.x - px(s.borderLeftWidth)) })) : side === 1 ? this.#lines('end', b).map((l) => ({ ...l, v: r1(b.x + b.w - px(s.borderRightWidth) - l.x) })) : this.#rows(side, el, b, now, S.copies, max);
+      d = { kind: 'pad', id, side, axis, sign: side === 0 || side === 3 ? 1 : -1, props: sides.map((x) => PAD[x]), els: S.copies, set: this.#idOf(el), group: 'padding', now, cands: this.#spaceSteps(now), lines: lines.filter((l) => l.v >= 0 && l.v <= max), max, meta: this.#metaFor(el, PAD[side], S.name, 'padding') };
     } else if (id.startsWith('gap-')) {
       const g = this.#gaps(el).find((x) => x.id === id); if (!g) return;
       const self = g.prop.endsWith('@self'), prop = g.prop.replace('@self', ''), owner = self ? el : g.owner;
@@ -922,19 +938,22 @@ class EditMode {
       const owners = g.owner === el || self ? S.copies : prop.startsWith('margin') ? S.copies.map((c) => c.nextElementSibling).filter(Boolean) : [...new Set(S.copies.map((c) => c.parentElement))];
       // the part this one is: the element whose gap (or margin) it is, for the part in hand
       const mineOwner = self ? el : prop.startsWith('margin') ? el.nextElementSibling ?? owners[0] : g.owner;
-      d = { kind: 'gap', id, axis: g.axis, sign: 1, props, els: owners, set: this.#idOf(owners[0]), group: GROUP(prop), now, cands: this.#spaceSteps(now), lines: [], max: Math.max(160, now * 2), prop, meta: this.#metaFor(mineOwner, prop, mineOwner === el ? S.name : nameOf(win, mineOwner, this.#roleOf), GROUP(prop), owners[0]) };
+      d = { kind: 'gap', id, axis: g.axis, sign: 1, props, els: owners, set: this.#idOf(owners[0]), group: GROUP(prop), now, cands: this.#spaceSteps(now), lines: [], max: Math.max(160, now * 2), prop, meta: this.#metaFor(mineOwner, prop, mineOwner === el ? S.name : nameOf(win, mineOwner, this.#ctx), GROUP(prop), owners[0]) };
     } else if (id.startsWith('size-')) {
-      const prop = id.slice(5), axis = prop === 'width' ? 'x' : 'y', now = prop === 'width' ? b.w : b.h, u = this.#theme.unit || 4, cands = [];
-      for (let v = u; v <= Math.max(now * 2, 480); v += u) cands.push({ v, unit: true });
-      cands.push({ v: r1(now), written: true });
+      const prop = id.slice(5), axis = prop === 'width' ? 'x' : 'y', now = prop === 'width' ? b.w : b.h;
+      // the widths the page draws (its tokens, the widths its other parts are written at, shares of the container),
+      // not every step of the spacing unit
+      const cands = this.#sizeSteps(el, prop, now, S.copies), max = Math.max(now * 2, 480, ...cands.map((c) => c.v + 24));
       const lines = axis === 'x' ? [...this.#lines('end', b), ...this.#lines('start', b)].map((l) => ({ ...l, v: r1(l.x - b.x) })).filter((l) => l.v > 16) : [];
-      d = { kind: 'size', id, axis, sign: 1, props: [prop], els: S.copies, set: this.#idOf(el), group: prop, now, cands, lines, max: Math.max(now * 2, 480), meta: this.#metaFor(el, prop, S.name, prop) };
+      d = { kind: 'size', id, axis, sign: 1, props: [prop], els: S.copies, set: this.#idOf(el), group: prop, now, cands, lines, max, meta: this.#metaFor(el, prop, S.name, prop) };
     }
     if (!d || !this.#send('grab')) return;
     this.#fresh();
     this.#tip(null);
     const had = this.#changes.get(`${d.set}|${d.group}`) ?? null;
-    Object.assign(d, { x0: e.clientX, y0: e.clientY, value: d.now, change: had, began: had ? new Map(had.to) : null, what: had?.what ?? '' });
+    Object.assign(d, { x0: e.clientX, y0: e.clientY, value: d.now, change: had, began: had ? new Map(had.to) : null, beganCls: had?.cls ? new Map(had.cls) : null, what: had?.what ?? '' });
+    // the words near the part, to draw a lit line round them (their places are read again as the part moves)
+    d.texts = d.lines.length ? this.#textsNear(b, 700) : [];
     this.#drag = d;
     // the whole window takes the pointer while the handle is held: the drag goes on wherever the hand goes
     const c = this.#catch = this.#win.document.createElement('div'); c.className = 'ed-catch'; c.style.cursor = d.axis === 'x' ? 'ew-resize' : 'ns-resize';
@@ -971,12 +990,15 @@ class EditMode {
     const d = this.#drag; if (!d || !at) return;
     const delta = (d.axis === 'x' ? at.x - d.x0 : at.y - d.y0) * d.sign;
     const got = this.#land(d, d.now + delta, free);
-    const changed = got.v !== d.value || !!got.off !== !!d.off || got.line?.x !== d.line?.x;
+    const spot = (l) => (l ? l.at ?? l.x : null);
+    const changed = got.v !== d.value || !!got.off !== !!d.off || spot(got.line) !== spot(d.line);
     const dir = Math.sign(got.v - d.value);
-    d.value = got.v; d.off = !!got.off; d.line = got.line ? { x: got.line.x, from: got.line.from, to: got.line.to } : null; d.step = got.step ?? null;
+    d.value = got.v; d.off = !!got.off; d.line = got.line ? { axis: got.line.axis ?? 'x', at: spot(got.line), from: got.line.from, to: got.line.to, kind: got.line.kind, friend: got.line.friend?.box ?? null } : null; d.step = got.step ?? null;
     d.said = this.#valueWords(d, got);
     if (changed) {
       const v = `${r1(got.v)}px`, c = this.#record(d.set, d.group, d.els, d.props.map((p) => [p, v]), this.#changeWords(d, got.v), d.meta);
+      // a width the page writes with a class of its own (`w-72`, `w-1/3`, `w-md`) is written with that class
+      if (c && d.kind === 'size') (c.cls ??= new Map()).set(d.props[0], got.off ? null : got.step?.cls ?? null);
       if (c) this.#show(c, Math.min(BEAT.out, 220));
     }
     this.#chipAt(at, `${r1(got.v)}`, 'px', d.said, d.off, changed ? dir : 0);
@@ -1000,7 +1022,7 @@ class EditMode {
     this.#fresh();
     this.#drag = null;
     const key = `${d.set}|${d.group}`, c = this.#changes.get(key) ?? d.change;
-    if (d.began && c) { c.to = new Map(d.began); c.what = d.what; c.words = this.#wordsOf(c); this.#changes.set(key, c); this.#current = key; this.#show(c, 0); }
+    if (d.began && c) { c.to = new Map(d.began); c.cls = d.beganCls; c.what = d.what; c.words = this.#wordsOf(c); this.#changes.set(key, c); this.#current = key; this.#show(c, 0); }
     else if (c) { this.#unshow(c); this.#changes.delete(key); if (this.#current === key) this.#current = null; }
     this.#offerWrite();
     this.#fadeChip();
@@ -1012,8 +1034,11 @@ class EditMode {
   #valueWords(d, got) {
     if (got.off) return 'off your system';
     const st = got.step, parts = [];
-    if (got.line) { const f = this.#lineFriend(got.line.x, this.#box(this.#sel.el)); if (d.line) d.line.friend = f?.box ?? null; parts.push(f ? `lines up with "${f.text}"` : `on a line ${got.line.things} things keep`); }
+    if (got.line?.axis === 'y') parts.push(`${got.line.kind === 'base' ? 'on the baseline of' : got.line.kind === 'top' ? 'level with the top of' : 'level with the bottom of'} ${got.line.friend?.text ?? 'the part beside it'}`);
+    else if (got.line) { const f = this.#lineFriend(got.line.at ?? got.line.x, this.#box(this.#sel.el)); if (d.line) d.line.friend = f?.box ?? null; parts.push(f ? `lines up with "${f.text}"` : `on a line ${got.line.things} things keep`); }
     if (st?.token) parts.push(`your ${st.token} token`);
+    else if (got.line) { /* the line is what it is to this page */ }
+    else if (st?.words) parts.push(st.words);
     else if (st?.uses) parts.push(st.uses);
     else if (st?.zero) parts.push('none');
     else if (st?.written) parts.push('as written');
@@ -1128,10 +1153,17 @@ class EditMode {
       }
     }
     c.querySelector('.u').textContent = unit; c.querySelector('.w').textContent = said;
-    // beside the hand and never under it: right and below, or left where the page ends
-    const w = c.offsetWidth || 120, wide = doc.documentElement.clientWidth;
+    // beside the hand and never under it: right and below, or left where the page ends; and never on the part being
+    // changed (interaction principles 10): with the hand inside it, the chip waits just outside its nearer edge
+    const w = c.offsetWidth || 120, h = c.offsetHeight || 24, wide = doc.documentElement.clientWidth;
     const x = at.x + 18 + w > wide ? at.x - 14 - w : at.x + 18;
-    c.style.left = `${r1(x + sx)}px`; c.style.top = `${r1(at.y + 14 + sy)}px`;
+    let y = at.y + 14;
+    const q = this.#sel?.el?.getBoundingClientRect();
+    if (q && x < q.right && x + w > q.left && y < q.bottom && y + h > q.top) {
+      const above = q.top - 8 - h, below = q.bottom + 8;
+      y = (at.y - q.top < q.bottom - at.y && above >= 4) || below + h > this.#win.innerHeight - 4 ? Math.max(4, above) : below;
+    }
+    c.style.left = `${r1(x + sx)}px`; c.style.top = `${r1(y + sy)}px`;
   }
   #fadeChip() { const c = this.#chip; if (!c) return; c.setAttribute('data-gone', ''); this.#chip = null; this.#scope.timeout(() => c.remove(), BEAT.out + 20); this.#scope.onEnd(() => c.remove()); }
 
@@ -1171,14 +1203,185 @@ class EditMode {
         if (c.token) e.dataset.token = ''; if (on) e.dataset.on = '';
       }
     }
-    // the line, drawn just outside the words it runs past: never across a word (the thing's own edge is not crossed)
-    if (d.line) {
-      const f = d.line.friend ?? { y: d.line.from, h: d.line.to - d.line.from }, x = d.line.x - 2, top = Math.min(f.y, b.y) - 8, bottom = Math.max(f.y + f.h, b.y + b.h) + 8, cuts = [];
-      for (const u of this.#reading?.solid ?? []) if (u.words && x > u.x + 1 && x < u.x + u.w - 1 && u.y + u.h > top && u.y < bottom) cuts.push([u.y - 3, u.y + u.h + 3]);
-      cuts.sort((a, c) => a[0] - c[0]);
-      let from = top;
-      for (const [s0, e0] of [...cuts, [bottom, bottom]]) { if (s0 - from >= 6) this.#mk('ed-line', { x, y: from, w: 1, h: s0 - from }); from = Math.max(from, e0); }
+    // a width's steps: ticks over the part's top edge, outside it, at each width it may land on
+    if (d.kind === 'size') {
+      for (const c of d.cands) {
+        if (c.v > d.max || (c.written && !c.token && !c.cls)) continue;
+        const on = Math.abs(c.v - d.value) < 0.01 && !d.off, len = c.token || c.cls ? 10 : 6;
+        const e = d.axis === 'x' ? this.#mk('ed-tick v', { x: b.x + c.v, y: Math.max(2, b.y - 4 - len), w: 1, h: len }) : this.#mk('ed-tick', { x: Math.max(2, b.x - 4 - len), y: b.y + c.v, w: len, h: 1 });
+        if (c.token || c.cls) e.dataset.token = ''; if (on) e.dataset.on = '';
+      }
     }
+    if (d.line) this.#paintLine(d.line, b, d.texts);
+  }
+
+  // The lit line between the part and the thing whose line it lands on. It never crosses or touches a word: it is cut
+  // round every word near it, with a margin, where they are drawn now (the part has moved since the page was read),
+  // and runs a little past both ends, so it reads even where the two sit close.
+  #paintLine(line, b, texts) {
+    const M = 4, PAST = 14, f = line.friend ?? (line.axis === 'y' ? { x: b.x, y: line.at, w: b.w, h: 1 } : { x: line.at, y: line.from ?? b.y, w: 1, h: (line.to ?? b.y + b.h) - (line.from ?? b.y) });
+    const across = line.axis === 'y', at = r1(line.at) - (across ? 0 : 1);
+    const lo = across ? Math.min(f.x, b.x) - PAST : Math.min(f.y, b.y) - PAST, hi = across ? Math.max(f.x + f.w, b.x + b.w) + PAST : Math.max(f.y + f.h, b.y + b.h) + PAST;
+    const cuts = [];
+    for (const q of this.#wordRects(texts)) {
+      if (across ? at + 1 > q.y - M && at < q.y + q.h + M && q.x + q.w + M > lo && q.x - M < hi : at + 1 > q.x - M && at < q.x + q.w + M && q.y + q.h + M > lo && q.y - M < hi) cuts.push(across ? [q.x - M, q.x + q.w + M] : [q.y - M, q.y + q.h + M]);
+    }
+    cuts.sort((a, c) => a[0] - c[0]);
+    let from = lo;
+    for (const [s0, e0] of [...cuts, [hi, hi]]) {
+      if (s0 - from >= 6) this.#mk('ed-line', across ? { x: from, y: at, w: s0 - from, h: 1 } : { x: at, y: from, w: 1, h: s0 - from });
+      from = Math.max(from, e0);
+    }
+  }
+  // where the words in `texts` (text nodes) are drawn now, in page coordinates, a box a line
+  #wordRects(texts) {
+    const win = this.#win, out = [], r = win.document.createRange();
+    for (const n of texts ?? []) { if (!n.isConnected) continue; r.selectNodeContents(n); for (const q of r.getClientRects()) if (q.width > 0 && q.height > 0) out.push({ x: q.left + win.scrollX, y: q.top + win.scrollY, w: q.width, h: q.height }); }
+    return out;
+  }
+  // the text nodes drawn within `pad` of a box (page coordinates), the overlay's own left out
+  #textsNear(b, pad) {
+    const win = this.#win, doc = win.document, host = this.#root.host, out = [], sx = win.scrollX, sy = win.scrollY;
+    const walk = doc.createTreeWalker(doc.body, 4);
+    for (let n = walk.nextNode(), k = 0; n && k < 6000; n = walk.nextNode(), k++) {
+      if (!n.nodeValue.trim()) continue;
+      const e = n.parentElement; if (!e || e === host || host?.contains(e)) continue;
+      const q = e.getBoundingClientRect(); if (!q.width || !q.height) continue;
+      if (q.right + sx < b.x - pad || q.left + sx > b.x + b.w + pad || q.bottom + sy < b.y - pad || q.top + sy > b.y + b.h + pad) continue;
+      out.push(n); if (out.length > 600) break;
+    }
+    return out;
+  }
+
+  // ── rows and widths other things keep ───────────────────────────────────
+
+  // Where a line of words has its baseline, from the box the browser draws it in: the face's ascent over its ascent
+  // and descent (the canvas measures the face the words are set in)
+  #asc = new Map(); #pen = null;
+  #baselineOf(el, q) {
+    const s = this.#win.getComputedStyle(el), key = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    let k = this.#asc.get(key);
+    if (k == null) {
+      k = 0.8;
+      try { const c = (this.#pen ??= this.#win.document.createElement('canvas').getContext('2d')); c.font = key; const m = c.measureText('Hg'), a = m.fontBoundingBoxAscent, dn = m.fontBoundingBoxDescent; if (a > 0 && dn >= 0) k = a / (a + dn); } catch { /* the guess */ }
+      this.#asc.set(key, k);
+    }
+    return q.top + q.height * k;
+  }
+  // What moves as a part's top padding changes: its first line of words (by its baseline), and a picture or a box
+  // with no words in it (by its top) when one sits above that line. A box with words in it (a tab group) is its words.
+  // Page coordinates. → [{ y, kind: 'base' | 'top' }]
+  #firstThing(el) {
+    const win = this.#win, sy = win.scrollY, r = win.document.createRange(), out = [];
+    let line = null;
+    const walk = win.document.createTreeWalker(el, 4);
+    for (let n = walk.nextNode(), k = 0; n && k < 400; n = walk.nextNode(), k++) {
+      if (!n.nodeValue.trim() || !n.parentElement) continue;
+      r.selectNodeContents(n); const q = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).sort((a, c) => a.top - c.top)[0];
+      if (q && (!line || q.top + sy < line.top)) line = { top: q.top + sy, y: this.#baselineOf(n.parentElement, q) + sy, kind: 'base' };
+    }
+    if (line) out.push(line);
+    let box = null;
+    for (const e of [...el.querySelectorAll('*')].slice(0, 600)) {
+      if (e.closest('svg') && e.localName !== 'svg') continue;
+      const pic = e.matches('img,svg,video,canvas,picture'); if (!pic && (words(e) || !drawnBox(win, e))) continue;
+      const q = e.getBoundingClientRect(); if (Math.min(q.width, q.height) < 24) continue;
+      if (!box || q.top + sy < box.y) box = { y: q.top + sy, kind: 'top' };
+    }
+    if (box && (!line || box.y < line.top - 1)) out.push(box);
+    return out;
+  }
+  // The bottom of what a part holds (its parts and its words, with their margins), page coordinates: where its
+  // bottom padding starts. Null when it holds nothing drawn.
+  #contentBottom(el) {
+    const win = this.#win, sy = win.scrollY, r = win.document.createRange(); let most = null;
+    for (const c of shownKids(win, el)) { const q = c.getBoundingClientRect(); most = Math.max(most ?? -Infinity, q.bottom + px(win.getComputedStyle(c).marginBottom) + sy); }
+    for (const n of el.childNodes) { if (n.nodeType !== 3 || !n.nodeValue.trim()) continue; r.selectNodeContents(n); for (const q of r.getClientRects()) most = Math.max(most ?? -Infinity, q.bottom + sy); }
+    return most;
+  }
+  // The rows the parts beside this one keep, for its top or bottom padding to land on, as its left and right land on
+  // the columns things start on: the baselines of their first lines, and the tops and bottoms of their boxes and
+  // pictures, where they are drawn now. Beside: to its left or right, within the band the part takes as it grows;
+  // never its own copies, which move with it. What lands: its first line or first box (top padding), or its bottom
+  // edge (bottom padding: only where that edge moves with it, not a part its row stretches).
+  #rows(side, el, b, now, moving, max) {
+    const win = this.#win, doc = win.document, sx = win.scrollX, sy = win.scrollY, host = this.#root.host;
+    const mine = (e) => e === host || host?.contains(e) || moving.some((m) => m === e || m.contains(e) || e.contains(m));
+    let marks;
+    if (side === 0) { marks = this.#firstThing(el); if (!marks.length) return []; }
+    else {
+      const s = win.getComputedStyle(el), inner = this.#contentBottom(el);
+      if (inner == null || Math.abs(inner + now + px(s.borderBottomWidth) - (b.y + b.h)) > 2) return [];
+      marks = [{ y: b.y + b.h, kind: 'bottom' }];
+    }
+    const kinds = new Set(marks.map((m) => m.kind));
+    const lo = b.y - 24 - (side === 0 ? 0 : 0), hi = b.y + b.h + max + 24, L = b.x, R = b.x + b.w;
+    const beside = (q) => { const x0 = q.left + sx, x1 = q.right + sx; return (x1 <= L + 1 || x0 >= R - 1) && Math.min(Math.abs(x0 - R), Math.abs(L - x1)) < 900; };
+    const inBand = (y) => y >= lo && y <= hi;
+    const rows = new Map(), r = doc.createRange();
+    const add = (kind, y, e, text, q) => {
+      if (!kinds.has(kind) || !inBand(y)) return;
+      const key = Math.round(y), row = rows.get(key) ?? rows.set(key, { y, kind, things: new Set(), friend: null, far: Infinity }).get(key);
+      row.things.add(e);
+      const far = Math.min(Math.abs(q.left + sx - R), Math.abs(L - (q.right + sx)));
+      if (far < row.far) { row.far = far; row.friend = { text: kind === 'base' ? `"${cut(text, 24)}"` : `the ${nameOf(win, e, this.#ctx).toLowerCase()}${text ? ` "${cut(text, 20)}"` : ' beside it'}`, box: { x: q.left + sx, y: q.top + sy, w: q.width, h: q.height } }; }
+    };
+    if (kinds.has('base')) {
+      const walk = doc.createTreeWalker(doc.body, 4), seen = new Set();
+      for (let n = walk.nextNode(), k = 0; n && k < 6000; n = walk.nextNode(), k++) {
+        const e = n.parentElement; if (!n.nodeValue.trim() || !e || seen.has(e) || mine(e)) continue;
+        const pq = e.getBoundingClientRect(); if (!pq.width || pq.bottom + sy < lo || pq.top + sy > hi || !beside(pq)) continue;
+        seen.add(e); r.selectNodeContents(n);
+        const q = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).sort((a, c) => a.top - c.top)[0]; if (!q) continue;
+        add('base', this.#baselineOf(e, q) + sy, e, words(e), q);
+      }
+    }
+    if (kinds.has('top') || kinds.has('bottom')) {
+      // the boxes and pictures beside it, by their tops or bottoms: a panel, a card, a picture; not an icon
+      const firstWords = (e) => { const w = doc.createTreeWalker(e, 4); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim()) return n.nodeValue.trim(); return ''; };
+      for (const e of [...doc.body.querySelectorAll('*')].slice(0, 5000)) {
+        if (mine(e) || (e.closest('svg') && e.localName !== 'svg')) continue;
+        const q = e.getBoundingClientRect(); if (Math.min(q.width, q.height) < 32 || q.bottom + sy < lo || q.top + sy > hi || !beside(q)) continue;
+        if (q.width * q.height > 0.6 * win.innerWidth * win.innerHeight) continue;
+        if (!e.matches('img,svg,video,canvas,picture') && !drawnBox(win, e)) continue;
+        for (const kind of ['top', 'bottom']) add(kind, (kind === 'top' ? q.top : q.bottom) + sy, e, e.matches('img,svg,video,canvas,picture') ? '' : firstWords(e), q);
+      }
+    }
+    const markOf = new Map(marks.map((m) => [m.kind, m.y]));
+    return [...rows.values()].map((row) => ({ v: r1(now + row.y - markOf.get(row.kind)), axis: 'y', at: row.y, kind: row.kind, things: row.things.size, friend: row.friend }));
+  }
+
+  // The widths (or heights) a part's edge may land on, each with what it is to this page: a token the project declares,
+  // the width the page already writes for other parts (with the class it is written with, so the code says the same:
+  // `w-72`, `w-1/3`), a share of what holds it, and the value as written now. Not every step of the spacing unit: a width
+  // on the unit is still one the page has never drawn.
+  #sizeSteps(el, prop, now, moving) {
+    const win = this.#win, doc = win.document, wide = prop === 'width', p = wide ? 'w' : 'h', out = [], parent = el.parentElement;
+    const add = (v, o) => { if (!(v >= 8)) return; v = r1(v); const have = out.find((c) => Math.abs(c.v - v) < 0.6); if (!have) out.push({ v, ...o }); else if (!have.cls && o.cls) Object.assign(have, o, { v: have.v }); };
+    for (const t of this.#theme.spacing) if (t.v >= 16) add(t.v, { token: t.name, cls: `${p}-${t.name}` });
+    if (wide) for (const t of this.#theme.container ?? []) add(t.v, t.lib ? { cls: `w-${t.name}`, words: `Tailwind's ${t.name} width · w-${t.name}` } : { token: `container-${t.name}`, cls: `w-${t.name}` });
+    // the classes the page writes widths with, each read once on a blank element where this one sits, by the parts
+    // that use it (its own copies, which move with it, are not counted)
+    const ps = parent && win.getComputedStyle(parent), room = parent ? (wide ? parent.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight) : parent.clientHeight - px(ps.paddingTop) - px(ps.paddingBottom)) : 0;
+    const users = new Map(), re = new RegExp(`^${p}-(?!full$|screen$|auto$|fit$|min$|max$|px$|dvh$|svh$|lvh$|dvw$)`);
+    for (const e of [...doc.body.querySelectorAll(`[class*="${p}-"]`)].slice(0, 3000)) { if (moving.includes(e) || !e.getClientRects().length) continue; for (const c of e.classList) if (re.test(c)) (users.get(c) ?? users.set(c, []).get(c)).push(e); }
+    if (parent && users.size) {
+      const probe = doc.createElement('div'); probe.style.display = 'none'; parent.append(probe);
+      try {
+        for (const [c, es] of [...users].slice(0, 200)) {
+          probe.className = c; const v = win.getComputedStyle(probe).getPropertyValue(prop).trim(), m = /^([\d.]+)(px|%)$/.exec(v); if (!m) continue;
+          const val = m[2] === '%' ? (wide ? (Number(m[1]) / 100) * room : null) : Number(m[1]); if (val == null) continue;
+          const n = es.length, name = nameOf(win, es[0], this.#ctx), many = new Set(es.map((e) => nameOf(win, e, this.#ctx))).size === 1;
+          add(val, { cls: c, uses: n, words: `${wide ? 'as wide as' : 'as tall as'} ${n > 1 ? (many ? `${n} ${plural(name, n)}` : `${n} parts`) : `the ${name.toLowerCase()}`} · ${c}` });
+        }
+      } finally { probe.remove(); }
+    }
+    // shares of what holds it: a quarter, a third, half…
+    if (wide && room >= 160) for (const [f, said] of [['1/4', 'a quarter'], ['1/3', 'a third'], ['1/2', 'half'], ['2/3', 'two thirds'], ['3/4', 'three quarters']]) { const [a, c] = f.split('/').map(Number); add((room * a) / c, { cls: `w-${f}`, frac: f, words: `${said} of what holds it` }); }
+    add(now, { written: true });
+    // a part whose height the page writes nowhere else: its spacing unit, so it still moves, said as such
+    if (!wide && out.filter((c) => !c.written).length < 2) for (let v = this.#theme.unit * 4; v <= Math.max(now * 2, 320); v += this.#theme.unit * 4) add(v, { unit: true });
+    return out.sort((a, c) => a.v - c.v);
   }
 
   // ── the write ────────────────────────────────────────────────────────────
@@ -1250,7 +1453,7 @@ class EditMode {
     if (group === 'padding') to = spell.pad(PAD.map(value), PAD.map(drawsIt));
     else if (group === 'gap') to = drawsIt('row-gap') && drawsIt('column-gap') ? spell.gap(value('row-gap'), value('column-gap'), true) : drawsIt('row-gap') ? [spell.gapOne('row-gap', value('row-gap'))] : [spell.gapOne('column-gap', value('column-gap'))];
     else if (group === 'font-weight') to = [spell.one('font-weight', Number(c.to.get('font-weight')))];
-    else to = [spell.one(props[0], value(props[0]))];
+    else to = [((group === 'width' || group === 'height') && c.cls?.get(props[0])) || spell.one(props[0], value(props[0]))];
     if (to.some((x) => !x)) return { why: `there is no class for its ${group}` };
     to = to.map((x) => prefix + x);
     const from = [...take.keys()];
