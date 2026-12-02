@@ -186,14 +186,18 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     // time, with its lazy pictures asked for at once, and read from the top when they have come or eight seconds
     // have passed; then it is let go quiet again. (A step of a third of a second: on that portfolio a tenth of one
     // left two thirds of its pictures out, 10 below the second screen against 34.)
-    await page.evaluate(async () => {
+    // Only a page with pictures still to come is walked: one whose pictures are all drawn is read as it is, with no
+    // three seconds spent scrolling (found by the final pass: every read had become three seconds slower).
+    const waiting = await page.evaluate(() => !!document.querySelector('img[loading="lazy"], img[data-src], img[data-srcset], source[data-srcset]') || [...document.images].some((i) => !i.complete || i.naturalWidth === 0)).catch(() => false);
+    if (waiting) await page.evaluate(async () => {
       const end = Date.now() + 8000, pause = (ms) => new Promise((done) => setTimeout(done, ms)), tall = () => Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0);
       for (const img of document.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager';
       for (let y = 0; y < tall() && Date.now() < end; y += Math.max(200, innerHeight * 0.8)) { scrollTo(0, y); await pause(350); }
       scrollTo(0, 0);
       await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => i.decode().catch(() => {}))), pause(Math.max(0, end - Date.now()))]);
     }).catch(() => {});
-    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); await still(page, Math.min(wait, 800)); lap('woken');
+    if (waiting) { await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {}); await still(page, Math.min(wait, 800)); }
+    lap('woken');
     if (press) { await page.getByText(press, { exact: true }).first().click(); await page.waitForTimeout(1500); }
     // A page is read at rest: anything moving that will stop (a fade, a slide coming in) is waited for, by the same
     // twenty seconds. What never stops (a spinner, a ticker) is counted, since it is why a look may not hold.
