@@ -56,11 +56,15 @@ function colourOf(v) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
   return `#${[4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s].map((c) => hex2(gamma(c))).join('')}`;
 }
+// A corner the page declares for a job (`--radius-control: 8px`), where a framework's scale (`--radius-lg`) is the
+// framework's, read the same way.
+const LIBRARY_RADIUS = /^--radius-(?:none|xs|sm|md|lg|[2-9]?xl|full|\d+)$/;
 function declared(win) {
-  const s = win.getComputedStyle(win.document.documentElement), root = parseFloat(s.fontSize) || 16, inks = [], sizes = [], weights = [];
+  const s = win.getComputedStyle(win.document.documentElement), root = parseFloat(s.fontSize) || 16, inks = [], sizes = [], weights = [], corners = [];
   for (let k = 0; k < s.length; k++) {
     const name = s[k]; if (!name.startsWith('--') || name.startsWith('--tw-') || name.includes('--', 2)) continue;
     const v = s.getPropertyValue(name).trim();
+    if (/^--(?:radius|rounded|corner)-/.test(name)) { const m = /^([\d.]+)(px|rem)$/.exec(v); if (m && !LIBRARY_RADIUS.test(name)) corners.push({ name, px: Number(m[1]) * (m[2] === 'px' ? 1 : root) }); continue; }
     if (/^--(?:text|font-size|fs)-/.test(name) && !LIBRARY_SIZE.test(name)) { const m = /^([\d.]+)(px|rem|em)$/.exec(v); if (m) sizes.push({ name, px: Number(m[1]) * (m[2] === 'px' ? 1 : root) }); continue; }
     if (/^--(?:font-)?weight-/.test(name)) { if (!LIBRARY_WEIGHT.test(name) && /^\d{3}$/.test(v)) weights.push({ name, weight: Number(v) }); continue; }
     if (SCALE.test(name) || EDGE.test(name.slice(2))) continue;
@@ -70,7 +74,23 @@ function declared(win) {
     // contrast of 2:1 against the ground, which no standard gives: WCAG's lowest bar is 3:1.)
     const hex = colourOf(v); if (hex) inks.push({ name, hex });
   }
-  return { inks, sizes, weights };
+  return { inks, sizes, weights, corners };
+}
+
+// Running text that opens what a heading heads (a lede): the nearest drawn element before it, at its own level or
+// the first above it that has one, is a heading or ends in one. A lede set larger than the body is the page's voice,
+// not a paragraph drawn too large (roles.js `folds`).
+const HEADING = 'h1, h2, h3, h4, h5, h6, [role="heading"]';
+function ledes(el) {
+  for (let e = el, n = 0; e && e.localName !== 'body' && n < 4; e = e.parentElement, n++) {
+    let p = e.previousElementSibling; while (p && !p.getClientRects().length) p = p.previousElementSibling;
+    if (!p) continue;
+    // down its last drawn child with words, to the heading it ends in
+    let x = p;
+    for (let d = 0; d < 8 && !x.matches(HEADING); d++) { const kids = [...x.children].filter((c) => c.getClientRects().length && (c.textContent ?? '').trim()); if (!kids.length) break; x = kids[kids.length - 1]; }
+    return x.matches(HEADING);
+  }
+  return false;
 }
 
 const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
@@ -171,7 +191,7 @@ export function survey(win, site, { live = false } = {}) {
   const roundOf = (el, u) => { for (let e = el, n = 0; e && n < 3; e = e.parentElement, n++) { const s = win.getComputedStyle(e); if (parseFloat(s.borderTopLeftRadius) >= Math.min(u.w, u.h) / 2 - 1) return true; if (n && s.overflow === 'visible') break; } return false; };
   const picRows = picUnits.map(({ u, i }) => { const el = got.els[i].el; return { i, w: u.w, h: u.h, round: roundOf(el, u), press: !!el.closest?.('a[href], button, [role="button"]') }; });
   const picLook = new Map(picRows.map((p) => [p.i, `pic|${Math.round(p.w)}x${Math.round(p.h)}|${p.round ? 'round' : ''}`]));
-  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, ground: r.ground, contrast: r.contrast, inactive: r.inactive, chosen: r.chosen, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill, menu: ['page', 'jump', 'leaves'].includes(r.role) ? menuOf(found.els[i].el) : null, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
+  const played = roles(textRows.map(({ r, i }) => ({ look: r.look, role: r.role, level: r.level, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, lines: r.lines, ground: r.ground, contrast: r.contrast, inactive: r.inactive, chosen: r.chosen, inline: r.inline, heads: r.heads, lede: ledes(found.els[i].el), brand: r.brand, pill: r.pill, menu: ['page', 'jump', 'leaves'].includes(r.role) ? menuOf(found.els[i].el) : null, text: r.text, words: (found.els[i].el.textContent ?? '').trim().split(/\s+/).filter(Boolean).length, at: spot(onPage(found.els[i].el)) })),
     boxRows.map((r) => ({ look: r.look, role: r.role, field: r.field, chosen: r.chosen, choice: r.choice, inner: holds(got.units[r.unit]), words: r.words })), picRows);
   // the page's own ground: the colour behind everything, from the body or the document, white when neither paints
   // the looks drawn with one of the page's own tokens, so the tidier sheet keeps the levels the page declares
@@ -182,6 +202,8 @@ export function survey(win, site, { live = false } = {}) {
     const p = (l.look ?? '').split('|'), ink = system.inks.find((t) => (jnds(p[3], t.hex, l.ground ?? ground) ?? Infinity) < 1), size = system.sizes.find((t) => Math.abs(t.px - l.size) < 0.01), weight = system.weights.find((t) => t.weight === l.weight);
     if (ink) l.inkToken = ink.name; if (size) l.sizeToken = size.name; if (weight) l.weightToken = weight.name;
   }
+  // a box's corner the page declares for a job, so a fold of corners knows which corner is the page's own
+  for (const r of played.roles) for (const l of r.kind === 'box' ? r.looks ?? [] : []) { const c = parseFloat((l.look ?? '').split('|')[3]), t = system.corners.find((x) => Math.abs(x.px - c) < 0.01); if (t) l.cornerToken = t.name; }
   // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
   // the CSS property, its value now and in the style it would take, and the rule that writes it now (code.js).
   // A fold of boxes changes only the parts roles.js names (`parts`: 1 fill, 2 outline colour, 3 corner); a box's
@@ -198,7 +220,7 @@ export function survey(win, site, { live = false } = {}) {
     const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
     const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
     if (!changes.length) return null;
-    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
   }).filter(Boolean);
   // for the code (code.js `foldSources`): the piece each fold takes its values from, under the look it would take, where the
   // page draws that look nowhere whole

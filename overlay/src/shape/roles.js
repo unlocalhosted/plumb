@@ -22,7 +22,35 @@
 //             the markup, which is what section 21.5 said the count was waiting for
 //     byLook  Map look → role name, so another reading can say what role a thing plays
 
-import { LENGTH, WORTH, repeats } from './chance.js';
+import { LENGTH, WORTH, repeats, slip as chanceSlip } from './chance.js';
+
+// How sure a fold is (docs/PRINCIPLES.md: decide from many signals; where they do not agree, do not write it). Said in
+// bits, the log odds that the look it leaves was meant to be the one it takes: the currency story.js prices every
+// finding in (section 21.23). For it:
+//   majority  log2((N + 1) / (n + 1)), N the pieces the page draws with what it takes and n with what it leaves:
+//             Laplace's rule of succession, as chance.js `base` reads a page's own odds
+//   own       + WORTH (Jeffreys' "substantial", 1.66 bits) when everything it takes is the page's own (a value its root
+//             declares as a token, or its body's level, which is kept declared or not) and what it leaves is not
+//   unseen    + 2 WORTH (Jeffreys' "strong") when the eye cannot tell the two apart: nothing a person sees is lost
+// Against it, each said in words: what it leaves is the page's own and what it takes is not; it sits between two
+// levels as near one as the other and nothing says which; and any other doubt the decision raised.
+//   odds({ n, N, takes, leaves, unseen, against }) → { bits, sure, for: [words], against: [words] }
+// `sure` is chance.js `slip` of the bits. The site's write (src/shape-site.ts) writes a fold only when its bits reach
+// SURE and nothing speaks against it; the rest it proposes on its proof page, not written. *The bar is Jeffreys'
+// "substantial" odds of about three to one, with every doubt a veto: ours, set so that fewer, surer writes win.*
+export const SURE = WORTH;
+const odds = ({ n, N, takes = false, leaves = false, unseen = false, against = [] }) => {
+  const r = (v) => Math.round(v * 100) / 100, why = [], no = [...against];
+  const majority = Math.log2(((N ?? 0) + 1) / ((n ?? 1) + 1));
+  why.push(`${N} ${N === 1 ? 'piece carries' : 'pieces carry'} what it takes, ${n} what it leaves: ${r(majority)} bits`);
+  let bits = majority;
+  if (takes && !leaves) { bits += WORTH; why.push(`it takes the page's own level, and leaves one the page does not declare: ${r(WORTH)} bits`); }
+  if (leaves && !takes) no.push('what it leaves is the page\'s own token, and what it takes is not');
+  if (unseen) { bits += 2 * WORTH; why.push(`the eye cannot tell the two apart: ${r(2 * WORTH)} bits`); }
+  return { bits: r(bits), sure: r(chanceSlip(bits)), for: why, against: no };
+};
+// is the fold sure enough to write: its odds at the bar, and nothing against it
+export const sure = (o) => !!o && o.bits >= SURE && !o.against.length;
 
 const LINKS = new Set(['page', 'jump', 'leaves']);
 
@@ -142,7 +170,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const mid = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
   const sets = [...looks].map(([look, list]) => ({ look, list, role: most(list, (t) => t.role), level: most(list.filter((t) => t.level), (t) => t.level) ?? 0, size: list[0].size, weight: list[0].weight, leading: mid(list.map((t) => t.leading)), tracking: mid(list.map((t) => t.tracking)), ground: most(list, (t) => t.ground),
     words: list.reduce((n, t) => n + (t.words ?? 0), 0), read: list.reduce((n, t) => n + (runs(t) ? t.words ?? 0 : 0), 0),
-    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, heads: list.filter((t) => t.heads).length * 2 > list.length, brand: list.every((t) => t.brand), pill: list.every((t) => t.pill), menu: most(list, (t) => t.menu ?? null) ?? null, running: list.filter(runs).length * 2 > list.length, needs: needs(list[0]) }));
+    contrast: mid(list.map((t) => t.contrast)), faint: list.filter((t) => !t.inactive && t.contrast != null && t.contrast < needs(t)).length, inactive: list.every((t) => t.inactive), chosen: list.some((t) => t.chosen), inline: list.filter((t) => t.inline).length * 2 > list.length, heads: list.filter((t) => t.heads).length * 2 > list.length, lede: list.filter((t) => t.lede).length * 2 > list.length, brand: list.every((t) => t.brand), pill: list.every((t) => t.pill), menu: most(list, (t) => t.menu ?? null) ?? null, running: list.filter(runs).length * 2 > list.length, sentences: list.filter(runs).length, needs: needs(list[0]) }));
   // The body is the text a person reads: of the plain looks, the one carrying the most words of running text (pieces
   // that wrap, or are sentences). A page with none has no body; its main text is the plain look with the most words.
   const plain = sets.filter((s) => s.role === 'plain'), reads = plain.filter((s) => s.read > 0), body = (reads.length ? reads : plain).reduce((a, s) => (!a || (reads.length ? s.read > a.read : s.words > a.words) ? s : a), null);
@@ -157,7 +185,7 @@ export function roles(texts, boxes = [], pictures = []) {
     const asBody = kind === 'text' && body && s !== body && !differs(s, body).length;
     const larger = body && s.size > body.size * (1 + LENGTH), smaller = body && s.size * (1 + LENGTH) < body.size;
     const name = kind === 'heading' ? `Heading ${s.level || 2}` : kind === 'link' ? 'Link' : kind === 'control' ? 'Control' : s === body || asBody ? (reads.length ? 'Body' : 'Main text') : larger ? `Text larger than ${B}` : smaller ? `Text smaller than ${B}` : `Text the size of ${B}`;
-    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, inline: s.inline, heads: s.heads, brand: s.brand, pill: s.pill, menu: s.menu };
+    return { name, kind, look: s.look, size: s.size, weight: s.weight, leading: s.leading, tracking: s.tracking, pieces: s.list.length, words: s.words, level: s.level, text: (s.list.filter(runs).reduce((a, t) => (!a || (t.words ?? 0) > (a.words ?? 0) ? t : a), null) ?? s.list[0]).text, ground: s.ground, contrast: s.contrast, faint: s.faint, needs: s.needs, inactive: s.inactive, chosen: s.chosen, running: s.running, sentences: s.sentences, inline: s.inline, heads: s.heads, lede: s.lede, brand: s.brand, pill: s.pill, menu: s.menu };
   });
   // a role is a name; several looks can carry one name, and that is said with it
   const byName = new Map(); for (const r of named) (byName.get(r.name) ?? byName.set(r.name, []).get(r.name)).push(r);
@@ -179,7 +207,7 @@ export function roles(texts, boxes = [], pictures = []) {
   const rate = (roles) => { const n = roles.flat().reduce((t, k) => t + k, 0), off = roles.reduce((t, r) => t + [...r].sort((a, b) => b - a).slice(1).filter((k) => k === 1).length, 0); return (off + 1) / (n + 2); };
   const textRate = rate([...byName.values()].map((list) => list.map((r) => r.pieces)));
   const styled = (looks, r) => { const all = looks.reduce((n, l) => n + l.pieces, 0); looks.forEach((l, k) => { l.held = repeats(l.pieces, all, r, Math.max(1, looks.length - 1)); l.style = !k || (!l.slip && l.held); }); return looks; };
-  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, inline: r.inline, heads: r.heads, brand: r.brand, pill: r.pill, menu: r.menu }))) }; })
+  const out = [...byName].map(([name, list]) => { list.sort((a, b) => b.pieces - a.pieces); return { name, kind: list[0].kind, level: list[0].level, size: list[0].size, weight: list[0].weight, pieces: list.reduce((n, r) => n + r.pieces, 0), words: list.reduce((n, r) => n + r.words, 0), faint: list.reduce((n, r) => n + (r.faint ?? 0), 0), looks: slips(list.map((r) => ({ look: r.look, size: r.size, weight: r.weight, leading: r.leading, tracking: r.tracking, pieces: r.pieces, text: r.text, ground: r.ground, contrast: r.contrast, faint: r.faint, needs: r.needs, inactive: r.inactive, chosen: r.chosen, running: r.running, sentences: r.sentences, inline: r.inline, heads: r.heads, lede: r.lede, brand: r.brand, pill: r.pill, menu: r.menu }))) }; })
     .sort((a, b) => rank(a) - rank(b) || louder(a, b));
   // the boxes, by look, each look named
   const boxLooks = new Map(); for (const b of boxes) { if (!b.look || b.role === 'part') continue; (boxLooks.get(b.look) ?? boxLooks.set(b.look, []).get(b.look)).push(b); }
@@ -321,6 +349,11 @@ export function folds(list) {
     return d(v, t) < step / 2 ? null : `${say(v)} is more than half the page's step from its style's ${say(t)}: a level of its own`;
   };
   const steps = (h, p) => (h.length > 1 ? h : p);
+  // the page's own values (`odds`): a value its root declares as a token, or its body's level, kept declared or not
+  const bodyL = texts.find((r) => /^(Body|Main text)$/.test(r.name))?.looks[0];
+  const ownSize = (l) => !!l.sizeToken || (!!bodyL && Math.abs(Math.log(l.size / bodyL.size)) <= Math.log(1 + LENGTH));
+  const ownWeight = (l) => !!l.weightToken;
+  const ownInk = (l) => { if (l.inkToken) return true; if (!bodyL) return false; const a = seenInk(l), b = seenInk(bodyL); return !!a && !!b && dE(a, b) < JND_OK; };
   // rivals are the hierarchy's levels; the step is the page's own, between the levels its roles are mainly drawn at
   const sizeOff = (v, t) => onLevel(v, t, [...hier.sizes.filter((x) => Math.abs(Math.log(x / t)) > Math.log(1 + LENGTH)), t], steps(page.sizes, hier.sizes), (a, b) => Math.abs(Math.log(a / b)), px);
   // Within one role, a weight one step from the role's own (500 beside 600, as a model writes font-medium beside
@@ -362,7 +395,7 @@ export function folds(list) {
       const base = { role: r.name, pieces: l.pieces, text: (l.text ?? '').slice(0, 24), from: l.look, main: r.looks[0].look, ground: l.ground };
       // a slip of one of its role's styles folds into that style, however many pieces carry it
       const from = own.find((x) => x.l.look === l.slip);
-      if (from) { out.push({ ...base, to: from.l.look, into: r.name, style: own.indexOf(from), why: null, slip: true, signals: ['the eye cannot tell it from its style'] }); continue; }
+      if (from) { out.push({ ...base, to: from.l.look, into: r.name, style: own.indexOf(from), why: null, slip: true, signals: ['the eye cannot tell it from its style'], odds: odds({ n: l.pieces, N: from.l.pieces, unseen: true }) }); continue; }
       if (l.style) continue;
       // words inside a sentence are drawn against the sentence round them, not against the page's styles: set at
       // another size or typeface than their line, they would stand out of it (found by use: a bold name in a 13.5px
@@ -385,8 +418,21 @@ export function folds(list) {
       if (!near) { out.push({ ...base, to: null, why: 'ground', reason: styles.some(({ l: m }) => alike(m.ground, l.ground)) ? 'no style of its role is drawn more often than the page\'s slips would make, on a ground like its own' : `drawn on ${l.ground}, where no style of its role is` }); continue; }
       const style = styles.filter((x) => x.role === near.role).findIndex((x) => x.k === near.k);
       if (!near.signals) { out.push({ ...base, to: null, why: 'choice', into: near.role, near: near.m.look, reason: near.reason }); continue; }
-      const slip = !near.apart.length;
-      out.push({ ...base, to: near.m.look, into: near.role, style, why: null, slip, signals: slip ? ['the eye cannot tell it from its style'] : [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times of the ${r.pieces} its role is drawn`} beside ${near.m.held ? `a style of ${near.m.pieces}` : `its role's look most pieces have (${near.m.pieces})`}`, ...near.signals] });
+      const slip = !near.apart.length, m = near.m, sized = near.apart.includes(1);
+      // Running text at its own size beside the body is a second reading size when it says so: a note or a caption a
+      // minor second or more under the body (`NOTE`; a type scale keeps more than one size for reading: Material 3 has
+      // three body sizes, and Tailwind Typography sets a figure's caption smaller than its prose, both from memory and
+      // not re-read), and a lede, the sentence that opens what a heading heads, set above it. Folded into the body, either stops saying what it is (found by use,
+      // on crafting-ui: a panel of eye tests at 15px beside 16px prose, and a lede at 17px under its heading).
+      if (sized && noted(l, bodyL?.size) && m.size > l.size) { out.push({ ...base, to: null, why: 'choice', into: near.role, near: m.look, reason: 'running text a minor second or more under the body: a note or a caption, a second size for reading' }); continue; }
+      if (sized && l.running && l.lede && bodyL && l.size > bodyL.size * (1 + LENGTH)) { out.push({ ...base, to: null, why: 'choice', into: near.role, near: m.look, reason: 'running text that opens what a heading heads, set larger than the body: a lede' }); continue; }
+      const parts = near.apart.filter((j) => j === 1 || j === 2 || j === 3 || j === 8);
+      const takes = parts.length > 0 && parts.every((j) => (j === 1 ? ownSize(m) : j === 2 ? ownWeight(m) : ownInk(m)));
+      const leaves = parts.some((j) => (j === 1 ? !!l.sizeToken : j === 2 ? !!l.weightToken : !!l.inkToken));
+      // a size as near another of the page's levels as the one it takes, by what the eye can tell, was aimed at neither
+      const between = sized ? hier.sizes.filter((x) => Math.abs(Math.log(x / m.size)) > Math.log(1 + LENGTH) && Math.abs(Math.log(l.size / x)) <= Math.abs(Math.log(l.size / m.size)) + Math.log(1 + LENGTH)) : [];
+      out.push({ ...base, to: m.look, into: near.role, style, why: null, slip, signals: slip ? ['the eye cannot tell it from its style'] : [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times of the ${r.pieces} its role is drawn`} beside ${m.held ? `a style of ${m.pieces}` : `its role's look most pieces have (${m.pieces})`}`, ...near.signals],
+        odds: odds({ n: l.pieces, N: m.pieces, takes, leaves, unseen: slip, against: between.length ? [`${px(l.size)} sits between the page's ${px(between[0])} and ${px(m.size)}, as near one as the eye can tell`] : [] }) });
     }
   }
   // The page's levels against the jobs its small text does (below, `levelFolds`): a look it moves takes that decision
@@ -416,6 +462,10 @@ export function folds(list) {
   // consensus, always, as the role agrees on one. `parts` on a box fold says which parts change, `kept` which do not
   // and why; `to` is a look of the role drawn with every changed part's new value, so the code can be read off it.
   const corner = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; }, ROUND = 999;
+  // A corner the page declares for this kind of box is its own for it: the token's name says the job (a button's
+  // `--radius-control`). A token named for another job (`--radius-tag` on a button) is the page's, but not this box's.
+  const CORNER_JOB = [[/^Button|^Card you can press/, /control|button|btn|action/], [/^Field/, /field|input|control/], [/^Choice/, /chip|tag|pill|badge|choice|toggle|control/], [/^Panel|^Card/, /card|panel|surface|container|sheet/]];
+  const forJob = (role, token) => !!token && CORNER_JOB.some(([r, t]) => r.test(role) && t.test(token));
   const boxRoles = list.filter((r) => r.kind === 'box' && r.looks?.length), boxMains = [...new Set(boxRoles.map((r) => corner((r.looks[0].look ?? '').split('|')[3])).filter((v) => v != null && v > 0 && v < ROUND))];
   const lab = (hex) => { const c = shows(hex); return c ? oklab(c) : null; };
   const bandOf = (hex) => { const c = contrast((/#[0-9a-f]{6}/i.exec(hex ?? '') ?? [''])[0], '#ffffff'); return c == null ? null : c >= 7 ? 3 : c >= 4.5 ? 2 : c >= 3 ? 1 : 0; };
@@ -473,7 +523,12 @@ export function folds(list) {
         pick = tries[0];
       }
       if (!pick || !pick.parts.length) { out.push({ ...base, to: null, why: 'choice', into: r.name, reason: pick?.kept.join('; ') || 'nothing that drifts' }); continue; }
-      out.push({ ...base, to: pick.m.look, into: r.name, style: pick.at, why: null, slip: false, parts: pick.parts, kept: pick.kept, signals: [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times`} ${pick.consensus ? 'in a role every look of which is drawn once; its consensus' : `beside a style of ${pick.m.pieces}`}`, ...pick.signals, ...(pick.kept.length ? [`kept: ${pick.kept.join('; ')}`] : [])] });
+      // how many boxes carry what it takes: the style's, or those of its role drawn with each changed part's new value
+      // (a corner is one of the page's palette of corners, counted on every box; a fill or an outline within its role)
+      const want = (j) => (pick.consensus ? consensus[j] : (pick.m.look ?? '').split('|')[j]);
+      const carry = Math.min(...pick.parts.map((j) => (j === 3 ? boxRoles.flatMap((x) => x.looks).filter((x) => Math.abs((corner((x.look ?? '').split('|')[3]) ?? -9) - corner(want(3))) < 0.5) : looks.filter(({ q: m }) => m[j] === want(j)).map(({ l: x }) => x)).reduce((t, x) => t + x.pieces, 0)));
+      const boxOdds = odds({ n: l.pieces, N: carry, takes: pick.parts.every((j) => j === 3) && forJob(r.name, pick.m.cornerToken), leaves: pick.parts.includes(3) && forJob(r.name, l.cornerToken) });
+      out.push({ ...base, to: pick.m.look, into: r.name, style: pick.at, why: null, slip: false, parts: pick.parts, kept: pick.kept, odds: boxOdds, signals: [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times`} ${pick.consensus ? 'in a role every look of which is drawn once; its consensus' : `beside a style of ${pick.m.pieces}`}`, ...pick.signals, ...(pick.kept.length ? [`kept: ${pick.kept.join('; ')}`] : [])] });
     }
   }
   return out.sort((a, b) => Number(!a.to) - Number(!b.to) || b.pieces - a.pieces);
@@ -544,6 +599,15 @@ export function folds(list) {
 // Among links and controls (`apart`), text in a hue that is also set bolder is a job of its own: a project's title
 // over its description in one card, both links in the accent (found by use on a portfolio). Among small text a hue is
 // one job, as it was found to read on the messy dashboard (its statuses and counts).
+// A second size for reading (a note, a caption) sits at least a minor second under the body, 15:16, the smallest step
+// of the modular scales (Tim Brown's "More Meaningful Typography", A List Apart 2011, and type-scale.com's list, which
+// starts there; from memory, not re-read). Nearer than that it is no step any scale draws: the body set a little small (found by use: a model's
+// 13.5px activity line beside a 14px body is drift; crafting-ui's 15px notes beside its 16px prose are a choice).
+export const NOTE = 16 / 15;
+// A look any piece of which is such a sentence is a note's look: moved, the note moves with it (found by use: a 15px
+// grey look on crafting-ui's template pages carries a definition list's terms, a video's caption and a note under a
+// button; folding it to 16px moved the caption and the note into the prose)
+const noted = (l, body) => !!body && (l.running || l.sentences > 0) && body / l.size >= NOTE - 1e-3;
 const JOB = (l, apart = false) => { const p = (l.look ?? '').split('|'), c = seenInk(l); return l.running ? 'reading' : p[5] === 'uppercase' || l.heads ? 'eyebrow' : c && !grey(c) ? (apart && l.weight >= 500 ? 'hueName' : 'hue') : l.weight >= 500 ? 'name' : 'label'; };
 const JOBS = { reading: 'running text', eyebrow: 'labels in capitals', hue: 'text in a hue', hueName: 'names in a hue', name: 'names and values', label: 'labels' };
 // a weight's job is its piece's job with the weight left out, plain or bolder
@@ -590,7 +654,12 @@ function levelFolds(texts) {
 
   const sizeTokens = new Map(); for (const { l } of every) if (l.sizeToken && l.size > 0 && l.size <= band && !sizeTokens.has(l.size)) sizeTokens.set(l.size, l.sizeToken);
   const weightTokens = new Map(); for (const { l } of every) if (l.weightToken && l.weight > 0 && !weightTokens.has(l.weight)) weightTokens.set(l.weight, l.weightToken);
-  const inkTokens = []; for (const { l } of every) { const c = seenInk(l), hex = parts(l)[3]; if (l.inkToken && c && grey(c) && !inkTokens.some((t) => t.hex === hex)) inkTokens.push({ hex, c, name: l.inkToken }); }
+  // an ink token with the grounds the page draws text in it on: a token is a level only for text on a ground like
+  // those (found by use: crafting-ui's near-white ink for words on its dark accent was a level for faint grey labels on
+  // its paper, and 22 of them were folded into it)
+  const inkTokens = []; for (const { l } of every) { const c = seenInk(l), hex = parts(l)[3]; if (!l.inkToken || !c || !grey(c)) continue; let t = inkTokens.find((x) => x.hex === hex); if (!t) inkTokens.push(t = { hex, c, name: l.inkToken, grounds: [] }); t.grounds.push(l.ground ?? ground); }
+  // two grounds of one kind of surface, as `folds` tells them: one colour, or under 3:1 apart (WCAG 2, 1.4.11)
+  const likeGround = (a, b) => a === b || (contrast(a ?? ground, b ?? ground) ?? 1) < 3;
   const sizeCount = (v) => every.filter(({ l }) => Math.abs(Math.log(l.size / v)) <= Math.log(1 + LENGTH) + 1e-9).reduce((t, { l }) => t + l.pieces, 0);
   const weightCount = (v) => every.filter(({ l }) => l.weight === v).reduce((t, { l }) => t + l.pieces, 0), weightLooks = (v) => every.filter(({ l }) => l.weight === v).length;
   const inkCount = (hex) => every.filter(({ l }) => parts(l)[3] === hex).reduce((t, { l }) => t + l.pieces, 0);
@@ -605,7 +674,7 @@ function levelFolds(texts) {
   for (const [to, list] of byTo) {
     const all = [...new Set(list.flatMap((d) => d.parts))].sort();
     if (list.every((d) => carries(ofLook.get(d.model), to, all))) continue;
-    const m = every.filter((x) => x.l.look !== to && !list.some((d) => d.from === x.l.look) && carries(x, to, all)).sort((a, b) => b.l.pieces - a.l.pieces)[0];
+    const m = every.filter((x) => x.l.look !== to && !list.some((d) => d.from === x.l.look) && carries(x, to, all) && (!all.includes(3) || list.every((d) => likeGround(x.l.ground, d.ground)))).sort((a, b) => b.l.pieces - a.l.pieces)[0];
     if (m) { for (const d of list) d.model = m.l.look; continue; }
     const shared = list.reduce((a, d) => (d.parts.length > a.parts.length ? d : a)).model;
     for (const d of list) if (!carries(ofLook.get(shared), to, d.parts)) { d.model = shared; Object.assign(d, { to: null, why: 'choice', slip: false, signals: [], reason: `no one piece on the page carries every value its level takes together with another fold to the same look (${to.split('|').slice(1, 4).join(', ')})` }); delete d.parts; delete d.model; }
@@ -628,7 +697,11 @@ function levelFolds(texts) {
     // only where the levels outnumber the jobs: a family set at two sizes for two jobs keeps both, whatever its tokens say
     const sizeSurplus = sizes.length > sizeJobs.length;
     const sizeOf = (x) => {
-      if (!sizeSurplus || [...keptSizes.keys()].some((v) => near(v, x.l.size)) || x.l.heads) return null;
+      // a note or a caption a minor second or more under the body is a second size for reading, and stays where it is
+      // (`NOTE`); its size is no level for other text, which may share it by chance (found by use: 13px notes kept a
+      // column of 13px index numbers off the page's 12px labels)
+      if (!sizeSurplus || [...keptSizes.keys()].some((v) => near(v, x.l.size)) || x.l.heads || noted(x.l, B?.size)) return null;
+      // running text takes the body's size
       if (x.l.running && B) return { v: B.size, why: keptSizes.get(B.size) };
       // the nearest kept size; where two are as near as the eye can tell (within a noticeable step of each other's
       // distance, 3%), the one more pieces doing its job are set at: a label between a 12px caption and a 14px body is
@@ -640,7 +713,13 @@ function levelFolds(texts) {
       // Material 3's (11 to 16), both read for docs/research/thresholds.md (found by use: 14.5px links folded to 8.12px)
       if (best > Math.log(1.2)) return null;
       const v = ties.sort((a, b) => byJob(b) - byJob(a) || d(a) - d(b) || sizeCount(b) - sizeCount(a))[0];
-      return { v, why: keptSizes.get(v) };
+      // two levels as near as each other are told apart only by its job, where clearly more of it is set at one: by
+      // substantial odds (WORTH), else nothing says which it was aimed at (`odds` says so, and the site does not write it)
+      // Where its job only leans one way, the page's own count of each level may settle it: a near miss is likelier of
+      // the level the page sets far more of (by the same odds), when that is the level its job leans to
+      const other = ties.find((u) => u !== v), clear = (a, b) => Math.log2((a + 1) / (b + 1)) >= WORTH;
+      const tie = other !== undefined && !clear(byJob(v), byJob(other)) && !(byJob(v) > byJob(other) && clear(sizeCount(v), sizeCount(other))) ? other : undefined;
+      return { v, why: keptSizes.get(v), ...(tie !== undefined ? { tie, jobAt: [byJob(v), byJob(tie)], its } : {}) };
     };
 
     // Weights: in each job, plain or bolder, the levels, the one kept, and where each surplus weight goes
@@ -680,7 +759,7 @@ function levelFolds(texts) {
       const levels = []; for (const x of [...these].sort((a, b) => a.c[0] - b.c[0])) { const v = levels.find((g) => dE(g.c, x.c) < JND_OK); if (v) v.members.push(x); else levels.push({ c: x.c, members: [x] }); }
       for (const v of levels) { v.n = v.members.reduce((t, x) => t + x.l.pieces, 0); const top = v.members.reduce((a, x) => (x.l.pieces > a.l.pieces ? x : a)); v.hex = parts(top.l)[3]; v.c = top.c; }
       levels.sort((a, b) => a.c[0] - b.c[0]);
-      const did = jobs(these), tokens = inkTokens.filter((t) => tier({ size: 14, weight: 400 }, contrast(t.hex, G)) === T);
+      const did = jobs(these), tokens = inkTokens.filter((t) => tier({ size: 14, weight: 400 }, contrast(t.hex, G)) === T && t.grounds.some((g) => likeGround(g, G)));
       const kept = tokens.map((t) => ({ hex: t.hex, c: t.c, why: `the page's own ${t.name}` }));
       for (const x of these) if (x.l.heads && !kept.some((k) => dE(k.c, x.c) < JND_OK)) kept.push({ hex: parts(x.l)[3], c: x.c, why: 'the grey of a label that heads a group' });
       // the body's grey is the page's reading level: kept, declared or not (found by use: a page that declares only
@@ -719,7 +798,8 @@ function levelFolds(texts) {
       const want = [s && { j: 1, v: s.v, steps: Math.abs(Math.log(s.v / x.l.size)) / Math.log(1 + LENGTH), say: px(s.v) }, w && { j: 2, v: w.v, steps: Math.abs(w.v - x.l.weight) / WEIGHT_SAME, say: `weight ${w.v}` }, g && { j: 3, v: g.hex, steps: dE(seenInk(x.l), g.c) / JND_OK, say: g.hex }].filter(Boolean);
       const holds = (m, t) => t.every(({ j, v }) => (j === 1 ? Math.abs(m.l.size - v) < 0.01 : j === 2 ? m.l.weight === v : parts(m.l)[3] === v));
       const whole = (m, t) => { const q = parts(m.l), moved = new Set(t.map(({ j }) => j)); return [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every((j) => moved.has(j) || (q[j] ?? '') === (p[j] ?? '')); };
-      const pick = (t) => { const c = every.filter((m) => m.l.look !== x.l.look && holds(m, t)); const marks = (m) => Number(!!m.l.inkToken) + Number(!!m.l.sizeToken) + Number(!!m.l.weightToken); return c.find((m) => whole(m, t)) ?? c.sort((a, b) => Number(b.r.kind === x.r.kind) - Number(a.r.kind === x.r.kind) || marks(b) - marks(a) || b.l.pieces - a.l.pieces)[0]; };
+      // a colour is taken only from a piece drawn on a ground like its own: an ink is chosen for what it stands on
+      const pick = (t) => { const c = every.filter((m) => m.l.look !== x.l.look && holds(m, t) && (!t.some(({ j }) => j === 3) || likeGround(m.l.ground, x.l.ground))); const marks = (m) => Number(!!m.l.inkToken) + Number(!!m.l.sizeToken) + Number(!!m.l.weightToken); return c.find((m) => whole(m, t)) ?? c.sort((a, b) => Number(b.r.kind === x.r.kind) - Number(a.r.kind === x.r.kind) || marks(b) - marks(a) || b.l.pieces - a.l.pieces)[0]; };
       // every part a piece on the page carries together: all of them, else the most, the ones that move furthest
       const subsets = [];
       for (let mask = (1 << want.length) - 1; mask > 0; mask--) subsets.push(want.filter((_, i) => mask & (1 << i)));
@@ -737,7 +817,12 @@ function levelFolds(texts) {
       signals.push(...left);
       // drawn whole, it takes that look and its role; taking some parts, it stays a look of its own role
       const into = full ? m.r.name : x.r.name, style = full ? m.r.looks.indexOf(m.l) : 0;
-      mine.push({ role: x.r.name, pieces: x.l.pieces, text: (x.l.text ?? '').slice(0, 24), from: x.l.look, main: x.r.looks[0].look, ground: x.l.ground, to, into, style, why: null, slip: false,
+      // how sure: the pieces carrying what it takes, whether all of it is the page's own, and a tie between two sizes
+      const whyOf = (j) => (j === 1 ? s.why : j === 2 ? w.why : g.why) ?? '';
+      const carry = Math.min(...take.map(({ j, v }) => (j === 1 ? sizeCount(v) : j === 2 ? weightCount(v) : inkCount(v))));
+      const levelOdds = odds({ n: x.l.pieces, N: carry, takes: take.every(({ j }) => /page's own|body's|main text's/.test(whyOf(j))), leaves: take.some(({ j }) => (j === 1 ? !!x.l.sizeToken : j === 2 ? !!x.l.weightToken : !!x.l.inkToken)),
+        against: has(1) && s.tie !== undefined ? [`${px(x.l.size)} sits between the page's ${px(Math.min(s.v, s.tie))} and ${px(Math.max(s.v, s.tie))}, as near one as the other, and its job does not say which (${JOBS[s.its] ?? s.its}: ${pc(s.jobAt[0])} at ${px(s.v)}, ${pc(s.jobAt[1])} at ${px(s.tie)})`] : [] });
+      mine.push({ role: x.r.name, pieces: x.l.pieces, text: (x.l.text ?? '').slice(0, 24), from: x.l.look, main: x.r.looks[0].look, ground: x.l.ground, to, into, style, why: null, slip: false, odds: levelOdds,
         ...(full ? {} : { model: m.l.look, parts: take.map((t) => t.j).sort() }), signals, said: [has(1) && sizeSaid, has(2) && w.plan.said, has(3) && g.plan.said].filter(Boolean), level: { family, plural, evidence: Math.round(evidence.reduce((t, e) => t + e, 0) * 100) / 100 } });
     }
     // the plan, said once for the family: only the levels that fold

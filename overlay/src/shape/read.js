@@ -121,8 +121,10 @@ export function read(win) {
   //   said    the page itself marks the part as not there to be used: `aria-hidden="true"` (ARIA: hidden from the
   //           accessibility API, for "redundant or extraneous content") or `inert` (HTML: cannot be focused or
   //           pressed, and "should not contain any content or controls which are critical")
-  //   scaled  it is drawn at another size than it is built at: a transform that stretches or shrinks by more than
-  //           the one part in sixty a person can tell. What its styles say (13px text) is not what is drawn (6.5px)
+  //   scaled  it is drawn at another size than it is built at: a transform, or a CSS `zoom`, that stretches or
+  //           shrinks by more than the one part in sixty a person can tell. What its styles say (13px text) is not
+  //           what is drawn (6.5px). (Found by use: crafting-ui draws its phones at 2.4 times and zooms them back
+  //           down, so its 15px "Notifications" header read as 36px text and was folded into the page's titles.)
   // The outermost such part counts, and only when it holds three things or more: one hidden heading is still a
   // heading on the page. Its units are left out of the judging the way a turned thing is (`turned`), and carry
   // `shown` (and `upright` when they were not turned to begin with); `shown` on the result lists the parts.
@@ -130,8 +132,8 @@ export function read(win) {
     // a part hidden from assistive technology that still holds a link or a control a person can press is a
     // mistake in the page, and is read as the page
     if (e.inert || (e.getAttribute('aria-hidden') === 'true' && !e.querySelector('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'))) return 'said';
-    const m = /^matrix\(([^)]+)\)/.exec(win.getComputedStyle(e).transform)?.[1].split(',').map(Number);
-    return m && (Math.abs(Math.hypot(m[0], m[1]) - 1) > WEBER || Math.abs(Math.hypot(m[2], m[3]) - 1) > WEBER) ? 'scaled' : null;
+    const st = win.getComputedStyle(e), m = /^matrix\(([^)]+)\)/.exec(st.transform)?.[1].split(',').map(Number), z = parseFloat(st.zoom);
+    return (m && (Math.abs(Math.hypot(m[0], m[1]) - 1) > WEBER || Math.abs(Math.hypot(m[2], m[3]) - 1) > WEBER)) || (z > 0 && Math.abs(z - 1) > WEBER) ? 'scaled' : null;
   };
   const frameOf = (el) => { let top = null; for (let e = el; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) { if (!frames.has(e)) frames.set(e, why(e)); if (frames.get(e)) top = e; } return top; };
   const held = new Map(); units.forEach((u, i) => { if (u.kind === 'line') return; const n = els[i].el, f = frameOf(n.nodeType === 1 ? n : n.parentElement); if (f) (held.get(f) ?? held.set(f, []).get(f)).push(i); });

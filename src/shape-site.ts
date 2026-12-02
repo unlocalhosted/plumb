@@ -149,9 +149,15 @@ const INHERITED = new Set(['font-family', 'font-size', 'font-weight', 'font-styl
 interface Survey { address: string; things?: number; roles?: { list?: Role[] }; recipe?: unknown; spacing?: unknown; shadows?: unknown; motion?: unknown; folds?: unknown }
 interface Role { name: string; kind: string; pieces: number; looks: { look: string; pieces: number; style?: boolean }[] }
 
+/** How sure a fold is (overlay/src/shape/roles.js, `odds`): the log odds in bits that the look it leaves was meant to be
+ *  the one it takes, the chance that says, and the signals for and against it in words. */
+export interface FoldOdds { bits: number; sure: number; for: string[]; against: string[] }
+
 export interface RouteRead {
   path: string; address: string; status: number;
   reading: ShapeWriteReading; survey: Survey; links: string[]; looks: Look[];
+  /** how sure each of `reading.folds` is, in its order; null where the reading said nothing */
+  odds: (FoldOdds | null)[];
   /** the colours the folds name, as the browser paints them */
   colours: Record<string, [number, number, number, number]>;
   tall: number; image: Buffer | null; fingerprint: string;
@@ -225,9 +231,12 @@ async function readRoute(browser: Browser, address: string, ask: { width: number
     const tall = Math.min(got.tall, MAX_TALL);
     const image = ask.picture ? await page.screenshot({ type: 'jpeg', quality: 80, fullPage: true, clip: { x: 0, y: 0, width: ask.width, height: Math.max(1, tall) } }).catch(() => null) : null;
     const r = got.reading;
+    // each fold's odds, from the reading's own folds (the code's folds are read from the same page, in the same order)
+    const said = (r.folds as { from: string; to: string; odds?: FoldOdds }[] | undefined) ?? [];
+    const odds = got.folds.map((f, k) => (said[k]?.from === f.from && said[k]?.to === f.to ? said[k] : said.find(x => x.from === f.from && x.to === f.to))?.odds ?? null);
     const survey: Survey = { address: final.href, ...(r.things === undefined ? {} : { things: r.things }), ...(r.roles ? { roles: r.roles } : {}), recipe: r.recipe, spacing: r.spacing, shadows: r.shadows, motion: r.motion, folds: r.folds };
     const fingerprint = createHash('sha1').update(got.drawn.slice(0, 400).map(d => `${d.at}|${d.text}`).join('\n')).digest('hex');
-    return { path: final.pathname, address: final.href, status, reading: { address: final.href, folds: got.folds, defined: got.defined, lines: got.lines, drawn: got.drawn, ...(system === undefined ? {} : { system }) }, survey, links: got.links, looks: got.looks, colours: got.colours, tall, image, fingerprint };
+    return { path: final.pathname, address: final.href, status, odds, reading: { address: final.href, folds: got.folds, defined: got.defined, lines: got.lines, drawn: got.drawn, ...(system === undefined ? {} : { system }) }, survey, links: got.links, looks: got.looks, colours: got.colours, tall, image, fingerprint };
   } finally { await context.close().catch(() => {}); }
 }
 
@@ -487,6 +496,32 @@ export function hurtsReading(routes: RouteRead[]): ShapeWritePlan['skipped'] {
   return skipped;
 }
 
+/** A fold proposed and not written, because it is not sure enough: where, what it would change, and why not. */
+export interface Proposed { route: string; fold: string; piece: string; change: string; odds: FoldOdds | null; why: string }
+
+const rolesUrl = new URL('../overlay/src/shape/roles.js', import.meta.url).href;
+/** Odds in bits, said as a person says them: "2 to 1", "even". */
+const oddsWords = (bits: number) => { const r = 2 ** bits; return r >= 1.05 ? `${r >= 10 ? Math.round(r) : Math.round(r * 10) / 10} to 1` : r > 0.95 ? 'even odds' : `1 to ${Math.round((1 / r) * 10) / 10}`; };
+
+/**
+ * Only sure folds are written (docs/PRINCIPLES.md: where the signals do not agree, do not write it). Each fold carries
+ * its odds from the reading (roles.js `odds`): the bits that the look it leaves was meant to be the one it takes, and
+ * the signals against it. A fold is written when its bits reach the bar (roles.js `SURE`) and nothing speaks against
+ * it; the rest are proposed on the proof page, each with why, and not written.
+ */
+async function gate(routes: RouteRead[]): Promise<{ keep: Set<FoldCode>; proposed: Proposed[]; bar: number }> {
+  const { SURE } = await import(rolesUrl) as { SURE: number };
+  const keep = new Set<FoldCode>(), proposed: Proposed[] = [], many = routes.length > 1;
+  for (const r of routes) r.reading.folds.forEach((f, k) => {
+    const o = r.odds[k] ?? null;
+    if (o && o.bits >= SURE && !o.against.length) { keep.add(f); return; }
+    const first = f.pieces[0], seen = new Set<string>(), change = (first?.changes ?? []).flatMap(c => { const t = `${c.property} ${c.from} → ${c.to ?? '?'}`; if (seen.has(t) || c.from === c.to) return []; seen.add(t); return [t]; }).join(', ');
+    proposed.push({ route: r.path, fold: foldName(f, r.reading, many), piece: first ? `<${first.tag}> "${first.text}"${f.pieces.length > 1 ? ` and ${f.pieces.length - 1} more` : ''}` : f.on, change, odds: o,
+      why: !o ? 'How sure it is was not read.' : o.against.length ? `${o.against.join('; ').replace(/^./, c => c.toUpperCase())}.` : `About ${oddsWords(o.bits)} that it was meant to be the look it takes; a write needs ${oddsWords(SURE)}.` });
+  });
+  return { keep, proposed, bar: SURE };
+}
+
 /**
  * The site's plan, a fold at a time: a fold is written whole or not at all. Moving some of a look's pieces into a
  * style and leaving the rest leaves the look on the page (nothing is tidier) and sets the moved pieces apart from the
@@ -494,10 +529,13 @@ export function hurtsReading(routes: RouteRead[]): ShapeWritePlan['skipped'] {
  * and the site planned again, until every fold left is written whole. Planning reads files and writes nothing, so
  * this costs a few plans.
  */
-export async function planWhole(root: string, routes: RouteRead[], options: { tokens?: boolean } = {}): Promise<ShapeWritePlan & { rounds: number }> {
-  const readings = routes.map(r => r.reading), many = readings.length > 1, out = new Set<string>(), held: ShapeWritePlan['skipped'] = [];
+export async function planWhole(root: string, routes: RouteRead[], options: { tokens?: boolean } = {}): Promise<ShapeWritePlan & { rounds: number; proposed: Proposed[]; bar: number }> {
+  // only the folds sure enough are planned; the rest are proposed
+  const { keep, proposed, bar } = await gate(routes);
+  const sure = routes.map(r => ({ ...r, reading: { ...r.reading, folds: r.reading.folds.filter(f => keep.has(f)) } }));
+  const readings = sure.map(r => r.reading), many = readings.length > 1, out = new Set<string>(), held: ShapeWritePlan['skipped'] = [];
   const hold = (list: ShapeWritePlan['skipped']) => { for (const s of list) if (!held.some(h => h.fold === s.fold && h.piece === s.piece && h.reason === s.reason)) held.push(s); };
-  const guard = [...tradesTokens(readings), ...hurtsReading(routes)];
+  const guard = [...tradesTokens(readings), ...hurtsReading(sure)];
   for (const s of guard) out.add(s.fold);
   hold(guard);
   let plan: ShapeWritePlan, rounds = 0;
@@ -518,16 +556,17 @@ export async function planWhole(root: string, routes: RouteRead[], options: { to
     const rest = f.pieces.filter(p => !said.has(`<${p.tag}> "${p.text}"`));
     if (rest.length) held.push({ fold: name, piece: rest.length === 1 ? `<${rest[0]!.tag}> "${rest[0]!.text}"` : `<${rest[0]!.tag}> "${rest[0]!.text}" and ${rest.length - 1} more`, reason: 'the rest of its fold is not written, and a fold is written whole or not at all: moving some of a look\'s pieces leaves the look on the page' });
   }
-  return { ...plan, skipped: held, folds: readings.reduce((n, r) => n + r.folds.length, 0), rounds };
+  return { ...plan, skipped: held, folds: routes.reduce((n, r) => n + r.reading.folds.length, 0), rounds, proposed, bar };
 }
 
 /** The plan as the site command prints it: the diff, the edits, and what was not written, counted by reason. */
-function describeSite(plan: ShapeWritePlan): string {
+function describeSite(plan: ShapeWritePlan & { proposed?: Proposed[] }): string {
   const head = describeShapeWrite({ ...plan, skipped: [] });
-  if (!plan.skipped.length) return head;
   const groups = new Map<string, number>();
   for (const s of plan.skipped) { const k = reasonOf(s.reason); groups.set(k, (groups.get(k) ?? 0) + 1); }
-  return `${head}\nNot written (${plan.skipped.length}), by reason (each piece and its reason is on the proof page):\n${[...groups].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`).join('\n')}\n`;
+  const skipped = plan.skipped.length ? `\nNot written (${plan.skipped.length}), by reason (each piece and its reason is on the proof page):\n${[...groups].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`).join('\n')}\n` : '';
+  const proposed = plan.proposed?.length ? `\nProposed, not written: not sure enough (${plan.proposed.length}):\n${plan.proposed.map(p => `  ${p.route}  ${p.piece}: ${p.change}\n      ${p.why}`).join('\n')}\n` : '';
+  return `${head}${skipped}${proposed}`;
 }
 
 // ── the proof page ──────────────────────────────────────────────────────────
@@ -635,7 +674,7 @@ function tokensCss(): string {
 
 /** The proof, as one HTML page with every picture in it. */
 function proofHtml(p: {
-  host: string; address: string; id: string | null; dry: boolean; plan: ShapeWritePlan; routes: RouteProof[];
+  host: string; address: string; id: string | null; dry: boolean; plan: ShapeWritePlan & { proposed?: Proposed[] }; routes: RouteProof[];
   site: { before: ReturnType<typeof numbers>; after: ReturnType<typeof numbers> | null }; how: { label: string; n: number }[];
   unread: SiteRoutes['unread']; dropped: SiteRoutes['dropped']; at: string;
 }): string {
@@ -722,6 +761,11 @@ figcaption{font:var(--pl-card-label);letter-spacing:var(--pl-tracking-caps);text
 .edits .at{font:var(--pl-card-code);color:var(--pl-ink-2)}
 .edits .ch{font:var(--pl-card-code);display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .edits .piece{grid-column:2;font:var(--pl-card-meta);color:var(--pl-ink-2)}
+.proposed li{grid-template-columns:auto 1fr;align-items:start}
+.proposed li>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.proposed .n{min-width:46px;text-align:center;padding:2px 8px;border-radius:999px;font:var(--pl-card-label);font-variant-numeric:tabular-nums;outline:none}
+.proposed .why{color:var(--pl-ink)}
+.proposed .n{justify-self:start;align-self:start}
 .was{padding:1px 6px;border-radius:5px;background:var(--pl-coral-soft);color:var(--pl-coral-ink);text-decoration:line-through;text-decoration-thickness:1.5px}
 .now{padding:1px 6px;border-radius:5px;background:var(--pl-mint-soft);color:var(--pl-mint-ink)}
 .to{color:var(--pl-ink-2)} .in{font:var(--pl-card-meta);color:var(--pl-ink-2);margin-left:4px}
@@ -751,8 +795,10 @@ ${fig('mint', String(plan.edits.length), 'edits written', `${plan.edits.length} 
 ${fig('sky', String(plan.files.length), 'files', plan.files.map(f => f.file).join('\n') || 'none')}
 ${fig('lilac', arrow(site.before.looks, site.after?.looks ?? null), 'text looks on the site', 'every route pooled: the looks its text is drawn in, before and after')}
 ${fig('mint', arrow(share(site.before), site.after ? share(site.after) : null, '%'), 'of text in a token', 'text pieces drawn in a look the system names as a token (a role’s style), before and after')}
+${plan.proposed?.length ? fig('butter', String(plan.proposed.length), 'proposed, not sure enough', 'folds the reading proposes whose signals are not sure enough, or do not agree: listed below, not written') : ''}
 ${fig(unasked ? 'coral' : 'mint', String(unasked), unasked ? 'changes to look at' : 'changes nobody asked', unasked ? 'elements whose style changed though no fold asked it, or whose words are now harder to read' : 'every element that changed was one a fold asked for, and none is harder to read')}
 </div>
+${proposedHtml(plan.proposed ?? [], routes.length > 1)}
 ${reasons.length ? `<h2>Not written, and why</h2><div class="rows">${reasons.map(([k, g]) => `<div class="row" data-say="${esc(g.said.join('\n'))}" tabindex="0"><span class="n butter">${g.n}</span><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
 ${p.unread.length || p.dropped.length ? `<h2>Found and not read</h2><div class="rows">${[...groupBy(p.unread), ...groupBy(p.dropped)].map(([why, paths]) => `<div class="row" data-say="${esc(paths.slice(0, 12).join('\n'))}${paths.length > 12 ? `\nand ${paths.length - 12} more` : ''}" tabindex="0"><span class="n lilac">${paths.length}</span><span>${esc(why)}</span></div>`).join('')}</div>` : ''}
 <h2>${changed.length ? `${plural(changed.length, 'route')} the tidy touched` : 'No route changed'}</h2>
@@ -762,6 +808,19 @@ ${plan.files.length ? `<h2>The code, file by file</h2>${unifiedHtml(plan)}` : ''
 <p class="foot">plumber shape --site${p.dry ? ' --dry' : ' --write'} · ${esc(p.address)} · ${esc(p.at)}</p>
 </main></body></html>
 `;
+}
+
+/** The folds proposed and not written: each with the piece, the change it would make, and why it is not sure enough. */
+function proposedHtml(list: Proposed[], many: boolean): string {
+  if (!list.length) return '';
+  const items = list.map((p) => {
+    // the badge: how likely it was meant, or "doubt" where a signal speaks against it; the signals on hover
+    const doubt = !!p.odds?.against.length, say = p.odds ? [...p.odds.for, ...p.odds.against.map(a => `against: ${a}`)].join('\n') : '';
+    const sure = `<span class="n ${doubt || !p.odds ? 'coral' : 'butter'}" data-say="${esc(say)}" tabindex="0">${doubt ? 'doubt' : p.odds ? `${Math.round(p.odds.sure * 100)}%` : '?'}</span>`;
+    const change = p.change.split(', ').map(c => { const m = /^(\S+) (.*?) → (.*)$/.exec(c); return m ? `<span class="in">${esc(m[1]!)}</span><span class="was">${esc(m[2]!)}</span><span class="to">→</span><span class="now">${esc(m[3]!)}</span>` : `<span>${esc(c)}</span>`; }).join(' ');
+    return `<li>${sure}<div><code class="ch">${p.change ? change : esc(p.fold)}</code><span class="piece">${esc(p.piece)}${many ? ` on ${esc(shown(p.route))}` : ''}</span><span class="piece why">${esc(p.why)}</span></div></li>`;
+  }).join('');
+  return `<h2>Proposed, not written: not sure enough</h2><p class="how">The reading proposes these and the write leaves them alone: the signals are too weak, or one of them points the other way. The badge says how likely it is that the look was meant to be the one it would take, or “doubt” where a signal disagrees. Hover it for the signals.</p><ul class="edits proposed">${items}</ul>`;
 }
 
 function groupBy(list: { path: string; why: string }[]): [string, string[]][] {
@@ -859,7 +918,7 @@ export async function shapeSiteCommand(ask: SiteAsk): Promise<{ id: string | nul
       out(`\nThe before and after, route by route: ${proof}\n`);
       if (ask.open) openFile(proof);
     }
-    if (ask.json) out(`${JSON.stringify({ id, proof, routes: proofs.map(p => ({ path: p.path, found: p.found, edits: p.edits.length, changed: p.changes.length, toLookAt: p.changes.filter(wrong).length, looks: [p.before.looks, p.after?.looks ?? null], tokened: [share(p.before), p.after ? share(p.after) : null] })), edits: plan.edits.length, files: plan.files.map(f => f.file), skipped: plan.skipped.length, unread: site.unread.length })}\n`);
+    if (ask.json) out(`${JSON.stringify({ id, proof, routes: proofs.map(p => ({ path: p.path, found: p.found, edits: p.edits.length, changed: p.changes.length, toLookAt: p.changes.filter(wrong).length, looks: [p.before.looks, p.after?.looks ?? null], tokened: [share(p.before), p.after ? share(p.after) : null] })), edits: plan.edits.length, files: plan.files.map(f => f.file), skipped: plan.skipped.length, proposed: plan.proposed.map(p => ({ route: p.route, piece: p.piece, change: p.change, bits: p.odds?.bits ?? null, sure: p.odds?.sure ?? null, why: p.why })), unread: site.unread.length })}\n`);
     return { id, proof, plan };
   } finally { await browser.close(); }
 }
