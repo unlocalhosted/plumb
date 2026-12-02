@@ -10352,7 +10352,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   (same clone, the fix taken out and put back). On vm-agent the 14 files around both fixes pass, 50 tests.
 - **Media hooks:** none.
 
-### 237. sm's page in the docs: its own identity, inside the docs' look (2026-12-02)
+### 238. sm's page in the docs: its own identity, inside the docs' look (2026-12-02)
 
 - **The itch:** the owner asked whether the sm docs page had its own primitives rather than Plumber's. It didn't: it
   was plain Markdown in the docs' prose, the same thing they had stopped on sm's README earlier that day.
@@ -10369,6 +10369,55 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   ordinary code block.
 - **The proof:** looked at in light and dark at 1280 and at 375; nothing wider than the page.
 - **Media hooks:** /docs/sm beside /docs/states-row: one family, sm's tree the only thing of its own.
+
+### 237. Styled components get the same fixes as class names (2026-12-02)
+
+- **My mistake first:** entries 225 and 226 said Twenty's people page went from 48 offered fixes to 3. The 48 was
+  every fix kept in plumber's saved list from all earlier checks, across pages and runs, because that list was never
+  cleared until step 6. The check output from before step 6 shows the same 55 findings as now, about 14 of them
+  class fixes. Nothing was taken away; step 6 started counting one page.
+- **The itch:** the owner, reading those numbers: "we should add support for style component and bring it to parity
+  instead of just removing the suggestions".
+- **How we found what was missing:** the page check now records why it held a class fix back (`held` in its JSON).
+  On Twenty the held ones were a scale class (`gap-1`), two buttons from Twenty's own `twenty-ui` package, and
+  writes that stopped at a component whose block is in another file. A sweep over every component tag in Twenty's
+  2,273 app files sorted the rest: where the block is, and why plumber can't find one.
+- **The system behind it:** the step 6b writer knew about 30 classes by a hand-written table and looked for the block
+  in the element's own file only. Class fixes are written with every class Tailwind has and inside the component
+  that draws the element. The styled writer covered a small part of that.
+- **What we built:**
+  - every class is translated by Tailwind's own compiler, which plumber now ships (Tailwind's 850 KB of plain
+    JavaScript, loaded once in about 50 ms). A scale, a colour, a state (`hover:`), a screen size (`md:`), a child
+    selector (`[&>svg]:`) and `data-[…]:` come out as the CSS the class draws. A state or a screen size becomes a
+    nested rule in the block (`&:hover { … }`, `@media (width >= 48rem) { … }`), added to the one with the same
+    header if the block has it;
+  - a value the project has a token for is written as that token, the way the file reaches it: Twenty's `gap-1`
+    becomes `gap: ${themeCssVariables.spacing[1]};`. The tokens come from the session, or from the stylesheets
+    beside the theme object (Twenty's are in `twenty-ui`, built into a bundle that renames as it exports);
+  - the block is followed: into the file it is imported from, through a component to the block at its root
+    (`<TopBar>` in `ViewBar.tsx` writes into `TopBar.tsx`'s `StyledContainer`), through `@/` paths, re-exports,
+    aliases (`export const InputLabel = StyledLabel`) and a fragment around one element;
+  - a property the block already sets is changed to the fix's value, as a class fix replaces the class it
+    overrides, and the message says what it was;
+  - a block outside the app is refused with the reason ("comes from twenty-ui/input, outside this app"), as a class
+    fix there is;
+  - the fix button on the page asks for a class swap; on a styled component the swap now writes the CSS, so the page
+    and `plumber fix` do the same.
+- **The proof:**
+  - Twenty's people page has 15 class fixes. 13 offered and 13 written and undone, each leaving Twenty's files as
+    they were. The 2 held come from `twenty-ui`.
+  - On Twenty's top bar, `hover:bg-neutral-200 md:gap-2 [&>svg]:size-4 min-h-6` comes out as `min-height` in its
+    alphabetical place and three nested rules, each length spelled with Twenty's spacing tokens.
+  - In the sweep, of 10,408 component tags, 5,146 reach a styled block (4,730 before the alias and fragment
+    cases), 2,660 come from packages outside the app, and 2,601 reach no block. Those are mostly providers, effects,
+    components whose root changes by condition, and type names the sweep's pattern caught; I didn't count them one
+    by one.
+- **Not covered yet:**
+  - Colours are written as Tailwind's value (`oklch(92.2% 0 none)`), not matched to the project's colour tokens.
+  - A component whose root changes by condition has two blocks, and plumber doesn't know which one the page drew.
+  - In a shared `css` helper, a property set there isn't seen as already set.
+  - The page's fix panel for apps without Tailwind has its own write path, not looked at here.
+- **Media hooks:** Twenty's `StyledTopBar` before and after the four classes; the sweep's table.
 
 ### Open gaps from the 0.4.0 release work
 
