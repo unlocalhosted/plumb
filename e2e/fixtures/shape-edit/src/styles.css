@@ -1,0 +1,18 @@
+@import "tailwindcss";
+@source "./";
+
+/* the project's own steps: four spaces and four text sizes, each size with the line height it brings */
+@theme {
+  --spacing-s2: 8px;
+  --spacing-s4: 16px;
+  --spacing-s6: 24px;
+  --spacing-s10: 40px;
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-display: 32px;
+  --text-display--line-height: 40px;
+}
