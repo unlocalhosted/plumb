@@ -7,11 +7,11 @@
 // answer to each other, part for part, so each part can be set against the same part of every other copy. A copy
 // whose part differs a little from what the others share is where the reuse breaks: drift in a component.
 //
-//   copies(tree, units, boxOf, lookOf, used, chosen)
+//   copies(tree, units, boxOf, lookOf, used, chosen, screen)
 //     tree     the seen picture (seen.js), boxOf its box for a node, lookOf(unit) → how a block of text is drawn, as
 //              one string, or undefined; used(look) → how many pieces of text on the page are drawn that way;
 //              chosen(unit) → whether it is the page's own pick (a link to the page you are on), left out of the
-//              comparison
+//              comparison; screen: the window's height (`room`)
 //     → { sets, strays }
 //       sets    [{ nodes: [node], parts }]  three or more neighbours of one row or column built the same way
 //               (the same kinds of thing nested the same way), each of more than one part
@@ -89,13 +89,15 @@ export function record(node, units, boxOf, lookOf = () => undefined, chosen = ()
 
 // The widest space between two neighbours on the page that a person sets beside another (under a screen's height):
 // the range a space of its own could be anywhere in. A copy's space of 12px where its kind keeps 14px is a slip on a
-// page whose spaces run to 120px; held only against twice its own size it never could be. *Ours:* the page's widest
-// space as that range, and the screen (900px, the height the page is read at) as its limit.
-export function room(tree, boxOf) {
+// page whose spaces run to 120px; held only against twice its own size it never could be. The range is the page's
+// widest space, and its limit the window's own height (`screen`, the caller's `innerHeight`): a space taller than the
+// window is never seen beside another. A caller that does not say gets 900px, the height `plumber shape` reads at
+// (run.js).
+export function room(tree, boxOf, screen = 900) {
   let most = 2 * HALF;
   const walk = (n) => {
     const ax = axisOf(n), cs = kids(n);
-    if (ax && cs.length >= 2) { const at = cs.map(boxOf).sort((a, b) => (ax === 'y' ? a.y - b.y : a.x - b.x)); for (let k = 1; k < at.length; k++) { const g = ax === 'y' ? at[k].y - (at[k - 1].y + at[k - 1].h) : at[k].x - (at[k - 1].x + at[k - 1].w); if (g > most && g < 900) most = g; } }
+    if (ax && cs.length >= 2) { const at = cs.map(boxOf).sort((a, b) => (ax === 'y' ? a.y - b.y : a.x - b.x)); for (let k = 1; k < at.length; k++) { const g = ax === 'y' ? at[k].y - (at[k - 1].y + at[k - 1].h) : at[k].x - (at[k - 1].x + at[k - 1].w); if (g > most && g < screen) most = g; } }
     cs.forEach(walk);
   };
   walk(tree);
@@ -104,7 +106,7 @@ export function room(tree, boxOf) {
 
 // `chosen(unit)`: the page's own pick (see `record`). By default a link to the page you are on, when the units say
 // what they do (`does`, as the seen picture's units do): the current item of a list drawn in the accent is not drift.
-export function copies(tree, units, boxOf, lookOf = () => undefined, used = () => 0, chosen = (i) => units[i]?.does === 'here') {
+export function copies(tree, units, boxOf, lookOf = () => undefined, used = () => 0, chosen = (i) => units[i]?.does === 'here', screen = undefined) {
   const sets = [];
   const walk = (n) => {
     const by = new Map();
@@ -114,7 +116,7 @@ export function copies(tree, units, boxOf, lookOf = () => undefined, used = () =
     kids(n).forEach(walk);
   };
   walk(tree);
-  return { sets, strays: compare(sets.map((s) => s.nodes.map((c) => record(c, units, boxOf, lookOf, chosen))), { used, room: room(tree, boxOf) }) };
+  return { sets, strays: compare(sets.map((s) => s.nodes.map((c) => record(c, units, boxOf, lookOf, chosen))), { used, room: room(tree, boxOf, screen) }) };
 }
 
 // whether a space lies beside or inside a part of the copy that is in a state (`state` on the part)

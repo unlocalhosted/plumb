@@ -57,8 +57,8 @@ function lines(tree, boxOf, width) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Grids
-export function grids(tree, units, boxOf, skip = (i) => !!units[i].turned, width = 1440, lookOf = () => undefined) {
-  const out = [], wide = roomOf(tree, boxOf);
+export function grids(tree, units, boxOf, skip = (i) => !!units[i].turned, width = 1440, lookOf = () => undefined, screen = undefined) {
+  const out = [], wide = roomOf(tree, boxOf, screen);
   for (const l of lines(tree, boxOf, width)) {
     const A = l.axis, B = A === 'y' ? 'x' : 'y';
     const every = l.items.map((it) => (structural(it) && axisOf(it) === B ? flat(it, B) : [it]).sort((a, b) => lo(B)(boxOf(a)) - lo(B)(boxOf(b))));
@@ -294,17 +294,22 @@ export function boxWords(d, who, n) {
   return !d.has ? `${who} has no fill where ${others} are filled ${d.others}: fill it as they are` : !d.others ? `${who} is filled ${d.has} where ${others} have no fill: take the fill off` : `${who} is filled ${d.has} where ${others} are filled ${d.others}: fill it as they are`;
 }
 
-// The surfaces of a page: the drawn boxes, filled, that hold three things or more and sit in no other such box (its
-// cards and panels). They are one role whatever each holds, and a page keeps their corners, shadow and outline. A
-// value two surfaces in three have or more ("most", as regular.js counts it), built at least two ways (so that one component repeated is not the
-// page's habit), is the page's; a surface without it has drifted. *Ours:* the role read from fill, size and what is
-// held; a box on the window's edge (a sidebar, a top bar) as a region of the page, not a card.
+// The surfaces of a page: the drawn boxes, filled, that hold three things or more set one above another and sit in no
+// other such box (its cards and panels). They are one role whatever each holds, and a page keeps their corners, shadow
+// and outline. A value two surfaces in three have or more ("most", as regular.js counts it), built at least two ways
+// (so that one component repeated is not the page's habit), is the page's; a surface without it has drifted.
+// What a surface is comes from the page's own boxes, with no size of ours: a box that holds its things in one row only
+// (a button with its icon, a chip with its count, a bar) is a control or a bar, and a card holds a title over what it
+// says, so its things stack; a box that touches an edge of the window (a sidebar, a top bar, a band across the page) is
+// a region of the page, not a card. *Ours:* the role read from fill and what is held.
 //   surfaces(units, lookOf, shapeOf, skip, width) → [{ unit, field, has, others, keep, of }]
 export function surfaces(units, lookOf, shapeAt, skip = () => false, width = 1440) {
   const ins = (a, b) => a.x + a.w / 2 >= b.x && a.x + a.w / 2 <= b.x + b.w && a.y + a.h / 2 >= b.y && a.y + a.h / 2 <= b.y + b.h;
   const fill = (i) => (lookOf[i] ?? '').split('|')[1] ?? '';
-  let cands = units.map((u, i) => i).filter((i) => units[i].kind === 'box' && fill(i) && !skip(i) && units[i].w >= 120 && units[i].h >= 60 && units[i].w < width * 0.9 && units[i].x > 1 && units[i].y > 1);
-  cands = cands.filter((i) => units.filter((u, j) => j !== i && u.kind !== 'line' && ins(u, units[i])).length >= 3);
+  let cands = units.map((u, i) => i).filter((i) => units[i].kind === 'box' && fill(i) && !skip(i) && units[i].x > 1 && units[i].y > 1 && units[i].x + units[i].w < width - 1);
+  // three things or more, and two of them one above the other (no overlap down the page)
+  const stacked = (held) => held.some((a) => held.some((b) => b.y >= a.y + a.h));
+  cands = cands.filter((i) => { const held = units.filter((u, j) => j !== i && u.kind !== 'line' && ins(u, units[i])); return held.length >= 3 && stacked(held); });
   cands = cands.filter((i) => !cands.some((j) => j !== i && units[j].w * units[j].h > units[i].w * units[i].h && ins(units[i], units[j])));
   // one role per fill the eye takes for one
   const groups = []; for (const i of cands) { const g = groups.find((x) => (apart(fill(x[0]).split('/')[0], fill(i).split('/')[0]) ?? 1) < 0.02); if (g) g.push(i); else groups.push([i]); }
@@ -671,7 +676,7 @@ function page(data, boxOf) {
   const wordsOf = (n) => { const u = unitsIn(n).find((i) => units[i].kind === 'text'); return u === undefined ? null : names.words(u); };
   // `chosen`: the page's own pick, drawn apart on purpose: a link to the page you are on, or a choice the page says is selected
   const chosen = (i) => units[i]?.does === 'here' || s.roleOf?.[i] === 'Choice, selected';
-  return { s, units, skip: (i) => out.has(i), names, wordsOf, chosen, look: (i) => s.lookOf?.[i] ?? undefined, textLook: (i) => (units[i].kind === 'text' ? s.lookOf?.[i] ?? undefined : undefined), W: data.width ?? 1440, boxOf };
+  return { s, units, skip: (i) => out.has(i), names, wordsOf, chosen, look: (i) => s.lookOf?.[i] ?? undefined, textLook: (i) => (units[i].kind === 'text' ? s.lookOf?.[i] ?? undefined : undefined), W: data.width ?? 1440, H: data.screen, boxOf };
 }
 
 export function regularOf(data, boxOf) {
@@ -680,7 +685,7 @@ export function regularOf(data, boxOf) {
   const misses = [];
   // the copies of one page, again, to say their drift in a designer's words (survey.js finds them in the page)
   const used = new Map(); units.forEach((u, i) => { const l = P.textLook(i); if (l) used.set(l, (used.get(l) ?? 0) + 1); });
-  const same = findCopies(tree, units, boxOf, P.textLook, (l) => used.get(l) ?? 0, P.chosen);
+  const same = findCopies(tree, units, boxOf, P.textLook, (l) => used.get(l) ?? 0, P.chosen, P.H);
   const recsOf = same.sets.map((set) => set.nodes.map((n) => record(n, units, boxOf, P.textLook, P.chosen)));
   const said = same.strays.map((t) => ({ said: say(t, recsOf[t.set], names), at: round(t.at.map(boxOf)), what: t.what }));
   for (const c of data.misses?.copies ?? []) { const m = said.find((x) => near2(x.at, c.at)); if (m) c.said = m.said; }
@@ -701,7 +706,7 @@ export function regularOf(data, boxOf) {
     recs[0].parts.forEach((p, k) => { if (p.node.type !== 'unit' && p.node.type !== 'box') return; if (units[p.node.unit].kind !== 'box') return; const part = partName(recs[0], p.path, names); ask(recs.map((r) => s.lookOf?.[r.parts[k].node.unit]), (c) => `${name(order.indexOf(c))}'s ${part}`, (c) => recs[c].parts[k].node); });
   };
   // a row of a grid is said with the whole grid, below: nine cards are better evidence than three
-  const G = grids(tree, units, boxOf, skip, W, P.look), inGrid = new Set(G.flatMap((g) => g.sets.flat()));
+  const G = grids(tree, units, boxOf, skip, W, P.look, P.H), inGrid = new Set(G.flatMap((g) => g.sets.flat()));
   same.sets.forEach((set, k) => { if (!set.nodes.every((n) => inGrid.has(n))) boxesOf(set.nodes, recsOf[k], copyName(recsOf[k], names)); });
 
   const EDGE = { y: { start: 'left edges', middle: 'middles', end: 'right edges' }, x: { start: 'tops', middle: 'middles', end: 'bottoms' } };
@@ -723,7 +728,7 @@ export function regularOf(data, boxOf) {
     // not said again
     for (const set of g.sets) {
       const rs = set.map((n) => record(n, units, boxOf, P.textLook, P.chosen)), pos = set.map((n) => cellsOf.find((c) => c.node === n));
-      for (const t of compare([rs], { used: (l) => used.get(l) ?? 0, room: roomOf(tree, boxOf) })) {
+      for (const t of compare([rs], { used: (l) => used.get(l) ?? 0, room: roomOf(tree, boxOf, P.H) })) {
         if (t.at.some((n) => unitsIn(n).some((i) => seenAt.has(i)))) continue;
         const text = say(t, rs, names, noun).replace(/^the \w+ \w+/, where(pos[t.copy].row, pos[t.copy].col));
         misses.push({ kind: 'copy', adds: t.adds ?? Math.round(Math.log2(rs.length) * 10) / 10, saved: t.saved ?? null, nfa: t.nfa ?? null, at: round(t.at.map(boxOf)), among: spot(g.box), said: `in ${head}, ${text}` });
@@ -766,7 +771,7 @@ export function regularOf(data, boxOf) {
 export function kindsOf(data, boxOf) {
   if (!data.shape?.tree) return null;
   const P = page(data, boxOf);
-  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf), comps: components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip, P.chosen) };
+  return { address: data.address, reach: data.reach, room: roomOf(P.s.tree, boxOf, P.H), comps: components(P.s.tree, P.units, boxOf, P.s.lookOf ?? [], P.s.says ?? [], P.skip, P.chosen) };
 }
 
 // The lines formatShape prints for a page
