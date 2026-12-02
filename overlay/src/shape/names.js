@@ -136,6 +136,7 @@
 //     Item, Group         the plain words for copies, and for a box of parts drawn once
 
 import { SENTENCE, oklab } from './roles.js';
+import { LENGTH } from './chance.js';
 
 const CURRENCY = /[$€£¥₹₩]|\b(?:USD|EUR|GBP|INR|JPY)\b/;
 const MONTHS = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
@@ -640,6 +641,32 @@ export function componentFacts(win, root, copies = 1, ctx = {}) {
   // set larger than its title is still the date: hierarchy.js counts it as the wrong way round, not as the title)
   const louds = textLeaves.map(loud), can = textLeaves.map((e) => { const t = textOf(e); return !isDate(t) && !isTime(t) && !isNumber(t) && !/^[A-Z]{2,6}-\d{1,6}$/.test(t.trim()); });
   const most = Math.max(0, ...louds.filter((_, k) => can[k])); let title = textLeaves.length >= 2 && louds.filter((v, k) => can[k] && v >= most - 0.01).length === 1 && most > Math.min(...louds) * 1.05 ? textLeaves[louds.findIndex((v, k) => can[k] && v >= most - 0.01)] : null;
+  // Before loudness, what the item says leads it, so that a title drawn quieter than the words under it is still the
+  // title (and hierarchy.js can say the words under it are louder; found by planting a team list whose roles were set
+  // bold under grey names: the role was taken for the title, and the swap could not be seen).
+  //   the markup: one heading among its words is its title
+  //   the order it is built in, in an item drawn again and again (Material 3's list item: the headline first, its
+  //   supporting text under it; small facts before it are its overline): the first short words, when words sit under
+  //   them and none of the item's words is a size step larger (then the first words are a label over what it labels,
+  //   the case section 21.5 of the brief could not tell from a title, and loudness decides as before)
+  // Neither ever makes a date, a time, a number or an ID the title, and neither applies to words in small capitals.
+  {
+    const size = (e) => { const t = e.matches(PRESS) && !ownText(e) ? [...e.querySelectorAll('*')].find((x) => ownText(x)) ?? e : e; return parseFloat(win.getComputedStyle(t).fontSize) || 16; };
+    const sizes = textLeaves.map(size), body = ctx.body ?? 16;
+    const capsSmall = (e, k) => (win.getComputedStyle(e).textTransform === 'uppercase' || capsOf(textOf(e))) && sizes[k] < body;
+    const over = (k) => sizes.some((v, j) => j !== k && Math.log(v / sizes[k]) / Math.log(1 + LENGTH) >= 1);
+    const H = 'h1,h2,h3,h4,h5,h6,[role="heading"]', heads = textLeaves.map((e, k) => k).filter((k) => { const h = textLeaves[k].closest(H); return can[k] && !!h && root.contains(h); });
+    let led = null;
+    if (heads.length === 1 && !over(heads[0]) && !capsSmall(textLeaves[heads[0]], heads[0])) led = textLeaves[heads[0]];
+    else if (!heads.length && copies >= 2 && textLeaves.length >= 2) {
+      const facts = (t) => isDate(t) || isTime(t), k = textLeaves.findIndex((e) => !facts(textOf(e))), e = textLeaves[k];
+      if (e && can[k] && words(textOf(e)).length <= 8 && !/[.!?…](?:\s|$)/.test(textOf(e)) && !capsSmall(e, k) && !e.matches('[role="tab"],[role="menuitem"],[role="option"]') && !over(k)) {
+        const r0 = e.getBoundingClientRect();
+        if (textLeaves.some((x, j) => j > k && x.getBoundingClientRect().top >= r0.bottom - 2)) led = e;
+      }
+    }
+    if (led) title = led;
+  }
   // led by a figure (a stat card): the figure is what it says, and the words beside it are its label, not a title
   { const top = textLeaves[louds.indexOf(Math.max(0, ...louds))]; if (top && isNumber(textOf(top)) && !isDate(textOf(top))) title = null; }
   if (!title && textLeaves.length === 1 && leaves.length >= 2) title = textLeaves[0];
