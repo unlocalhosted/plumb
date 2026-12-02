@@ -294,7 +294,7 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   // Where the project starts: the sentence the CLI header, doctor and the first-open card share (docs/briefs/onboarding.md section 5).
   let started: Awaited<ReturnType<typeof readState>> | undefined;
   lap('locate rows');
-  if (report) try { const read = report; started = await once('state', () => readState({ root, ...(options.config ? { config: options.config } : {}), report: read })); } catch { /* An unreadable state is unknown, not a failure of readiness. */ }
+  if (report) try { const read = report, files = await known; started = await once('state', () => readState({ root, ...(options.config ? { config: options.config } : {}), report: read, ...(files ? { known: files } : {}) })); } catch { /* An unreadable state is unknown, not a failure of readiness. */ }
   lap('state');
   add('system.state', 'system', started ? 'ok' : 'unknown', started?.sentence ?? 'The project state could not be read',
     [{ file: started?.numbers.tailwind.entry ?? 'package.json', line: 1, text: started ? describeState(started) : 'No state' }],

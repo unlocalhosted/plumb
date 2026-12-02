@@ -1,6 +1,6 @@
 import { join, relative, resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
-import { cacheDirectory, ignoreCache } from './paths.js';
+import { cacheDirectory, environment, ignoreCache } from './paths.js';
 import { UsageError } from './errors.js';
 import { ask, desktop, hold, inside, open, reloaded, settle, shareFiles, sleep, tag, timed } from './craft-page.js';
 import type { Browser, Page } from './craft-page.js';
@@ -209,13 +209,14 @@ async function takePairs(browser: Browser, url: string, main: Page, timeout: num
   // since the main read comes after: a page that doesn't is opened again.
   // the pages that must be opened start loading first; the live switches run on the main page while they load
   const scheme = needs.dark ? await main.evaluate(() => (globalThis as unknown as { __plumbScheme?: { asked: boolean; listens: boolean } }).__plumbScheme ?? null).catch(() => null) : null;
-  const darkLive = !!scheme && (!scheme.asked || scheme.listens);
+  // PLUMBER_LIVE_PAIRS=0: every condition on a page of its own, as before (to compare)
+  const darkLive = environment('LIVE_PAIRS') !== '0' && !!scheme && (!scheme.asked || scheme.listens);
   if (needs.dark && !darkLive) takes.push(['dark', inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'snapshot' });
   }).catch(quiet('dark'))]);
   if (needs.scrolled) takes.push(['scrolled', takeScrolled(browser, url, timeout).catch(quiet('scrolled'))]);
   if (needs.held) takes.push(['held', takeHeld(browser, url, timeout).catch(quiet('held'))]);
-  const live = liveConditions(main, url, timeout, { dark: needs.dark && darkLive, bigtext: !!needs.bigtext });
+  const live = liveConditions(main, url, timeout, { dark: needs.dark && darkLive, bigtext: !!needs.bigtext && environment('LIVE_PAIRS') !== '0' });
   if (needs.dark && darkLive) takes.push(['dark', live.then(found => found.dark)]);
   // larger text that didn't take on the open page is opened on a page of its own
   if (needs.bigtext) takes.push(['bigtext', live.then(found => found.bigtext !== undefined ? found.bigtext : takeLargerText(browser, url, timeout).catch(quiet('bigtext')))]);

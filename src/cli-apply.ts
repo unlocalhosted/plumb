@@ -1,7 +1,7 @@
 import { runningSession, type FixSession } from './running-session.js';
 import { loadClassCss, styledBlock } from './session/styled-css.js';
 import { isComponentJSX, jsxLocation } from './session/source-location.js';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, rm } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { cacheDirectory, ignoreCache } from './paths.js';
@@ -110,7 +110,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
     await keep(root, [...await history(root), entry]);
     delete kept[key];
     await writeFile(pageFixesFile(root), JSON.stringify(kept));
-    const shots = await pictures(root, key, fix);
+    const shots = await picturesLater(root, key, fix);
     return [`Applied ${written} at ${fix.file}:${fix.line} (${fix.rule}).`,
       ...shots, `Undo: plumber fix --undo ${entry.id}`, 'Next: look at the pictures, or run the page check again.', ''].join('\n');
   } finally { await session.close(); }
@@ -184,6 +184,24 @@ async function applyEverywhere(root: string, key: string, fix: PageFix, kept: Re
  * The element before (taken by the page check) and after (taken now, once the dev server has the change): two files
  * an agent can open to see what it did. A picture that can't be taken is said, never a failed apply.
  */
+/**
+ * The after picture, taken by a process of its own once this one has answered: it opens the page in a new browser,
+ * which on a big app loads the whole app again (Twenty: about 15 s of a 17 s fix, against about 1 s for the write,
+ * 2026-12-02). Its path is said at once; the file lands there when the picture is taken.
+ */
+async function picturesLater(root: string, key: string, fix: PageFix): Promise<string[]> {
+  const { shotsDirectory } = await import('./craft-run.js');
+  const before = join(shotsDirectory(root), `${key}-before.png`), after = join(shotsDirectory(root), `${key}-after.png`);
+  const had = await readFile(before).then(() => true, () => false);
+  if (!fix.url || !fix.path) return had ? [`Before: ${before}`] : [];
+  await rm(after, { force: true }).catch(() => {});
+  const { spawn } = await import('node:child_process');
+  const code = `import(${JSON.stringify(import.meta.url)}).then(m => m.takeAfterPicture(${JSON.stringify(root)}, ${JSON.stringify(key)}, ${JSON.stringify(fix)}))`;
+  try { spawn(process.execPath, ['--input-type=module', '-e', code], { detached: true, stdio: 'ignore', cwd: root }).unref(); }
+  catch { return pictures(root, key, fix); }
+  return [...had ? [`Before: ${before}`] : [], `After:  ${after} (being taken; it appears there in a few seconds, longer on a big app)`];
+}
+export const takeAfterPicture = (root: string, key: string, fix: PageFix) => pictures(root, key, fix);
 async function pictures(root: string, key: string, fix: PageFix): Promise<string[]> {
   const { shotsDirectory, shoot, launchChromium } = await import('./craft-run.js');
   const before = join(shotsDirectory(root), `${key}-before.png`), after = join(shotsDirectory(root), `${key}-after.png`);

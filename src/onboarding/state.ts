@@ -75,6 +75,9 @@ export interface StateOptions {
   config?: string;
   /** A report the caller already has (the check header); otherwise the project is checked. */
   report?: Report;
+  /** The files a running session already knows (readiness): the project is not walked for them. Walking Twenty's
+   *  7,800 files here took 7.4 s of every readiness answer after a write (2026-12-02). */
+  known?: { sources: string[]; inventory: string[] };
 }
 
 const pct = (part: number, whole: number) => whole ? Math.round(part / whole * 100) : 0;
@@ -278,15 +281,15 @@ async function stateOf(options: StateOptions): Promise<ProjectState> {
   // The report's library list names every detected package, component libraries and CSS-in-JS systems alike.
   const libraries = [...new Set([...facts.libraries.value ?? [], ...facts.styling.value?.systems ?? []].flatMap(item => item.detail?.package ? [String(item.detail.package).replace(/^(@[^/]+)\/.*$/, '$1')] : []))].filter(name => name !== 'tailwindcss').sort();
   const styledDependency = Object.keys(dependencies).filter(name => styledPattern.test(name)).sort()[0];
-  const everything = await projectSourceFiles(root, config);
+  const everything = options.known?.sources ?? await projectSourceFiles(root, config);
   const sources = everything.filter(item => /\.[jt]sx?$/.test(item));
   const cssFiles = everything.filter(item => item.endsWith('.css'));
   const files = { source: sources.length, css: cssFiles.length };
-  const candidates = config.css === undefined ? await tailwindEntryCandidates(root) : [];
+  const candidates = config.css === undefined ? await tailwindEntryCandidates(root, [], options.known?.inventory) : [];
   const entryPaths = config.css === undefined ? candidates.map(item => file(root, item)) : [];
   const flags: Flag[] = [];
   if (candidates.length > 1) flags.push('split');
-  const designTokens = await matchProjectFiles(root, '**/*.tokens.json');
+  const designTokens = await matchProjectFiles(root, '**/*.tokens.json', options.known?.inventory);
   if (designTokens.length || Object.values(config.decisions ?? {}).some(source => [source.from].flat().some(item => typeof item === 'string' && item.startsWith('dtcg:')))) flags.push('dtcg');
   const evidence: Evidence[] = [];
   if (candidates.length > 1) evidence.push({ about: 'Tailwind entries', files: entryPaths });
