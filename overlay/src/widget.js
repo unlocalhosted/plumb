@@ -239,6 +239,14 @@ const pageLayerOpen = () => [...document.querySelectorAll('[role="menu"], [role=
 
 // What the server last said about itself: every report can follow every other; the dock shows it.
 /** @machine */
+// A CSS module's class as written in its file: the browser's selector holds the name the build made of it
+// (Turbopack `retro-module__7pq_PG__navLink`, Vite `_navLink_1a2b3`, Next's webpack `retro_navLink__a1B2c`), and the
+// person wrote `.navLink`. Any other stylesheet's selector is said as it is
+const authored = (selector, file) => !/\.module\.(css|scss|sass|less)$/.test(file) ? selector : String(selector).replace(/\.([\w-]+)/g, (all, c) => {
+  const local = /^[\w-]+-module__[\w-]+__([A-Za-z][\w-]*)$/.exec(c)?.[1] ?? /^_([A-Za-z][\w-]*?)_[a-z0-9]{5}(?:_\d+)?$/.exec(c)?.[1] ?? /^[A-Za-z][\w-]*?_([A-Za-z][\w-]*)__[\w-]{5}$/.exec(c)?.[1];
+  return local ? `.${local}` : all;
+});
+
 export const DOCK_HEALTH = {
   id: 'dock-health',
   owner: 'PlumbOverlay',
@@ -673,7 +681,7 @@ class PlumbOverlay extends HTMLElement {
             // the server's read of the place: the value as written, and the hash a Sync sends back
             const place = await post('style-place', { prop, evidence: { file, selector: e.selector, ...(e.media ? { media: e.media } : {}) } }).catch(() => null);
             if (place) placeRead(el, prop, place);
-            return { scopes: mates.length > 1 ? ['page'] : ['one'], mates, where: `${e.selector} in ${short}${e.media ? ` under ${e.media}` : ''}`, rule: true };
+            return { scopes: mates.length > 1 ? ['page'] : ['one'], mates, where: `${authored(e.selector, short)} in ${short}${e.media ? ` under ${e.media}` : ''}`, rule: true };
           }
         }
         const side = /^(padding|margin)-(\w)/.exec(prop), L = side?.[1][0];
