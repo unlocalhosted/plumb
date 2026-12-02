@@ -2,6 +2,7 @@
 // that is a solid thing, a family named by its toy.
 import { Children, isValidElement } from 'react';
 import { Toy } from '../site/Toy.jsx';
+import { CodeCopy } from './CodeCopy.jsx';
 
 const textOf = (children) => Children.toArray(children).map((c) => (typeof c === 'string' ? c : isValidElement(c) ? textOf(c.props.children) : '')).join('');
 const slugOf = (children) => textOf(children).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -12,9 +13,19 @@ export function Heading({ as: Tag, children }) {
 }
 // inline code is a small chip; a block keeps its own ground (the block's <code> is drawn by Pre)
 export const Code = ({ className, children, ...rest }) => <code className={className} {...rest}>{children}</code>;
+// A code block: a well pressed into the page, as the hero's install command is (a place you read or copy text), with
+// its language and a quiet Copy above it. A comment line (# or //) is said in the secondary ink, so the commands lead.
+const LANG = { sh: 'Terminal', bash: 'Terminal', shell: 'Terminal', json: 'JSON', js: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', tsx: 'TSX', css: 'CSS', text: 'Output', yaml: 'YAML', md: 'Markdown', mdx: 'MDX' };
 export function Pre({ children }) {
   const lang = isValidElement(children) ? (children.props.className ?? '').replace('language-', '') : '';
-  return <figure className="code" data-lang={lang || undefined}>{lang && <figcaption>{lang}</figcaption>}<pre>{children}</pre></figure>;
+  const text = textOf(children).replace(/\n$/, '');
+  const lines = text.split('\n').map((line, i) => /^\s*(#|\/\/)/.test(line) ? <span key={i} className="c">{line}{'\n'}</span> : <span key={i}>{line}{'\n'}</span>);
+  return (
+    <figure className="code" data-lang={lang || undefined}>
+      <figcaption><span>{LANG[lang] ?? lang}</span><CodeCopy text={text} /></figcaption>
+      <pre><code>{lines}</code></pre>
+    </figure>
+  );
 }
 // An aside. A note is sky (something to know); careful is butter (this writes to your repo); why is lilac (the
 // reasoning). Solid on the left where its toy sits, pale where its words are.

@@ -10474,6 +10474,22 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   token needs the fix to carry what it was judged against.
 - **Media hooks:** the table of Tailwind steps against the Twenty tokens they became.
 
+### 239. The docs' code blocks are wells, not black slabs (2026-12-02)
+
+- **The itch:** "i dont like these black code blocks please fix them properly". Every docs page drew code on a
+  near-black slab (#1f1e1d), the one dark solid on a white page of toy colours.
+- **The system behind it:** the docs' code block was styled once, early, outside the visual language. The site
+  already had the right primitive in the hero's install command: a well pressed into the page (`--pl-bg-inset`
+  with `--pl-shadow-well`, "a place you read or copy text") with a Copy soft block beside it.
+- **What we chose:** every docs code block is that well, in ink, with its language named in words (Terminal, JSON,
+  Output) and a quiet Copy (`.s-btn q`; a page has many blocks, so the pink action stays the hero's). Comment
+  lines are in the secondary ink so the commands lead. Copy: "Copied" in mint for 1.6 s; when the clipboard is
+  refused, the code is selected and the button says "Press ⌘C".
+- **The proof:** looked at on the sm page and Quick start, light and dark, at 1280 and 375. Copy put the exact
+  text of the JSON block on a stand-in clipboard; with the pane's real clipboard refused, the fallback selected
+  the block.
+- **Media hooks:** Quick start before (black slabs) and after (wells).
+
 ### Open gaps from the 0.4.0 release work
 
 - Writes without a reload: the demo is on Fast Refresh now; the 85 test fixtures are not, and no readiness row says
