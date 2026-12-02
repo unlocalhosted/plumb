@@ -52,6 +52,9 @@ const isPageKey = (key: string) => /^p[0-9a-f]{9}$/.test(key);
 export async function keepPageFixes(root: string, findings: readonly Finding[], places: ReadonlyMap<string, { url: string; path: string }> = new Map()): Promise<void> {
   let kept: Record<string, PageFix> = {};
   try { kept = JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>; } catch { /* none yet */ }
+  // a page checked again replaces its fixes: one the new check no longer offers (fixed since, or not writable) is gone
+  const checked = new Set([...places.values()].map(place => place.url));
+  for (const [key, fix] of Object.entries(kept)) if (fix.url !== undefined && checked.has(fix.url)) delete kept[key];
   for (const finding of findings) {
     const site = finding.apply?.at ?? finding.sites[0];
     if (!finding.apply || !site) continue;
@@ -78,6 +81,9 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
     if (fix.more?.length) return await applyEverywhere(root, key, fix, kept, session);
     try { await session.swap({ file: path, hash: before.hash, line: fix.line, column: fix.column, from: fix.from, to: fix.to }); }
     catch (error) {
+      // its class is written in a string the element reads (a variable, a cn() call, a component's usage): written there
+      if (error instanceof UsageError && /is a component|no static className|built at runtime/.test(error.message))
+        return await applyEverywhere(root, key, { ...fix, more: [{ file: fix.file, line: fix.line, column: fix.column, from: fix.from, to: fix.to }] }, kept, session);
       // the element moved or changed since the page was read: say so, and how to get a fresh fix
       if (error instanceof UsageError && /does not identify|is not written on this element|no longer|changed since/i.test(error.message)) throw new UsageError(`${fix.file}:${fix.line} changed since the page check, so nothing was written (${error.message.replace(/\.$/, '')}). Run the page check again for a fresh fix.`, 'stale-file');
       throw error;
@@ -109,7 +115,18 @@ async function applyEverywhere(root: string, key: string, fix: PageFix, kept: Re
   for (const place of places) {
     try {
       const chain = place.chain ?? [];
-      const answer = await session.classSite(place.file, place.line, place.column, place.from, chain);
+      const answer = await session.classSite(place.file, place.line, place.column, place.from || undefined, chain);
+      // a class added, not changed: into the narrowest string that always applies, as the class finder chose it
+      if (!place.from.trim()) {
+        const add = answer.add;
+        if (!add) { skip(answer.addRefused ?? 'nowhere to add it', place); continue; }
+        const id = `${add.file}:${add.string?.line ?? add.element.line}:${add.string?.column ?? add.element.column}:+${place.to}`;
+        if (!targets.has(id)) targets.set(id, { file: add.element.file, line: add.element.line, column: add.element.column, from: '', to: place.to,
+          ...(add.string ? { at: { line: add.string.line, column: add.string.column }, of: { file: place.file, line: place.line, column: place.column, chain } } : {}),
+          where: add.kind === 'variable' ? `the variable ${add.variable ?? ''}`.trim() : add.kind === 'usage' ? 'where a component is used' : 'the element' });
+        covered++;
+        continue;
+      }
       const sites = place.from.split(/\s+/).filter(Boolean).length === 1 ? answer.classes.find(c => c.class === place.from)?.sites ?? [] : [];
       if (!sites.length) { skip(answer.classes.find(c => c.class === place.from)?.refused ?? answer.refused ?? `${place.from} is not written in a plain string here`, place); continue; }
       for (const site of sites) {

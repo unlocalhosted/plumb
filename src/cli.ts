@@ -322,8 +322,10 @@ async function main(): Promise<void> {
     if (!Number.isInteger(budget) || budget < 1) throw new UsageError('--probe-budget is how many elements to try per kind of gesture, at least 1.\n  → plumber check --url <address> --probe-budget 24');
     const pages = await craftRun({ url: args.values.url, routes: routes.length ? routes : ['/'], root: options.root, timeout, pairs: !args.values['no-pairs'], probe: !args.values['no-probe'], ...(args.values.only?.length ? { only: args.values.only.flatMap(v => v.split(',')).filter(Boolean) } : {}), probeBudget: budget, probeDrag: (args.values.probe ?? []).includes('drag'), judge: !!args.values.judge, ...(args.values.scope ? { scope: args.values.scope } : {}), ...(args.values['record-probe'] ? { recordProbe: resolve(args.values['record-probe']) } : {}) });
     const findings = craftFindings(pages, options.root);
-    // the fixes plumber can write, kept for `plumber fix p…` (cli-apply.ts)
-    if (findings.some(finding => finding.apply)) {
+    await confirmWhereWritten(findings, pages, options.root);
+    // the fixes plumber can write, kept for `plumber fix p…` (cli-apply.ts); kept even when there are none, so the pages
+    // this check read lose fixes from an earlier check that it no longer offers
+    {
       // where each fix's element is, for its after picture: the page it was read on, and its place there
       const { pageFixPlaces } = await import('./craft-run.js');
       await (await import('./cli-apply.js')).keepPageFixes(options.root, findings, pageFixPlaces(pages, options.root));
@@ -701,4 +703,28 @@ try {
 } catch (error) {
   process.stderr.write(formatUserError(error));
   process.exitCode = 2;
+}
+
+/**
+ * A page fix whose class is written in a string the element reads (a variable, a cn() call, a component's usage) is
+ * offered once the plumber that read the page says where that string is (class-site): the fix command writes it there.
+ * One it can't place, or with no plumber running to ask, stays a finding with its words and no fix to take.
+ */
+async function confirmWhereWritten(findings: import('./report.js').Finding[], pages: import('./craft-run.js').CraftPage[], root: string): Promise<void> {
+  const { fixesToConfirm, pageFixPlaces } = await import('./craft-run.js');
+  const unsure = findings.filter(finding => finding.apply && fixesToConfirm.has(finding));
+  if (!unsure.length) return;
+  const places = pageFixPlaces(pages, root);
+  const { runningSession } = await import('./running-session.js');
+  const session = await runningSession(root, unsure.map(finding => places.get(finding.apply!.key)?.url));
+  for (const finding of unsure) {
+    const site = finding.apply!.at ?? finding.sites[0]!, from = finding.apply!.from.trim();
+    let placed = false;
+    if (session && from.split(/\s+/).length <= 1) try {
+      const answer = await session.classSite(site.file, site.line, site.column, from || undefined, []);
+      placed = from ? !!answer.classes.find(entry => entry.class === from)?.sites.length : !!answer.add;
+    } catch { /* not placed */ }
+    if (!placed) delete (finding as { apply?: unknown }).apply;
+  }
+  await session?.close();
 }

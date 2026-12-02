@@ -12,6 +12,8 @@ import { BOUND_RULES, boundInSource } from '../overlay/src/pack-tells.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { makeFinding } from './messages.js';
+import { isComponentJSX, jsxLocation } from './session/source-location.js';
+import { swapClasses } from './session/props.js';
 import { tool } from './report.js';
 import type { Declaration, Finding, Report, Site } from './report.js';
 
@@ -486,6 +488,28 @@ export function mapsFixedSet(source: string, line: number, column: number): bool
   return source[k] === '{' && written(source, literal);
 }
 const sourceOf = (file: string): string => { let t = sources.get(file); if (t === undefined) { try { t = readFileSync(file, 'utf8'); } catch { t = ''; } sources.set(file, t); } return t; };
+/** A refusal the class finder can route around: the class is written in a string the element reads (a variable, a
+ * cn() call, a component's usage up the chain), so it is written there instead (cli-apply.ts, through class-site). */
+export const writtenElsewhere = (why: string | null): boolean => !!why && /is a component|no static className|built at runtime/.test(why);
+/** Fixes the page check offers only once the plumber that read the page has said where their class is written. */
+export const fixesToConfirm = new WeakSet<Finding>();
+/**
+ * Why plumber's writer would refuse this class fix, or null when it would write it: checked the way the writer checks
+ * (engine.ts swap), on the file as it is now. A page check offered fixes the writer then refused, 12 of 13 tried on
+ * Twenty and cal.com (2026-12-02): a class on a styled component, a class not in a plain string, a file outside the
+ * project. Those stay findings with their words, without a fix to take.
+ */
+function refusal(root: string, file: string, line: number, column: number, from: string, to: string): string | null {
+  if (relative(root, file).startsWith('..')) return 'outside the project';
+  const text = sourceOf(file);
+  if (!text) return 'unreadable';
+  const location = jsxLocation(file, text, line, column, undefined, 'any');
+  if (!location) return 'no JSX element there';
+  const names = (v: string) => v.split(/\s+/).filter(Boolean);
+  if (!names(from).length && isComponentJSX(location.tag)) return `<${location.tag}> is a component`;
+  try { swapClasses(file, text, location.start, names(from), names(to)); return null; }
+  catch (error) { return error instanceof Error ? error.message : 'refused'; }
+}
 
 /** The page's records in the CLI's Finding shape: one per rule and source site, ready for SARIF. */
 export function craftFindings(pages: CraftPage[], root: string): Finding[] {
@@ -508,10 +532,15 @@ export function craftFindings(pages: CraftPage[], root: string): Finding[] {
     // a class fix on a placed element is one plumber can write; advice stays words
     // 'class-at': a class fix written on another element's line (a tooltip's, said on its trigger)
     const elsewhere = record.suggest?.kind === 'class-at' && record.suggest.site?.file ? record.suggest.site : undefined;
-    const fix = (record.suggest?.kind === 'class' || elsewhere) && record.suggest!.to?.trim() ? record.suggest! : undefined;
+    const offered = (record.suggest?.kind === 'class' || elsewhere) && record.suggest!.to?.trim() ? record.suggest! : undefined;
+    // a fix on the element's own line is offered only when the writer would write it (one on another line is pinned there)
+    const why = offered && !elsewhere ? refusal(root, file, site.line, site.column, offered.from ?? '', offered.to!) : null;
+    const fix = offered && (why === null || writtenElsewhere(why)) ? offered : undefined;
     const apply = fix ? { key: fixKey(key), from: fix.from ?? '', to: fix.to!, ...(fix.why ? { why: fix.why } : {}), ...(elsewhere ? { at: { file: resolve(root, elsewhere.file), line: elsewhere.line, column: elsewhere.column } } : {}) } : undefined;
-    found.set(key, { ...(apply ? { apply } : {}), ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
-      title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}) });
+    const made: Finding = { ...(apply ? { apply } : {}), ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
+      title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}) };
+    if (apply && why !== null) fixesToConfirm.add(made);
+    found.set(key, made);
   }
   for (const [rule, { record, places }] of folds) {
     const all = [...places.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);

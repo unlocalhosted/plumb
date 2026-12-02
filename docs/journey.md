@@ -9785,6 +9785,31 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   fixes plumber cannot write. That is step 6.
 - **Media hooks:** the fix command's time before and after, 44 s against 1 s.
 
+### 225. A page check offers the fixes plumber can write (2026-12-02)
+
+- **The itch:** step 6 of the plan for big apps. 12 of 13 page fixes tried in step 5 were refused when taken. The
+  owner asked "is there a way to write the checks that plumber offered ?", then: "yes, do 1 and 2, add 3 to the
+  plan": write a class where it is written in code (1), and on your own components' elements (2); a writer for
+  styled components (3) went into the plan.
+- **How we found it:** every offered fix tried in turn, each written one undone at once. Four kinds of refusal: the
+  class is built in code (a variable, `cn(...)`, a value computed at runtime); the fix sits on a component's usage;
+  the element is a styled component; the file is outside the app.
+- **The system behind it:** a page check turned the overlay's suggestion into a fix without asking the writer, and
+  the writer looked only at the element's own `className`. Plumber's class finder (`class-site`) already knew where
+  each class is written, and the fix for a habit across many places asked it; a single fix never asked it.
+- **What we built:**
+  - the page check runs the writer's own checks on each fix before offering it, on the file as it is;
+  - a fix whose class is written in a string the element reads, or added at a component's usage, is offered once
+    the plumber that read the page (its kept server or the dev server) says where the string is, and the fix
+    command writes it there; a class added goes into the narrowest string that always applies;
+  - a page checked again replaces its fixes, even when it has none to offer, so a fix it no longer offers can't be
+    taken from an earlier check;
+  - one that can't be placed stays a finding with its words.
+- **The proof:** cal.com's event setup page: 6 fixes offered, 6 written and undone (1 of 13 written before, across
+  both apps). Twenty's people page: 3 offered where 48 were, 2 written; the one left was confirmed at the check and
+  refused at the write. Twenty's styled components stay words until step 6b.
+- **Media hooks:** the list of offered fixes on Twenty, 48 refused against 3 offered.
+
 ### 218. Backlog triage; Sync and fix words after a write (2026-12-01)
 
 - **The itch:** the owner: "triage the backlog and pickup high priority tasks". The backlog had last been gone
@@ -12291,7 +12316,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - **Plumber in a person's browser on a big app** (2026-12-01): the dock's setup list arrives about a minute after a
   fresh start on Twenty, behind the engine's first read, and is reused after that ([entry 221](#221-the-setup-answer-reads-what-the-session-knows-2026-12-01)); cards fill in within a second on Twenty and in
   0.3-1.7 s on cal.com ([entry 222](#222-a-card-fills-in-within-a-second-2026-12-02)); `plumber fix` asks the running plumber (1 s,
-  [entry 224](#224-plumber-fix-asks-the-plumber-that-is-already-running-2026-12-02)); a page check offers fixes `plumber fix` refuses (12 of 13 tried); plumber adds about 1.0 GB at rest and 2.0 GB at the
+  [entry 224](#224-plumber-fix-asks-the-plumber-that-is-already-running-2026-12-02)); a page check offers only fixes plumber can write (cal.com 6 of
+  6 written, Twenty 2 of 3; [entry 225](#225-a-page-check-offers-the-fixes-plumber-can-write-2026-12-02)), and styled components get none yet; plumber adds about 1.0 GB at rest and 2.0 GB at the
   peak to cal.com's dev server, 0.76 GB of it in 8 more Turbopack loader processes ([entry 223](#223-what-plumber-adds-to-calcoms-dev-server-2026-12-02)).
 - **A read on a big page waits for the server** (2026-12-01): Twenty's people page reads in 15-17 s, 6-7 of them
   waiting for answers, about as long as the server is busy. The server answers each place in the code once, in
@@ -12356,6 +12382,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- A page check offers only fixes plumber can write, and writes a class where it really is (a variable, a `cn(...)`
+  call, a component's usage): on cal.com 6 of 6 offered fixes were written, where 1 of 13 was before.
+  [Entry 225](#225-a-page-check-offers-the-fixes-plumber-can-write-2026-12-02)
 - `plumber fix` writes through the plumber already running for the project (the dev server's, or the page check's)
   and answers in about a second instead of 43-45 s on a big app. [Entry 224](#224-plumber-fix-asks-the-plumber-that-is-already-running-2026-12-02)
 - On a Next app: a theme toggle gets its states and starts where the person left it; setup gaps no longer read as
