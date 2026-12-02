@@ -672,7 +672,10 @@ class ShapeView {
   #sayWritten(ways, error = null) {
     const w = this.#wrote ?? { edits: 0, files: 0, skipped: [] }, n = (k, one, many) => `${k} ${k === 1 ? one : many}`, skipped = w.skipped ?? [];
     const one = this.#one; one.open.replaceChildren(); one.el.removeAttribute('data-open');
-    const why = new Map(); for (const r of skipped) { const gist = String(r).replace(/^[\w-]+ \S+ → \S+: /, '').replace(/^[^:]*\.(?:tsx|jsx|ts|js|css):\d+: /, ''); why.set(gist, (why.get(gist) ?? 0) + 1); }
+    // what was not written, by reason, the commonest first: the command's own grouping when it gives one
+    const why = new Map();
+    if (Array.isArray(w.reasons) && w.reasons.length) for (const r of w.reasons) why.set(String(r.reason), Number(r.n) || r.pieces?.length || 1);
+    else for (const r of skipped) { const gist = String(r).replace(/^[\w-]+ \S+ → \S+: /, '').replace(/^[^:]*\.(?:tsx|jsx|ts|js|css):\d+: /, ''); why.set(gist, (why.get(gist) ?? 0) + 1); }
     for (const [gist, k] of [...why].sort((a, b) => b[1] - a[1]).slice(0, 3)) { const e = this.#win.document.createElement('span'); e.className = 'note'; e.textContent = `${k > 1 ? `${k} not written: ` : 'Not written: '}${gist}`; one.open.append(e); }
     if (one.open.children.length) one.el.setAttribute('data-open', '');
     this.#offer(w.id ? 'undo' : null);
@@ -1595,7 +1598,7 @@ class ShapeView {
     this.#fresh();
     // a token's write with the site read for it: where the before and after of its pages is being made (a line of the
     // writer's answer, not something left unwritten)
-    const proof = (got.skipped ?? []).map(String).find((x) => x.startsWith('proof: '))?.slice(7) ?? null;
+    const proof = got.proof ?? (got.skipped ?? []).map(String).find((x) => x.startsWith('proof: '))?.slice(7) ?? null;
     this.#wrote = { ...got, skipped: (got.skipped ?? []).filter((x) => !String(x).startsWith('proof: ')), edit: true, checks, proof };
     this.#layer.setAttribute('data-mode', 'written');
     this.#sayWritten(null);
@@ -1648,7 +1651,7 @@ class ShapeView {
     if (!wrote?.id || !this.#send('resume')) return;
     this.#fresh();
     // (an edit's token proof comes back as a line of the answer: where it is, not something left unwritten)
-    const proof = (wrote.skipped ?? []).map(String).find((x) => x.startsWith('proof: '))?.slice(7) ?? null;
+    const proof = wrote.proof ?? (wrote.skipped ?? []).map(String).find((x) => x.startsWith('proof: '))?.slice(7) ?? null;
     wrote = { ...wrote, skipped: (wrote.skipped ?? []).filter((x) => !String(x).startsWith('proof: ')) };
     this.#wrote = { ...wrote };
     this.#layer.setAttribute('data-mode', 'written');

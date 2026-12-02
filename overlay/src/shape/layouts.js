@@ -53,6 +53,7 @@ import { settle, grow, boxOf as nodeBox } from './seen.js';
 import { copies as copySets, shapeOf } from './copies.js';
 import { wordsOnPicture, pageScrim } from './pixels.js';
 import { plural } from './names.js';
+import { copiesAt } from './alike.js';
 
 const STAMP = 'data-plumb-source';
 const RATIO = 1.5; // seen.js: past this ratio of gaps the farther grouping is almost never seen (Kubovy and Wagemans)
@@ -66,7 +67,17 @@ const shown = (win, el) => {
   const s = win.getComputedStyle(el);
   return s.display !== 'none' && s.visibility !== 'hidden' && px(s.opacity) > 0.01 && s.position !== 'absolute' && s.position !== 'fixed';
 };
-const kids = (win, el) => [...el.children].filter((c) => shown(win, c));
+// drawn at all, wherever it is placed: a site builder (Framer) sets a card's parts by absolute position, and they are
+// its parts all the same (a part fixed to the window is the window's, not the component's)
+const drawnAt = (win, el) => {
+  if (!el || el.nodeType !== 1) return false;
+  const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false;
+  const s = win.getComputedStyle(el);
+  return s.display !== 'none' && s.visibility !== 'hidden' && px(s.opacity) > 0.01 && s.position !== 'fixed';
+};
+// the parts of a box: what flows in it; where nothing does but its parts are each placed by position, those
+const kids = (win, el) => { const flowing = [...el.children].filter((c) => shown(win, c)); if (flowing.length >= 1) return flowing; return [...el.children].filter((c) => drawnAt(win, c)); };
+const placed = (win, el) => /absolute/.test(win.getComputedStyle(el).position);
 const boxOf = (win, el) => { const r = el.getBoundingClientRect(); return { x: r.left + win.scrollX, y: r.top + win.scrollY, w: r.width, h: r.height }; };
 const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
 const words = (el) => (el.textContent ?? '').trim().replace(/\s+/g, ' ');
@@ -95,7 +106,7 @@ function copiesOf(win, el, cache) {
 function leavesOf(win, el) {
   const out = [];
   const walk = (e) => {
-    if (!shown(win, e) && e !== el) return;
+    if (!drawnAt(win, e) && e !== el) return;
     if (e.matches(MEDIA)) { const b = e.getBoundingClientRect(); if (b.width >= 8 && b.height >= 8) out.push({ el: e, kind: 'media', w: b.width, h: b.height }); return; }
     if (ownText(e) && words(e)) { const s = win.getComputedStyle(e); out.push({ el: e, kind: 'text', size: px(s.fontSize), weight: Number(s.fontWeight) || 400, chars: words(e).length }); }
     for (const c of e.children) walk(c);
@@ -139,7 +150,9 @@ function seenCopies(win, target) {
 export function componentAt(win, target) {
   const doc = win.document, cache = new Map(), chain = [];
   const el0 = target?.nodeType === 1 ? target : target?.parentElement;
-  if (el0 && !doc.querySelector(`[${STAMP}]`)) { const got = seenCopies(win, el0); if (got) return describe(win, got.root, got.copies); }
+  // a page with no stamps: its copies as they are drawn (alike.js: the same parts in the same arrangement, set out as a
+  // series, wherever each part is placed), else as the seen picture groups them
+  if (el0 && !doc.querySelector(`[${STAMP}]`)) { let got = null; try { got = copiesAt(win, el0); } catch { got = null; } got ??= seenCopies(win, el0); if (got) return describe(win, got.root, got.copies); }
   for (let e = target?.nodeType === 1 ? target : target?.parentElement; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) chain.push(e);
   const tall = win.innerHeight * 1.4, wide = win.innerWidth * 0.97;
   const fits = (e) => { const r = e.getBoundingClientRect(); return r.height <= tall && r.width <= wide; };
@@ -680,6 +693,9 @@ export function whyNone(win, comp, all) {
   const left = comp.copies.map((c) => Math.round(c.root.getBoundingClientRect().left)), column = n >= 4 && new Set(left).size === 1;
   const count = new Map(); for (const x of all) for (const r of x.lost ?? []) count.set(r, (count.get(r) ?? 0) + 1);
   const top = [...count].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([r, k]) => `${r[0].toUpperCase()}${r.slice(1)}${all.length > 1 ? `: ${k} of ${all.length} tried` : ''}`);
+  // parts each placed by position (a site builder's way): no arrangement moves them, and that is the reason
+  const byHand = comp.slots.filter((x) => placed(win, x.el)).length;
+  if (byHand && byHand * 2 >= comp.slots.length && !all.some((x) => x.ok)) return { head: `This ${it}'s parts are each placed by position: no layout moves them`, notes: [`${byHand} of its ${comp.slots.length} parts are set where they are by absolute position (a site builder's way), not by the flow a layout changes; a layout for it would be made in the builder`] };
   if (!all.length) return { head: comp.slots.length < 2 ? `This ${it} has no parts to move` : `Nothing to try on this ${it}`, notes: [] };
   // the picture's own reason, when its words were tried over it: the one a person would ask about first
   const ground = all.filter((x) => x.flow === 'over').flatMap((x) => (x.lost ?? []).filter((r) => /picture/.test(r)))[0];

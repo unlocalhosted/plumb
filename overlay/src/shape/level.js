@@ -161,13 +161,14 @@ class Asks {
     const lent = this.#win.__plumberWrite; if (!lent || !this.#send('check')) return;
     this.#fresh();
     const scope = this.#scope, run = this.#run, win = this.#win;
-    const got = await scope.wait(Promise.resolve(lent({ address: win.location.href, width: win.innerWidth, edit: { ...ask, dry: true } })).catch((e) => ({ error: String(e?.message ?? e) })));
+    // the command's own answer for where an edit would land, written nowhere: { ok, why, changes: [{ ok, why }] }
+    const got = await scope.wait(Promise.resolve(lent({ address: win.location.href, width: win.innerWidth, check: ask })).catch((e) => ({ error: String(e?.message ?? e) })));
     if (run !== this.#run) return;
     if (!got || got.error) { if (!this.#send('failed')) return; this.#fresh(); this.#answer('check', key, { ok: false, why: got?.error ?? 'the command did not answer' }); return; }
     if (!this.#send('checked')) return;
     this.#fresh();
-    const why = (got.skipped ?? []).map((s) => String(s).replace(/^[^:]*:\s*/, ''))[0];
-    this.#answer('check', key, got.edits > 0 ? { ok: true } : { ok: false, why: why ?? 'it changes nothing in the code' });
+    const c = got.changes?.[0], ok = c ? !!c.ok : !!got.ok;
+    this.#answer('check', key, ok ? { ok: true } : { ok: false, why: c?.why ?? got.why ?? 'it changes nothing in the code' });
   }
 
   /** Which of the site's pages use a token: answered as ('look', key, { pages: [{ path, uses }], more }). */
@@ -175,18 +176,14 @@ class Asks {
     const lent = this.#win.__plumberWrite; if (!lent || !this.#send('look')) return;
     this.#fresh();
     const scope = this.#scope, run = this.#run, win = this.#win;
-    const got = await scope.wait(Promise.resolve(lent({ address: win.location.href, width: win.innerWidth, edit: { changes: [], els: [], drawn: [], look } })).catch((e) => ({ error: String(e?.message ?? e) })));
+    // the command's answer: { name, pages: [{ path, uses }], unread }
+    const got = await scope.wait(Promise.resolve(lent({ address: win.location.href, width: win.innerWidth, look })).catch((e) => ({ error: String(e?.message ?? e) })));
     if (run !== this.#run) return;
     if (!got || got.error) { if (!this.#send('failed')) return; this.#fresh(); this.#answer('look', key, { error: got?.error ?? 'the command did not answer' }); return; }
     if (!this.#send('looked')) return;
     this.#fresh();
-    // the command's lines, one a page: "/team: uses your s4 token in 6 places", "/: does not use it"
-    const pages = [], more = [];
-    for (const line of (got.skipped ?? []).map(String)) {
-      const m = /^(\/\S*):\s*(.*)$/.exec(line);
-      if (m) pages.push({ path: m[1], uses: Number(/in (\d+) places?/.exec(m[2])?.[1] ?? 0) }); else more.push(line.replace(/^more:\s*/, ''));
-    }
-    this.#answer('look', key, { pages, more });
+    const unread = Array.isArray(got.unread) ? got.unread : got.unread ? [`${got.unread} more not read`] : [];
+    this.#answer('look', key, { pages: (got.pages ?? []).map((p) => ({ path: p.path, uses: Number(p.uses) || 0 })), more: unread.map(String) });
   }
 
   close() {

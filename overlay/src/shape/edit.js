@@ -41,10 +41,11 @@
 
 import { Scope } from '../scope.js';
 import { BEAT, SPRING } from '../motion-beats.js';
-import { declaredBy, drawn as drawnRecords } from './code.js';
+import { declaredBy, drawn as drawnRecords, ruleOp, classWins } from './code.js';
 import { snapshot, putBack } from './layouts.js';
 import * as NAMES from './names.js';
 import { tokenOf, tokenUsers, variantOf, asks, levelControl, LEVEL_CSS } from './level.js';
+import { twinsOf } from './alike.js';
 
 /** @machine */
 export const SHAPE_EDIT = {
@@ -240,7 +241,8 @@ function copiesOf(win, el, records = null) {
   const at = el.getAttribute(STAMP), doc = win.document;
   let all;
   if (at) all = [...doc.querySelectorAll(`[${STAMP}="${CSS.escape(at)}"]`)];
-  else all = [...(el.parentElement?.children ?? [el])].filter((c) => c.localName === el.localName && c.className === el.className);
+  // with no stamp: the same part in every copy as they are drawn (alike.js), else its alike siblings
+  else { let twins = null; try { twins = twinsOf(win, el); } catch { twins = null; } all = twins ?? [...(el.parentElement?.children ?? [el])].filter((c) => c.localName === el.localName && c.className === el.className); }
   all = all.filter((e) => e.getClientRects().length && !all.some((o) => o !== e && o.contains(e)));
   if (at && all.length > 1) {
     const rec = records ?? callsOf(win), mine = rec.get(el)?.[0];
@@ -1438,7 +1440,14 @@ class EditMode {
   // value nothing wrote is added.
   #opsFor(el, c, spell, theme) {
     const win = this.#win, s = win.getComputedStyle(el), group = c.group;
-    if (!theme.tailwind) return { why: 'this page is not written with Tailwind, and plumber does not yet write a class of its own for it' };
+    // a page not written with Tailwind: each value is written where its stylesheet writes it (code.js ruleOp: the rule,
+    // its file, how many things it draws), or said why not
+    if (!theme.tailwind) {
+      const list = [];
+      // (the value in px, as a number: the writer spells it)
+      for (const [p, v] of c.to) { if (!/^-?[\d.]+(px)?$/.test(String(v).trim())) return { why: `its ${p} would be ${v}, which plumber does not write into a stylesheet yet` }; const op = ruleOp(win, el, p, px(v)); if (op.why) return { why: op.why }; list.push(op); }
+      return { list };
+    }
     const props = group === 'padding' ? PAD : group === 'gap' ? ['row-gap', 'column-gap'] : [group];
     const changed = props.filter((p) => c.to.has(p)), found = new Map();
     for (const p of props) {
@@ -1470,7 +1479,10 @@ class EditMode {
     to = to.map((x) => prefix + x);
     const from = [...take.keys()];
     if (!from.length) return { list: [{ kind: 'add', to }] };
-    return { list: [{ kind: 'swap', from: from[0], to }, ...from.slice(1).map((f) => ({ kind: 'swap', from: f, to: [] }))] };
+    // whether the new class wins over the old where both are on one element (a component that does not merge classes
+    // keeps its own and adds the one passed in at the place): the writer measures "this one" by it
+    let wins = null; try { wins = to[0] ? classWins(win, from[0], to[0]) : null; } catch { wins = null; }
+    return { list: [{ kind: 'swap', from: from[0], to, wins }, ...from.slice(1).map((f) => ({ kind: 'swap', from: f, to: [] }))] };
   }
 }
 
