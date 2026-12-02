@@ -8981,16 +8981,49 @@ into its own browser. Your app isn't changed.", then the findings.
   current link is gone and its planted drifts are named. The six shape test files pass on vm-agent, 33 of 33.
 - **Media hooks:** the planted messy copy before and after the write; the thresholds table.
 
+### 234. The page supplies its own odds, and the write tried end to end (2026-12-02)
+
+- **The itch:** the owner: "keep going". Entry 233 left the writer's limits (a value handed down from a wrapper,
+  labels from data, functions and spreads), a link to the current section, and the numbers still ours.
+- **How we found it:** entry 233's open gaps; then a full empirical pass on vm-agent over 40 saved pages and the messy
+  dashboard, with a new script that writes the tidy into a running app and takes it back
+  (`bench/judged/write-roundtrip.mjs`).
+- **The system behind it:** when a look is a style, how likely a miss is a slip, and several page-size limits were
+  numbers picked once; and nothing had yet checked the write, the reread and the undo as one run on a real app.
+- **What we tried, what we chose and why:**
+  - A look is a style when more pieces share it than the page's own rate of one-off looks would make; the odds that a
+    miss is a slip start from the share of the page's values that land on values it keeps, for each kind (edges,
+    spaces, sizes, copies, looks, deeds); size limits come from the window and the page's own boxes; twin buttons are
+    the pairs the grouping already joins; a colour is an ink token when the page draws text in it. Taking the words a
+    sentence needs from the page was tried and dropped: word counts have three modes (labels, one-line sentences,
+    paragraphs), and the split landed at 3 words on some pages and 24 on others.
+  - The writer changes a wrapper's class when everything it passes the value to asks the same change, tells labels
+    drawn from data apart by React's record of where each was drawn, follows functions, spreads and renamed exports,
+    and no longer lets an element that draws nothing block a write.
+  - A nav link to the section the page sits in is its current item, kept in the reading.
+  - Reading a dark portfolio after these changes found a quiet 7.7:1 grey folded into 21:1 white and a near-white link
+    folded down to that grey: one WCAG band held both. Two greys more than 0.2 apart in OKLab lightness (about two shades
+    of Tailwind's grey ramp; ours, from that ramp) are now two levels of emphasis.
+  - The final pass found three faults, all fixed: two token sheets named a token no line declared (a fold's target was
+    counted one way in the rules and another in the sheet); on mnsh.me two light inks at 40% and 45% on a dark page were
+    merged with an opaque #e8e8e8 (alike over white only); and the round trip's own undo resolved a relative root twice.
+- **The fix and the proof:** on 40 saved pages and the messy dashboard: faint text 133 of 133 and fine text 210 of 210
+  agree with the pixels, every live mode puts the page back on 160 of 160, the tidier sheet touches only what it
+  outlines on 40 of 40; after the fixes, the three pages with faults read clean (colours 85 of 85, no broken sheet or
+  token file). The round trip on the messy dashboard: 12 edits written, looks 54 → 51, the undo puts the page back to
+  54 and the files byte for byte. crafting-ui's kept choices hold. The six shape test files pass on vm-agent; one test
+  had held which finding came first, which the page's own odds now decide, and walks to its finding instead.
+- **Media hooks:** the round trip's line for the messy dashboard; the dark portfolio's grey kept apart from its white.
+
 ## Open gaps
 
-- From the vision run, after [entry 233](#233-entry-232s-weak-spots-picked-up-2026-12-01): a link to the current
-  section (/docs/ on /docs/guide) is not the current item, since marking it as one would drop it from the reading; a
-  value handed down from a wrapper is added to the piece, not changed on the wrapper; labels that come from data
-  cannot be told apart at call sites; function results and spreads are not followed. Of the 27 numbers marked ours,
-  the sourced ones are applied; still ours: when a look counts as a style (the chance test the type scale uses would
-  replace it), the even prior odds for a slip (the page's own base rate would), words a sentence needs, and a few
-  page-size limits (docs/research/thresholds.md). The suite's failures outside the shape engine wait for the session
-  changing those files.
+- From the vision run, after [entry 234](#234-the-page-supplies-its-own-odds-and-the-write-tried-end-to-end-2026-12-02):
+  still ours: the 8 words a sentence needs, the 0.2 of lightness between two emphases (from Tailwind's ramp), and
+  the 1.2 a level fold may move a size. The writer's new cases are proved on fixtures only; places inside a `.map` or
+  wrapped by another component stay uncertain; crafting-ui's volume tabs cannot be written (their class is an empty
+  string from a function, and the link's class draws the other tabs too). The messy dashboard's badges are not
+  written: their size sits in a base every badge shares. The suite's failures outside the shape engine wait for the
+  session changing those files, as do two new state findings in its files (fixpanel.js, history.js).
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -12400,6 +12433,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- The shape engine takes its last guesses from the page itself (when a look is a style, how likely a miss is a slip,
+  size limits), keeps a muted grey apart from the primary ink on dark pages, writes a class through a wrapper, a
+  function or a spread, and treats a link to the current section as current; the whole write, reread and undo is
+  checked on a running app. [Entry 234](#234-the-page-supplies-its-own-odds-and-the-write-tried-end-to-end-2026-12-02)
 - Plumber's docs explain sm and the states row: what sm reads from your code, what each chip in the row means and
   where it comes from, and how to keep and check tables. [Entry 234](#234-sm-gets-its-own-page-in-the-docs-and-its-own-readme-2026-12-02)
 - A page check offers only fixes plumber can write, and writes a class where it really is (a variable, a `cn(...)`
