@@ -74,7 +74,7 @@ npx plumber check --page # the running page's craft problems, headless (needs Pl
 npx plumber install --ci # add the GitHub Action
 ```
 
-Works with Vite and Next.js, Tailwind 4, plain CSS, CSS modules and Sass, React 18 and 19. Node 22.18 or newer.
+Works with Vite and Next.js, Tailwind 4, plain CSS, CSS modules, Sass and styled components, React 18 and 19. Node 22.18 or newer. On a big app, see [what it needs](https://react-plumber.com/docs/adopting#on-a-big-app).
 
 ## Learn more
 

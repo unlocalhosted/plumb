@@ -131,6 +131,9 @@ async function overlayWiring(root: string, write = false, offer = false): Promis
     '// Inside <body>:',
     '<PlumbOverlay />',
     '',
+    // an old Turbopack cache missed plumber's loader in two of three cal.com installs (433 errors); a cleared one never did
+    'Then restart the dev server with its build cache cleared (rm -rf .next): an old cache can miss plumber\'s loader.',
+    '',
     ...(offer ? ['Or let plumber make these edits: plumber install --overlay --write', ''] : []),
   ].join('\n');
   if (dependencies.vite) return [

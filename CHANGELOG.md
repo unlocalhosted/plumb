@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Fixes for apps styled with styled components.** In an app styled with styled-components, Emotion or Linaria,
+  any class fix Plumber suggests is written as the CSS it stands for, into the styled block that draws the element:
+  in the same file, the file it is imported from, or at the root of the component you used. States and screen sizes
+  (`hover:`, `md:`) become nested rules. A length or a colour you have a token for is written as that token, the
+  way your files already reach it (`${theme.spacing[1]}`), and a colour is only ever matched to a token made for the
+  same job. On Twenty's people page, all 13 offered fixes were written.
+- **A faster page check on a big app.** Dark mode and larger text are read on the open page instead of opening it
+  again, and the files behind a burst of questions are checked once. On Twenty: 52 s for a warm check instead of
+  61-64 s, and 63 s for the first check after the dev server starts instead of 117 s.
+- **Next.js setup says to clear the build cache.** After installing into a Next app, restart the dev server with
+  `.next` cleared: an old Turbopack cache could miss Plumber's loader.
 - **Blueprint shows the page's problems after an edit and its undo.** With Blueprint open, editing a file and putting
   it back left the page with no problems shown, where it had 150.
 - **A page's first reads are never judged on nothing.** On a page that asked about its elements before telling

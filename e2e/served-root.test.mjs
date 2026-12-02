@@ -20,7 +20,8 @@ export default function App() {
 const at = { line: 4, column: 10 };
 async function project(t, app) {
   const root = await mkdtemp(join(repo, 'fixtures/.served-root-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  // a Next dev server may still be writing its cache when this runs: retried, not failed (ENOTEMPTY, 2026-12-02)
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   const config = await readFile(join(root, 'plumber.config.ts'), 'utf8');
   await writeFile(join(root, 'plumber.config.ts'), config.replace('export default {', "export default { source: ['src/**/*.{jsx,js,ts,tsx,css}', 'apps/**/*.{jsx,js,ts,tsx,css}', '!apps/**/src/Untracked.jsx'],"));

@@ -72,6 +72,37 @@ npx plumber ledger --ratchet   # lower each debt count to what's left
 npx plumber ledger --prune     # drop entries for drift and tokens that are gone
 ```
 
+## On a big app
+
+Plumber reads only what the open page needs, then the rest as you go, so a big app doesn't wait for a whole read before the overlay works. We measure it on two open-source apps: Twenty (a Vite app of about 7,800 source files) and cal.com (a Next.js 16 monorepo on React 18).
+
+| | Twenty | cal.com |
+|---|---|---|
+| A card filled in after Alt | under 1 s | 0.3-1.7 s |
+| A fix taken with `plumber fix` | 0.6-2.7 s | 0.6-2.7 s |
+| A page check, warm | 52 s | 13-15 s |
+| The first page check after the dev server starts | 63 s | about 50 s |
+| What plumber adds to the dev server's memory | not measured | about 1 GB at rest, 2 GB at its peak |
+
+Measured on an 8-core machine with 16 GB, December 2026. A dev server with plumber in it on a big app wants about 2 GB more than without.
+
+`plumber fix` and the page check use the plumber already running in your dev server when there is one, so they don't read the app again.
+
+### Next.js
+
+If your `next.config` exports a function of the phase, wrap what it returns:
+
+```js
+import { withPlumb } from '@unlocalhosted/react-plumber/next/config';
+export default (phase) => withPlumb(yourConfig(phase));
+```
+
+After installing, restart the dev server with its build cache cleared (`rm -rf .next`). An old Turbopack cache can miss plumber's loader, and every page then fails to compile.
+
+### Styled components
+
+In an app styled with styled-components, Emotion or Linaria, a fix is written as CSS into the styled block that draws the element, even when that block is in another file or behind a component. States and screen sizes become nested rules, and lengths and colours are written as your theme's own tokens where you have one for that job. A block in a package outside your app is left alone, as a class there is.
+
 ## Limits on the ledger
 
 - **Debt can’t grow by accident.** `plumber ledger --record` refuses to record more debt than you had, unless you pass `--force` after a review:

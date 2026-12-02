@@ -303,7 +303,9 @@ export async function writeOverlay(project: string, host: 'vite' | 'next' | unde
   const changed = edits.filter(edit => edit.before !== edit.after);
   // each write re-checks that the file still holds what it was planned from, and lands whole or not at all
   for (const edit of changed) await writeSource(root, edit.file, { expectHash: edit.hash, next: edit.after });
-  return changed.length ? changed.map(edit => diff(edit, root) + `Wrote ${relative(root, edit.file)}.\n`).join('\n') : 'Overlay already set up; no files changed.\n';
+  // an old Turbopack cache missed plumber's loader in two of three cal.com installs (433 errors); a cleared one never did
+  const restart = host === 'next' && changed.length ? 'Restart the dev server with its build cache cleared (rm -rf .next): an old cache can miss plumber\'s loader.\n' : '';
+  return changed.length ? changed.map(edit => diff(edit, root) + `Wrote ${relative(root, edit.file)}.\n`).join('\n') + restart : 'Overlay already set up; no files changed.\n';
 }
 
 // Shared structural config editing; readiness uses the same conservative parser.

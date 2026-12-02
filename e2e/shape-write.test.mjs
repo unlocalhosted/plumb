@@ -43,9 +43,9 @@ test('--write over both pages swaps the one label\'s class, leaves the line both
   assert.deepEqual(out.filter((l) => /^-(?!--)/.test(l)), [`-${diff[0][0]}`]);
   assert.deepEqual(out.filter((l) => /^\+(?!\+\+)/.test(l)), [`+${diff[0][1]}`]);
   assert.doesNotMatch(r.stdout, /^--- a\/src\/Note\.jsx$/m);
-  // the note, drawn on /about too where it is no fold, is said as not written, with a reason after its words
+  // the note, drawn on /about too where it is no fold, is said as not written, with a reason beside its words
   const note = r.stdout.split('\n').find((l) => l.includes('"Saved automatically"'));
-  assert.ok(note && note.split('"Saved automatically"').at(-1).length > 20, r.stdout);
+  assert.ok(note && note.replace('"Saved automatically"', '').replace(/<\w+>/g, '').trim().length > 20, r.stdout);
   // taken back: every file as it was, byte for byte
   const id = undoId(r.stdout);
   assert.ok(id, r.stdout);
