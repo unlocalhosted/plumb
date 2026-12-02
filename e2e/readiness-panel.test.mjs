@@ -81,8 +81,8 @@ test('your setup: the note, a first-time callout that stays out of the way, tick
   await page.waitForFunction(() => document.querySelector('plumb-overlay').shadowRoot.querySelector('.dock .ready'));
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => !!document.querySelector('plumb-overlay').shadowRoot.querySelector('.rd-callout')), false);
-  await page.locator('plumb-overlay').locator('.dock').hover(); await page.waitForTimeout(300); // at rest the dock is its mark alone; its tools come out when it is pointed at
-  await page.locator('plumb-overlay').locator('.dock .ready').click();
+  await page.keyboard.down('Alt'); await page.locator('plumb-overlay').locator('.dock').hover(); await page.waitForTimeout(300); // nothing on the page at rest: a person holds Alt to bring the dock, and points at it for its tools
+  await page.locator('plumb-overlay').locator('.dock .ready').click(); await page.keyboard.up('Alt');
   await page.waitForFunction(() => document.querySelector('plumb-overlay').shadowRoot.querySelector('.rd'));
   s = await state(page);
   assert.equal(s.focusInPanel, true);
@@ -142,8 +142,8 @@ test('your setup: Apply writes the ticked change to the project config, shown fi
   await page.waitForFunction(() => window.__plumb?.overlay);
   await page.evaluate(() => window.__plumb.ready());
   const overlay = page.locator('plumb-overlay');
-  await overlay.locator('.dock').hover(); await page.waitForTimeout(300); // at rest the dock is its mark alone; its tools come out when it is pointed at
-  await overlay.locator('.dock .ready').click();
+  await page.keyboard.down('Alt'); await overlay.locator('.dock').hover(); await page.waitForTimeout(300); // nothing on the page at rest: a person holds Alt to bring the dock, and points at it for its tools
+  await overlay.locator('.dock .ready').click(); await page.keyboard.up('Alt');
   await overlay.locator('.rd').waitFor();
 
   const row = overlay.locator('.rd .req[data-id="write.hmr"]');
