@@ -170,7 +170,7 @@ const MAX_TALL = 12000;
 
 /** One route read in a context of its own: the reading the writer needs, the page's survey, its links, every
  *  element's style, and (when asked) a picture of the whole page. Throws when the route does not answer. */
-async function readRoute(browser: Browser, address: string, ask: { width: number; wait: number; timeout: number; picture: boolean; fold: boolean }): Promise<RouteRead> {
+async function readRoute(browser: Browser, address: string, ask: { width: number; wait: number; timeout: number; picture: boolean; fold: boolean }, tries = 0): Promise<RouteRead> {
   const run = await import(runUrl) as { still: (page: unknown, hold: number) => Promise<void>; formatSystem: (reading: unknown) => string };
   const context = await browser.newContext({ viewport: { width: ask.width, height: 900 }, deviceScaleFactor: 1, bypassCSP: true });
   try {
@@ -179,14 +179,21 @@ async function readRoute(browser: Browser, address: string, ask: { width: number
       const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
       try { void route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: readFileSync(join(shapeDir, name)) }); } catch { void route.fulfill({ status: 404, body: '' }); }
     });
+    // a page that loads itself again while it is read (a dev server preparing what it needs on the first visit, then
+    // reloading: Vite's "optimized dependencies changed") is read once it has come back, as shapeRun does (run.js);
+    // a home page read in that reload counted no looks, and the site's total rose by the whole page, 2026-12-03
+    let loads = 0; page.on('framenavigated', f => { if (f === page.mainFrame()) loads++; });
     const response = await page.goto(address, { waitUntil: 'load', timeout: ask.timeout });
+    const came = loads;
     const status = response?.status() ?? 0;
     if (status >= 400) throw new Error(`answers ${status}`);
     await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await run.still(page, ask.wait);
     const moving = () => page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity)).length).catch(() => 0);
     for (let k = 0; k < 40 && await moving(); k++) await page.waitForTimeout(500);
-    await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
+    for (let k = 0, seen = came; k < 3 && loads > seen; k++) { seen = loads; await page.waitForLoadState('load', { timeout: ask.timeout }).catch(() => {}); await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {}); await run.still(page, ask.wait); }
+    const before = loads;
+    await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {}); await page.waitForTimeout(200);
     // as readShapeWrite reads a page (src/shape-write.ts), and every stamped element's style beside it
     const got = await page.evaluate(`(async (site, keys, fold) => {
       const { survey } = await import('/__shape__/survey.js'), { foldSources, drawn } = await import('/__shape__/code.js');
@@ -224,7 +231,9 @@ async function readRoute(browser: Browser, address: string, ask: { width: number
       // a page that says it is not there (an app that draws its own "not found" with a 200)
       const missing = /(^|\\W)(404|not found|page not found|no such page)(\\W|$)/i.test(document.title + ' | ' + ((document.querySelector('h1') || {}).textContent || ''));
       return { reading, folds, defined, lines, drawn: drawn(window), looks, links, missing, colours, final: location.href, tall: Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0) };
-    })(${JSON.stringify(new URL(address).host)}, ${JSON.stringify(KEYS)}, ${ask.fold})`) as { reading: Survey & Record<string, unknown>; folds: FoldCode[]; defined: string[]; lines: Record<string, number>; drawn: Drawn[]; looks: Look[]; links: string[]; missing: boolean; colours: Record<string, [number, number, number, number]>; final: string; tall: number };
+    })(${JSON.stringify(new URL(address).host)}, ${JSON.stringify(KEYS)}, ${ask.fold})`).catch((err: unknown) => { if (loads === before) throw err; return null; }) as null | { reading: Survey & Record<string, unknown>; folds: FoldCode[]; defined: string[]; lines: Record<string, number>; drawn: Drawn[]; looks: Look[]; links: string[]; missing: boolean; colours: Record<string, [number, number, number, number]>; final: string; tall: number };
+    // (one that reloaded while it was read is read again from the start, twice at most)
+    if (loads > before || !got) { await context.close(); if (tries < 2) return readRoute(browser, address, ask, tries + 1); throw new Error('kept loading itself again while it was read'); }
     if (got.missing) throw new Error('shows a page that says it is not there');
     const final = new URL(got.final); final.hash = ''; final.search = '';
     let system: string | undefined;

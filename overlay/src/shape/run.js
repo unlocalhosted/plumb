@@ -184,7 +184,7 @@ export function seenAt(d) {
 }
 
 export async function shapeRun(browser, { address, width = 1440, narrow: narrowWidth = null, text: textSize = null, press = null, wait = 1500, picture = null, timeout = 60000, pieces = false }) {
-  const readAt = async (width, keep = false, fontSize = null, whole = false) => {
+  const readAt = async (width, keep = false, fontSize = null, whole = false, tries = 0) => {
     // how long each part of a reading takes, kept with it (`times`, in ms), so a slow page says why it is slow
     const times = {}, t0 = Date.now(); let tl = t0; const lap = (name) => { const now = Date.now(); times[name] = now - tl; tl = now; };
     // The reader is a script the page loads from plumber; a page whose content security policy allows only its own
@@ -204,7 +204,12 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
     const failed = new Set(), host = (u) => { try { return new URL(u).host; } catch { return u; } };
     page.on('requestfailed', (r) => { if (!/ERR_ABORTED/.test(r.failure()?.errorText ?? '')) failed.add(host(r.url())); });
     page.on('websocket', (ws) => ws.on('socketerror', () => failed.add(host(ws.url()))));
+    // A page that loads itself again while it is read (a dev server that prepares what it needs on the first visit and
+    // then reloads, Vite's "optimized dependencies changed") is read once it has come back: a home page read in the
+    // middle of that reload counted no looks at all, on a cold dev server, 2026-12-03
+    let loads = 0; page.on('framenavigated', (f) => { if (f === page.mainFrame()) loads++; });
     await page.goto(address, { waitUntil: 'load', timeout }); lap('load');
+    const came = loads;
     // A page that draws itself after it loads is read once it has gone quiet: no more requests for half a second
     // (a loading state can sit still for longer than that), then the same number of elements for `wait` ms
     // (`still`). Twenty seconds at most for each.
@@ -253,7 +258,15 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
       } catch { wholeShot = null; }
       lap('whole');
     }
-    const read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host); lap('reading');
+    // (a reload while it settled: let it go quiet again)
+    for (let k = 0, seen = came; k < 3 && loads > seen; k++) { seen = loads; await page.waitForLoadState('load', { timeout }).catch(() => {}); await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {}); await still(page, wait); }
+    const before = loads;
+    let read = null;
+    try { read = await page.evaluate(async (site) => { const { survey } = await import('/__shape__/survey.js'); return survey(window, site); }, new URL(address).host); } catch (e) { if (loads === before) throw e; }
+    lap('reading');
+    // (and one that reloaded while it was being read is read again from the start, twice at most)
+    if (loads > before && tries < 2) { await page.close(); return readAt(width, keep, fontSize, whole, tries + 1); }
+    if (!read) throw new Error('the page kept loading itself again while it was read');
     // the units that are turned or slanted, or sit inside a picture of an interface (read.js marks both): the readings
     // made here from the seen picture leave them out, as the page's own judges do (kinds.js)
     if (read.shape) read.shape.turned = await page.evaluate(async () => { const { read } = await import('/__shape__/read.js'); return read(window).units.flatMap((u, i) => (u.turned ? [i] : [])); }).catch(() => []);
