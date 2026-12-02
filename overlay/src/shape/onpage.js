@@ -256,7 +256,7 @@ class ShapeView {
   }
   // called right after every send that moved the state: the state that was left takes what it started with it
   #fresh() { this.#scope.end(); this.#scope = new Scope(); }
-  #win; #tokens; #host = null; #layer = null; #misses = []; #at = 0; #lines = 0; #undo = null; #solid = [];
+  #win; #tokens; #host = null; #layer = null; #misses = []; #at = 0; #lines = 0; #undo = null; #solid = []; #words = [];
   #seenTo = 0;  // how far down the page has been on screen: ground seen for the first time may have just been drawn
   #roles = new Map(); // each piece of text's element → { role, size }, and each role → its elements
   #byRole = new Map(); #pointed = null;
@@ -327,6 +327,9 @@ class ShapeView {
     this.#layer = root.querySelector('.layer'); this.#hud = root.querySelector('.hud');
     if (!this.#host) this.#layer.setAttribute('data-opening', '');
     this.#solid = reading.solid ?? [];
+    // every line of words where the page draws it now, a box a line (the reading's boxes are its units, and a line
+    // drawn between two of them can still pass between two words of one sentence)
+    this.#words = wordLines(win, host);
     // A line a person sees runs between neighbours. The reading's lines are every place three or more things share,
     // anywhere on the page, and some join a word in the header to an icon far below it. So each line is cut into
     // runs of things with nothing standing between one and the next (no words and no picture that is not its
@@ -877,6 +880,12 @@ class ShapeView {
       const [s, e] = y ? [u.x, u.x + u.w] : [u.y, u.y + u.h], [from, to] = y ? [u.y, u.y + u.h] : [u.x, u.x + u.w];
       if (at > s + 1 && at < e - 1 && to > lo && from < hi) cuts.push([from - 2, to + 2]);
     }
+    // and every line of words it would run through, where it is drawn now: never through a sentence, even between two
+    // of its words (the words whose own edge the line is stay beside it: the line is drawn just outside them)
+    for (const q of this.#words) {
+      const [s, e] = y ? [q.x, q.x + q.w] : [q.y, q.y + q.h], [from, to] = y ? [q.y, q.y + q.h] : [q.x, q.x + q.w];
+      if (at > s + 1.5 && at < e - 1.5 && to > lo && from < hi) cuts.push([from - 3, to + 3]);
+    }
     cuts.sort((a, b) => a[0] - b[0]);
     const out = []; let from = lo;
     for (const [s, e] of cuts) { if (s - from >= 4) out.push([from, s]); from = Math.max(from, e); }
@@ -1283,14 +1292,25 @@ class ShapeView {
     const layer = this.#layer, doc = this.#win.document; if (!layer) return;
     for (const e of [...layer.querySelectorAll('.pick, .pick-pill')]) e.remove();
     if (!comp) return;
-    comp.copies.slice(0, 80).forEach((c, k) => { const b = this.#box(c.root), e = doc.createElement('div'); e.className = `pick${k && !quiet ? ' copy' : ''}${quiet ? ' copy' : ''}`; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(e); });
+    // outlined 4px out, or half the space between two copies where they sit closer: copies that touch (a list's rows)
+    // share a seam, not two outlines drawn over each other
+    const boxes = comp.copies.slice(0, 80).map((c) => this.#box(c.root));
+    let room = 8; for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], c = boxes[j], dx = Math.max(a.x, c.x) - Math.min(a.x + a.w, c.x + c.w), dy = Math.max(a.y, c.y) - Math.min(a.y + a.h, c.y + c.h); const apart = Math.max(dx, dy); if (apart < -1) continue; room = Math.min(room, Math.max(0, apart)); }
+    const out = Math.max(0, Math.min(4, Math.floor(room / 2) - 1));
+    boxes.forEach((b, k) => { const e = doc.createElement('div'); e.className = `pick${k && !quiet ? ' copy' : ''}${quiet ? ' copy' : ''}`; e.style.cssText = `left:${px(b.x - out)};top:${px(b.y - out)};width:${px(b.w + 2 * out)};height:${px(b.h + 2 * out)}`; layer.append(e); });
     if (quiet) return;
     const b = this.#box(comp.copies[0]?.root ?? comp.root), pill = doc.createElement('span'), n = comp.copies.length, wide = doc.documentElement.scrollWidth;
     pill.className = 'pl-pill role pick-pill'; pill.dataset.hue = 'sky';
-    let C = null; try { C = NAMES.componentName(NAMES.componentFacts(this.#win, comp.copies[0]?.root ?? comp.root, n, this.#names), this.#names); } catch { C = null; }
-    pill.textContent = `${C?.name ?? (comp.kind === 'media' ? 'A picture and its words' : comp.kind === 'row' ? 'A row' : 'A card')} · ${n > 1 ? `${n} alike` : 'drawn once'}`;
+    pill.textContent = `${this.#compName(comp) ?? (comp.kind === 'media' ? 'A picture and its words' : comp.kind === 'row' ? 'A row' : 'A card')} · ${n > 1 ? `${n} alike` : 'drawn once'}`;
     pill.style.cssText = `left:${px(Math.min(b.x, wide - 220))};top:${px(Math.max(0, b.y - 32))};opacity:1`;
     layer.append(pill);
+  }
+
+  // what a designer calls the component (names.js), the same name its pill, the bar and its layouts' words say
+  #compName(comp) {
+    if (comp.called !== undefined) return comp.called;
+    try { comp.called = NAMES.componentName(NAMES.componentFacts(this.#win, comp.copies[0]?.root ?? comp.root, comp.copies.length, this.#names), this.#names)?.name ?? null; } catch { comp.called = null; }
+    return comp.called;
   }
 
   // The arrangements made and judged (layouts.js), after the bar has had a frame to say so
@@ -1310,6 +1330,7 @@ class ShapeView {
     const reach = comp.copies.flatMap((c) => [c.root, c.root.parentElement, ...c.root.querySelectorAll('*')]).filter(Boolean);
     const kept = LAYOUTS.snapshot(reach);
     let got = null;
+    this.#compName(comp);
     try { got = LAYOUTS.threeLayouts(win, comp, LAYOUTS.systemOf(win, this.#last)); } catch { got = null; }
     LAYOUTS.putBack(kept);
     if (!got) { if (!this.#send('failed')) return; this.#fresh(); this.#lay = null; this.#picking('These layouts could not be made · point at another part'); return; }
@@ -1326,11 +1347,11 @@ class ShapeView {
     one.open.replaceChildren(); one.el.removeAttribute('data-open');
     const note = (text, cls = 'note') => one.open.append(Object.assign(doc.createElement('span'), { className: cls, textContent: text }));
     if (!L.picks.length) {
-      // none kept to the page: what stopped them, the commonest reasons first
-      const why = new Map(); for (const x of L.all) for (const r of x.lost ?? []) why.set(r, (why.get(r) ?? 0) + 1);
+      // none kept to the page: why, as a designer would say it, and what stopped them, the commonest first
+      const none = LAYOUTS.whyNone(this.#win, L.comp, L.all);
       this.#outline(L.comp, true);
-      this.#say(L.all.length ? 'No other layout keeps to this page\'s own habits' : 'This part has no parts to move', 'butter');
-      for (const [r] of [...why].sort((a, b) => b[1] - a[1]).slice(0, 3)) note(`${r[0].toUpperCase()}${r.slice(1)}`);
+      this.#say(none.head, 'butter');
+      for (const r of none.notes) note(r);
       if (one.open.children.length) one.el.setAttribute('data-open', '');
       this.#offer(null); this.#arm(); return;
     }
@@ -1464,6 +1485,9 @@ class ShapeView {
     if (!ed?.count) { this.#say('Nothing changed yet · drag a side or a gap, or ↑ ↓ on words', 'butter'); return; }
     const ask = ed.ask(), checks = ed.checks;
     if (!this.#send('write')) return;
+    // what the preview showed, kept in the tab: a dev server that reloads the page for the write (a token's change)
+    // takes the view with it, and the view that opens again holds the code to it
+    keepHeld(win, checks);
     this.#held = ed.hold();
     this.#fresh(); this.#clearModes();
     this.#layer.setAttribute('data-mode', 'writing');
@@ -1492,28 +1516,39 @@ class ShapeView {
   // After an edit's write has landed: the parts outlined in mint where the code now draws them, and the code held to
   // the preview: each value it draws against the value that was shown
   #editLanded() {
-    const layer = this.#layer, doc = this.#win.document, w = this.#wrote, win = this.#win;
-    layer.setAttribute('data-mode', 'written');
-    let same = 0, all = 0; const off = [];
-    const outlined = new Set();
-    for (const c of w?.checks ?? []) {
-      for (const el of c.els) {
-        if (!el.isConnected) continue;
-        const s = win.getComputedStyle(el);
-        for (const [p, v] of c.to) { all++; const now = s.getPropertyValue(p).trim(); if (Math.abs(parseFloat(now) - parseFloat(v)) < 0.51 || now === v) same++; else if (off.length < 3) off.push(`${p} ${now}, previewed ${v}`); }
-        if (outlined.has(el) || !this.#shown(el)) continue; outlined.add(el);
-        const b = this.#box(el), e = doc.createElement('div'); e.className = 'done'; e.style.cssText = `left:${px(b.x - 3)};top:${px(b.y - 3)};width:${px(b.w + 6)};height:${px(b.h + 6)}`; layer.append(e);
-      }
-    }
+    const w = this.#wrote;
+    takeHeld(this.#win); // landed without a reload: nothing to carry over
+    this.#layer.setAttribute('data-mode', 'written');
+    const held = this.#heldTo(w?.checks ?? []);
     this.#sayWritten(null);
     if (w?.edits) {
       for (const e of [...this.#one.open.querySelectorAll('.note')].filter((x) => /^Waiting for your dev server/.test(x.textContent))) e.remove();
       this.#say(`Written · ${w.edits} ${w.edits === 1 ? 'edit' : 'edits'} in ${w.files} ${w.files === 1 ? 'file' : 'files'}${w.skipped?.length ? ` · ${w.skipped.length} not written` : ''}`, 'mint');
-      // only what was written is held to the preview: a change that was not written draws as before
-      this.#note(!w.skipped?.length && all ? (same === all ? 'Your code now draws what you previewed · U takes it back' : `${all - same} of ${all} values draw differently from the preview: ${off.join('; ')} · U takes it back`) : 'What was written is outlined · U takes it back');
+      this.#note(this.#heldWords(held, w));
       if (w.proof) this.#note(`Your other pages, before and after, in a moment: ${w.proof}`);
     }
     this.#arm();
+  }
+  // The written code held to the preview: each value it draws now against the value that was shown, and every part it
+  // changed outlined in mint where the code now draws it
+  #heldTo(checks) {
+    const layer = this.#layer, doc = this.#win.document, win = this.#win, off = [], outlined = new Set();
+    let same = 0, all = 0;
+    for (const c of checks) {
+      for (const el of c.els) {
+        if (!el?.isConnected) continue;
+        const s = win.getComputedStyle(el);
+        for (const [p, v] of c.to) { all++; const now = s.getPropertyValue(p).trim(); if (Math.abs(parseFloat(now) - parseFloat(v)) < 0.51 || now === v) same++; else if (off.length < 3) off.push(`its ${p} is ${now}, the preview showed ${v}`); }
+        if (outlined.has(el) || !this.#shown(el)) continue; outlined.add(el);
+        const b = this.#box(el), e = doc.createElement('div'); e.className = 'done'; e.style.cssText = `left:${px(b.x - 3)};top:${px(b.y - 3)};width:${px(b.w + 6)};height:${px(b.h + 6)}`; layer.append(e);
+      }
+    }
+    return { same, all, off };
+  }
+  // what the bar says of it: only what was written is held to the preview (a change not written draws as before)
+  #heldWords({ same, all, off }, w) {
+    if (w?.skipped?.length || !all) return 'What was written is outlined · U takes it back';
+    return same === all ? 'Your code now draws what you previewed · U takes it back' : `${all - same} of ${all} values draw differently from the preview: ${off.join('; ')} · U takes it back`;
   }
 
   /** After the dev server reloaded the page for a write (a change it could not hot-update): the view opened again on the
@@ -1529,10 +1564,18 @@ class ShapeView {
     this.#sayWritten(null);
     for (const e of [...this.#one.open.querySelectorAll('.note')].filter((x) => /^Waiting for your dev server/.test(x.textContent))) e.remove();
     this.#say(`Written · ${wrote.edits} ${wrote.edits === 1 ? 'edit' : 'edits'} in ${wrote.files} ${wrote.files === 1 ? 'file' : 'files'}${wrote.skipped?.length ? ` · ${wrote.skipped.length} not written` : ''}`, 'mint');
-    this.#note('Your dev server reloaded the page with it · U takes it back');
+    // the page the dev server loaded, held to what the preview showed before the reload: the values kept in the tab,
+    // on the elements that draw them now (the same line of code, the same copy of it)
+    const held = takeHeld(this.#win);
+    if (held) { const got = this.#heldTo(held); this.#heldLast = { ...got, found: held.map((c) => c.els.length), skipped: wrote.skipped?.length ?? 0 }; this.#note(`Your dev server reloaded the page · ${this.#heldWords(got, wrote)}`); }
+    else this.#note('Your dev server reloaded the page with it · U takes it back');
     if (proof) this.#note(`Your other pages, before and after, in a moment: ${proof}`);
     this.#arm();
   }
+
+  #heldLast = null;
+  /** The written code held to the preview after a dev server's reload, as plain data: { same, all, off, found }. */
+  get held() { return this.#heldLast; }
 
   /** Where the edit stands, as plain data, for a caller driving the view. */
   get editing() { return this.#ed?.state ?? { phase: this.#phase }; }
@@ -1551,6 +1594,48 @@ class ShapeView {
     }
     if (relight && this.#layer) { this.#light(); this.#layer.setAttribute('data-point', ''); }
   }
+}
+
+// Every line of words on the page, where it is drawn now, in page coordinates: one box a line of each text node (the
+// overlay's own left out)
+function wordLines(win, skip = null) {
+  const doc = win.document, out = [], r = doc.createRange(), walk = doc.createTreeWalker(doc.body, 4), sx = win.scrollX, sy = win.scrollY;
+  for (let n = walk.nextNode(), k = 0; n && k < 20000; n = walk.nextNode(), k++) {
+    if (!n.nodeValue.trim()) continue;
+    const e = n.parentElement; if (!e || (skip && (e === skip || skip.contains(e)))) continue;
+    r.selectNodeContents(n);
+    for (const q of r.getClientRects()) if (q.width > 0.5 && q.height > 0.5) out.push({ x: q.left + sx, y: q.top + sy, w: q.width, h: q.height });
+    if (out.length > 8000) break;
+  }
+  return out;
+}
+
+// ── what a write was held to, across a dev server's reload ───────────────────
+// The values the preview showed, kept in the tab (sessionStorage) while the write goes out: each element by the line of
+// code that draws it and which of that line's copies it is (or, with no stamp, its place under the body), so the page
+// the dev server loads again can be held to them. Taken once; a minute old, it is no one's. (A stamp ends in the hash
+// of its file, which the write itself changes: the line is matched by its file, line and column.)
+const HELD = 'plumber-shape-held';
+const placeOf = (win, el) => {
+  if (el === win.document.documentElement) return { root: true };
+  const at = el.getAttribute?.('data-plumb-source');
+  if (at) { const line = at.replace(/#.*$/, ''); return { at: line, k: [...win.document.querySelectorAll(`[data-plumb-source^="${win.CSS.escape(line)}#"], [data-plumb-source="${win.CSS.escape(line)}"]`)].filter((e) => e.getClientRects().length).indexOf(el) }; }
+  const path = []; for (let e = el; e && e !== win.document.body; e = e.parentElement) path.unshift([...(e.parentElement?.children ?? [])].indexOf(e));
+  return { path };
+};
+const elAt = (win, p) => {
+  if (p.root) return win.document.documentElement;
+  if (p.at) return [...win.document.querySelectorAll(`[data-plumb-source^="${win.CSS.escape(p.at)}#"], [data-plumb-source="${win.CSS.escape(p.at)}"]`)].filter((e) => e.getClientRects().length)[p.k] ?? null;
+  let e = win.document.body; for (const k of p.path ?? []) { e = e?.children[k]; if (!e) return null; } return e;
+};
+function keepHeld(win, checks) {
+  try { win.sessionStorage.setItem(HELD, JSON.stringify({ t: Date.now(), path: win.location.pathname, checks: checks.map((c) => ({ els: c.els.map((el) => placeOf(win, el)), to: c.to })) })); } catch { /* a page that keeps no storage: the reload says only that it was written */ }
+}
+function takeHeld(win) {
+  let got = null;
+  try { got = JSON.parse(win.sessionStorage.getItem(HELD) ?? 'null'); win.sessionStorage.removeItem(HELD); } catch { return null; }
+  if (!got || Date.now() - got.t > 60000 || got.path !== win.location.pathname) return null;
+  return got.checks.map((c) => ({ els: c.els.map((p) => elAt(win, p)).filter(Boolean), to: c.to }));
 }
 
 /** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
