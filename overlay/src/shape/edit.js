@@ -789,8 +789,10 @@ class EditMode {
     return d.props[0] === 'width' ? 'Width' : 'Height';
   }
   #changeWords(d, v) {
-    const S = this.#sel, n = d.els.length, name = d.kind === 'gap' && d.els[0] !== S.el ? nameOf(this.#win, d.els[0], this.#roleOf) : S.name;
-    const from = r1(px(this.#orig(d.els[0], d.props[0]) ?? d.now));
+    const S = this.#sel, from = r1(px(this.#orig(d.els[0], d.props[0]) ?? d.now)), k = S.copies.length;
+    // the space after a part, held by a margin: said by the part it follows, not the one that carries the margin
+    if (d.kind === 'gap' && d.prop?.startsWith('margin')) return `space under ${k > 1 ? `${k} ${plural(S.name, k)}` : `"${cut(words(S.el), 20) || S.name.toLowerCase()}"`} ${from} → ${r1(v)}`;
+    const n = d.els.length, name = d.kind === 'gap' && d.els[0] !== S.el ? nameOf(this.#win, d.els[0], this.#roleOf) : S.name;
     return `${this.#propWords(d).toLowerCase().replace(',', '')} ${from} → ${r1(v)} · ${n > 1 ? `${n} ` : 'the '}${plural(name, n)}`;
   }
 

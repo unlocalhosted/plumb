@@ -193,6 +193,8 @@ const CSS = `
   .bar .open { display: none; flex-wrap: wrap; gap: 6px; padding: 14px 18px 0; max-width: 640px; }
   .bar[data-open] { border-radius: 20px; } .bar[data-open] .open { display: flex; }
   .bar .open .pl-pill { position: static; opacity: 1; transition: background-color ${BEAT.out}ms, color ${BEAT.out}ms; }
+  /* an edit's changes, one pill each: cut at the bar's edge rather than running past it */
+  .bar .open .pl-pill.change { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
   .bar .open .title { flex-basis: 100%; font: 600 14px/1.35 var(--pl-sans); color: var(--pl-ink); text-wrap: pretty; }
   .bar .open .note { flex-basis: 100%; font: 12.5px/1.4 var(--pl-sans); color: var(--pl-ink-2); }
   .bar .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--pl-ink) 22%, transparent); }
@@ -1392,7 +1394,7 @@ class ShapeView {
       root: layer.getRootNode(), layer, reading: this.#last, calm: this.#calm(),
       say: (words, hue) => this.#say(words, hue),
       // the changes in hand, one quiet pill each, in the bar's grown part
-      list: (lines) => { one.open.replaceChildren(...lines.slice(0, 6).map((t) => Object.assign(doc.createElement('span'), { className: 'pl-pill', textContent: t }))); for (const c of one.open.children) c.dataset.hue = 'sky'; if (lines.length > 6) one.open.append(Object.assign(doc.createElement('span'), { className: 'note', textContent: `and ${lines.length - 6} more` })); if (lines.length) one.el.setAttribute('data-open', ''); else one.el.removeAttribute('data-open'); },
+      list: (lines) => { one.open.replaceChildren(...lines.slice(0, 6).map((t) => Object.assign(doc.createElement('span'), { className: 'pl-pill change', textContent: t, title: t }))); for (const c of one.open.children) c.dataset.hue = 'sky'; if (lines.length > 6) one.open.append(Object.assign(doc.createElement('span'), { className: 'note', textContent: `and ${lines.length - 6} more` })); if (lines.length) one.el.setAttribute('data-open', ''); else one.el.removeAttribute('data-open'); },
       offer: (kind) => this.#offer(kind && this.#win.__plumberWrite ? kind : null),
     });
     // leaving edit, by any key, puts the page back to the letter (unless the write holds the preview)
