@@ -187,6 +187,7 @@ export function nameOf(f = {}, ctx = {}) {
     if (Math.min(w, h) <= 4 || side / Math.max(1, Math.min(w, h)) > 20) return said('Divider', 0.75, 'a thin line drawn across, to part what is on either side');
     if (f.wide >= 0.9 && h >= (f.vh ?? 900) * 0.9) return said('Background', 0.7, 'a picture behind the whole screen');
     if (f.round && Math.abs(Math.log((w || 1) / (h || 1))) < 0.05 && side >= 20 && side <= 96) return said('Avatar', 0.85, `a round picture ${Math.round(side)}px across, the way people are shown`);
+    if (f.byField) return said('Icon', 0.8, 'a small picture drawn inside a field, saying what it is for');
     if ((f.inHeader && f.firstInHeader) || (f.home && (f.top ?? 999) < 120)) return said('Logo', 0.75, f.home ? 'a picture at the top that takes you home' : 'the first picture in the page\'s header');
     if ((f.tag === 'svg' || f.tag === 'canvas') && w >= 120 && (f.shapes ?? 0) >= 8) return said('Chart', 0.7, `a drawing ${Math.round(w)}px wide made of ${f.shapes} shapes`);
     if (f.tag === 'img' && side >= 24 && side <= 120 && (f.alike ?? 0) >= 4) return said('Logo', 0.65, `one of ${f.alike} small pictures in a row: a wall of logos`);
@@ -306,6 +307,8 @@ export function componentName(c = {}, ctx = {}) {
   if (c.aria === 'alert' || c.aria === 'status') return out('Alert', 0.8, 'the markup calls it an alert');
   if (c.breadcrumb) return out('Breadcrumbs', 0.85, 'a trail of links back to where this page sits');
   if (c.tablist) return out('Tabs', 0.9, 'a row of tabs, one on');
+  if (c.bar) return out('Progress bar', 0.8, 'a track and a fill along it: how much of something is done or used');
+  if (c.field) return out(c.field === 'Search field' ? 'Search box' : 'Field', 0.8, c.field === 'Search field' ? 'a field to search in, with what is drawn beside it' : 'a field with what is drawn beside it');
   if (c.tag === 'table') return out('Table', 0.9, 'rows and columns');
   if (c.tag === 'tr' || c.inTable) return out('Table row', 0.85, `one of ${n} rows of a table`);
   if (c.tag === 'form') return out('Form', 0.85, 'fields to fill in and send');
@@ -314,7 +317,7 @@ export function componentName(c = {}, ctx = {}) {
   if (within && c.landmark === 'footer' && has(/link/i)) return out('Footer link', 0.7, `${n} links of the footer`);
   if (c.parts.length && c.parts.every((p) => /^Segment/.test(p.name))) return out('Segmented control', 0.75, 'short choices side by side, one lit at a time');
   if (!within && ((c.landmark === 'aside' && c.side) || (c.landmark === 'nav' && c.side))) return out('Sidebar', 0.8, 'a column at the side, of links to the rest');
-  if (!within && (c.landmark === 'header' || (c.top && c.wide >= 0.9 && has(/Nav link|Logo/)))) return out('Header', 0.8, 'the band across the top, with the name and the way round');
+  if (!within && ((c.landmark === 'header' && (c.isLandmark || c.wide >= 0.9)) || (c.top && c.wide >= 0.9 && has(/Nav link|Logo/)))) return out('Header', 0.8, 'the band across the top, with the name and the way round');
   if (!within && (c.landmark === 'nav')) return out(c.top ? 'Nav bar' : 'Nav', 0.8, 'the links to the rest of the site');
   if (parts.length >= 3 && parts.every((p) => p.name === 'Page dot')) return out('Page control', 0.7, 'a row of marks, one for each step or slide, that you press to go to one');
   if (parts.length >= 2 && parts.every((p) => /^Chip/.test(p.name))) return out('Chip group', 0.75, 'short choices on pills, side by side');
@@ -326,10 +329,13 @@ export function componentName(c = {}, ctx = {}) {
     if (has(/^Figure$/)) return out(c.boxed ? 'Stat card' : 'Stat', 0.85, `${n} alike, each leading with a figure`);
     if (has(/^Price$/)) return out(c.boxed ? 'Product card' : 'Product', 0.75, 'each has a price');
     if (parts[0]?.name === 'Avatar' || (has(/^Avatar$/) && parts.length <= 6)) return out(c.stacked || !c.boxed ? 'Person row' : 'Profile card', 0.7, 'each leads with a person\'s picture');
+    // rows one under another, each the width of their list, are rows with a picture in them, not cards (the owner's
+    // live view: crafting-ui's register, 80 rows in one column, each with a small drawing, was named cards)
+    if (c.stacked && !c.boxed && n >= 3) return out('List row', 0.75, `${n} rows, one under another, each the width of the list`);
     if (has(/^(Cover image|Thumbnail|Image|Illustration)$/) && has(/^Title$/)) return has(/^(Date|Meta)$/) ? out('Article card', 0.7, 'a picture, a title and when, again and again') : out('Card', 0.75, `${n} alike, each a picture and a title`);
     if (parts.every((p) => /Chip|Badge|Tab/.test(p.name))) return out(parts[0]?.name.replace(/, .*/, '') ?? 'Chip', 0.6, 'a row of alike pills');
     if (parts.every((p) => /Nav link/.test(p.name))) return out('Nav link', 0.7, 'links of a menu');
-    if (c.stacked && !c.boxed) return out('List row', 0.75, `${n} rows, one under another, each the width of the list`);
+    if (c.stacked && (!c.boxed || n >= 4)) return out('List row', 0.75, `${n} rows, one under another, each the width of the list`);
     if (c.boxed) return out('Card', 0.75, `${n} boxes built the same way`);
     if (c.stacked) return out('List row', 0.7, `${n} rows, one under another`);
     return out('Item', 0.5, `${n} built the same way`);
@@ -516,6 +522,8 @@ export function factsOf(win, el, ctx = {}) {
     Object.assign(f, { top: q.top + win.scrollY, tag: p.localName, w: q.width, h: q.height, wide: q.width / vw, round: roundOf(p) || (!!wrap && Math.abs(wrap.getBoundingClientRect().width - q.width) < 2 && roundOf(wrap)), shapes: p.localName === 'svg' ? p.querySelectorAll('path,rect,circle,line,polyline,polygon').length : p.localName === 'canvas' ? 8 : 0 });
     const hd = p.closest('header,[role="banner"]');
     if (hd) { f.inHeader = true; f.firstInHeader = hd.querySelector(MEDIA) === p; }
+    // drawn in the same box as a field (a search box's magnifier): the field's icon, never the site's logo
+    f.byField = !!p.parentElement?.querySelector(`:scope > ${FIELD.split(',').join(', :scope > ')}`);
   }
   if (kind === 'text') {
     const te = pressEl && !ownText(el) ? (([...pressEl.querySelectorAll('*')].find((e) => ownText(e))) ?? pressEl) : el, ts = win.getComputedStyle(te);
@@ -621,16 +629,23 @@ export function componentFacts(win, root, copies = 1, ctx = {}) {
   const r = root.getBoundingClientRect(), s = win.getComputedStyle(root), vw = win.innerWidth, vh = win.innerHeight;
   const leaves = leavesOf(win, root);
   // its loudest words, and its figure
-  const boxedOf = (e) => { const st = win.getComputedStyle(e), c = rgba(st.backgroundColor), behind = groundOf(win, e.parentElement); return (!!c && c[3] >= 0.08 && ratio(c, behind) > 1.04) || (parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none') || st.boxShadow !== 'none'; };
+  // drawn as a box: a fill, a shadow, or a border on all four sides. A rule on one side (a row's top or bottom line)
+  // parts rows; it draws no box (the owner's live view: crafting-ui's 80 register rows, each with a top rule, were
+  // named cards)
+  const ruled = (st) => ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(st[`border${k}Width`]) > 0 && st[`border${k}Style`] !== 'none');
+  const boxedOf = (e) => { const st = win.getComputedStyle(e), c = rgba(st.backgroundColor), behind = groundOf(win, e.parentElement); return (!!c && c[3] >= 0.08 && ratio(c, behind) > 1.04) || ruled(st) || st.boxShadow !== 'none'; };
   const textLeaves = leaves.filter((e) => !e.matches(MEDIA) && !e.matches(FIELD) && textOf(e));
   const loud = (e) => { const t = e.matches(PRESS) && !ownText(e) ? [...e.querySelectorAll('*')].find((x) => ownText(x)) ?? e : e, st = win.getComputedStyle(t); return (parseFloat(st.fontSize) || 16) * Math.sqrt((Number(st.fontWeight) || 400) / 400); };
   // the title is the loudest words that can be a title: never a date, a time, a number or an ID, however loud (a date
   // set larger than its title is still the date: hierarchy.js counts it as the wrong way round, not as the title)
   const louds = textLeaves.map(loud), can = textLeaves.map((e) => { const t = textOf(e); return !isDate(t) && !isTime(t) && !isNumber(t) && !/^[A-Z]{2,6}-\d{1,6}$/.test(t.trim()); });
   const most = Math.max(0, ...louds.filter((_, k) => can[k])); let title = textLeaves.length >= 2 && louds.filter((v, k) => can[k] && v >= most - 0.01).length === 1 && most > Math.min(...louds) * 1.05 ? textLeaves[louds.findIndex((v, k) => can[k] && v >= most - 0.01)] : null;
+  // led by a figure (a stat card): the figure is what it says, and the words beside it are its label, not a title
+  { const top = textLeaves[louds.indexOf(Math.max(0, ...louds))]; if (top && isNumber(textOf(top)) && !isDate(textOf(top))) title = null; }
   if (!title && textLeaves.length === 1 && leaves.length >= 2) title = textLeaves[0];
   // a group of rows (a status group of issues) has a title in each row: the loudest words, when few of its words are
-  const tops = textLeaves.filter((e, k) => can[k] && louds[k] >= most - 0.01), titles = new Set(title ? [title] : tops.length >= 2 && tops.length * 2 <= textLeaves.length && most > Math.min(...louds) * 1.05 ? tops : []);
+  const led = (() => { const top = textLeaves[louds.indexOf(Math.max(0, ...louds))]; return !!top && isNumber(textOf(top)) && !isDate(textOf(top)); })();
+  const tops = textLeaves.filter((e, k) => can[k] && louds[k] >= most - 0.01), titles = new Set(title ? [title] : !led && tops.length >= 2 && tops.length * 2 <= textLeaves.length && most > Math.min(...louds) * 1.05 ? tops : []);
   const figure = textLeaves.find((e) => isNumber(textOf(e)) && loud(e) >= (ctx.body ?? 16) * 1.25) ?? null;
   let boxed = boxedOf(root); if (!boxed) { let b = root; for (let k = 0; k < 3; k++) { const c = [...b.children].filter((x) => x.getBoundingClientRect().height > 0); if (c.length !== 1) break; b = c[0]; if (boxedOf(b) && b.getBoundingClientRect().width >= r.width * 0.9) { boxed = true; break; } } }
   const comp = { root, copies, title, titles, figure, boxed };
@@ -643,7 +658,12 @@ export function componentFacts(win, root, copies = 1, ctx = {}) {
   return {
     tag: root.localName, aria: root.getAttribute('role'), landmark: L, isLandmark: land === root, pressed: root.matches(PRESS) || root.matches('li'), titles, copies, boxed, stacked, parts, title, figure,
     breadcrumb: !!root.closest('[aria-label*="breadcrumb" i], .breadcrumb, .breadcrumbs'), tablist: !!root.closest('[role="tablist"]') || !!root.querySelector(':scope > [role="tablist"], :scope [role="tablist"]') && parts.every((p) => /Tab/.test(p.name)),
-    toolbar: root.closest('[role="toolbar"]') != null, inTable: !!root.closest('tr') && root.localName !== 'table',
+    toolbar: root.closest('[role="toolbar"]') != null, inTable: root.localName === 'tr' || root.getAttribute('role') === 'row',
+    // a bar that shows how much: the markup says so, or a thin track with no words holding one fill shorter than it
+    // (the owner's live view: the messy dashboard's load bars were named table rows)
+    bar: [root, root.parentElement].some((b) => !!b && (b.matches('progress, meter, [role="progressbar"], [role="meter"]') || (() => { const q = b.getBoundingClientRect(); if (textOf(b) || q.height <= 0 || q.height > 16 || q.width < 4 * q.height || b.children.length !== 1) return false; const f = b.firstElementChild, fr = f.getBoundingClientRect(), c = rgba(win.getComputedStyle(f).backgroundColor); return !!c && c[3] >= 0.5 && fr.width < q.width - 1 && Math.abs(fr.height - q.height) <= 2; })())),
+    // a field and what is drawn with it (a magnifier, a shortcut), and nothing else
+    field: parts.some((p) => /^(Search field|Input|Select|Text area)$/.test(p.name)) && parts.every((p) => /^(Search field|Input|Select|Text area|Icon|Icon button|Shortcut|Label|Field label)$/.test(p.name)) ? parts.find((p) => /^(Search field|Input|Select|Text area)$/.test(p.name)).name : null,
     firstScreen: r.top + win.scrollY < vh * 0.9, top: r.top + win.scrollY < 120, wide: r.width / vw, side: r.width < vw * 0.3 && (r.left < 40 || r.right > vw - 40) && (r.height > vh * 0.5 || r.height > r.width),
     row: parts.length >= 2 && parts.every((p) => Math.abs(p.el.getBoundingClientRect().top - parts[0].el.getBoundingClientRect().top) < 12),
     centred: s.textAlign === 'center' || (/flex|grid/.test(s.display) && /center/.test(`${s.alignItems} ${s.justifyItems}`)), words: txt.slice(0, 200),
