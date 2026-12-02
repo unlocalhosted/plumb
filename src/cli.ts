@@ -92,6 +92,8 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
                                      The tidier system written into your code, every route read first
        plumber shape --site [--write] [--max <routes>] [--no-open]
                                      The whole site: its routes found, read, tidied in one change, with a before/after page
+       plumber shape --changes [<route>] [--narrow <width>] [--text-size <px>] [--picture <prefix>]
+                                     What each component does when the window narrows, the text grows and its content changes
 
   --json           Print the JSON report
   --verbose        Include internal notes in text output
@@ -134,7 +136,7 @@ async function main(): Promise<void> {
           // craft writes its SARIF to a file; check prints it
           ...(probe.positionals[0] === 'craft' ? { sarif: { type: 'string' } } : {}),
           // shape --site is the whole site, not a value
-          ...(probe.positionals[0] === 'shape' ? { site: { type: 'boolean' }, dry: { type: 'boolean' } } : {}) } as typeof options & { agent: { type: 'boolean' } },
+          ...(probe.positionals[0] === 'shape' ? { site: { type: 'boolean' }, dry: { type: 'boolean' }, changes: { type: 'boolean' } } : {}) } as typeof options & { agent: { type: 'boolean' } },
         allowPositionals: true,
         strict: true,
       });
@@ -457,6 +459,17 @@ async function main(): Promise<void> {
       if (!plan.files.length) return;
       const done = await applyShapeWrite(options.root, plan);
       process.stdout.write(`\nWritten to ${done.files.length} ${done.files.length === 1 ? 'file' : 'files'}.\n  → take it back: plumber fix --undo ${done.id}\n`);
+      return;
+    }
+    if ((args.values as { changes?: boolean }).changes) {
+      // What each component does when things change, read as one test (overlay/src/shape/holds.js): the window at a
+      // phone's width, the reader's larger text, and the content that can change in it (longer, empty, lists at
+      // none, one and many), each break said in a designer's words and, with --picture, drawn.
+      const { shapeHolds, formatHolds } = await import('../overlay/src/shape/holds-run.js');
+      const browser = await launchChromium();
+      let held;
+      try { held = await shapeHolds(browser, { address, width: ask.width, narrow: ask.narrow ?? 390, text: ask.text ?? 24, wait: ask.wait, timeout: ask.timeout, pictures: ask.picture }); } finally { await browser.close(); }
+      process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...held }, null, 2)}\n` : formatHolds(held));
       return;
     }
     if (routes.length > 1) {
