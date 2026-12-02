@@ -171,7 +171,8 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
       ['Alt+B in dev', 'see every drift on the page and fix it there']], report.root));
   } else {
     // debt that is gone is good news, not a new finding: said below, with the command that records it
-    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale' && finding.rule !== 'ledger/created');
+    // a setup gap (no tokens for a family init left alone) is said once, under Fix first, with its command
+    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale' && finding.rule !== 'ledger/created' && !finding.rule.startsWith('config/'));
     const groups = findingLines(newFindings), shownGroups = groups.slice(0, 20);
     const shown = [...new Set(shownGroups.flatMap(group => group.findings.map(finding => ({ ...finding, sites: group.sites.filter(site => finding.sites.includes(site)) }))))];
     const path = (file: string) => relative(report.root, file) || '.';

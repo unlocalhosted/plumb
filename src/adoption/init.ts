@@ -53,6 +53,15 @@ function componentSource(root: string): string | undefined {
   if (existsSync(join(root, 'src/components'))) return 'directory:src/components';
 }
 
+// where the components are, as a folder of the project: an import alias (`@/components`, shadcn's) is said as the folder it
+// stands for when that folder is there (`src/components`)
+const folderOf = (root: string, from: string): string => {
+  const where = from.replace(/^directory:/, '');
+  if (!where.startsWith('@/')) return where;
+  const inSrc = `src/${where.slice(2)}`;
+  return existsSync(join(root, inSrc)) ? inSrc : existsSync(join(root, where.slice(2))) ? where.slice(2) : where;
+};
+
 export interface InitOptions {
   config?: string;
   force?: boolean;
@@ -140,7 +149,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
     let text = '// Inferred by React Plumber. Review token sources and habits with the design owner.\n' +
       (written ? `// Tokens proposed from your code were written to ${written.split(' to ')[1]?.split(' (')[0] ?? 'your theme'}; each has a drafted reason to confirm.\n` : '') +
       // one line: a list of every component found pushed the rules a person chose below the fold (39 lines on crafting-ui)
-      `// Components: ${components.length} found${from && useShadcn ? ` from ${from}` : ''}.\n` +
+      `// Components: ${components.length} found${from && useShadcn ? ` in ${folderOf(root, from)}` : ''}.\n` +
       `export default ${serialized};\n`;
     // each token source says how its tokens were read, so a wrong reading is seen here and fixed by moving the line
     const readings = new Map<string, string[]>();
@@ -186,7 +195,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const left = !skippedFamilies.length ? '' : options.unattended && !options.families?.size
       ? `\nLeft your theme as it is (no terminal to ask): ${skippedFamilies.join(', ')}. To add them: ${skippedIds.map(id => `plumber system --propose --family ${id} --write`).join(' · ')}.`
       : `\nLeft for later: ${skippedFamilies.join(', ')}. plumber system --propose --family <name> shows what would be written.`;
-    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${written ? `${written}\n` : ''}Components: ${components.length} found${from && useShadcn ? ` in ${from.replace(/^directory:/, '')}` : ''}.\nBaseline: ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}.\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
+    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${written ? `${written}\n` : ''}Components: ${components.length} found${from && useShadcn ? ` in ${folderOf(root, from)}` : ''}.\nBaseline: ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}.\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
   } catch (error) { throw withRollback(error, (await undoTheme?.())?.failed ?? []); }
   finally { await rm(scratch, { recursive: true, force: true }); }
 }
