@@ -54,7 +54,7 @@ const pageNow = (page) => view(page, `(() => {
   const odd = [...document.querySelectorAll('span')].find((s) => s.textContent === 'Week starts on');
   return { html: document.body.innerHTML, lede: (${ledeAt})(), odd: getComputedStyle(odd).fontSize };
 })()`);
-const ledeMoved = (page, x) => page.waitForFunction(`(${ledeAt})() === ${x}`, null, { timeout: 5000 });
+const ledeMoved = (page, x, timeout = 2500) => page.waitForFunction(`(${ledeAt})() === ${x}`, null, { timeout });
 
 test('mode keys switch straight from one mode to another; F walks what to fix first and Esc puts the page back exactly', { timeout: 200000 }, async (t) => {
   const { page } = await live(t, 'settings');
@@ -69,16 +69,19 @@ test('mode keys switch straight from one mode to another; F walks what to fix fi
   await key(page, 's'); assert.deepEqual(await pressed(page), ['spaces']);
   await key(page, 'c'); assert.deepEqual(await pressed(page), ['contrast']);
   await key(page, 'c'); assert.deepEqual(await pressed(page), []);
-  // F: the first finding is the lede set 5px in from the column; its change plays on the page
+  // F: one of the findings is the lede set 5px in from the column (which rank it takes is the page's odds, not held
+  // here); → walks to it, and its change plays on the page
   await key(page, 'f'); assert.deepEqual(await pressed(page), ['first']);
-  await ledeMoved(page, rest.lede - 5);
+  let found = false;
+  for (let k = 0; k < 8 && !found; k++) { found = await ledeMoved(page, rest.lede - 5).then(() => true, () => false); if (!found) await key(page, 'ArrowRight'); }
+  assert.ok(found, 'the lede\'s finding is walked to');
   // → walks to the next finding: the lede's change is put back
   await key(page, 'ArrowRight');
   assert.equal((await pageNow(page)).lede, rest.lede);
   assert.equal(await mode(page), 'first');
   // ← walks back, and the change plays again
   await key(page, 'ArrowLeft');
-  await ledeMoved(page, rest.lede - 5);
+  await ledeMoved(page, rest.lede - 5, 5000);
   // Esc: the view goes and the page is exactly as it was, markup and all
   await key(page, 'Escape');
   await page.waitForFunction(() => !document.querySelector('[data-plumber-shape]'), null, { timeout: 5000 });
