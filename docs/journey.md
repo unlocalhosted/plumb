@@ -9087,9 +9087,30 @@ into its own browser. Your app isn't changed.", then the findings.
     the preview set the new one); fixed. The nine shape test files pass on vm-agent, 43 of 43.
 - **Media hooks:** a padding drag landing on "your s6 token" with all four cards following; Shift over a stat card.
 
+### 237. An edit lands where you choose: this one, every copy, or the token (2026-12-02)
+
+- **The itch:** the second of the owner's "magic" moments (2026-11-05): "an edit lands at the right level
+  (instance/variant/component/token) shown live then written to source". After entry 236, M always wrote on the
+  component's own line.
+- **How we found it:** the plan's next vision piece after entry 236.
+- **The system behind it:** the writer knew where a class is defined, and the edit mode knew which token a value came
+  from, but nothing let a person say how far a change should reach.
+- **What we tried, what we chose and why:** after a drag or a type step, a three-part control beside the part: **This
+  one** (a class at the place this copy is drawn, refused with the reason when one line in a list draws them all),
+  **Every copy** (the component's line, or its cva variant: "Every primary"), **Token** (the value of the token in the
+  theme, so every use follows: the page previews them all at once, outlined, and on request the other pages are read
+  to say which follow). Keys 1, 2, 3 switch it; the preview moves live; W writes at that level; U takes it back.
+- **The fix and the proof:** on a fixture every level was written and undone (a per-instance class at the call site,
+  a cva entry, two tokens and a text size's line height in one write), each drawing what the preview showed and each
+  undo byte for byte; on the messy dashboard and a crafting-ui copy, tokens and copies written and undone the same way.
+  Looked at: the control said "1 This one · 2 Every primary · 3 s6 token" clearly, but sat on a card's "Hours out"
+  label; its spot was judged too coarsely to see a short label under its edge, and is now judged finely with a margin
+  (looked at again on the messy project cards: clear of every word). The edit mode's tests pass, 5 of 5.
+- **Media hooks:** the three levels on the fixture's buttons, the token level outlining every place that follows.
+
 ## Open gaps
 
-- From the vision run, after [entry 236](#236-editing-on-the-page-in-the-pages-own-system-and-the-page-naming-itself-2026-12-02):
+- From the vision run, after [entry 237](#237-an-edit-lands-where-you-choose-this-one-every-copy-or-the-token-2026-12-02):
   G has no "picture as background" (contrast on an image cannot be judged yet), and unstamped or Framer pages often
   read as one pile, so their copies are not found. The site tidy reads 3 pages a
   template, and its route set can change at the default cap of 40. The level reading takes one typeface a page, so a
@@ -9099,6 +9120,9 @@ into its own browser. Your app isn't changed.", then the findings.
   unit; the lit line brushes the start of words. Names: a status group's heading is called a label in a list row;
   single big components fall back to Group or Panel; names come from one moment's styles, so a hover fill can pass
   for current.
+  Levels: the answers of "this one" and of the other pages come back through the writer's not-written lines, and print
+  a plan to the terminal; a token write makes Vite reload the page; toolbar buttons are named "Segment"; the other
+  pages have not been read for a token on crafting-ui.
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades
@@ -10413,11 +10437,42 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
     components whose root changes by condition, and type names the sweep's pattern caught; I didn't count them one
     by one.
 - **Not covered yet:**
-  - Colours are written as Tailwind's value (`oklch(92.2% 0 none)`), not matched to the project's colour tokens.
+  - Colours were written as Tailwind's value (`oklch(92.2% 0 none)`); matched to the app's colour tokens in entry 239.
   - A component whose root changes by condition has two blocks, and plumber doesn't know which one the page drew.
   - In a shared `css` helper, a property set there isn't seen as already set.
   - The page's fix panel for apps without Tailwind has its own write path, not looked at here.
 - **Media hooks:** Twenty's `StyledTopBar` before and after the four classes; the sweep's table.
+
+### 239. A styled fix's colour is written as the app's colour token (2026-12-02)
+
+- **The itch:** entry 237 wrote a fix's colour as Tailwind's value (`oklch(92.2% 0 none)`) in an app with its own
+  colour tokens. The owner: "do the colours as the app's tokens too".
+- **How we found what fits:** every neutral step, white, black and black at 5, 10 and 20% was tried as a
+  background, a text colour and a border against Twenty's theme (`twenty-ui`'s theme-light.css, read beside the
+  theme object the app imports).
+- **The system behind it:** a colour token has a job and a scheme. Twenty has role tokens (`background-tertiary`,
+  `font-color-secondary`, `border-color-medium`), a palette (`color-gray4`, `color-sage4`), tokens owned by one
+  component (`tag-background-mauve`, `code-text-gray`), and a light and a dark value for each. Matching by nearest
+  value alone picks the wrong one.
+- **What we tried:** matching against both schemes, so a fix judged on a dark page could find its token. It gave
+  `font.color.inverted` for near-black text, which is white in light mode, and a tag's own mauve for a dark grey
+  background. Dropped: a page check reads the page in its default scheme, and its fixes are judged there.
+- **What we built:** a fix's colour is written as the token nearest it in OKLab, alpha counted as much as
+  lightness, in the app's default scheme:
+  - a token named for the property's job comes first (within 0.03): `background-*` for a background,
+    `font-*` or `text-*` for text, `border-*` or `outline-*` for an edge;
+  - then a plain palette step (within 0.02), a grey step before a tinted one when the colour is grey;
+  - never a token named for another job, and never a component's own;
+  - spelled as the file reaches its tokens, like lengths: `${themeCssVariables.background.quaternary}`.
+- **The proof:** on Twenty's top bar, `bg-neutral-50`, `-100` and `-200` became the secondary, tertiary and
+  quaternary backgrounds; `border-neutral-50`, `-200` and `-300` became light, medium and strong borders; `bg-white`
+  became `background.primary`; `outline-black/10` became `border.color.transparentStrong`; black at 5% became the
+  3.9% background, black at 10% the 7.8% one. `bg-neutral-800`, `text-neutral-900` and `bg-blue-500` have no token
+  near them and keep their value. Twenty's people page offers no colour fix, so this was checked through the
+  writer on Twenty's files, not through a page check.
+- **Not covered yet:** a fix judged on a dark part of a light page (`outline-white/10`) keeps its value; finding its
+  token needs the fix to carry what it was judged against.
+- **Media hooks:** the table of Tailwind steps against the Twenty tokens they became.
 
 ### Open gaps from the 0.4.0 release work
 
@@ -12637,6 +12692,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W49
 
+- After an edit in M, choose where it lands: only this one, every copy (or every primary button), or the token itself
+  so every use across the app follows; the page previews what follows before W writes it.
+  [Entry 237](#237-an-edit-lands-where-you-choose-this-one-every-copy-or-the-token-2026-12-02)
+- A styled fix's colour is written as the app's own colour token for that job (a background token for a background,
+  a border token for an edge), never another job's or a component's own. [Entry 239](#239-a-styled-fixs-colour-is-written-as-the-apps-colour-token-2026-12-02)
 - Press M in the live view to edit on the page: drag padding, gaps and sizes, and each value snaps to your tokens, the
   values the page already uses and the lines it keeps; W writes it where the class is defined. Every part is now
   named as a designer would (Stat card, Figure, Eyebrow, Badge …); hold Shift over any part to hear what it is.
