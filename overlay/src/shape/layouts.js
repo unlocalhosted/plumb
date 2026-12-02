@@ -42,6 +42,9 @@
 import { survey } from './survey.js';
 import { story } from './story.js';
 import { declaredBy, drawn as drawnEls } from './code.js';
+import { read } from './read.js';
+import { settle, grow, boxOf as nodeBox } from './seen.js';
+import { copies as copySets, shapeOf } from './copies.js';
 
 const STAMP = 'data-plumb-source';
 const RATIO = 1.5; // seen.js: past this ratio of gaps the farther grouping is almost never seen (Kubovy and Wagemans)
@@ -61,8 +64,10 @@ const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.nod
 const words = (el) => (el.textContent ?? '').trim().replace(/\s+/g, ' ');
 
 // What a page with no stamps draws as one thing: the tag, its steady classes, and the tags of what it holds
-const STATE = /active|current|selected|open|checked|hover|focus|is-|aria/;
-const shapeKey = (el) => `${el.localName}.${[...el.classList].filter((c) => !STATE.test(c)).sort().join('.')}>${[...el.children].map((c) => c.localName).join(',')}`;
+// (a site builder writes a class of its own on every instance, so a page with no stamps is matched by what an element
+// holds, two levels down)
+const tree3 = (el, d = 0) => `${el.localName}${d < 2 && el.children.length ? `(${[...el.children].map((c) => tree3(c, d + 1)).join(',')})` : ''}`;
+const shapeKey = (el) => tree3(el);
 const keyOf = (el) => el.getAttribute(STAMP) ?? shapeKey(el);
 
 function copiesOf(win, el, cache) {
@@ -70,7 +75,10 @@ function copiesOf(win, el, cache) {
   const k = keyOf(el), stamped = el.hasAttribute(STAMP);
   const all = [...win.document.querySelectorAll(stamped ? `[${STAMP}="${CSS.escape(k)}"]` : el.localName)].filter((e) => (stamped || shapeKey(e) === k) && shown(win, e));
   // one copy inside another is a list drawn inside itself, not two copies side by side
-  const out = all.filter((e) => !all.some((o) => o !== e && o.contains(e))).slice(0, 80);
+  // (the element itself always stays: of two alike nested in each other, the one at its level is the copy)
+  const level = all.filter((e) => e === el || (!e.contains(el) && !el.contains(e)));
+  const out = level.filter((e) => e === el || !level.some((o) => o !== e && o.contains(e))).slice(0, 80);
+  if (!out.includes(el)) out.unshift(el);
   cache.set(el, out);
   return out;
 }
@@ -92,9 +100,38 @@ function leavesOf(win, el) {
 // how loud a block of text is: its size, weighted a little by how heavy it is (bold 700 reads as a step up)
 const loudness = (l) => l.size * Math.sqrt(l.weight / 400);
 
+// On a page with no stamps, the copies are the ones the seen picture finds (copies.js): neighbours in a row or a column
+// built the same way. A grid's cards are found as the cells of its alike rows. Each copy is the element that holds all
+// its units. The pointed element's copy set is the smallest that holds it.
+let seenCache = null;
+function seenCopies(win, target) {
+  if (!seenCache || seenCache.at !== win.document.querySelectorAll('body *').length) {
+    const got = read(win); got.units = settle(got.units);
+    const tree = grow(got.units, 'chance'), units = got.units, { sets } = copySets(tree, units, nodeBox);
+    const unitsIn = (n, out = []) => { if (n.unit !== undefined) out.push(n.unit); for (const c of n.children ?? []) unitsIn(c, out); return out; };
+    const elOf = (n) => { const els = unitsIn(n).map((i) => { const e = got.els[i].el; return e.nodeType === 1 ? e : e.parentElement; }).filter(Boolean); if (!els.length) return null; let a = els[0]; while (a && !els.every((e) => a.contains(e))) a = a.parentElement; return a; };
+    const groups = [];
+    for (const set of sets) {
+      groups.push(set.nodes.map(elOf));
+      // the cells of alike rows: each row's children, when they are built alike too
+      const cells = set.nodes.flatMap((n) => n.children ?? []);
+      if (cells.length >= 4 && cells.every((c) => c.type !== 'unit' && shapeOf(c, units) === shapeOf(cells[0], units))) groups.push(cells.map(elOf));
+    }
+    seenCache = { at: win.document.querySelectorAll('body *').length, groups: groups.map((g) => [...new Set(g.filter(Boolean))]).filter((g) => g.length >= 2) };
+  }
+  const hits = seenCache.groups.filter((g) => g.some((e) => e.contains(target))).map((g) => ({ g, root: g.find((e) => e.contains(target)) })).filter(({ root }) => leavesOf(win, root).length >= 2);
+  if (!hits.length) return null;
+  const best = hits.reduce((a, b) => (b.root.getBoundingClientRect().width * b.root.getBoundingClientRect().height < a.root.getBoundingClientRect().width * a.root.getBoundingClientRect().height ? b : a));
+  // the largest of the alike sets that hold it at one element per copy: a card, not its caption
+  const big = hits.filter((h) => h.g.length >= 2).reduce((a, b) => (b.root.contains(a.root) && b.root.getBoundingClientRect().height <= win.innerHeight * 1.4 ? b : a), best);
+  return { root: big.root, copies: [big.root, ...big.g.filter((e) => e !== big.root)] };
+}
+
 /** The component a pointed element belongs to, or null. */
 export function componentAt(win, target) {
   const doc = win.document, cache = new Map(), chain = [];
+  const el0 = target?.nodeType === 1 ? target : target?.parentElement;
+  if (el0 && !doc.querySelector(`[${STAMP}]`)) { const got = seenCopies(win, el0); if (got) return describe(win, got.root, got.copies); }
   for (let e = target?.nodeType === 1 ? target : target?.parentElement; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) chain.push(e);
   const tall = win.innerHeight * 1.4, wide = win.innerWidth * 0.97;
   const fits = (e) => { const r = e.getBoundingClientRect(); return r.height <= tall && r.width <= wide; };
@@ -105,8 +142,10 @@ export function componentAt(win, target) {
   if (low >= 0) {
     // climbed to the largest element still drawn as many times: a title's block is drawn seven times, and so is the
     // card round it; the grid round the cards once
-    const n = copiesOf(win, chain[low], cache).length; let top = low;
-    for (let j = low + 1; j < chain.length && fits(chain[j]) && copiesOf(win, chain[j], cache).length === n; j++) top = j;
+    // (or fewer times, when the element round it is drawn only for some of them: a list whose live rows are links
+    // and the rest are not; never to an element that holds two of them, which is their list)
+    const low0 = copiesOf(win, chain[low], cache); let top = low;
+    for (let j = low + 1; j < chain.length && fits(chain[j]); j++) { const up = copiesOf(win, chain[j], cache); if (up.length < 2 || up.some((u) => low0.filter((c) => u.contains(c)).length > 1)) break; top = j; }
     root = chain[top]; copies = copiesOf(win, root, cache);
   } else {
     // drawn once: the nearest element of two or more parts that is drawn as a box, or holds two blocks side by side
@@ -407,7 +446,7 @@ function verdict(m, base, bits, baseBits, win, comp) {
   if ((m.cols ?? 0) > (base.cols ?? 0)) why.push('a part of the copies one under another no longer starts at one place');
   if (m.rows > base.rows) why.push('the parts of copies side by side no longer start at one height');
   if (m.neighbour > Math.max(base.neighbour * 1.3, base.neighbour + 48) && m.neighbour > m.tall * 1.3) why.push(`what shares their grid grows to ${Math.round(m.neighbour)}px tall`);
-  if (m.wide < 160) why.push('a copy too narrow');
+  if (m.wide < Math.min(160, base.wide - 1)) why.push('a copy too narrow');
   // a last row holding one copy alone, where the rows above hold several: a widow, which reads as left over
   if (m.perRow > 1 && m.lastRow === 1 && !(base.perRow > 1 && base.lastRow === 1)) why.push('one copy is left alone on the last row');
   // the parts of one copy stay within a glance of each other: a figure a screen's width from its label is not read
@@ -419,7 +458,7 @@ function verdict(m, base, bits, baseBits, win, comp) {
   const lines = m.edges ? m.onLines / m.edges : 0, baseLines = base.edges ? base.onLines / base.edges : 0;
   const longer = bits && baseBits ? (bits.per - baseBits.per) / baseBits.per : 0;
   // a description more than a twentieth longer asks the page for habits it does not have (ours)
-  if (longer > 0.05) why.push('the page would take more to describe');
+  if (longer > 0.05) why.push('the page would keep fewer of its own habits');
   const score = 2 * (lines - baseLines) - 20 * Math.max(0, longer) + 4 * Math.max(0, -longer) - 0.3 * Math.max(0, m.height / Math.max(1, base.height) - 1.6);
   return { ok: !why.length, lost: why, score: Math.round(score * 1000) / 1000, lines: Math.round(lines * 100) / 100, longer: Math.round(longer * 1000) / 1000 };
 }

@@ -1202,6 +1202,9 @@ class ShapeView {
     let over = null, comp = null;
     const ours = (t) => t === this.#host || this.#host?.contains(t);
     scope.listen(win, 'pointermove', (e) => { if (e.target === over || ours(e.target)) return; over = e.target; comp = LAYOUTS.componentAt(win, e.target); this.#outline(comp); }, { passive: true, capture: true });
+    // (a press is kept from the page too: a link pressed would take the focus, and draw its focus ring on the layouts)
+    scope.listen(win, 'pointerdown', (e) => { if (!ours(e.target)) e.preventDefault(); }, true);
+    scope.listen(win, 'mousedown', (e) => { if (!ours(e.target)) e.preventDefault(); }, true);
     scope.listen(win, 'click', (e) => { if (ours(e.target)) return; const c = (over === e.target && comp) || LAYOUTS.componentAt(win, e.target); e.preventDefault(); e.stopPropagation(); if (c) this.#pick(c, c.copies.find((x) => x.root.contains(e.target))?.root ?? null); }, true);
     scope.onEnd(() => { for (const e of [...(this.#layer?.querySelectorAll('.pick, .pick-pill') ?? [])]) e.remove(); });
   }
@@ -1341,7 +1344,7 @@ class ShapeView {
     for (const c of comp?.copies ?? []) { if (!c.root.isConnected || !this.#shown(c.root)) continue; const b = this.#box(c.root), e = doc.createElement('div'); e.className = 'done'; e.style.cssText = `left:${px(b.x - 4)};top:${px(b.y - 4)};width:${px(b.w + 8)};height:${px(b.h + 8)}`; layer.append(e); }
     this.#sayWritten(null);
     const w = this.#wrote;
-    if (w?.edits) { this.#say(`Written · ${w.edits} ${w.edits === 1 ? 'edit' : 'edits'} in ${w.files} ${w.files === 1 ? 'file' : 'files'}${w.skipped?.length ? ` · ${w.skipped.length} not written` : ''}`, 'mint'); this.#note('The layout is now drawn from your code · U takes it back'); }
+    if (w?.edits) { for (const e of [...this.#one.open.querySelectorAll('.note')].filter((x) => /^Waiting for your dev server/.test(x.textContent))) e.remove(); this.#say(`Written · ${w.edits} ${w.edits === 1 ? 'edit' : 'edits'} in ${w.files} ${w.files === 1 ? 'file' : 'files'}${w.skipped?.length ? ` · ${w.skipped.length} not written` : ''}`, 'mint'); this.#note('The layout is now drawn from your code · U takes it back'); }
     this.#arm();
   }
 
