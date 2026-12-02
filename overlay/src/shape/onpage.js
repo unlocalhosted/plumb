@@ -860,7 +860,9 @@ class ShapeView {
       for (const o of set.odd) all.push({ kind: 'look', at: o.at, like: set.most, value: `drawn like ${n}`, landed: '', adds: set.bits / set.odd.length, saved: set.saved,
         words: `"${o.text}" ${DOES[o.role]}, and is drawn exactly like ${n} ${kind} that ${DO[role]}.` });
     }
-    for (const x of all) { x.likely = slip(x.saved); x.weighs = (x.adds ?? 0) * x.likely; }
+    // the page's own odds for each kind of slip (survey.js `prior`): what share of its values land on values it keeps
+    const PRIOR = { size: 'type', look: 'deed' };
+    for (const x of all) { x.likely = slip(x.saved, reading.prior?.[PRIOR[x.kind] ?? x.kind]?.bits); x.weighs = (x.adds ?? 0) * x.likely; }
     return all.sort((a, b) => b.weighs - a.weighs);
   }
 

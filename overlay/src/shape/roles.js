@@ -283,6 +283,10 @@ const seenInk = (l) => { const p = (l.look ?? '').split('|'), st = /^s\d+$/.test
 // A grey is an ink whose OKLab chroma is under 0.05: the greys of Tailwind v4's theme reach 0.046 (slate), gray, mauve
 // and olive 0.031 to 0.034 (tailwindcss v4 theme.css, read), and the nearest hues sit well above it.
 export const GREY_C = 0.05;
+// Two greys more than 0.2 apart in OKLab lightness are two levels of emphasis, whatever their contrast: about two
+// shades of a design system's grey ramp (Tailwind v4's neighbouring grey shades sit 0.07 to 0.17 apart, theme.css,
+// read). Ours, from that ramp. Found by use: on a dark page a 7.7:1 grey and 21:1 white were one band of WCAG's.
+const EMPHASIS_L = 0.2;
 const grey = (c) => Math.hypot(c[1], c[2]) < GREY_C;
 const dE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export function folds(list) {
@@ -332,6 +336,7 @@ export function folds(list) {
     // are one level of emphasis said twice; which grey it takes is the nearest of its styles (the order of `near`).
     const band = (c) => (c == null ? null : c >= 7 ? 3 : c >= 4.5 ? 2 : c >= 3 ? 1 : 0);
     if (band(l.contrast) != null && band(m.contrast) != null && band(l.contrast) !== band(m.contrast)) return `${grey(a) ? 'a grey' : 'a hue'} at ${l.contrast}:1 where its style is at ${m.contrast}:1, across a line WCAG draws (3, 4.5 or 7 to 1): another level of emphasis`;
+    if (grey(a) && grey(b) && Math.abs(a[0] - b[0]) > EMPHASIS_L) return `a grey ${Math.round(Math.abs(a[0] - b[0]) * 100)} points of lightness from its style's: a muted ink and a primary one are two levels of emphasis`;
     if (grey(a) && band(l.contrast) != null) return null;
     const rival = L.inks.filter((x) => dE(x.c, b) >= JND_OK && grey(x.c) === grey(a) && dE(a, x.c) < dE(a, b))[0];
     if (rival) return `its colour is nearer its role's ${rival.hex} than its style's`;
@@ -696,6 +701,8 @@ function levelFolds(texts) {
       if (dE(k.c, c) < JND_OK) return null;
       // never across a line: the grey it takes, on its own ground, stays in its band
       if (tier(x.l, contrast(k.hex, x.l.ground ?? G)) !== T) return null;
+      // nor two shades of a grey ramp apart: a muted ink and the primary ink are two emphases even above 7:1
+      if (Math.abs(k.c[0] - c[0]) > EMPHASIS_L) return null;
       return { hex: k.hex, c: k.c, why: k.why, plan };
     };
 
