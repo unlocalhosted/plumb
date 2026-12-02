@@ -16,6 +16,7 @@
 //   tokenOf(win, w, theme)            the project's token a declared value comes from, or why there is none
 //   tokenUsers(win, name, host)       every element on the page that uses a token, and the classes that use it
 //   variantOf(win, el, cls, name)     the parts drawn with the same variant as this one, when its class is a variant's
+//   passedClass(el)                   the className its component was given where it is drawn
 //   new Asks(win, { answer })         the dry asks and the site look, one at a time, each answered once
 //   levelControl(doc, state)          the control, drawn; LEVEL_CSS its look
 //
@@ -110,6 +111,9 @@ const propsOf = (el) => {
   for (let f = k ? el[k] : null; f; f = f.return) if (COMPONENT.has(f.tag)) return f.memoizedProps ?? null;
   return null;
 };
+/** The className a part's component was given where it is drawn (React's record): '' when it was given none, null when
+ *  the record cannot say. */
+export const passedClass = (el) => { const p = propsOf(el); return !p ? null : typeof p.className === 'string' ? p.className : p.className == null ? '' : null; };
 const PREFER = ['variant', 'size', 'intent', 'tone', 'kind', 'appearance', 'color', 'colour', 'type', 'level'];
 /**
  * When the class that writes a value is on only some of what its line draws, it comes from a variant (a cva entry, a
@@ -168,7 +172,9 @@ class Asks {
     if (!this.#send('checked')) return;
     this.#fresh();
     const c = got.changes?.[0], ok = c ? !!c.ok : !!got.ok;
-    this.#answer('check', key, ok ? { ok: true } : { ok: false, why: c?.why ?? got.why ?? 'it changes nothing in the code' });
+    // (where its component must be rewritten to take the class: each way, with what every other copy would be drawn
+    // with, for the edit to measure before it is offered)
+    this.#answer('check', key, ok ? { ok: true, ...(c?.offers?.length ? { offers: c.offers } : {}) } : { ok: false, why: c?.why ?? got.why ?? 'it changes nothing in the code' });
   }
 
   /** Which of the site's pages use a token: answered as ('look', key, { pages: [{ path, uses }], more }). */

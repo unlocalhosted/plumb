@@ -44,7 +44,7 @@ import { BEAT, SPRING } from '../motion-beats.js';
 import { declaredBy, drawn as drawnRecords, ruleOp, classWins } from './code.js';
 import { snapshot, putBack } from './layouts.js';
 import * as NAMES from './names.js';
-import { tokenOf, tokenUsers, variantOf, asks, levelControl, LEVEL_CSS } from './level.js';
+import { tokenOf, tokenUsers, variantOf, passedClass, asks, levelControl, LEVEL_CSS } from './level.js';
 import { twinsOf } from './alike.js';
 
 /** @machine */
@@ -87,6 +87,9 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
 const PAD = SIDES.map((s) => `padding-${s}`);
 const WEIGHT_NAMES = { 100: 'thin', 200: 'extralight', 300: 'light', 400: 'normal', 500: 'medium', 600: 'semibold', 700: 'bold', 800: 'extrabold', 900: 'black' };
 const LEVELS = ['one', 'every', 'token'];
+// a row's alignment, as a designer says it, and the value each word sets (what Tailwind's items-* classes set)
+const ALIGN_WORDS = { normal: 'stretch', stretch: 'stretch', 'flex-start': 'top', start: 'top', center: 'middle', 'flex-end': 'bottom', end: 'bottom' };
+const ALIGN_VALUE = { top: 'flex-start', middle: 'center', bottom: 'flex-end' };
 const LANDMARK = { header: 'Header', footer: 'Footer', nav: 'Menu', aside: 'Sidebar', main: 'Main', section: 'Section', article: 'Article', form: 'Form' };
 
 export const EDIT_CSS = `
@@ -297,6 +300,7 @@ function speller(theme) {
       if (prop === 'margin-right') return `mr-${space(v)}`;
       if (prop === 'width') return `w-${space(v)}`;
       if (prop === 'height') return `h-${space(v)}`;
+      if (prop === 'align-items') return { 'flex-start': 'items-start', start: 'items-start', center: 'items-center', 'flex-end': 'items-end', end: 'items-end', stretch: 'items-stretch', normal: 'items-stretch' }[v] ?? null;
       if (prop === 'font-size') { const t = [...theme.text, ...theme.library].find((x) => Math.abs(x.v - v) < 0.01); return t ? `text-${t.name}` : `text-[${r1(v)}px]`; }
       if (prop === 'font-weight') { const t = theme.weight.find((x) => x.v === v); return t ? `font-${t.name}` : WEIGHT_NAMES[v] ? `font-${WEIGHT_NAMES[v]}` : `font-[${v}]`; }
       return null;
@@ -320,7 +324,7 @@ function declared(win, el, prop) {
 }
 const GROUP = (prop) => (prop.startsWith('padding') ? 'padding' : /gap$/.test(prop) ? 'gap' : prop === 'line-height' ? 'font-size' : prop);
 // a class that holds only the properties a group changes (and the framework's own variables) can be taken out whole
-const SAFE = { padding: /^padding/, gap: /gap$/, 'font-size': /^(font-size|line-height|letter-spacing)$/, 'font-weight': /^font-weight$/, width: /^width$/, height: /^height$/, 'margin-top': /^margin-top$/, 'margin-bottom': /^margin-bottom$/, 'margin-left': /^margin-left$/, 'margin-right': /^margin-right$/ };
+const SAFE = { 'align-items': /^align-items$/, padding: /^padding/, gap: /gap$/, 'font-size': /^(font-size|line-height|letter-spacing)$/, 'font-weight': /^font-weight$/, width: /^width$/, height: /^height$/, 'margin-top': /^margin-top$/, 'margin-bottom': /^margin-bottom$/, 'margin-left': /^margin-left$/, 'margin-right': /^margin-right$/ };
 
 class EditMode {
   #phase = SHAPE_EDIT.initial;
@@ -423,6 +427,7 @@ class EditMode {
     if (e.key === 'Escape' && this.#phase === 'dragging') { e.preventDefault(); this.#cancel(); return true; }
     // where the change in hand lands: 1 only this one, 2 every copy, 3 the token (3 again reads the site's pages)
     if (/^[123]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && this.#phase === 'chosen' && this.#mine()) { e.preventDefault(); this.#choose(LEVELS[Number(e.key) - 1]); return true; }
+    if ((e.key === 'a' || e.key === 'A') && !e.metaKey && !e.ctrlKey && !e.altKey && this.#phase === 'chosen') { e.preventDefault(); this.#align(); return true; }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && this.#phase === 'chosen') { e.preventDefault(); this.#nudge(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey); return true; }
     return false;
   }
@@ -697,7 +702,7 @@ class EditMode {
     const back = [...c.to].every(([p, v]) => px(v) === px(c.from.get(p)) && String(v).trim() === String(c.from.get(p)).trim() || px(v) === px(c.from.get(p)) && /px$/.test(v));
     if (back) {
       // (what each level changes is kept: the same drag may take the value away again)
-      const { part, one, name, every, token, oneOk, oneWhy, oneSame, site } = c; this.#keptLevels.set(key, { part, one, name, every, token, oneOk, oneWhy, oneSame, site });
+      const { part, one, name, every, token, oneOk, oneWhy, oneSame, site, takeover, takeoverWords, others } = c; this.#keptLevels.set(key, { part, one, name, every, token, oneOk, oneWhy, oneSame, site, takeover, takeoverWords, others });
       this.#changes.delete(key); this.#unshow(c); if (this.#current === key) this.#current = null;
     } else { this.#changes.set(key, c); this.#current = key; }
     this.#offerWrite();
@@ -739,7 +744,7 @@ class EditMode {
     const names = [...new Set(every.els.slice(0, 12).map((e) => (e === one ? name : nameOf(win, e, this.#ctx))))];
     const tail = (n) => n.toLowerCase().replace(/, .*$/, '').split(/\s+/).at(-1);
     every.name = names.length <= 1 ? name : names.every((n) => tail(n) === tail(name)) ? tail(name) : 'part';
-    return { part: meta?.part ?? one, one, name, every, token, level: this.#levelFor.get(key) ?? 'every', oneOk: same ? true : null, oneWhy: null, oneSame: same, site: null };
+    return { part: meta?.part ?? one, one, name, every, token, level: this.#levelFor.get(key) ?? 'every', oneOk: same ? true : null, oneWhy: null, oneSame: same, site: null, takeover: null, takeoverWords: null, others: null };
   }
   // the change the level control is for, when it was made on the part in hand
   #mine() { const c = this.#current ? this.#changes.get(this.#current) : null; return c && this.#sel && c.part === this.#sel.el ? c : null; }
@@ -880,7 +885,10 @@ class EditMode {
     if (level === 'one') {
       if (c.oneWhy) return this.#io.say(`Can't change this one alone: ${c.oneWhy}`, 'butter');
       if (c.oneSame) return this.#io.say(`Only this ${lname} changes · its line draws nothing else${this.#lineAt(c.one)}`, 'sky');
-      return this.#io.say(c.oneOk ? `Only this ${lname} changes · the other ${left.length} keep ${kept.size === 1 ? `${[...kept][0]}px` : 'theirs'}` : `Only this ${lname} changes · finding where your code draws it…`, 'sky');
+      const keep = `the other ${left.length} keep ${kept.size === 1 ? `${[...kept][0]}px` : 'theirs'}`;
+      // where its component is rewritten to take the class: how, and that every other copy was measured keeping its look
+      if (c.oneOk && c.takeover) return this.#io.say(`Only this ${lname} changes · ${keep}, measured · ${c.takeoverWords}`, 'sky');
+      return this.#io.say(c.oneOk ? `Only this ${lname} changes · ${keep}` : `Only this ${lname} changes · finding where your code draws it…`, 'sky');
     }
     const every = this.#everyWords(c), Every = `${every[0].toUpperCase()}${every.slice(1)}`;
     if (level === 'every') return this.#io.say(v ? `${Every} changes, ${n} here · from ${v.prop ? `its ${v.prop}` : v.kind}${this.#lineAt(c.one)}` : `${Every} ${n > 1 ? 'change' : 'changes'}${this.#lineAt(c.one)}`, 'sky');
@@ -912,6 +920,8 @@ class EditMode {
   #answered(kind, key, v) {
     const c = this.#changes.get(key); if (!c) return;
     if (kind === 'check') {
+      // its component has to be rewritten to take the class: written only the way that leaves every other copy as it is
+      if (v.ok && v.offers?.length) { const got = this.#prove(c, v.offers); v = got.how ? { ok: true } : { ok: false, why: got.why }; c.takeover = got.how ?? null; c.takeoverWords = got.words ?? null; }
       c.oneOk = v.ok; c.oneWhy = v.ok ? null : v.why;
       // chosen before the answer came: it goes back to every copy, and the bar says why
       if (!v.ok && c.level === 'one') { c.level = 'every'; this.#levelFor.set(key, 'every'); c.words = this.#wordsOf(c); this.#show(c, this.#io.calm ? 0 : BEAT.move); this.#offerWrite(); this.#paint(); this.#io.say(`Can't change this one alone: ${v.why}`, 'butter'); return; }
@@ -921,6 +931,76 @@ class EditMode {
       if (this.#mine() === c) this.#sayLevel(c, 'token');
     }
     this.#paintLevel();
+  }
+
+  // Each way its component can be rewritten to take a class passed to it (src/shape-edit-level.ts, Takeover), held to
+  // the page: every other copy drawn with the classes the rewrite gives it, measured against what it draws now, and
+  // every other place in the code that gives the component a class held to the stylesheet (the given class must already
+  // win there, or the rewrite would change it). Measured with the preview off, in one task: nothing is drawn. → the
+  // first way that changes nothing else { how, words }, or { why } the first that does
+  #prove(c, offers) {
+    const win = this.#win, els = c.others ?? [], lname = c.name.toLowerCase().replace(/, .*$/, '');
+    const props = [...PAD, 'row-gap', 'column-gap', 'width', 'height', 'font-size', 'line-height', 'font-weight', 'letter-spacing', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right'];
+    let first = null, got = null;
+    this.#bare(() => {
+      for (const o of offers) {
+        let why = null;
+        for (const p of o.pairs ?? []) {
+          let w = null; try { w = classWins(win, p.drop, p.keep); } catch { w = null; }
+          if (w !== true) { why = w === false ? `${p.at} gives it ${p.keep}, and its own ${p.drop} wins over that today, so that one would change` : `whether ${p.keep} (given at ${p.at}) or its own ${p.drop} wins cannot be measured on this page`; break; }
+        }
+        // a place that works out what it gives when it runs: its copy must be on this page (found by what it always
+        // gives), where it is measured below as it is given
+        for (const u of o.onPage ?? []) {
+          if (why) break;
+          const there = u.words.length && els.some((el) => { const g = (passedClass(el) ?? '').split(/\s+/); return u.words.every((w) => g.includes(w)); });
+          if (!there) why = `what ${u.at} gives it is worked out when it runs, and its copy is not on this page to measure`;
+        }
+        // this one, with the class it is given: it must draw what the preview showed (a merge helper that takes a token of
+        // yours for something else would keep the component's own)
+        if (!why && o.self != null) {
+          const el = c.one, was = el.getAttribute('class'), bare = !el.hasAttribute('style'), held = [...c.to.keys()].map((p) => [p, el.style.getPropertyValue(p)]);
+          for (const [p] of held) el.style.removeProperty(p);
+          el.style.setProperty('transition', 'none'); el.setAttribute('class', o.self);
+          // (a class it is given that the page has not drawn yet has no rule to measure: then it is enough that none of the
+          // classes it keeps sets the value)
+          const mineNow = (was ?? '').split(/\s+/), added = o.self.split(/\s+/).filter((x) => x && !mineNow.includes(x));
+          const off = [...c.to].find(([p, v]) => {
+            const w = declared(win, el, p);
+            if (w?.cls && !added.includes(w.cls)) return true;
+            if (!w) return false;
+            const now = win.getComputedStyle(el).getPropertyValue(p).trim(); return !(Math.abs(parseFloat(now) - parseFloat(v)) < 0.51 || now === String(v).trim());
+          });
+          const kept = off ? declared(win, el, off[0])?.cls : null, said = off ? `${win.getComputedStyle(el).getPropertyValue(off[0]).trim()}${kept ? ` (its own ${kept} still wins)` : ''}` : null;
+          el.setAttribute('class', was); el.style.removeProperty('transition');
+          for (const [p, v] of held) if (v) el.style.setProperty(p, v);
+          if (bare && el.getAttribute('style') === '') el.removeAttribute('style');
+          if (off) why = `with it, this ${lname} would still draw its ${off[0]} at ${said}, not ${off[1]}`;
+        }
+        els.forEach((el, i) => {
+          const after = o.others?.[i];
+          if (why || !el.isConnected || after == null || after === el.getAttribute('class')) return;
+          const was = el.getAttribute('class'), bare = !el.hasAttribute('style'), t = el.style.getPropertyValue('transition');
+          el.style.setProperty('transition', 'none');
+          const before = props.map((p) => win.getComputedStyle(el).getPropertyValue(p));
+          el.setAttribute('class', after);
+          const now = props.map((p) => win.getComputedStyle(el).getPropertyValue(p));
+          el.setAttribute('class', was);
+          if (t) el.style.setProperty('transition', t); else el.style.removeProperty('transition');
+          if (bare && el.getAttribute('style') === '') el.removeAttribute('style');
+          const k = before.findIndex((v, j) => v !== now[j]);
+          if (k >= 0) why = `the ${lname} "${cut(words(el), 20)}" would draw its ${props[k]} at ${now[k]} instead of ${before[k]}`;
+        });
+        if (!why) { got = { how: o.how, words: o.words }; return; }
+        first ??= why;
+      }
+    });
+    return got ?? { why: `${offers[0]?.component ?? 'its component'} cannot be rewritten to take it without changing another: ${first}` };
+  }
+  // `fn` with the page as it was drawn (every preview off), then the preview again, with nothing moving
+  #bare(fn) {
+    putBack(this.#snap);
+    try { return fn(); } finally { for (const [el, props] of this.#now) for (const [p, v] of props) el.style.setProperty(p, v); }
   }
 
   // ── a drag ────────────────────────────────────────────────────────────────
@@ -938,7 +1018,7 @@ class EditMode {
       // it keep (its first line on their baselines, its bottom edge on their bottoms)
       const max = Math.max(160, now * 2);
       const lines = side === 3 ? this.#lines('start', b).map((l) => ({ ...l, v: r1(l.x - b.x - px(s.borderLeftWidth)) })) : side === 1 ? this.#lines('end', b).map((l) => ({ ...l, v: r1(b.x + b.w - px(s.borderRightWidth) - l.x) })) : this.#rows(side, el, b, now, S.copies, max);
-      d = { kind: 'pad', id, side, axis, sign: side === 0 || side === 3 ? 1 : -1, props: sides.map((x) => PAD[x]), els: S.copies, set: this.#idOf(el), group: 'padding', now, cands: this.#spaceSteps(now), lines: lines.filter((l) => l.v >= 0 && l.v <= max), max, meta: this.#metaFor(el, PAD[side], S.name, 'padding') };
+      d = { kind: 'pad', id, side, axis, sign: side === 0 || side === 3 ? 1 : -1, props: sides.map((x) => PAD[x]), els: S.copies, set: this.#idOf(el), group: 'padding', now, cands: this.#spaceSteps(now), lines: lines.filter((l) => l.v >= 0 && l.v <= max), max, meta: this.#metaFor(el, PAD[side], S.name, 'padding'), still: side === 2 ? this.#stillWords(el, now) : null };
     } else if (id.startsWith('gap-')) {
       const g = this.#gaps(el).find((x) => x.id === id); if (!g) return;
       const self = g.prop.endsWith('@self'), prop = g.prop.replace('@self', ''), owner = self ? el : g.owner;
@@ -1046,7 +1126,7 @@ class EditMode {
   #valueWords(d, got) {
     if (got.off) return 'off your system';
     const st = got.step, parts = [];
-    if (got.line?.axis === 'y') parts.push(`${got.line.kind === 'base' ? 'on the baseline of' : got.line.kind === 'top' ? 'level with the top of' : 'level with the bottom of'} ${got.line.friend?.text ?? 'the part beside it'}`);
+    if (got.line?.axis === 'y') parts.push(`${got.line.lifts ? (got.line.kind === 'base' ? 'its last line ' : 'its foot ') : ''}${got.line.kind === 'base' ? 'on the baseline of' : got.line.kind === 'top' ? 'level with the top of' : 'level with the bottom of'} ${got.line.friend?.text ?? 'the part beside it'}`);
     else if (got.line) { const f = this.#lineFriend(got.line.at ?? got.line.x, this.#box(this.#sel.el)); if (d.line) d.line.friend = f?.box ?? null; parts.push(f ? `lines up with "${f.text}"` : `on a line ${got.line.things} things keep`); }
     if (st?.token) parts.push(`your ${st.token} token`);
     else if (got.line) { /* the line is what it is to this page */ }
@@ -1133,11 +1213,21 @@ class EditMode {
     const S = this.#sel; if (!S) return;
     const n = S.copies.length, text = ownText(S.el) || this.#roleOf.has(S.el), size = r1(px(this.#win.getComputedStyle(S.el).fontSize));
     const what = `${S.name}${text ? ` · ${size}px` : ''}${n > 1 ? `, ${n} alike` : ''}`;
-    const how = text ? '↑ ↓ font size · ⇧ ↑ ↓ font weight' : 'drag a side or a gap · ⇧ both sides · Alt off your steps';
+    const how = text ? '↑ ↓ font size · ⇧ ↑ ↓ font weight' : `drag a side or a gap · ⇧ both sides${this.#stretchedBy(S.el) || this.#aligned(S.el) ? ' · A the row\'s alignment' : ''} · Alt off your steps`;
     const lv = this.#mine() ? ' · 1 2 3 where it lands' : '';
     this.#io.say(lead ? `${lead} · ${what}${lv}` : `${what} · ${how}${lv} · Alt the part round it`, hue);
   }
+  // Why a part's bottom padding moves nothing a person sees, in a designer's words: its row stretches it to the tallest
+  // (A offers the row's alignment), or a height holds it. Null when it moves something.
+  #stillWords(el, now) {
+    const m = this.#bottomMoves(el, now); if (m.edge || m.content) return null;
+    const lname = this.#sel?.name?.toLowerCase().replace(/, .*$/, '') ?? 'part';
+    if (this.#stretchedBy(el)) return `moves nothing here: the row stretches this ${lname} to the tallest · A lines the row up instead`;
+    return `moves nothing here: this ${lname}'s height is set, so the padding sits inside it`;
+  }
   #sayDrag(d) {
+    // (the problem first: the bar shows its first part whole)
+    if (d.still && !d.off) { this.#io.say(`Bottom padding ${d.still} · ${r1(d.value)}px`, 'butter'); return; }
     this.#io.say(d.off ? `${this.#propWords(d)} ${r1(d.value)}px · off your system, while Alt is held` : `${this.#propWords(d)} ${r1(d.value)}px · ${d.said || 'one of your steps'}${d.els.length > 1 ? ` · on all ${d.els.length}` : ''}`, d.off ? 'coral' : 'sky');
   }
 
@@ -1196,7 +1286,7 @@ class EditMode {
     this.#tipped = h.dataset.handle;
     const id = h.dataset.handle, s = this.#win.getComputedStyle(S.el), n = S.copies.length;
     let text = '';
-    if (id.startsWith('pad-')) { const side = Number(id.slice(4)); text = `Padding, ${SIDES[side]} · ${r1(px(s.getPropertyValue(PAD[side])))}px · drag it · ⇧ both sides · ⌘ all four`; }
+    if (id.startsWith('pad-')) { const side = Number(id.slice(4)), v = px(s.getPropertyValue(PAD[side])), still = side === 2 ? this.#stillWords(S.el, v) : null; text = still ? `Bottom padding ${still} · ${r1(v)}px` : `Padding, ${SIDES[side]} · ${r1(v)}px · drag it · ⇧ both sides · ⌘ all four`; }
     else if (id.startsWith('gap-')) { const g = this.#gaps(S.el).find((x) => x.id === id); if (g) { const p = g.prop.replace('@self', ''), o = g.prop.endsWith('@self') ? S.el : g.owner; text = `${p.startsWith('margin') ? 'Space under it' : id === 'gap-after' ? 'Gap after it' : 'Gap between its parts'} · ${r1(px(this.#win.getComputedStyle(o).getPropertyValue(p)))}px · drag it`; } }
     else if (id.startsWith('size-')) { const p = id.slice(5); text = `${p === 'width' ? 'Width' : 'Height'} · ${r1(p === 'width' ? this.#box(S.el).w : this.#box(S.el).h)}px · drag its edge`; }
     if (text) this.#io.say(`${text}${n > 1 ? ` · all ${n} change` : ''}`, 'sky');
@@ -1327,11 +1417,15 @@ class EditMode {
     let marks;
     if (side === 0) { marks = this.#firstThing(el); if (!marks.length) return []; }
     else {
-      const s = win.getComputedStyle(el), inner = this.#contentBottom(el);
-      if (inner == null || Math.abs(inner + now + px(s.borderBottomWidth) - (b.y + b.h)) > 2) return [];
-      marks = [{ y: b.y + b.h, kind: 'bottom' }];
+      // what its bottom padding moves: its bottom edge (a part as tall as what it holds); else, in a part its row
+      // stretches or a height holds, what sits on its foot (a line pushed down with mt-auto), which rises as the padding
+      // grows; else nothing, and there are no rows to land on (the bar says why: #still)
+      const moves = this.#bottomMoves(el, now);
+      if (moves.edge) marks = [{ y: b.y + b.h, kind: 'bottom' }];
+      else if (moves.content) { marks = this.#lastThing(el).map((m) => ({ ...m, dir: -1 })); if (!marks.length) return []; }
+      else return [];
     }
-    const kinds = new Set(marks.map((m) => m.kind));
+    const kinds = new Set(marks.map((m) => m.kind)), lift = marks.some((m) => m.dir === -1);
     const lo = b.y - 24 - (side === 0 ? 0 : 0), hi = b.y + b.h + max + 24, L = b.x, R = b.x + b.w;
     const beside = (q) => { const x0 = q.left + sx, x1 = q.right + sx; return (x1 <= L + 1 || x0 >= R - 1) && Math.min(Math.abs(x0 - R), Math.abs(L - x1)) < 900; };
     const inBand = (y) => y >= lo && y <= hi;
@@ -1349,8 +1443,10 @@ class EditMode {
         const e = n.parentElement; if (!n.nodeValue.trim() || !e || seen.has(e) || mine(e)) continue;
         const pq = e.getBoundingClientRect(); if (!pq.width || pq.bottom + sy < lo || pq.top + sy > hi || !beside(pq)) continue;
         seen.add(e); r.selectNodeContents(n);
-        const q = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).sort((a, c) => a.top - c.top)[0]; if (!q) continue;
+        const lines = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).sort((a, c) => a.top - c.top), q = lines[0]; if (!q) continue;
         add('base', this.#baselineOf(e, q) + sy, e, words(e), q);
+        // (a foot that rises lands on the last lines beside it as well: the end of a paragraph)
+        const z = lines.at(-1); if (lift && z.top > q.top + 1) add('base', this.#baselineOf(e, z) + sy, e, `…${words(e).slice(-22)}`, z);
       }
     }
     if (kinds.has('top') || kinds.has('bottom')) {
@@ -1364,9 +1460,85 @@ class EditMode {
         for (const kind of ['top', 'bottom']) add(kind, (kind === 'top' ? q.top : q.bottom) + sy, e, e.matches('img,svg,video,canvas,picture') ? '' : firstWords(e), q);
       }
     }
-    const markOf = new Map(marks.map((m) => [m.kind, m.y]));
-    return [...rows.values()].map((row) => ({ v: r1(now + row.y - markOf.get(row.kind)), axis: 'y', at: row.y, kind: row.kind, things: row.things.size, friend: row.friend }));
+    const markOf = new Map(marks.map((m) => [m.kind, m]));
+    // (a mark that rises as the padding grows lands on a row above where it is by more padding)
+    return [...rows.values()].map((row) => { const m = markOf.get(row.kind); return { v: r1(now + (m.dir ?? 1) * (row.y - m.y)), axis: 'y', at: row.y, kind: row.kind, things: row.things.size, friend: row.friend, ...(m.dir === -1 ? { lifts: true } : {}) }; });
   }
+  // What a part's bottom padding moves, tried on the element and taken back in one task (nothing is drawn): its
+  // bottom edge, or what sits on its foot (the bottom of what it holds rises as the padding grows)
+  #bottomMoves(el, now) {
+    const s = el.style, held = [s.getPropertyValue('padding-bottom'), s.getPropertyPriority('padding-bottom')], t = s.getPropertyValue('transition'), bare = !el.hasAttribute('style');
+    const box0 = el.getBoundingClientRect().bottom, in0 = this.#contentBottom(el);
+    s.setProperty('transition', 'none'); s.setProperty('padding-bottom', `${now + 8}px`, 'important');
+    const box1 = el.getBoundingClientRect().bottom, in1 = this.#contentBottom(el);
+    if (held[0]) s.setProperty('padding-bottom', held[0], held[1]); else s.removeProperty('padding-bottom');
+    if (t) s.setProperty('transition', t); else s.removeProperty('transition');
+    if (bare && el.getAttribute('style') === '') el.removeAttribute('style');
+    return { edge: Math.abs(box1 - box0 - 8) < 1.5, content: in0 != null && in1 != null && Math.abs(in0 - in1 - 8) < 1.5 };
+  }
+  // The foot of what a part holds, page coordinates: the baseline of its last line of words, and the bottom of its
+  // last box or picture when one sits below that line. → [{ y, kind: 'base' | 'bottom' }]
+  #lastThing(el) {
+    const win = this.#win, sy = win.scrollY, r = win.document.createRange(), out = [];
+    let line = null;
+    const walk = win.document.createTreeWalker(el, 4);
+    for (let n = walk.nextNode(), k = 0; n && k < 400; n = walk.nextNode(), k++) {
+      if (!n.nodeValue.trim() || !n.parentElement) continue;
+      r.selectNodeContents(n); const q = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).sort((a, c) => c.bottom - a.bottom)[0];
+      if (q && (!line || q.bottom + sy > line.bottom)) line = { bottom: q.bottom + sy, y: this.#baselineOf(n.parentElement, q) + sy, kind: 'base' };
+    }
+    if (line) out.push(line);
+    let box = null;
+    for (const e of [...el.querySelectorAll('*')].slice(0, 600)) {
+      if (e.closest('svg') && e.localName !== 'svg') continue;
+      const pic = e.matches('img,svg,video,canvas,picture'); if (!pic && (words(e) || !drawnBox(win, e))) continue;
+      const q = e.getBoundingClientRect(); if (Math.min(q.width, q.height) < 24) continue;
+      if (!box || q.bottom + sy > box.y) box = { y: q.bottom + sy, kind: 'bottom' };
+    }
+    if (box && (!line || box.y > line.bottom + 1)) out.push(box);
+    return out;
+  }
+  // The row that stretches a part to its tallest item (a flex row or a grid whose items stretch, the part's height
+  // written nowhere), when its bottom padding moves nothing: the row's alignment is what a designer reaches for. Null
+  // when its row does not set its height.
+  #stretchedBy(el) {
+    const win = this.#win, P = el.parentElement; if (!P) return null;
+    const ps = win.getComputedStyle(P), s = win.getComputedStyle(el);
+    const row = (/flex/.test(ps.display) && /^row/.test(ps.flexDirection)) || /grid/.test(ps.display);
+    if (!row || !/^(?:normal|stretch)$/.test(ps.alignItems) || !/^(?:auto|normal|stretch)$/.test(s.alignSelf)) return null;
+    const moves = this.#bottomMoves(el, px(s.paddingBottom));
+    if (moves.edge || moves.content) return null;
+    // the row sets its height only when, lined up at the top instead, it would be shorter (a height, a min-height or an
+    // aspect ratio of its own holds it otherwise): tried on the element and taken back in one task
+    const st = el.style, held = [st.getPropertyValue('align-self'), st.getPropertyPriority('align-self')], bare = !el.hasAttribute('style'), h0 = el.getBoundingClientRect().height;
+    st.setProperty('align-self', 'flex-start', 'important');
+    const h1 = el.getBoundingClientRect().height;
+    if (held[0]) st.setProperty('align-self', held[0], held[1]); else st.removeProperty('align-self');
+    if (bare && el.getAttribute('style') === '') el.removeAttribute('style');
+    return h1 < h0 - 1 ? P : null;
+  }
+
+  // A: the row that stretches the part in hand, lined up another way: stretch → top → middle → bottom → stretch, shown
+  // on every row of its copies at once, and written as the row's own class (items-start …) at the level chosen
+  #align() {
+    const S = this.#sel, win = this.#win; if (!S) return;
+    const rows = [...new Set(S.copies.map((c) => this.#stretchedBy(c) ?? this.#aligned(c)).filter(Boolean))], row = this.#stretchedBy(S.el) ?? this.#aligned(S.el);
+    if (!row || !rows.includes(row)) { this.#io.say(`${S.name} · A lines up a row that stretches its parts to the tallest; this one's height is not set by its row`, 'butter'); return; }
+    if (!this.#send('step')) return;
+    this.#fresh();
+    const key = `${this.#idOf(row)}|align-items`, had = this.#changes.get(key), from = had?.from.get('align-items') ?? win.getComputedStyle(row).alignItems;
+    const at = had?.to.get('align-items') ?? from, order = ['stretch', 'top', 'middle', 'bottom'], next = order[(order.indexOf(ALIGN_WORDS[at] ?? 'stretch') + 1) % order.length];
+    const value = next === 'stretch' ? from : ALIGN_VALUE[next];
+    // (it is offered only for a row that stretches its parts: it is a row to a designer, whatever it is named otherwise)
+    const name = 'Row', c = this.#record(this.#idOf(row), 'align-items', rows, [['align-items', value]], `row's alignment ${ALIGN_WORDS[from] ?? from} → ${next}`, this.#metaFor(row, 'align-items', name, 'align-items'));
+    if (c) this.#show(c, this.#io.calm ? 0 : BEAT.move);
+    else { const was = this.#keptLevels.get(key); if (was) this.#unset(row, 'align-items'); }
+    this.#io.say(next === 'stretch' ? `${name} · its parts stretch to the tallest again, as written · A: top` : `${name} · its parts sit at the ${next}, each as tall as what it holds · its bottom padding now moves its edge · A: ${order[(order.indexOf(next) + 1) % order.length]}`, 'sky');
+    this.#enter();
+    if (!this.#io.calm) { const until = performance.now() + BEAT.move + 60; this.#scope.frames((t) => { this.#paint(); return t < until; }); }
+  }
+  // the row a part sits in that this edit has lined up already (its alignment changed in hand)
+  #aligned(el) { const P = el.parentElement; return P && this.#changes.has(`${this.#idOf(P)}|align-items`) ? P : null; }
 
   // The widths (or heights) a part's edge may land on, each with what it is to this page: a token the project declares,
   // the width the page already writes for other parts (with the class it is written with, so the code says the same:
@@ -1417,7 +1589,15 @@ class EditMode {
       list.forEach((c, k) => {
         const part = { one: c.name.toLowerCase(), many: plural(c.name, 2) };
         if (c.level === 'token') { out.changes.push({ words: c.words, level: 'token', part, ...(c.token.var ? { token: { name: c.token.name, var: c.token.var, from: c.token.was, to: this.#tokenPairs(c)[0][1], also: this.#tokenPairs(c).slice(1).map(([v, to]) => ({ var: v, to })) } } : {}) }); return; }
-        out.changes.push({ words: c.words, level: c.level, part });
+        // this one: every other copy of it, with its classes and what it was given, so a rewrite of its component can say
+        // what each would draw (and, once measured, the way that changes none of them)
+        if (c.level === 'one') {
+          const at = c.one.getAttribute(STAMP);
+          // (kept on the change itself: the check asks with a copy of it)
+          const others = at ? [...win.document.querySelectorAll(`[${STAMP}="${CSS.escape(at)}"]`)].filter((e) => e !== c.one && e.getClientRects().length) : [];
+          const real = this.#changes.get(c.key); if (real) real.others = others;
+          out.changes.push({ words: c.words, level: c.level, part, others: others.map((e) => ({ cls: e.getAttribute('class') ?? '', passed: passedClass(e) })), self: { cls: c.one.getAttribute('class') ?? '', passed: passedClass(c.one) }, ...(c.takeover ? { takeover: c.takeover } : {}) });
+        } else out.changes.push({ words: c.words, level: c.level, part });
         for (const el of c.level === 'one' ? [c.one] : c.every.els) {
           const at = el.getAttribute(STAMP), text = cut(words(el), 30);
           if (!at || !index.has(el)) { out.skipped.push({ piece: `<${el.localName}> "${text}"`, reason: 'it carries no stamp, so the line of code that draws it is not known' }); continue; }
@@ -1477,6 +1657,7 @@ class EditMode {
     if (group === 'padding') to = spell.pad(PAD.map(value), PAD.map(drawsIt));
     else if (group === 'gap') to = drawsIt('row-gap') && drawsIt('column-gap') ? spell.gap(value('row-gap'), value('column-gap'), true) : drawsIt('row-gap') ? [spell.gapOne('row-gap', value('row-gap'))] : [spell.gapOne('column-gap', value('column-gap'))];
     else if (group === 'font-weight') to = [spell.one('font-weight', Number(c.to.get('font-weight')))];
+    else if (group === 'align-items') to = [spell.one('align-items', String(c.to.get('align-items')).trim())];
     else to = [((group === 'width' || group === 'height') && c.cls?.get(props[0])) || spell.one(props[0], value(props[0]))];
     if (to.some((x) => !x)) return { why: `there is no class for its ${group}` };
     to = to.map((x) => prefix + x);

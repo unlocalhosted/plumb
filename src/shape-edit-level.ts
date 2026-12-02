@@ -68,7 +68,8 @@ const FUNCTION = /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpres
 const tagName = (el: AnyNode) => { const n = (el.openingElement as AnyNode).name as AnyNode; return n.type === 'JSXIdentifier' ? String(n.name) : n.type === 'JSXMemberExpression' ? String(((n.property as AnyNode).name)) : ''; };
 function parse(file: string, text: string): AnyNode | null {
   for (const lang of /\.tsx?$/.test(file) ? ['tsx', 'ts'] : ['jsx', 'tsx']) {
-    try { const got = parseSync(file, text, { lang } as Parameters<typeof parseSync>[2]); if (!got.errors.length) return got.program as unknown as AnyNode; } catch { /* the next */ }
+    // (parsed as TypeScript, a template's parts span their delimiters too: `ts` says so, for rawAt)
+    try { const got = parseSync(file, text, { lang } as Parameters<typeof parseSync>[2]); if (!got.errors.length) return Object.assign(got.program as unknown as AnyNode, { ts: /^ts/.test(lang) }); } catch { /* the next */ }
   }
   return null;
 }
@@ -132,10 +133,301 @@ const COLOUR = /^(?:[a-z]+-\d{2,3}(?:\/\d+)?|white|black|transparent|current|inh
 const kindOf = (c: string) => { const m = KIND.exec(c); if (!m) return null; if (m[2] === 'text' && COLOUR.test(m[3]!)) return `${m[1]}text-colour`; if (m[2] === 'font' && !/^(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|\[\d+\])$/.test(m[3]!)) return `${m[1]}font-family`; return `${m[1]}${m[2]}`; };
 
 /**
- * The class for this one copy alone, at the place its component is drawn: the edits go into `texts`. `el` is the
- * element's entry in the page's ask (its ops), `at` its stamp, `drawn` what the page drew. → the edit, or why not.
+ * A component that keeps its own class over the one passed in, rewritten so the passed one takes over: the smallest
+ * change in the component's own file that leaves every other place drawing as it did. Two ways, each offered when the
+ * code allows it:
+ *
+ *   merge     the classes joined through the project's own merge helper (its `cn` made with tailwind-merge, or
+ *             twMerge itself when the project depends on it), so a later class takes the place of an earlier one that
+ *             sets the same thing: `cn('rounded text-xs', className)`
+ *   default   the component's own class kept as a default the passed class takes the place of when it sets the same
+ *             thing: `${/(^|\s)text-(xs|sm|…)(\s|$)/.test(className) ? '' : 'text-xs'}`
+ *
+ * Neither is written on trust. Each says what every other copy on the page would be drawn with (`others`, from the
+ * classes and the className each was given, as the page read them), and, of every other place in the code that gives
+ * the component a class, which of its own classes would go and which given one takes its place (`pairs`): the page
+ * measures each copy with its new classes, and holds each pair to its stylesheet (the given class must already win
+ * there), and the way that changes nothing else is the one written (`takeover` in the change, at W).
  */
-export async function placeOne(root: string, texts: Texts, el: { n: number; at: string; text: string; tag: string; ops: LayoutOp[] }, drawn: Drawn[], part?: { one: string; many: string }): Promise<{ edit: LayoutEdit } | { why: string }> {
+export interface Takeover {
+  how: 'merge' | 'default';
+  /** the component rewritten, by its name in the code */
+  component: string;
+  /** what the rewrite is, in words */
+  words: string;
+  file: string; line: number;
+  /** the classes each other copy on the page would be drawn with, in the order the page asked */
+  others: string[];
+  /** places elsewhere that give the component a class that would take the place of one of its own */
+  pairs: { at: string; drop: string; keep: string }[];
+  /** the classes this one would be drawn with, given its new class: held to the value the page previewed */
+  self?: string;
+  /** places that give the component a class worked out when it runs: each must be drawn on this page, where its copy is
+   *  measured as it is given (found by the classes it always gives) */
+  onPage?: { at: string; words: string[] }[];
+}
+interface Splice { start: number; end: number; text: string }
+interface Way { how: Takeover['how']; words: string; line: number; splices: Splice[]; predict: (cls: string, passed: string | null) => string; pairs: Takeover['pairs']; onPage: { at: string; words: string[] }[] }
+
+const TW_SIZES = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl', '8xl', '9xl'];
+const TW_WEIGHTS = ['thin', 'extralight', 'light', 'normal', 'medium', 'semibold', 'bold', 'extrabold', 'black'];
+const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+/** The sizes and weights a project names in its theme (`--text-caption`, `--font-weight-strong`). */
+async function themeNames(root: string, texts: Texts): Promise<{ text: string[]; weight: string[] }> {
+  const out = { text: new Set<string>(), weight: new Set<string>() };
+  for (const file of await glob(['**/*.css'], { cwd: root, absolute: true, ignore: CSS_IGNORE }).catch(() => [] as string[])) {
+    const t = await texts.get(file).catch(() => null); if (!t || !t.includes('@theme')) continue;
+    for (const m of t.matchAll(/--text-([\w-]+?)\s*:/g)) if (!/--/.test(m[1]!) && !/-(?:line-height|letter-spacing|font-weight)$/.test(m[1]!)) out.text.add(m[1]!);
+    for (const m of t.matchAll(/--font-weight-([\w-]+)\s*:/g)) out.weight.add(m[1]!);
+  }
+  return { text: [...out.text], weight: [...out.weight] };
+}
+/**
+ * The classes that set what `cls` sets, at least every side of it, as a test on the class text a component is given:
+ * `px-2` → `p-…` and `px-…` (`pl-…` alone leaves its right side), `text-xs` → every text size, never a colour. Null
+ * when it is a kind this does not know.
+ */
+function familyOf(cls: string, theme: { text: string[]; weight: string[] }): string | null {
+  const m = /^((?:[a-z0-9-]+:)*)(.+)$/.exec(cls); if (!m) return null;
+  const prefix = reEsc(m[1]!), bare = m[2]!;
+  const wrap = (body: string) => `(^|\\s)${prefix}${body}(\\s|$)`;
+  const sizes = [...new Set([...TW_SIZES.filter(s => !/xl$/.test(s)), '[2-9]?xl', ...theme.text])], weights = [...new Set([...TW_WEIGHTS, ...theme.weight])];
+  let k;
+  if ((k = /^text-(.+)$/.exec(bare)) && ([...TW_SIZES, ...theme.text].includes(k[1]!) || /^\[[\d.]+(?:px|rem|em)\]$/.test(k[1]!))) return wrap(`text-(${sizes.map(x => (x === '[2-9]?xl' ? x : reEsc(x))).join('|')}|\\[[\\d.]+(px|rem|em)\\])`);
+  if ((k = /^font-(.+)$/.exec(bare)) && (weights.includes(k[1]!) || /^\[\d+\]$/.test(k[1]!))) return wrap(`font-(${weights.map(reEsc).join('|')}|\\[\\d+\\])`);
+  if (/^leading-/.test(bare)) return wrap('leading-\\S+');
+  if ((k = /^([pm])([xytrbl]?)-/.exec(bare))) { const [, pm, side] = k; const also = { '': '', x: 'x?', y: 'y?', t: '[ty]?', b: '[by]?', l: '[lx]?', r: '[rx]?' }[side!]!; return wrap(`${pm}${also}-\\S+`); }
+  if ((k = /^gap-(?:([xy])-)?/.exec(bare))) return wrap(k[1] ? `gap-(?!${k[1] === 'x' ? 'y' : 'x'}-)\\S+` : 'gap-(?![xy]-)\\S+');
+  if (/^w-/.test(bare)) return wrap('(w|size)-\\S+');
+  if (/^h-/.test(bare)) return wrap('(h|size)-\\S+');
+  if (/^size-/.test(bare)) return wrap('size-\\S+');
+  return null;
+}
+const HELPERS = new Set(['cn', 'clsx', 'cx', 'twMerge', 'twJoin', 'classNames', 'classnames', 'cnMerge', 'mergeClasses']);
+const words = (s: string) => s.split(/\s+/).filter(Boolean);
+
+/** Every place in the project that draws the component, with the classes it may give it (`unknown` when what it gives
+ *  is worked out when it runs, or spread in). */
+async function placesOf(root: string, texts: Texts, name: string, own: string): Promise<{ file: string; line: number; at: number; classes: string[]; unknown: boolean }[]> {
+  const out: { file: string; line: number; at: number; classes: string[]; unknown: boolean }[] = [];
+  const { ResolverFactory } = await import('oxc-resolver');
+  const resolver = new ResolverFactory({ tsconfig: 'auto', extensions: ['.tsx', '.ts', '.jsx', '.js', '.mjs'], extensionAlias: { '.js': ['.ts', '.tsx', '.js'] }, conditionNames: ['import', 'default'] });
+  const files = await glob(['**/*.{jsx,tsx,js,ts,mjs,mts}'], { cwd: root, absolute: true, ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.*/**', '**/*.d.ts'] }).catch(() => [] as string[]);
+  for (const file of files) {
+    const text = await texts.get(file).catch(() => null); if (text === null || !text.includes('<')) continue;
+    const program = parse(file, text); if (!program) continue;
+    const locals = new Set<string>(file === own ? [name] : []);
+    for (const st of (program.body as AnyNode[])) {
+      if (st.type !== 'ImportDeclaration') continue;
+      const got = resolver.sync(dirname(file), String((st.source as AnyNode).value)).path;
+      if (got !== own) continue;
+      for (const s of (st.specifiers as AnyNode[])) if (s.type === 'ImportSpecifier' && String(((s.imported as AnyNode).name ?? (s.imported as AnyNode).value)) === name) locals.add(String((s.local as AnyNode).name));
+    }
+    if (!locals.size) continue;
+    const collect = (n: AnyNode, into: { classes: string[]; unknown: boolean }) => {
+      const x = n.type === 'JSXExpressionContainer' ? n.expression as AnyNode : n;
+      if (x.type === 'Literal' || x.type === 'StringLiteral') { if (typeof x.value === 'string') into.classes.push(...words(x.value)); return; }
+      if (x.type === 'TemplateLiteral') { for (const q of x.quasis as AnyNode[]) into.classes.push(...words(String((q.value as { raw: string }).raw))); if ((x.expressions as AnyNode[]).length) { for (const e of x.expressions as AnyNode[]) collect(e, into); } return; }
+      if (x.type === 'ConditionalExpression') { collect(x.consequent as AnyNode, into); collect(x.alternate as AnyNode, into); return; }
+      if (x.type === 'LogicalExpression') { if (x.operator !== '&&') collect(x.left as AnyNode, into); collect(x.right as AnyNode, into); return; }
+      if (x.type === 'CallExpression' && HELPERS.has(String(((x.callee as AnyNode).name) ?? ''))) { for (const a of x.arguments as AnyNode[]) collect(a, into); return; }
+      if (x.type === 'ArrayExpression') { for (const a of x.elements as AnyNode[]) if (a) collect(a, into); return; }
+      if (x.type === 'ObjectExpression') { for (const p of x.properties as AnyNode[]) { const k = p.key as AnyNode | undefined; if (p.type === 'Property' && k && !p.computed && (k.type === 'Literal' || k.type === 'Identifier')) into.classes.push(...words(String(k.value ?? k.name))); else into.unknown = true; } return; }
+      if (x.type === 'Identifier' && x.name === 'undefined') return;
+      into.unknown = true;
+    };
+    const visit = (n: AnyNode) => {
+      if (n.type === 'JSXElement' && locals.has(tagName(n))) {
+        const into = { classes: [] as string[], unknown: false };
+        for (const a of ((n.openingElement as AnyNode).attributes as AnyNode[])) {
+          if (a.type === 'JSXSpreadAttribute') into.unknown = true;
+          else if (isNode(a.name) && String((a.name as AnyNode).name) === 'className' && isNode(a.value)) collect(a.value as AnyNode, into);
+        }
+        out.push({ file, line: lineAt(text, n.start), at: n.start, ...into });
+      }
+      for (const c of kids(n)) visit(c);
+    };
+    visit(program);
+  }
+  return out;
+}
+
+/** The project's own merge helper, reachable from a component's file: its name there, and the import to add when it
+ *  is not imported yet; null when the project has none it depends on. A helper made with extendTailwindMerge (a
+ *  merge of its own rules) is not taken: what it keeps cannot be known without running it. */
+async function mergeHelper(root: string, texts: Texts, own: string, ownText: string): Promise<{ name: string; add: string | null; raw: boolean } | null> {
+  let pkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } = {};
+  try { pkg = JSON.parse(await texts.get(join(root, 'package.json'))); } catch { return null; }
+  if (!pkg.dependencies?.['tailwind-merge'] && !pkg.devDependencies?.['tailwind-merge']) return null;
+  const isHelper = (t: string, fn: string) => /from\s+['"]tailwind-merge['"]/.test(t) && !/extendTailwindMerge|createTailwindMerge/.test(t) && new RegExp(`export\\s+(?:function\\s+${reEsc(fn)}\\b|const\\s+${reEsc(fn)}\\s*=)[\\s\\S]*?twMerge\\(`).test(t);
+  const { ResolverFactory } = await import('oxc-resolver');
+  const resolver = new ResolverFactory({ tsconfig: 'auto', extensions: ['.tsx', '.ts', '.jsx', '.js', '.mjs'], extensionAlias: { '.js': ['.ts', '.tsx', '.js'] }, conditionNames: ['import', 'default'] });
+  // imported already
+  for (const m of ownText.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    for (const s of m[1]!.split(',').map(x => x.trim()).filter(Boolean)) {
+      const [imported, local = imported] = s.split(/\s+as\s+/).map(x => x.trim()) as [string, string?];
+      if (m[2] === 'tailwind-merge' && imported === 'twMerge') return { name: local!, add: null, raw: true };
+      const path = resolver.sync(dirname(own), m[2]!).path; if (!path || /node_modules/.test(path)) continue;
+      const t = await texts.get(path).catch(() => null);
+      if (t && isHelper(t, imported)) return { name: local!, add: null, raw: false };
+    }
+  }
+  // a helper of the project's, imported the way its other files import it
+  const files = await glob(['**/*.{jsx,tsx,js,ts,mjs,mts}'], { cwd: root, absolute: true, ignore: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/.*/**', '**/*.d.ts'] }).catch(() => [] as string[]);
+  const quote = /from\s+(['"])/.exec(ownText)?.[1] ?? "'", semi = /from\s+['"][^'"]+['"];/.test(ownText) || !/from\s+['"]/.test(ownText) ? ';' : '';
+  for (const f of files) {
+    const t = await texts.get(f).catch(() => null); if (!t || !/from\s+['"]tailwind-merge['"]/.test(t)) continue;
+    const fn = /export\s+(?:function\s+(\w+)|const\s+(\w+)\s*=)[\s\S]*?twMerge\(/.exec(t); const name = fn?.[1] ?? fn?.[2]; if (!name || !isHelper(t, name)) continue;
+    const specs = new Map<string, number>(); let ext = false; // (how the project writes a relative import: with the file's extension, or without)
+    for (const g of files) {
+      if (g === f) continue;
+      const u = await texts.get(g).catch(() => null); if (!u || !u.includes(name)) continue;
+      for (const m of u.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) if (m[1]!.split(',').some(s => s.trim().split(/\s+as\s+/)[0] === name) && resolver.sync(dirname(g), m[2]!).path === f) { if (m[2]!.startsWith('.')) ext ||= /\.\w+$/.test(m[2]!); else specs.set(m[2]!, (specs.get(m[2]!) ?? 0) + 1); }
+    }
+    let spec = [...specs].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!spec) { spec = relative(dirname(own), f); if (!ext) spec = spec.replace(/\.(?:tsx?|jsx?|mjs|mts)$/, ''); if (!spec.startsWith('.')) spec = `./${spec}`; }
+    return { name, add: `import { ${name} } from ${quote}${spec}${quote}${semi}`, raw: false };
+  }
+  return { name: 'twMerge', add: `import { twMerge } from ${quote}tailwind-merge${quote}${semi}`, raw: true };
+}
+/** tailwind-merge as the project has it, to say what a merge keeps (a library the project depends on, not its code). */
+async function twMergeOf(root: string): Promise<((s: string) => string) | null> {
+  try {
+    const { createRequire } = await import('node:module'), { pathToFileURL } = await import('node:url');
+    const path = createRequire(join(root, 'package.json')).resolve('tailwind-merge');
+    const mod = await import(pathToFileURL(path).href) as { twMerge?: (s: string) => string };
+    return typeof mod.twMerge === 'function' ? mod.twMerge : null;
+  } catch { return null; }
+}
+
+/**
+ * The ways the component at `at` in `own` can take the class passed in over its own `need` classes. → the ways (one or
+ * two), or why there is none.
+ */
+async function takeOver(root: string, texts: Texts, own: string, ownText: string, at: number, name: string, need: string[], place: { file: string; at: number }): Promise<{ ways: Way[] } | { why: string }> {
+  const program = parse(own, ownText); if (!program) return { why: `${name}'s file cannot be read as code` };
+  // the tag and the component round it
+  let open: AnyNode | null = null, fn: AnyNode | null = null;
+  const stack: AnyNode[] = [];
+  const find = (n: AnyNode) => {
+    if (open) return;
+    if (n.type === 'JSXOpeningElement' && n.start === at) { open = n; fn = [...stack].reverse().find(a => FUNCTION.test(a.type)) ?? null; return; }
+    stack.push(n); for (const c of kids(n)) find(c); stack.pop();
+  };
+  find(program);
+  if (!open || !fn) return { why: `the tag that draws ${name} was not found in its file` };
+  const attr = ((open as AnyNode).attributes as AnyNode[]).find(a => a.type === 'JSXAttribute' && isNode(a.name) && /^(?:className|class)$/.test(String((a.name as AnyNode).name)));
+  const value = attr?.value as AnyNode | undefined;
+  if (!value || value.type !== 'JSXExpressionContainer') return { why: `${name} takes the class passed to it by spreading its props onto the tag, which plumber does not rewrite` };
+  const E = value.expression as AnyNode;
+  // the name the passed class goes by in the component: `className`, a name of its own, or `props.className`
+  const p0 = ((fn as AnyNode).params as AnyNode[])[0];
+  let ref: { name: string; member: boolean; def: boolean } | null = null;
+  if (p0?.type === 'ObjectPattern') for (const pr of p0.properties as AnyNode[]) {
+    if (pr.type !== 'Property' || String((pr.key as AnyNode).name ?? (pr.key as AnyNode).value) !== 'className') continue;
+    const v = pr.value as AnyNode;
+    if (v.type === 'Identifier') ref = { name: String(v.name), member: false, def: false };
+    else if (v.type === 'AssignmentPattern' && (v.left as AnyNode).type === 'Identifier') ref = { name: String((v.left as AnyNode).name), member: false, def: (v.right as AnyNode).type === 'Literal' && typeof (v.right as AnyNode).value === 'string' };
+  } else if (p0?.type === 'Identifier') ref = { name: String(p0.name), member: true, def: false };
+  if (!ref) return { why: `${name} does not take a className of its own to rewrite` };
+  const isRef = (n: AnyNode) => (ref!.member ? n.type === 'MemberExpression' && (n.object as AnyNode).type === 'Identifier' && String((n.object as AnyNode).name) === ref!.name && String((n.property as AnyNode).name) === 'className' : n.type === 'Identifier' && String(n.name) === ref!.name);
+  const refSrc = ownText.slice(...((): [number, number] => { let s = 0, e = 0; const look = (n: AnyNode) => { if (!e && isRef(n)) { s = n.start; e = n.end; return; } for (const c of kids(n)) look(c); }; look(E); return [s, e]; })());
+  if (!refSrc) return { why: `${name} does not join the className passed to it into this tag's classes` };
+  const callee = E.type === 'CallExpression' ? E.callee as AnyNode : null;
+  const shape = E.type === 'TemplateLiteral' ? 'template'
+    : callee?.type === 'Identifier' && HELPERS.has(String(callee.name)) ? 'call'
+    : callee?.type === 'MemberExpression' && String((callee.property as AnyNode).name) === 'join' && (callee.object as AnyNode).type === 'ArrayExpression' ? 'join' : null;
+  if (!shape) return { why: `${name} joins its classes in a way plumber does not rewrite (${ownText.slice(E.start, Math.min(E.end, E.start + 40))}…)` };
+  // the parts of the join, in order: class text, and the expressions between
+  const parts: AnyNode[] = shape === 'template' ? [...(E.quasis as AnyNode[]), ...(E.expressions as AnyNode[])].sort((a, b) => a.start - b.start) : shape === 'call' ? (E.arguments as AnyNode[]) : (((callee!.object as AnyNode).elements as AnyNode[]).filter(Boolean));
+  const refPart = parts.findIndex(p => isRef(p));
+  if (refPart < 0) return { why: `${name} joins the className passed to it inside another expression, which plumber does not rewrite` };
+  // where a template part's own text starts: TypeScript's parse spans the backtick or `}` before it
+  const rawAt = (p: AnyNode) => p.start + (program.ts ? 1 : 0);
+  const textOf = (p: AnyNode) => (p.type === 'TemplateElement' ? String((p.value as { raw: string }).raw) : (p.type === 'Literal' || p.type === 'StringLiteral') && typeof p.value === 'string' ? String(p.value) : null);
+  // where each of its own classes to give way is written: a whole class in a part of the join every copy gets
+  const spots: { cls: string; part: number; start: number; end: number }[] = [];
+  for (const cls of need) {
+    const k = parts.findIndex((p, i) => i !== refPart && textOf(p) !== null && words(textOf(p)!).includes(cls));
+    if (k < 0) return { why: `${cls} is not written whole in ${name}'s own classes` };
+    const p = parts[k]!, body = p.type === 'TemplateElement' ? rawAt(p) : p.start + 1, t = textOf(p)!;
+    const m = new RegExp(`(?<=^|\\s)${reEsc(cls)}(?=\\s|$)`).exec(t)!;
+    if (p.type === 'TemplateElement' && ((m.index === 0 && k > 0) || (m.index + cls.length === t.length && k < parts.length - 1))) return { why: `${cls} is glued to an expression in ${name}'s classes` };
+    spots.push({ cls, part: k, start: body + m.index, end: body + m.index + cls.length });
+  }
+  const quote = /from\s+(['"])/.exec(ownText)?.[1] ?? "'", q = (s: string) => `${quote}${s.replace(new RegExp(quote, 'g'), `\\${quote}`)}${quote}`;
+  const line = lineAt(ownText, E.start), base = parts.filter((_, i) => i !== refPart).flatMap(p => (textOf(p) === null ? [] : words(textOf(p)!)));
+  // every other place that gives the component a class
+  const uses = (await placesOf(root, texts, name, own)).filter(u => !(u.file === place.file && u.at === place.at));
+  const atOf = (u: { file: string; line: number }) => `${u.file.split('/').pop()}:${u.line}`;
+  const ways: Way[] = [], whyNot: string[] = [];
+
+  // merge: through the project's helper, the passed class last
+  const helper = await mergeHelper(root, texts, own, ownText), tw = helper ? await twMergeOf(root) : null;
+  if (helper && tw) {
+    const objects = parts.some(p => p.type === 'ObjectExpression' || p.type === 'ArrayExpression');
+    if (parts.slice(refPart + 1).some(p => textOf(p) === null || words(textOf(p)!).length)) whyNot.push(`the className passed to ${name} does not come last in its classes`);
+    else if (helper.raw && objects) whyNot.push('twMerge takes no objects of classes');
+    else {
+      const args = shape === 'template' ? parts.flatMap(p => (p.type === 'TemplateElement' ? (words(textOf(p)!).length ? [q(words(textOf(p)!).join(' '))] : []) : [ownText.slice(p.start, p.end)])) : parts.map(p => ownText.slice(p.start, p.end));
+      const splices: Splice[] = [{ start: E.start, end: E.end, text: `${helper.name}(${args.join(', ')})` }];
+      if (helper.add) { const last = [...(program.body as AnyNode[])].filter(s => s.type === 'ImportDeclaration').pop(); const at0 = last ? ownText.indexOf('\n', last.end) + 1 || ownText.length : 0; splices.push({ start: at0, end: at0, text: `${helper.add}\n` }); }
+      const pairs: Takeover['pairs'] = [], onPage: Way['onPage'] = [];
+      let fails: string | null = null;
+      for (const u of uses) {
+        if (!u.classes.length && !u.unknown) continue;
+        if (u.unknown) { onPage.push({ at: atOf(u), words: u.classes }); continue; }
+        const joined = [...base, ...u.classes], kept = words(tw(joined.join(' ')));
+        for (const d of joined.filter(c => !kept.includes(c))) { const keep = kept.find(k => tw(`${d} ${k}`) === k); if (!keep) { fails = `${helper.name} would drop ${d} at ${atOf(u)}`; break; } pairs.push({ at: atOf(u), drop: d, keep }); }
+        if (fails) break;
+      }
+      if (fails) whyNot.push(fails);
+      else ways.push({ how: 'merge', words: `${name} joins its classes with ${helper.name}, so a class passed in takes the place of its own`, line, splices, predict: cls => tw(cls), pairs, onPage });
+    }
+  }
+  // default: each of its own classes to give way kept unless the class passed in sets the same thing
+  const theme = await themeNames(root, texts), tests = spots.map(s => ({ ...s, family: familyOf(s.cls, theme) }));
+  const blind = tests.find(t => !t.family);
+  if (blind) whyNot.push(`plumber does not know which classes set what ${blind.cls} sets`);
+  else {
+    const arg = `${refSrc}${ref.def ? '' : " ?? ''"}`, test = (f: string) => `/${f}/.test(${arg})`;
+    const splices: Splice[] = [];
+    for (const t of tests) {
+      const p = parts[t.part]!, cond = test(t.family!);
+      if (shape === 'template') splices.push({ start: t.start, end: t.end, text: `\${${cond} ? ${q('')} : ${q(t.cls)}}` });
+      else {
+        // out of its text, and in as a part of its own right after it
+        const s = textOf(p)!, rest = words(s).filter(c => c !== t.cls).join(' ');
+        splices.push({ start: p.start + 1, end: p.end - 1, text: rest });
+        splices.push({ start: p.end, end: p.end, text: shape === 'call' ? `, !${cond} && ${q(t.cls)}` : `, ${cond} ? ${q('')} : ${q(t.cls)}` });
+      }
+    }
+    // (two classes taken out of one string: the string is written once, with both out)
+    const merged = new Map<string, Splice>();
+    for (const s of splices) { const k = `${s.start}:${s.end}`; const had = merged.get(k); if (had && s.start !== s.end) { const keep = words(had.text).filter(c => words(s.text).includes(c)); had.text = keep.join(' '); } else if (had) had.text += s.text; else merged.set(k, { ...s }); }
+    const pairs: Takeover['pairs'] = [], onPage: Way['onPage'] = [];
+    let fails: string | null = null;
+    for (const u of uses) {
+      if (!u.classes.length && !u.unknown) continue;
+      // (what it is given is worked out when it runs: its copy on the page is measured as it is given, when it is there)
+      if (u.unknown) { onPage.push({ at: atOf(u), words: u.classes }); continue; }
+      for (const t of tests) { const re = new RegExp(t.family!); const keep = u.classes.find(c => re.test(c)); if (keep) pairs.push({ at: atOf(u), drop: t.cls, keep }); }
+    }
+    if (fails) whyNot.push(fails);
+    else ways.push({ how: 'default', words: `${name} keeps ${need.join(' ')} unless the class passed to it sets the same thing`, line, splices: [...merged.values()], pairs, onPage,
+      predict: (cls, passed) => { const given = passed ?? words(cls).filter(c => !base.includes(c)).join(' '); return words(cls).filter(c => !tests.some(t => t.cls === c && new RegExp(t.family!).test(given))).join(' '); } });
+  }
+  return ways.length ? { ways } : { why: whyNot[0] ?? `${name} cannot be rewritten to take it` };
+}
+const splice = (text: string, list: Splice[]) => [...list].sort((a, b) => b.start - a.start || b.end - a.end).reduce((t, s) => t.slice(0, s.start) + s.text + t.slice(s.end), text);
+
+/**
+ * The class for this one copy alone, at the place its component is drawn: the edits go into `texts`. `el` is the
+ * element's entry in the page's ask (its ops), `at` its stamp, `drawn` what the page drew. Where the component keeps its
+ * own class over a passed one, it is rewritten to take it (Takeover): a dry ask says the ways and what each draws, and
+ * a write takes the way the page proved (`opts.takeover`). → the edit (and the component's), or why not.
+ */
+export async function placeOne(root: string, texts: Texts, el: { n: number; at: string; text: string; tag: string; ops: LayoutOp[] }, drawn: Drawn[], part?: { one: string; many: string }, opts: { dry?: boolean; takeover?: Takeover['how']; others?: { cls: string; passed: string | null }[]; self?: { cls: string; passed: string | null } } = {}): Promise<{ edit: LayoutEdit; also?: LayoutEdit[]; offers?: Takeover[] } | { why: string }> {
   const piece = `<${el.tag}> "${el.text}"`;
   const call = drawn[el.n]?.calls?.[0];
   if (!call?.name) return { why: 'the page cannot say which component draws it' };
@@ -179,6 +471,8 @@ export async function placeOne(root: string, texts: Texts, el: { n: number; at: 
   // class passed in after its own with tailwind-merge (a cn made with it, twMerge), or the page measured the class it
   // takes later in the stylesheet than the one it replaces. Otherwise it is not written, and the reason says why.
   const swaps = el.ops.filter((o): o is Extract<LayoutOp, { kind: 'swap' }> => o.kind === 'swap');
+  // its own classes that would still win over the one passed in: the component is rewritten to take it, or it is refused
+  const need: Extract<LayoutOp, { kind: 'swap' }>[] = [];
   if (swaps.length) {
     const sources = () => glob(['**/*.{jsx,tsx,js,ts,mjs,mts}'], { cwd: root, absolute: true, ignore: ['**/node_modules/**', '**/dist/**', '**/.*/**', '**/*.d.ts'] }).catch(() => [] as string[]);
     const trace = await traceClasses(own, ownText, at, async f => texts.get(f).catch(() => null), sources);
@@ -186,19 +480,29 @@ export async function placeOne(root: string, texts: Texts, el: { n: number; at: 
     for (const o of swaps) {
       if (!o.to.length) return { why: `${o.from} would have to come off ${call.name}'s own classes, which a class passed in at the place cannot do` };
       const mine = (trace?.leaves ?? []).filter(l => l.classes.includes(o.from) && !l.group);
+      // a class given at the place itself is taken off there, beside the new one
+      if (!mine.length && (trace?.leaves ?? []).some(l => l.group && l.classes.includes(o.from))) continue;
       const merged = mine.length > 0 && mine.every(l => l.join && passed?.join && l.join.call === passed.join.call && passed.join.merges && passed.join.arg > l.join.arg);
       if (merged || o.wins === true) continue;
-      const where = mine[0] ? ` (${base(own)}:${mine[0].line})` : '';
-      return { why: o.wins === false
-        ? `${o.from} stays in ${call.name}'s own classes${where}, and ${o.to.join(' ')} passed in at the place comes earlier in your stylesheet, so ${o.from} would still win`
-        : `${o.from} stays in ${call.name}'s own classes${where}, and ${call.name} does not join the class passed in after it with tailwind-merge, so which of ${o.from} and ${o.to.join(' ')} wins is up to your stylesheet's order, which the page did not measure` };
+      need.push(o);
     }
   }
+  let rewrite: { splices: Splice[]; edit: LayoutEdit } | null = null, offers: Takeover[] | undefined, ways: Way[] = [];
+  if (need.length) {
+    const where = ` (${base(own)})`, froms = need.map(o => o.from);
+    const got = await takeOver(root, texts, own, ownText, at, call.name, froms, { file, at: place.el.start });
+    if ('why' in got) return { why: `${froms.join(' ')} stays in ${call.name}'s own classes${where} over a class passed in, and it cannot be rewritten to take one: ${got.why}` };
+    ways = got.ways;
+    const way = opts.dry ? got.ways[0]! : got.ways.find(w => w.how === opts.takeover);
+    if (!way) return { why: opts.takeover ? `${call.name} can no longer be rewritten the way the page measured` : `${call.name} would have to be rewritten to take a class passed to it over its own ${froms.join(' ')}, and the page has not measured its other copies yet` };
+    const was = ownText.slice(...((): [number, number] => { const s = way.splices[0]!.start, e = way.splices[0]!.end; return [ownText.lastIndexOf('\n', s - 1) + 1, (ownText.indexOf('\n', e) + 1 || ownText.length + 1) - 1]; })());
+    rewrite = { splices: way.splices, edit: { file: relative(root, own), line: way.line, piece: `<${call.name}>`, change: `${way.words} (${was.trim().slice(0, 80)}…)` } };
+  }
   const attr = (open.attributes as AnyNode[]).find(a => a.type === 'JSXAttribute' && isNode(a.name) && /^(?:className|class)$/.test(String((a.name as AnyNode).name)));
-  let next: string, change: string;
+  let at1: Splice, change: string;
   if (!attr) {
     const nameEnd = (open.name as AnyNode).end;
-    next = `${text.slice(0, nameEnd)} className="${put.join(' ')}"${text.slice(nameEnd)}`;
+    at1 = { start: nameEnd, end: nameEnd, text: ` className="${put.join(' ')}"` };
     change = `+ className="${put.join(' ')}"`;
   } else {
     const v = attr.value as AnyNode | null;
@@ -207,11 +511,20 @@ export async function placeOne(root: string, texts: Texts, el: { n: number; at: 
     const s = lit.start + 1, e = lit.end - 1, was = text.slice(s, e).split(/\s+/).filter(Boolean);
     const kept = was.filter(c => !put.some(p => kindOf(p) && kindOf(p) === kindOf(c)));
     const cls = [...kept, ...put.filter(p => !kept.includes(p))].join(' ');
-    next = text.slice(0, s) + cls + text.slice(e);
+    at1 = { start: s, end: e, text: cls };
     change = `${was.join(' ')} → ${cls}`;
   }
-  texts.set(file, next);
-  return { edit: { file: relative(root, file), line: place.line, piece, change: `${change} (on this ${call.name} only, where it is drawn)` } };
+  // each way, with what every other copy and this one would be drawn with after it: this one with the classes it is given
+  // now (and those it is given in their place), for the page to hold to the value it previewed
+  if (ways.length) {
+    const self = opts.self, given = at1.start === at1.end ? put.join(' ') : at1.text;
+    const now = self ? (self.passed ?? '') : '', mine = self ? self.cls.split(/\s+/).filter(c => c && !now.split(/\s+/).includes(c)) : [];
+    offers = ways.map(w => ({ how: w.how, component: call.name, words: w.words, file: relative(root, own), line: w.line, others: (opts.others ?? []).map(o => w.predict(o.cls, o.passed)), pairs: w.pairs, ...(w.onPage.length ? { onPage: w.onPage } : {}), ...(self && self.passed !== null ? { self: w.predict([...mine, ...given.split(/\s+/)].filter(Boolean).join(' '), given) } : {}) }));
+  }
+  // the place, and the component rewritten to take what it is given (in one text when it draws itself in its own file)
+  if (rewrite && own === file) texts.set(file, splice(text, [at1, ...rewrite.splices]));
+  else { texts.set(file, splice(text, [at1])); if (rewrite) texts.set(own, splice(ownText, rewrite.splices)); }
+  return { edit: { file: relative(root, file), line: place.line, piece, change: `${change} (on this ${call.name} only, where it is drawn)` }, ...(rewrite ? { also: [rewrite.edit] } : {}), ...(offers ? { offers } : {}) };
 }
 // which of an element's children holds a node, as React counts them (JSX text of spaces and line breaks and a comment
 // in braces are not children), and whether a callback (a .map) lies between

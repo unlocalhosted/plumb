@@ -34,7 +34,7 @@ import type { Drawn } from './shape-write.js';
 import { Texts, lookSite, placeOne, placeToken, proofFor, proveToken } from './shape-edit-level.js';
 import { compress, declarationAt, sheetFile, spellLength } from './shape-write-css.js';
 import type { Declaration } from './shape-write-css.js';
-import type { Level, LookAsk, TokenAsk } from './shape-edit-level.js';
+import type { Level, LookAsk, Takeover, TokenAsk } from './shape-edit-level.js';
 
 /** One class change, and the change (a part's padding, its gap, its size) it belongs to. */
 export type ClassEditOp = LayoutOp & { change: number };
@@ -49,11 +49,21 @@ export type EditOp = ClassEditOp | RuleOp;
 export interface EditEl extends Omit<LayoutEl, 'ops'> { ops: EditOp[] }
 /** One change: its words, and the level it lands at (src/shape-edit-level.ts): this one, every copy (the default), or
  *  the token its value comes from, with the token's new value. */
-export interface EditChange { words: string; level?: Level; token?: TokenAsk; /** the part it is on, as a designer names it: one, and several */ part?: { one: string; many: string } }
+export interface EditChange {
+  words: string; level?: Level; token?: TokenAsk; /** the part it is on, as a designer names it: one, and several */ part?: { one: string; many: string };
+  /** this one, where its component keeps its own class over a passed one: the way the component is rewritten to take it,
+   *  as the page measured it (src/shape-edit-level.ts, Takeover); with none, a write is refused and a dry ask offers them */
+  takeover?: Takeover['how'];
+  /** this one: every other copy the page draws of it, its classes and the className it was given, so a dry ask can say
+   *  what each would be drawn with after a rewrite */
+  others?: { cls: string; passed: string | null }[];
+  /** this one: its classes and the className it was given, so a dry ask can say what it would be drawn with */
+  self?: { cls: string; passed: string | null };
+}
 /** What the page asks: its changes in words, the elements with their class changes, and what it could not ask. `dry`:
  *  where it would land, said and not written. `look`: which of the site's pages use a token, one line a page. */
 export interface EditAsk { words?: string; changes: EditChange[]; els: EditEl[]; drawn: Drawn[]; skipped?: LayoutSkip[]; dry?: boolean; look?: LookAsk }
-export interface EditPlan extends LayoutPlan { written: string[]; left: string[]; dry?: boolean; look?: boolean; /** the before and after of the site's pages, made after a token's write */ proof?: { file: string; var: string } }
+export interface EditPlan extends LayoutPlan { written: string[]; left: string[]; dry?: boolean; look?: boolean; /** the before and after of the site's pages, made after a token's write */ proof?: { file: string; var: string }; /** this one, by the change's words: the ways its component can be rewritten to take the class, for the page to measure */ offers?: Record<string, Takeover[]> }
 
 const isRule = (o: EditOp): o is RuleOp => o.kind === 'rule';
 const onlyChange = (ask: EditAsk, keep: Set<number>): EditAsk & { els: (LayoutEl & { ops: ClassEditOp[] })[] } => ({
@@ -130,10 +140,12 @@ export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditP
   // (a heading, a part drawn once), that line, through the class writer. A part whose line draws its copies too, with
   // no place of its own, is left with the reason.
   const oneAt = new Map<number, string>(); // this one written where it is drawn, and why not where it was not
+  const oneOpts = (k: number) => ({ dry: Boolean(ask.dry), ...(ask.changes[k]!.takeover ? { takeover: ask.changes[k]!.takeover } : {}), ...(ask.changes[k]!.others ? { others: ask.changes[k]!.others } : {}), ...(ask.changes[k]!.self ? { self: ask.changes[k]!.self } : {}) });
+  const offers: Record<string, Takeover[]> = {};
   for (const k of all) {
     if (level(k) !== 'one' || !asked.has(k) || ruled.has(k)) continue;
     const e = ask.els.find(x => x.ops.some(o => o.change === k))!, trial = new Texts(root);
-    const got = await placeOne(root, trial, { ...e, ops: e.ops.filter((o): o is ClassEditOp => !isRule(o) && o.change === k) }, ask.drawn, ask.changes[k]!.part);
+    const got = await placeOne(root, trial, { ...e, ops: e.ops.filter((o): o is ClassEditOp => !isRule(o) && o.change === k) }, ask.drawn, ask.changes[k]!.part, oneOpts(k));
     if ('edit' in got) { oneAt.set(k, ''); continue; }
     const own = await planLayoutWrite(root, named(new Set([k])));
     if (!own.skipped.length && own.files.length) continue; // its own line draws it alone: the class writer takes it
@@ -156,8 +168,8 @@ export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditP
   for (const [k, why] of oneAt) {
     if (why) { reasons.push({ piece: ask.changes[k]!.words, reason: why }); continue; }
     const e = ask.els.find(x => x.ops.some(o => o.change === k))!;
-    const got = await placeOne(root, texts, { ...e, ops: e.ops.filter((o): o is ClassEditOp => !isRule(o) && o.change === k) }, ask.drawn, ask.changes[k]!.part);
-    if ('edit' in got) { edits.push(got.edit); done.add(k); } else reasons.push({ piece: ask.changes[k]!.words, reason: got.why });
+    const got = await placeOne(root, texts, { ...e, ops: e.ops.filter((o): o is ClassEditOp => !isRule(o) && o.change === k) }, ask.drawn, ask.changes[k]!.part, oneOpts(k));
+    if ('edit' in got) { edits.push(got.edit, ...(got.also ?? [])); done.add(k); if (got.offers) offers[ask.changes[k]!.words] = got.offers; } else reasons.push({ piece: ask.changes[k]!.words, reason: got.why });
   }
   // the stylesheet rules' values, a change at a time
   for (const k of ruled) {
@@ -189,7 +201,7 @@ export async function planEditWrite(rootIn: string, ask: EditAsk): Promise<EditP
   // (the writer hands back only counts and lines: the proof's place goes back as a line of its own, which the view
   // takes out of what was not written)
   if (proof && files.length) reasons.push({ piece: 'proof', reason: proof.file });
-  return { words, files, edits, skipped: reasons, written: [...done].map(k => ask.changes[k]!.words), left: [...all].filter(k => !done.has(k)).map(k => ask.changes[k]!.words), ...(ask.dry ? { dry: true } : {}), ...(proof ? { proof } : {}) };
+  return { words, files, edits, skipped: reasons, written: [...done].map(k => ask.changes[k]!.words), left: [...all].filter(k => !done.has(k)).map(k => ask.changes[k]!.words), ...(ask.dry ? { dry: true } : {}), ...(proof ? { proof } : {}), ...(Object.keys(offers).length ? { offers } : {}) };
 }
 
 /** Where an edit would land, as the live view's ask `check` is answered (src/cli.ts): written nowhere, said nowhere.
@@ -198,7 +210,8 @@ export interface EditCheck {
   ok: boolean;
   /** the first reason a change does not land, in words */
   why?: string;
-  changes: { words: string; level: Level; ok: boolean; why?: string }[];
+  /** `offers`: this one, where its component has to be rewritten to take the class: each way, for the page to measure */
+  changes: { words: string; level: Level; ok: boolean; why?: string; offers?: Takeover[] }[];
   edits: LayoutEdit[];
   left: LayoutSkip[];
 }
@@ -209,7 +222,7 @@ export async function checkEditWrite(root: string, ask: EditAsk): Promise<EditCh
   const whyOf = (words: string) => (left.find(s => s.piece === words) ?? left.find(s => !ask.changes.some(c => c.words === s.piece)) ?? left[0])?.reason;
   const changes = ask.changes.map(c => {
     const ok = written.has(c.words), why = ok ? undefined : whyOf(c.words) ?? 'it changes nothing in the code';
-    return { words: c.words, level: c.level ?? 'every' as Level, ok, ...(why ? { why } : {}) };
+    return { words: c.words, level: c.level ?? 'every' as Level, ok, ...(why ? { why } : {}), ...(plan.offers?.[c.words] ? { offers: plan.offers[c.words] } : {}) };
   });
   const ok = changes.length > 0 && changes.every(c => c.ok) && plan.edits.length > 0, why = changes.find(c => !c.ok)?.why ?? (ok ? undefined : 'it changes nothing in the code');
   return { ok, ...(why ? { why } : {}), changes, edits: plan.edits, left };
