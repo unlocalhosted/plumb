@@ -1,14 +1,77 @@
 import { SmFeatures, SmTree } from '../sm.jsx';
 
-sm is the part of React Plumber that knows your app's state. It is a package of its own, `@unlocalhosted/sm`, and Plumber installs it for you. It reads the state in your components (the values they keep with `useState` and refs) and works out each one's table: the states it can be in, and what moves it from one to the next. It does this by reading the code, never by running it, and the same code always gives the same table.
+sm finds every implicit state machine in your code. It is a package of its own, `@unlocalhosted/sm`, and Plumber installs it for you.
 
-Plumber uses those tables for the [states row](/docs/states-row): hold Alt over a component and its states are there to play on your page. You can also use sm on its own, to check that your code still does what its tables say.
+A state machine is a value that moves between a few known states: a form that goes from idle to sending to sent, a wizard's steps, a socket that opens and closes. Most apps are full of them, and nobody writes them down. They hide in a `useState`, a class field or a couple of booleans, and that is where a lot of bugs live: the save button that stays disabled after a request fails, the answer that lands after you pressed Cancel, the second click that creates two records.
+
+sm reads your code, writes each machine down as a small table, and tells you which of those bugs your code has. It doesn't run your app, doesn't use an LLM, and never edits your code: everything it writes goes in a `.state/` folder. Plumber uses the same tables for the [states row](/docs/states-row): hold Alt over a component and its states are there to play on your page.
 
 <SmTree />
 
 <SmFeatures />
 
-## What sm reads from your code
+## The five bugs it finds
+
+| Rule | What a person sees |
+| --- | --- |
+| `sm/stuck-wait` | A request fails and the button stays disabled, or the spinner keeps spinning |
+| `sm/late-answer` | You press Cancel, and the answer lands anyway and undoes it |
+| `sm/effect-race` | You type a new search, and the results for the old one arrive last and win |
+| `sm/timer-overlap` | You click Copy twice, and "Copied" disappears early |
+| `sm/double-submit` | You press Create twice before it answers, and get two records |
+| `sm/implicit-machine` | A value that acts like a machine has no table yet |
+
+`sm/stuck-wait` reads classes as well as components, so it works on server code too (Node, Nest, a CLI). The others read React components. Every finding names the line, says what goes wrong, and comes with its fix:
+
+```text
+src/Checkout.tsx:42  stuck-wait
+  `paying` is set to `true` before the await on line 44
+  and put back only when it succeeds: if `pay(…)` fails,
+  `paying` stays `true`.
+  Fix: put it back in a `finally`, or in the `catch` too.
+```
+
+## Set it up on its own
+
+Plumber runs sm for the states row without any setup. To have sm check your code as well, set it up in your repository:
+
+```sh
+# Node 22 or newer
+npm install --save-dev @unlocalhosted/sm
+npx sm init --claude --git --ci
+```
+
+Then commit the `.state/` folder. `init` finds your source folders, writes a table for each machine it finds, and records today's findings as known, so only new ones fail from here on. The flags connect it to the three places it runs:
+
+| Flag | What it does |
+| --- | --- |
+| `--claude` | After every edit an agent makes, sm checks that file and tells the agent what its edit broke |
+| `--git` | Before every commit, sm brings the tables of the staged files up to date and adds them to the commit |
+| `--ci` | On every pull request, sm fails if the tables are out of date or there are new findings |
+
+None of them overwrite a file that is already there. `init`, `sync`, the hooks and the five checks above come with sm 0.13; Plumber 0.9 installs sm 0.11, which drafts tables and runs `check` and `prove` against them.
+
+## For agents
+
+Every command answers in JSON, and every finding carries its `fix`:
+
+```sh
+# findings for these files, or the whole repo (--text for short text)
+npx sm check src/Checkout.tsx
+
+# bring the tables in .state/machines/ up to date with the code
+npx sm sync
+
+# what the machines in a file may do, before you edit it
+npx sm contract src/Checkout.tsx
+
+# try every order of events against the tables
+npx sm prove
+```
+
+With the `--claude` hook in place an agent runs nothing itself: after each edit it is told, in a few lines, only what that edit brought. The tables keep up with the code by themselves; a table a person has edited is left as it is.
+
+## What the states row reads
 
 | Your code keeps | sm sees | In the states row |
 | --- | --- | --- |
@@ -17,59 +80,14 @@ Plumber uses those tables for the [states row](/docs/states-row): hold Alt over 
 | A value picked by a condition: `setTheme(t => t === 'dark' ? 'light' : 'dark')` | A phase with both names | Dark, Light |
 | Two or more true/false values that move together (`over` and `down`) | Their combinations | Over, Down, Down over |
 
-sm counts a value as state when the component tests it somewhere: `copied ? 'Copied' : 'Copy'`, `phase === 'sending' ? … : …`. A value that is only printed (`{phase}`) is data, and gets no table.
+A value counts when the component tests it somewhere (`copied ? 'Copied' : 'Copy'`); one that is only printed (`{phase}`) is data. A state that starts as `null` until the component reads it (a theme from storage) starts at the first value it is given, and the row opens on whichever state your page is in now.
 
-A state that starts as `null` until the component reads it (a theme from storage) starts at the first value it is given. The row opens on whichever state your page is in now.
+State kept in a store counts from sm 0.13: an atom (`useAtom`, `useRecoilState`) or a value hook beside its setter hook. `useReducer` has no table yet. Whatever keeps a component's own state, its data still has its states: Loading, Nothing yet and the rest come from the requests it makes, which Plumber watches itself.
 
-sm reads React's own state only. `useReducer`, and state kept in a store (Redux, Zustand) or a class, have no table yet, so those components get no states of their own in the row. Their data still has its states: Loading, Nothing yet and the rest come from the requests a component makes, which Plumber watches itself.
+## Compared with other tools
 
-## Tables you keep
-
-Plumber drafts a component's table each time it is asked and keeps nothing in your project. To keep a table, so you can read it, review it and add what the code cannot say, write the drafts out:
-
-```sh
-# print one file's table
-npx sm draft src/components/CopyButton.tsx
-
-# write them all to .state/machines/
-npx sm draft --write
-```
-
-`--write` never replaces a table that is already there. A table you keep is read before any draft, so what you write in it is what the row plays. sm needs to be told which files to read first, in `.state/config.json`:
-
-```json
-{
-  "schema": 1,
-  "mode": "both",
-  "include": ["src/**/*.tsx"],
-  "exclude": ["**/*.test.*"]
-}
-```
-
-## Checking your code against its tables
-
-With tables kept, sm checks that the code still does what they say, and tries every order of events against what they promise. `check` also flags state that acts like a machine but has no table; `prove` tries clicks, late answers and closes in every order:
-
-```sh
-# code its table doesn't allow
-npx sm check
-
-# every promise, over every order of events
-npx sm prove
-```
-
-A broken promise comes back at the line that made it, with the order of events that breaks it and the edit that fixes it:
-
-```text
-sm/promise-broken  .state/systems/upload-notice.json:24
-upload-notice breaks its promise noticeOnlyWhileSending:
-the notice can show while nothing is sending.
-  1 notice.show  2 upload.send  3 upload.cancel
-Fix: make one wait for the other, and say how in the system.
-```
-
-The same finding comes as JSON for an agent. Plumber does not run these for you; they are for a project that keeps its tables.
+XState is for writing a machine into your app on purpose; everystate and Spock check a model you wrote by hand. sm starts from the code you already have, finds the machines nobody wrote down and the bugs that need no model, and uses [everystate](https://www.npmjs.com/package/everystate) to try every order of events.
 
 ## Learn more
 
-sm has its own [README](https://github.com/unlocalhosted/sm#readme) and a [spec](https://github.com/unlocalhosted/sm/blob/master/docs/spec.md) with every rule, the table format and the JSON each command prints. Its changes are listed in its [changelog](https://github.com/unlocalhosted/sm/blob/master/CHANGELOG.md).
+sm has its own [README](https://github.com/unlocalhosted/sm#readme), [the full numbers](https://github.com/unlocalhosted/sm/blob/master/docs/details.md) from twelve codebases (VS Code, Twenty, cal.com, Next.js, Node, Bun and more), and a [spec](https://github.com/unlocalhosted/sm/blob/master/docs/spec.md) with every rule and the JSON each command prints. Its changes are in its [changelog](https://github.com/unlocalhosted/sm/blob/master/CHANGELOG.md).

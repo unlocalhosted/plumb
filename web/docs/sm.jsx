@@ -55,13 +55,14 @@ export function SmTree() {
   );
 }
 
+// what sm does, in its four steps (its README's "How it works"), each with a toy of ours
 export function SmFeatures() {
   return (
     <div className="sm-features">
-      <div><Toy name="table" size={36} /><h3>State as data</h3><p>A table is a <code>/** @machine */</code> object beside the state it describes, or a file of its own. Parsed, never run.</p></div>
-      <div><Toy name="grid" size={36} /><h3>Every order tried</h3><p><code>sm prove</code> tries every order of clicks, late answers and closes against what each table promises.</p></div>
-      <div><Toy name="switch" size={36} /><h3>Read from React</h3><p><code>useState</code> and refs are read as fields; <code>sm draft</code> writes the table the code implies.</p></div>
-      <div><Toy name="code" size={36} /><h3>Answers for agents</h3><p>Every answer comes as JSON too, with the line, the steps and the fix, for an agent to act on.</p></div>
+      <div><Toy name="search" size={36} /><h3>1. Find</h3><p>It reads your files for values whose next state depends on the one they are in. A wizard's step counts; a tab bar doesn't.</p></div>
+      <div><Toy name="table" size={36} /><h3>2. Write down</h3><p>Each machine gets a small table in <code>.state/</code>: its states, and the events that move it. Your code is never edited.</p></div>
+      <div><Toy name="alert" size={36} /><h3>3. Check</h3><p>It compares the code with its table and looks for five bugs. This part needs no table at all.</p></div>
+      <div><Toy name="grid" size={36} /><h3>4. Prove</h3><p>Add a promise to a table and <code>sm prove</code> tries every order of clicks, answers and cancels against it.</p></div>
     </div>
   );
 }
