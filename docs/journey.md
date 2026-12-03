@@ -10589,6 +10589,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
   strings mint, numbers butter, comments and punctuation the secondary ink. The ink mix darkens a hue on the light
   well and lightens it in dark (the ink flips), so one rule serves both; the weakest pair is butter at 4.8:1.
   Looked at on the overlay guide (TypeScript, TSX), the sm page (Terminal, JSON) and in dark mode.
+- **Third round, 2026-12-03:** "please use good syntax highlighter". A CSS-variables theme gives Shiki about eight
+  kinds of token, so shell commands, flags and JSON came out flat. Code is now coloured with GitHub's own light and
+  dark themes (every grammar scope, contrast tuned for reading); each token carries both colours and the site's
+  scheme picks one. The well stays ours. A cell that is just a flag keeps it whole (`--claude` broke after its dashes).
 
 ### 240. A translucent colour is matched as it is drawn (2026-12-02)
 

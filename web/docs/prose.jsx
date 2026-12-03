@@ -15,7 +15,7 @@ export function Heading({ as: Tag, children }) {
 // inline code is a small chip; a block keeps its own ground (the block's <code> is drawn by Pre)
 export const Code = ({ className, children, ...rest }) => <code className={className} {...rest}>{children}</code>;
 // A code block: a well pressed into the page, as the hero's install command is (a place you read or copy text), with
-// its language and a quiet Copy above it. Its code is coloured at build time in the site's hues (highlight.js); text
+// its language and a quiet Copy above it. Its code is coloured at build time with GitHub's light and dark themes (highlight.js); text
 // with no language (a command's output) keeps one ink, its comment lines in the secondary ink.
 const LANG = { sh: 'Terminal', bash: 'Terminal', shell: 'Terminal', json: 'JSON', js: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', tsx: 'TSX', css: 'CSS', text: 'Output', yaml: 'YAML', md: 'Markdown', mdx: 'MDX' };
 export async function Pre({ children }) {
@@ -23,7 +23,7 @@ export async function Pre({ children }) {
   const text = textOf(children).replace(/\n$/, '');
   const tokens = await tokensOf(text, lang);
   const lines = tokens
-    ? tokens.map((line, i) => <span key={i}>{line.map((t, k) => <span key={k} style={{ color: t.color, fontStyle: t.fontStyle === 1 ? 'italic' : undefined }}>{t.content}</span>)}{'\n'}</span>)
+    ? tokens.map((line, i) => <span key={i}>{line.map((t, k) => <span key={k} className="t" style={t.htmlStyle}>{t.content}</span>)}{'\n'}</span>)
     : text.split('\n').map((line, i) => <span key={i} className={/^\s*(#|\/\/)/.test(line) ? 'c' : undefined}>{line}{'\n'}</span>);
   return (
     <figure className="code" data-lang={lang || undefined}>
