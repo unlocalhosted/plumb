@@ -9202,8 +9202,12 @@ into its own browser. Your app isn't changed.", then the findings.
   - The one test run, the full suite on vm-agent: 1,017 passed, 2 failed. Both were the tests' own: a wait that threw
     while the page was between two renders (fixed), and a temporary folder still being written when it was removed.
     Both pass run again, 6 of 6.
-- **Not done:** writing a class through crafting-ui's `Link` wrapper needs three changes to the layout writer that
-  the permission check refused to the agent; they wait for the owner's word.
+- **The wrapper write, after the owner's yes:** a layout can now be written through a wrapper component the app uses
+  everywhere (crafting-ui's `Link`, which hands its classes to one tag): the writer takes only the class text from the
+  place that drew the chosen copies, and the wrapper's other uses no longer stop it. Tried on a copy of the dashboard
+  whose cards and header both go through one `Box`: G offers 3 layouts on the 4 cards, W writes `StatCard.jsx` only
+  (the classes at its `<Box>` and its two lines of text), `Box.jsx` and the header keep theirs, and U puts the file back
+  to the letter. The layout test file passes 3 of 3.
 - **Media hooks:** the andersdrage tile where "picture beside the words" only slid the tag across the photo; the
   crafting-ui proof page.
 
@@ -9211,9 +9215,8 @@ into its own browser. Your app isn't changed.", then the findings.
 
 - From the vision run, after [entry 246](#246-the-shape-engines-last-edges-closed-and-checked-on-every-page-2026-12-03): the
   owner's own judging of the marks (no number has been set against screens a person marked) and a model of where
-  people look trained on interfaces (paid) are the owner's. Writing a class through a wrapper component (crafting-ui's
-  `Link`) needs three changes to the layout writer that wait for the owner's word. The engine's edges listed after
-  entry 238 are closed.
+  people look trained on interfaces (paid) are the owner's. The engine's edges listed after entry 238 are closed,
+  writing through a wrapper component among them.
 - From the empirical run ([entry 228](#228-everything-from-the-last-two-days-tried-on-real-pages-2026-11-30)), still
   open after [entry 229](#229-the-empirical-runs-open-faults-fixed-2026-12-01): a badge covered by another layer is
   still read as text (griep.design); the pixel check scrolls to a piece and so starts the page's own scroll-in fades

@@ -24,7 +24,7 @@ import { glob } from 'tinyglobby';
 import { cacheDirectory, ignoreCache } from './paths.js';
 import { parseStamp, stampedFile } from './stamp.js';
 import { readSource, Transaction } from './write/source-file.js';
-import { traceClasses } from './shape-write-classes.js';
+import { drewIt, leavesFor, traceClasses } from './shape-write-classes.js';
 import type { ClassLeaf, ClassTrace } from './shape-write-classes.js';
 import type { Drawn } from './shape-write.js';
 import { appendClasses, emptyWhy } from './shape-write-tag.js';
@@ -84,9 +84,9 @@ export async function planLayoutWrite(rootIn: string, ask: LayoutAsk): Promise<L
     const mine = drawn[e.n] ? new Set(drawn[e.n]!.cls.split(/\s+/).filter(Boolean)) : new Set<string>(), line = (byLine.get(e.at) ?? []).filter(u => u.shows || asked.has(u.n));
     const steps: Step[] = []; let why: string | null = null;
     for (const op of e.ops) {
-      const others = (l: ClassLeaf | null) => line.filter(u => (l === null || l.always || has(l, u.classes)) && !takes(u.n, op));
+      const others = (l: ClassLeaf | null) => line.filter(u => (l === null || (l.placed ? drewIt(root, l, drawn[u.n]?.calls) : l.always || has(l, u.classes))) && !takes(u.n, op));
       if (op.kind === 'swap') {
-        const found = t.trace.leaves.filter(l => l.classes.includes(op.from) && (l.always || has(l, mine)));
+        const found = leavesFor(root, t.trace, drawn[e.n]?.calls).filter(l => l.classes.includes(op.from) && (l.always || has(l, mine)));
         if (!found.length) { why = `${op.from} is not written in the code that draws it${t.trace.open.length ? `; it comes from ${t.trace.open.join(', ')}` : ''}`; break; }
         if (found.length > 1) { why = `${op.from} is written in ${found.length} places that draw it (${found.map(l => l.where).join('; ')})`; break; }
         const leaf = found[0]!, bad = leaf.shared ? [] : others(leaf);
@@ -100,7 +100,7 @@ export async function planLayoutWrite(rootIn: string, ask: LayoutAsk): Promise<L
           steps.push({ tag: e.at, op }); continue;
         }
         // into the text every element of this line is drawn with: the tag's own first
-        const fit = t.trace.leaves.filter(l => l.always && !l.shared && !l.quasi || l.always && !l.shared && (!l.before || !l.after)).sort((a, b) => Number(b.where === "the tag's own classes") - Number(a.where === "the tag's own classes"));
+        const fit = leavesFor(root, t.trace, drawn[e.n]?.calls).filter(l => l.always && !l.shared && !l.quasi || l.always && !l.shared && (!l.before || !l.after)).sort((a, b) => Number(b.where === "the tag's own classes") - Number(a.where === "the tag's own classes"));
         const good = fit.find(l => !others(l).length);
         // no text it always has (a className worked out by code, which gives this element no class here): on the tag
         // itself, beside what the code works out, when every element the tag draws takes it
