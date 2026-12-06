@@ -222,7 +222,9 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   // the backend is gone; sm fault answers the page from the plan and breaks the same request
   await backend.close();
   backend = null;
-  const run = spawnSync(process.execPath, [join(SM, 'src/bin.mjs'), 'fault', 'run'], { cwd: root, encoding: 'utf8', timeout: 180000 });
+  // sm fault runs the browser the tests run (PLUMBER_CHROMIUM), where one is named
+  const chromium = process.env.PLUMBER_CHROMIUM ?? process.env.PLUMB_CHROMIUM;
+  const run = spawnSync(process.execPath, [join(SM, 'src/bin.mjs'), 'fault', 'run'], { cwd: root, encoding: 'utf8', timeout: 180000, env: { ...process.env, ...(chromium ? { SM_CHROMIUM: chromium } : {}) } });
   let answer;
   try { answer = JSON.parse(run.stdout); } catch { assert.fail(`sm fault run did not answer JSON (exit ${run.status}):\n${run.stdout}\n${run.stderr}`); }
   assert.deepEqual(answer.unmatched, [], 'a request of the page had no recorded answer');
