@@ -9,7 +9,7 @@
 // PLUMBER_SHOTS=<folder> keeps a screenshot of the armed mark and of the saved plan's card.
 // @tier browser
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -158,12 +158,14 @@ test('Break it’s action toy fails what a press sends, through the one intercep
   const from = backend.hits.length;
   await page.keyboard.press('Alt+S');
   await page.locator('[data-plumb-layer="break-it"] [data-toy="action"]').click();
-  assert.equal(await page.evaluate(() => window.fetch === window.__fetchBefore && XMLHttpRequest.prototype.send === window.__sendBefore && typeof window.__plumbNet.action === 'function'), true, 'the toy replaced fetch a second time');
+  await page.waitForFunction(() => typeof window.__plumbNet.action === 'function', null, { timeout: 10000 });
+  assert.equal(await page.evaluate(() => window.fetch === window.__fetchBefore && XMLHttpRequest.prototype.send === window.__sendBefore), true, 'the toy replaced fetch a second time');
   await page.locator('#add').click();
   await page.waitForFunction(() => window.__plumb.breakIt.read().some((n) => n.kind === 'stuck'), null, { timeout: 20000 });
   const notes = await page.evaluate(() => window.__plumb.breakIt.read());
   assert.match(notes.find((n) => n.kind === 'stuck').title, /stays disabled after the failure/);
-  assert.deepEqual(await reached(from), [], 'the request the toy failed reached the backend');
+  // (Break it reads the page ahead in a frame of its own, whose first requests do reach the backend)
+  assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('POST')), [], 'the request the toy failed reached the backend');
   await page.keyboard.press('Alt+S');
   assert.equal(await page.evaluate(() => window.__plumbNet.action), null, 'the toy let go of the interceptor');
 });
@@ -224,7 +226,15 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   backend = null;
   // sm fault runs the browser the tests run (PLUMBER_CHROMIUM), where one is named
   const chromium = process.env.PLUMBER_CHROMIUM ?? process.env.PLUMB_CHROMIUM;
-  const run = spawnSync(process.execPath, [join(SM, 'src/bin.mjs'), 'fault', 'run'], { cwd: root, encoding: 'utf8', timeout: 180000, env: { ...process.env, ...(chromium ? { SM_CHROMIUM: chromium } : {}) } });
+  // not spawnSync: the page sm fault opens is served by the dev server in this process
+  const run = await new Promise((resolve) => {
+    const child = spawn(process.execPath, [join(SM, 'src/bin.mjs'), 'fault', 'run'], { cwd: root, env: { ...process.env, ...(chromium ? { SM_CHROMIUM: chromium } : {}) } });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    const timer = setTimeout(() => child.kill('SIGKILL'), 170000);
+    child.on('exit', (status) => { clearTimeout(timer); resolve({ status, stdout, stderr }); });
+  });
   let answer;
   try { answer = JSON.parse(run.stdout); } catch { assert.fail(`sm fault run did not answer JSON (exit ${run.status}):\n${run.stdout}\n${run.stderr}`); }
   assert.deepEqual(answer.unmatched, [], 'a request of the page had no recorded answer');
