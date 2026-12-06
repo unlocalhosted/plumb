@@ -9154,6 +9154,54 @@ into its own browser. Your app isn't changed.", then the findings.
     passing alone, 7 of 7); the nine shape test files pass at the last commit, 43 of 43.
 - **Media hooks:** the crafting-ui proof page; H walking a break on the Framer page; the Search box named.
 
+### 247. Break one request on your own page and hand it to sm fault (2026-12-07)
+
+- **The itch:** `sm fault` (sm spec 23) finds state bugs that only show when a request fails, answers late, answers out
+  of order or is sent twice. Its plan was written by hand: every route and every answer. And plumber, which already
+  sits in the developer's own page, could fail or slow a request in two places that did not know about each other.
+- **How we found it:** an outside review of the idea (`docs/research/plumber-intercept-server.md`, [references](references.md#2026-12-07--a-review-of-an-intercept-layer-for-plumber-shared-by-the-owner)), whose claims about
+  our code were checked and hold: `overlay/early.js` and `overlay/src/breakit.js` each replaced the page's `fetch` and
+  `XMLHttpRequest`. The second replaced them again whenever Break it's action toy was armed.
+- **The system behind it:** each feature that needed to touch a request brought its own patch. Two patches means two
+  sets of rules about which requests are plumber's own, and a third feature would have added a third.
+- **What we tried, what we chose and why:**
+  - **One interceptor.** `overlay/early.js` is now the only place the page's requests are replaced. The states row's
+    rules, Break it's toy, a fault the person arms and the recorder all ask it. With `__plumbInterceptOff` set before
+    it runs it replaces nothing, so `sm fault` (which answers requests from Playwright) and plumber never fight.
+  - **A plan, not a HAR.** The review proposed saving a scrubbed HAR. sm reads a plan (`routes`, `probes`), so Save
+    writes exactly that: `.state/fault/plan.json`. One format, and a recording replays with no converter.
+  - **The scrubber lives in sm.** What a recording must lose is sm's decision (`sm/src/fault/scrub.mjs`, sm spec 23.8),
+    and plumber's dev server runs it on every answer before it touches the disk. With an sm that has no scrubber,
+    nothing is kept. The page reads only an answer's address, status, type and body: no request body, no header.
+  - **Press twice, safely.** The first request is held before it leaves the page, the button is pressed again, and a
+    second copy is never sent. The person chooses: send the first, or neither.
+  - **The smallest surface.** The review put chips in the states row. The states row answers "what are this
+    component's states"; "what if this request goes wrong" is another question, so it has its own card (Alt+R): the
+    page's requests, then the four faults for the one picked, then nothing but a mark at the top while it is armed.
+  - **Not built from the review's phase 1:** GraphQL and tRPC names for a request (an endpoint is method and path, as
+    in sm), sighting of WebSockets and EventSource, a count for retries, a failure as a dead connection in the card
+    (the interceptor takes both; the card offers neither), and three answers kept per route (an sm plan holds one).
+- **The fix and the proof:** on a small app with a backend of its own (`fixtures/fault-roundtrip`), in a real
+  browser on a real dev server (`e2e/fault-roundtrip.test.mjs`, 8 of 8 on vm-agent, 8 of 8 on the laptop with Chrome):
+  - each fault is armed from the card and judged by what reached the backend: a failed POST never arrives; a late one
+    arrives once, 3 s on; the first of two refreshes is answered after the second; a second press of Like is held
+    with the first and exactly one is sent when you choose; Add, which turns itself off, is said to guard itself;
+  - Break it's toy fails a pressed POST with `fetch` still the same function as before it was armed;
+  - with `__plumbInterceptOff`, `fetch` and `XMLHttpRequest` are the browser's own;
+  - the round trip: record, reload, press, Save. The plan holds 4 answers and none of the backend's secrets (a JWT, an
+    email, a cookie, an API key); neither does the cache. A failed Add is saved as a probe. The backend is stopped.
+    `sm fault run` answers the page from the plan, fails the same POST and reports `sm/runtime-stuck-busy`: the Add
+    button the person saw stuck on "Adding…".
+  - a `vite build` and a `next build` of an app with plumber installed hold none of the interceptor's names, and
+    the Vite dev page does hold them (`e2e/fault-production.test.mjs`, 2 of 2 on vm-agent);
+  - sm's scrubber, through `sm fault scrub`, on a plan of 17 made-up secrets: none left (`sm/test/fault-scrub.test.mjs`).
+  - the states row still plays Loading, Couldn't load, Nothing yet and Slow on Vite 8, Next 16 webpack and Next 16
+    turbopack (`e2e/states-row-hosts.test.mjs` on vm-agent; turbopack timed out waiting for the page on its first,
+    cold run with the machine at load 17, and passed alone in 29 s), and sm's own fault tests pass, 6 of 6.
+- **Media hooks:** the armed mark and the saved plan's card (`docs/qa/fault-phase1/armed-fault.png`,
+  `saved-plan.png`); a clip of Add pressed with "Fail the next one" armed, the button stuck on "Adding…", then
+  `sm fault run` reporting the same stuck button with the backend stopped.
+
 ### 246. The shape engine's last edges closed and checked on every page (2026-12-03)
 
 - **The itch:** the owner: "fix all the edges in engine and do a empirical check for correctness". The edges were the
@@ -12870,6 +12918,13 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
+- **Breaking requests, what phase 1 left** (2026-12-07, [entry 247](#247-break-one-request-on-your-own-page-and-hand-it-to-sm-fault-2026-12-07)):
+  recording needs an sm with the scrubber, and the published one (0.14.0) has none, so until sm ships it a person
+  needs `PLUMBER_SM` or a checkout beside the repo; a request is named by method and path, so every GraphQL query is
+  one endpoint; a WebSocket or an EventSource is not seen; a fault on a request the page sends when it opens needs a
+  reload by hand, and cannot be saved as a probe (a probe needs a press); the card offers no retry count and no
+  dead-connection failure; on Next the early script is still fetched, not inlined; the card and the mark have no page
+  on the design site yet.
 - ~~A page-first session's first check of a page is slower where the page needs most of the app~~ (closed
   2026-12-02): with each file confirmed once per moment ([entry 242](#242-a-question-confirms-each-file-once-per-moment-not-once-per-question-2026-12-02)), Twenty's first check after a fresh start is 63 s; reading the
   whole app at start was tried again and lost ([entry 243](#243-reading-the-whole-app-at-start-for-an-app-whose-pages-need-most-of-it-tried-and-taken-out-2026-12-02)).
@@ -12943,6 +12998,14 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The 152 checks from Chrome's guides are on main, with their tests, after a full suite run; a blocking-script false hit that every Next app would have seen is fixed on the way ([entry](#the-checks-from-chromes-guides-go-to-main-2026-11-14)).
 - **React Plumber 0.5.0 is released on GitHub** (tag `v0.5.0`, 2026-11-14): Alt+B X-ray with a readable card that waits for you to stop, a change lands in the class that is showing, resize by edges, repeated parts change every copy, big pages stay smooth. Proof: the full suite on vm-agent, 1061 passed; the 3 files that failed under load passed alone (14 of 14). The warm start that reached main the same day is held for 0.6.0, so GitHub's main stops at the tested commit. npm publish is the owner's step.
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
+## Shipped · 2026-W50
+
+- You can break one request on your own page: Alt+R, pick a request, and make the next one fail, answer late, answer
+  out of order, or be sent by a button pressed twice (the second copy is never sent). You can record the page's
+  answers, with secrets taken out, and save them with the fault as a plan that `sm fault run` replays with no backend.
+  It matters because the bugs these show (a button stuck on "Adding…", a save sent twice) never show on a normal run.
+  [Entry 247](#247-break-one-request-on-your-own-page-and-hand-it-to-sm-fault-2026-12-07)
+
 ## Shipped · 2026-W49
 
 - The shape engine's last edges are closed and checked on every saved page: words over any picture are judged on
