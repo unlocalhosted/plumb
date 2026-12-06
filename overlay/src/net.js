@@ -23,6 +23,7 @@ export function send(url, init = {}) {
     const { method = 'GET', headers = {}, body = null, signal, cache } = init;
     if (signal?.aborted) { reject(withdrawn()); return; }
     const xhr = new XMLHttpRequest(), out = new Scope();
+    xhr.__plumbOwn = true; // the early script (overlay/early.js) lets plumber's own through, whatever their address
     const done = (settle, value) => { out.end(); settle(value); };
     xhr.open(method, String(url));
     xhr.responseType = 'arraybuffer';

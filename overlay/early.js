@@ -1,31 +1,66 @@
 /* ─────────────────────────────────────────────────────────
- * EARLY · React Plumber (docs/briefs/every-state.md, network states)
+ * EARLY · React Plumber (docs/briefs/every-state.md, network states; docs/research/plumber-intercept-server.md)
  *
- * Runs before the app's own scripts (the dev server puts it first in the page's head). Two things, both for the states
- * row:
+ * Runs before the app's own scripts (the dev server puts it first in the page's head). It is the one place the page's
+ * fetch and XMLHttpRequest are replaced; everything of plumber's that holds, fails, slows or reads a request asks here:
  *  - every request the page makes is noted with where in the code it was asked for (its stack), so a component's
  *    requests are the ones its own files asked for
  *  - a state asked for before a reload (`plumb:states` in session storage, with `net`) holds, fails, answers empty or
  *    slows the component's requests from the very first, which is when a component that loads on mount asks
  *  - what was pressed just before a request was sent, so a request a click sends (a save) is known by its button
- * Plumber's own requests pass untouched. Loaded again as a module by every-state.js where a host can't put it first.
+ *  - Break it's pressed action (`net.action`, set by breakit.js while its toy is armed) fails or slows what a press sends
+ *  - a fault the person armed on one request (`net.arm`, overlay/src/faults.js): fail the next, answer it late, answer
+ *    two out of order, or press twice with the second never sent. One is armed at a time; `net.clear()` lets go of
+ *    everything held
+ *  - recording, when asked for (`net.record(true)`): the address, status, type and body of each answer the page reads,
+ *    queued for faults.js to send to the dev server. No request body and no header but the content type is ever read
+ * Plumber's own requests pass untouched. With `globalThis.__plumbInterceptOff` set before this runs (sm fault sets it:
+ * Playwright answers the requests there), nothing is replaced. Faults and recording work on this machine's own
+ * addresses only (localhost, 127.0.0.1, *.localhost). Loaded again as a module by every-state.js where a host can't
+ * put it first.
  * ───────────────────────────────────────────────────────── */
 (() => {
   const w = window;
   if (w.__plumbNet) return;
-  const net = (w.__plumbNet = { requests: [], rule: null, slow: 3000 });
+  const local = /^(?:localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(location.hostname);
+  const listeners = new Set();
+  const net = (w.__plumbNet = { requests: [], rule: null, slow: 3000, action: null, actionSlow: 4000, faults: [], control: null, listeners,
+    rec: { on: false, queue: [], seen: 0, bytes: 0, skipped: 0, full: false, wake: null }, off: !!w.__plumbInterceptOff, local,
+    arm: () => null, clear() {}, choose() {}, record() {}, keyOf: (method, p) => `${method} ${p}` });
+  // something else answers this page's requests (sm fault): plumber replaces nothing and arms nothing
+  if (net.off) return;
   // the page's own timer, taken before the states row holds the app's long ones: a slowed request still arrives
   const later = w.setTimeout.bind(w);
   // only on the page it was asked on: another page opened in the tab is left alone
-  try { const want = JSON.parse(sessionStorage.getItem('plumb:states') ?? 'null'); if (want?.page === location.pathname + location.search) net.rule = want.net ?? null; } catch { /* none */ }
+  const here = location.pathname + location.search;
+  try { const want = JSON.parse(sessionStorage.getItem('plumb:states') ?? 'null'); if (want?.page === here) net.rule = want.net ?? null; } catch { /* none */ }
   const pathOf = (u) => { try { return new URL(String(u), location.href).pathname; } catch { return String(u); } };
   const ours = (p) => p.startsWith('/__plumb/') || p.startsWith('/@') || p.startsWith('/node_modules/');
+  // one name for the requests of one endpoint, the same as sm fault's (sm spec 23.2): numbers and ids are `:id`
+  const keyOf = (net.keyOf = (method, p) => `${method} ${String(p).split('/').map((s) => (/^\d+$/.test(s) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(s) ? ':id' : s)).join('/')}`);
   // the rule for this request: { mode: 'hold' | 'fail' | 'empty' | 'slow' | 'through', paths?: [...] } (no paths: every
   // request). Slow sends it `net.slow` ms late, so its answer comes no sooner than that
   // `methods`, when the rule has them: only requests sent that way (a held POST leaves the GET of the same address alone)
   const ruleFor = (p, method) => { const r = net.rule; return r && r.mode !== 'through' && (!r.paths || r.paths.includes(p)) && (!r.methods || r.methods.includes(method)) ? r.mode : null; };
-  // what was pressed last: a request sent within a moment of a press was sent by it (its place in the code, stamped)
-  const pressed = (e) => { const el = e.target?.closest?.('[data-plumb-source]'); if (el && !el.closest('plumb-overlay')) net.press = { source: el.getAttribute('data-plumb-source'), at: performance.now() }; };
+  // what was pressed last: a request sent within a moment of a press was sent by it (its place in the code, stamped).
+  // `net.control` is the control itself, for pressing it a second time and for saying where a saved probe presses
+  const CONTROL = 'button, [role="button"], a[href], input[type="submit"], input[type="button"], summary';
+  const selectorOf = (el) => {
+    if (el.id) return `#${CSS.escape(el.id)}`;
+    const parts = [];
+    for (let n = el; n && n !== document.body && parts.length < 6; n = n.parentElement) {
+      if (n.id) { parts.unshift(`#${CSS.escape(n.id)}`); break; }
+      const same = n.parentElement ? [...n.parentElement.children].filter((c) => c.tagName === n.tagName) : [n];
+      parts.unshift(n.tagName.toLowerCase() + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : ''));
+    }
+    return parts.join(' > ');
+  };
+  const pressed = (e) => {
+    const el = e.target?.closest?.('[data-plumb-source]');
+    if (el && !el.closest('plumb-overlay')) net.press = { source: el.getAttribute('data-plumb-source'), at: performance.now() };
+    const control = e.target?.closest?.(CONTROL);
+    if (control && !control.closest('plumb-overlay')) net.control = { el: control, sel: selectorOf(control), source: control.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? null, at: performance.now() };
+  };
   for (const type of ['click', 'submit', 'keydown']) w.addEventListener(type, (e) => { if (type !== 'keydown' || e.key === 'Enter') pressed(e); }, true);
   const note = (p, method) => {
     const press = net.press && performance.now() - net.press.at < 1500 ? net.press.source : null;
@@ -41,19 +76,169 @@
   };
   const failed = () => new Response('{"error":"plumber failed this request"}', { status: 500, headers: { 'content-type': 'application/json' } });
   const emptied = (text) => (String(text).trim().startsWith('[') ? '[]' : '{}');
+  const stopped = (signal) => signal?.reason ?? new DOMException('The request was stopped.', 'AbortError');
+  // `promise`, unless the app stops the request first: then it is rejected as fetch rejects it, and what `promise`
+  // would have let through is never sent
+  const unlessStopped = (promise, signal) => new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(stopped(signal)); return; }
+    signal?.addEventListener('abort', () => reject(stopped(signal)), { once: true });
+    promise.then((v) => { if (!signal?.aborted) resolve(v); }, reject);
+  });
+  const wait = (ms) => new Promise((r) => later(r, ms));
+
+  // ── a fault the person armed (overlay/src/faults.js) ────────────────────────────────────────────────────────────
+  // { id, kind: 'fail-once' | 'slow' | 'reverse-order' | 'double-trigger', endpoint, left, delayMs, status, transport,
+  //   spent, held: [...], result, trigger (the control whose press sent it), source }
+  const say = (event, fault, detail) => { for (const l of listeners) try { l(event, fault, detail); } catch { /* a listener of ours */ } };
+  const keep = () => { try { const armed = net.faults.filter((f) => !f.spent && !f.held.length).map(({ kind, endpoint, left, delayMs, status, transport }) => ({ kind, endpoint, left, delayMs, status, transport })); if (armed.length) sessionStorage.setItem('plumb:faults', JSON.stringify({ page: here, faults: armed })); else sessionStorage.removeItem('plumb:faults'); } catch { /* this page only */ } };
+  const fired = (fault, result) => { fault.spent = true; fault.result = result; keep(); console.info(`[plumb] ${result.said}`); say('fired', fault); };
+  let ids = 0;
+  net.arm = (want) => {
+    if (!local) return null;
+    net.clear();
+    const fault = { id: ++ids, kind: want.kind, endpoint: want.endpoint, left: want.left ?? 1, delayMs: want.delayMs ?? 3000, status: want.status ?? 500, transport: want.transport ?? 'http', spent: false, held: [], result: null, trigger: null, source: null };
+    net.faults.push(fault); keep(); say('armed', fault);
+    return fault;
+  };
+  // Esc: every request held is sent once, as the page sent it; a second copy of one is never sent
+  net.clear = () => {
+    const had = net.faults.splice(0);
+    for (const f of had) { f.spent = true; for (const h of f.held.splice(0)) h.release(h.twin ? 'twin' : 'send'); }
+    keep();
+    if (had.length) say('cleared', null);
+  };
+  // the person's answer once a second press sent the request again: 'first' sends the first only, 'drop' sends neither
+  net.choose = (id, what) => {
+    const f = net.faults.find((x) => x.id === id);
+    if (!f) return;
+    for (const h of f.held.splice(0)) h.release(what === 'drop' ? 'drop' : h.twin ? 'twin' : 'send');
+    say('chosen', f, what);
+  };
+  try { const kept = JSON.parse(sessionStorage.getItem('plumb:faults') ?? 'null'); if (local && kept?.page === here) for (const f of kept.faults) net.arm(f); } catch { /* none */ }
+  const faultFor = (key) => (local ? net.faults.find((f) => !f.spent && f.endpoint === key) ?? null : null);
+  const holdIn = (fault, twin = false) => { let release; const verdict = new Promise((r) => { release = r; }); const h = { twin, release: (v) => { const i = fault.held.indexOf(h); if (i >= 0) fault.held.splice(i, 1); release(v); } }; fault.held.push(h); keep(); return { h, verdict }; };
+  const pressable = (el) => el?.isConnected && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && getComputedStyle(el).pointerEvents !== 'none' && el.getClientRects().length > 0;
+  // What this request does under the fault: { verdict } resolves to 'send' (let it go now), 'fail' (answer it 500, or
+  // as a dead connection), 'drop' (a dead connection) or 'twin' (the first one's answer, nothing sent). `sent(promise)`
+  // is told when a request let through has been answered
+  const gate = (fault, body) => {
+    const pressedBy = net.control && performance.now() - net.control.at < 1500 ? net.control : null;
+    if (!fault.trigger && pressedBy) { fault.trigger = pressedBy.sel; fault.source = pressedBy.source; }
+    if (fault.kind === 'fail-once') {
+      const how = fault.transport === 'abort' ? 'as a dead connection' : `with a ${fault.status}`;
+      if (--fault.left <= 0) fired(fault, { code: 'failed', said: `failed ${fault.endpoint} ${how}; it was not sent` }); else { keep(); say('armed', fault); }
+      return { verdict: Promise.resolve('fail') };
+    }
+    if (fault.kind === 'slow') {
+      const { h, verdict } = holdIn(fault);
+      fault.spent = true; say('holding', fault);
+      later(() => { if (fault.held.includes(h)) { h.release('send'); fired(fault, { code: 'late', said: `sent ${fault.endpoint} ${fault.delayMs / 1000} s late` }); } }, fault.delayMs);
+      return { verdict };
+    }
+    if (fault.kind === 'reverse-order') {
+      if (!fault.first) { fault.first = holdIn(fault); say('holding', fault); return { verdict: fault.first.verdict }; }
+      return { verdict: Promise.resolve('send'), sent: (answered) => {
+        if (fault.second) return;
+        fault.second = true;
+        // the second answer is on the page for two frames and a beat before the first is sent
+        answered.finally(() => requestAnimationFrame(() => requestAnimationFrame(() => later(() => { if (fault.spent) return; fault.first.h.release('send'); fired(fault, { code: 'reversed', said: `answered the second ${fault.endpoint} before the first` }); }, 150))));
+      } };
+    }
+    // double-trigger: the first is held before it leaves; the control is pressed again 50 ms later, as a person's
+    // double press would; a second copy is never sent
+    if (!fault.first) {
+      fault.first = holdIn(fault); fault.body = body; say('holding', fault);
+      later(() => { if (fault.spent || fault.twice) return; fault.again = pressable(pressedBy?.el); if (fault.again) pressedBy.el.click(); }, 50);
+      later(() => { if (fault.spent || fault.twice) return; fault.first.h.release('send'); fired(fault, { code: fault.again ? 'once' : 'blocked', said: fault.again ? `pressed twice: ${fault.endpoint} was sent once` : `could not press a second time: ${fault.endpoint} was sent once` }); }, 700);
+      return { verdict: fault.first.verdict, sent: (answered, response) => { fault.answer = response; } };
+    }
+    const same = typeof body !== 'string' || typeof fault.body !== 'string' || body === fault.body;
+    if (!same) return { verdict: Promise.resolve('send') };
+    fault.twice = true;
+    const twin = holdIn(fault, true);
+    fired(fault, { code: 'twice', said: `a second press sent ${fault.endpoint} again; neither has been sent` });
+    return { verdict: twin.verdict };
+  };
+  const injected = (fault) => new Response(JSON.stringify({ error: 'plumber_fault_injected', message: `Injected ${fault.status}` }), { status: fault.status, headers: { 'content-type': 'application/json', 'x-plumb-fault': fault.kind } });
+
+  // ── recording (asked for; overlay/src/faults.js sends the queue to the dev server) ──────────────────────────────
+  const REC = { entries: 200, bytes: 10 * 1024 * 1024, body: 512 * 1024 };
+  const ASSET = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp[34]|webm|ogg|wav|css|m?[jt]sx?|map|wasm|html?)$|^\/_next\/|hot-update|^\/@|^\/__/i;
+  const NOISE = /(?:^|\.)(?:sentry\.io|google-analytics\.com|googletagmanager\.com|doubleclick\.net|segment\.(?:io|com)|posthog\.com|datadoghq\.com|mixpanel\.com|amplitude\.com|hotjar\.com|fullstory\.com|intercom\.io|clarity\.ms|fonts\.(?:googleapis|gstatic)\.com)$/i;
+  const READABLE = /json|^text\/(?:plain|csv|xml)|^application\/xml/i;
+  try { net.rec.on = local && sessionStorage.getItem('plumb:rec') === '1'; } catch { /* off */ }
+  net.record = (on) => { net.rec.on = !!on && local; try { if (net.rec.on) sessionStorage.setItem('plumb:rec', '1'); else sessionStorage.removeItem('plumb:rec'); } catch { /* this page only */ } say('record', null); };
+  // whether this answer is one to keep: an API's answer the page can read as text, not a file, a stream or a tracker's
+  const wanted = (url, type) => {
+    if (!net.rec.on || net.rec.full) return null;
+    let at; try { at = new URL(String(url), location.href); } catch { return null; }
+    if (!/^https?:$/.test(at.protocol) || ASSET.test(at.pathname) || NOISE.test(at.hostname) || !READABLE.test(type ?? '')) { net.rec.skipped++; return null; }
+    return at;
+  };
+  const kept = (at, method, status, type, body) => {
+    const r = net.rec;
+    if (r.seen >= REC.entries || r.bytes + body.length > REC.bytes) { r.full = true; say('record', null); return; }
+    r.seen++; r.bytes += body.length;
+    r.queue.push({ method, url: at.href, status, type, body });
+    r.wake?.();
+  };
+  // the answer's words, read from a copy the app never sees; a body past the limit (or one that never ends) is let go
+  const readCopy = async (response) => {
+    const length = Number(response.headers.get('content-length') ?? 0);
+    if (length > REC.body) return null;
+    const reader = response.clone().body?.getReader();
+    if (!reader) return '';
+    const decoder = new TextDecoder(); let text = '', size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > REC.body) { reader.cancel().catch(() => {}); return null; }
+      text += decoder.decode(value, { stream: true });
+    }
+  };
+  const recordFetch = (url, method, response) => {
+    if (response.type === 'opaque' || response.type === 'opaqueredirect') { if (net.rec.on) net.rec.skipped++; return; }
+    const type = response.headers.get('content-type'), at = wanted(url, type);
+    if (at) readCopy(response).then((body) => { if (body === null) net.rec.skipped++; else kept(at, method, response.status, type, body); }, () => {});
+  };
 
   const realFetch = w.fetch.bind(w);
   w.fetch = function fetch(input, init) {
-    const p = pathOf(typeof input === 'string' || input instanceof URL ? input : input?.url);
+    const url = typeof input === 'string' || input instanceof URL ? String(input) : input?.url;
+    const p = pathOf(url);
     if (ours(p)) return realFetch(input, init);
     const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
+    const signal = init?.signal ?? input?.signal ?? null;
     const req = note(p, method);
-    const mode = ruleFor(p, method);
     const done = (status, type = null) => { req.done = performance.now(); req.status = status; req.type = type; };
-    if (mode === 'hold') return new Promise(() => {});
+    const send = () => realFetch(input, init).then((r) => { done(r.status, r.headers.get('content-type')); recordFetch(url, method, r); return r; }, (e) => { done(0); throw e; });
+    // Break it's action toy: what the pressed button sends fails as a server that fell over, or is held and then sent
+    const toy = net.action?.(url) ?? null;
+    if (toy === 'slow') return unlessStopped(wait(net.actionSlow), signal).then(send);
+    // what a server that fell over sends: a 500 with a plain-text page, not the JSON the app hoped for
+    if (toy === 'fail') { done(500); return Promise.resolve(new Response('Internal Server Error', { status: 500, statusText: 'Internal Server Error', headers: { 'Content-Type': 'text/plain' } })); }
+    const fault = faultFor(keyOf(method, p));
+    if (fault) {
+      req.fault = fault.kind;
+      const g = gate(fault, typeof init?.body === 'string' ? init.body : null);
+      return unlessStopped(g.verdict, signal).then((v) => {
+        if (v === 'fail' && fault.transport !== 'abort') { done(fault.status); return injected(fault); }
+        if (v === 'fail' || v === 'drop') { done(0); throw new TypeError('Failed to fetch'); }
+        if (v === 'twin') return fault.answer ? fault.answer.then((r) => { done(r.status); return r.clone(); }) : Promise.reject(new TypeError('Failed to fetch'));
+        const sent = send();
+        // a copy of the first answer is kept for the second press, which is answered with it and never sent
+        const copy = fault.kind === 'double-trigger' ? sent.then((r) => r.clone()) : null;
+        copy?.catch(() => {});
+        g.sent?.(sent.then(() => {}, () => {}), copy);
+        return sent;
+      });
+    }
+    const mode = ruleFor(p, method);
+    // held for good, as a request that never answers is; the app stopping it still rejects as fetch does
+    if (mode === 'hold') return unlessStopped(new Promise(() => {}), signal);
     if (mode === 'fail') { done(500); return Promise.resolve(failed()); }
-    const sent = mode === 'slow' ? new Promise((r) => later(r, net.slow)).then(() => realFetch(input, init)) : realFetch(input, init);
-    const real = sent.then((r) => { done(r.status, r.headers.get('content-type')); return r; }, (e) => { done(0); throw e; });
+    const real = mode === 'slow' ? unlessStopped(wait(net.slow), signal).then(send) : send();
     if (mode === 'empty') return real.then(async (r) => new Response(emptied(await r.text().catch(() => '')), { status: 200, headers: { 'content-type': 'application/json' } }));
     return real;
   };
@@ -61,12 +246,35 @@
   const XHR = w.XMLHttpRequest?.prototype;
   if (XHR) {
     const open = XHR.open, send = XHR.send;
-    XHR.open = function (method, url, ...rest) { this.__plumb = { p: pathOf(url), method: String(method).toUpperCase() }; return open.call(this, method, url, ...rest); };
+    XHR.open = function (method, url, ...rest) { this.__plumb = { p: pathOf(url), url, method: String(method).toUpperCase(), args: [method, url, ...rest] }; return open.call(this, method, url, ...rest); };
     XHR.send = function (...args) {
       const at = this.__plumb;
-      if (!at || ours(at.p)) return send.apply(this, args);
-      const req = note(at.p, at.method), mode = ruleFor(at.p, at.method);
-      this.addEventListener('loadend', () => { req.done = performance.now(); req.status = this.status; req.type = this.getResponseHeader('content-type'); });
+      // `__plumbOwn`: one of plumber's own (overlay/src/net.js), whatever its address
+      if (!at || this.__plumbOwn || ours(at.p)) return send.apply(this, args);
+      const req = note(at.p, at.method);
+      this.addEventListener('loadend', () => {
+        req.done = performance.now(); req.status = this.status; req.type = this.getResponseHeader('content-type');
+        const to = this.status && (this.responseType === '' || this.responseType === 'text' || this.responseType === 'json') ? wanted(at.url, req.type) : null;
+        if (to) { let body = null; try { body = this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText; } catch { /* not readable */ } if (typeof body === 'string' && body.length <= REC.body) kept(to, at.method, this.status, req.type, body); else net.rec.skipped++; }
+      });
+      // an XHR cannot be answered by hand: its failure is the one a dead connection gives
+      const dead = () => later(() => { req.done = performance.now(); req.status = 0; this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0);
+      const toy = net.action?.(at.url) ?? null;
+      if (toy === 'slow') { later(() => send.apply(this, args), net.actionSlow); return undefined; }
+      // sent to a closed port, it fails as a network error does
+      if (toy === 'fail') { const to = at.args.slice(); to[1] = 'http://127.0.0.1:9/plumber-failed-this'; open.apply(this, to); return send.call(this); }
+      const fault = faultFor(keyOf(at.method, at.p));
+      if (fault) {
+        req.fault = fault.kind;
+        const g = gate(fault, typeof args[0] === 'string' ? args[0] : null);
+        g.verdict.then((v) => {
+          if (v !== 'send') { dead(); return; }
+          g.sent?.(new Promise((r) => this.addEventListener('loadend', r, { once: true })), null);
+          send.apply(this, args);
+        });
+        return undefined;
+      }
+      const mode = ruleFor(at.p, at.method);
       if (mode === 'hold') return undefined;
       if (mode === 'slow') { later(() => send.apply(this, args), net.slow); return undefined; }
       if (mode === 'fail') { setTimeout(() => { req.done = performance.now(); req.status = 0; this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0); return undefined; }

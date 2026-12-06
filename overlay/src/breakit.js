@@ -747,32 +747,24 @@ const SLOW_MS = 4000, WATCH_MS = 5000, CATCH_MS = 1500;
 const MINE = /\/__plumb|\/@vite|\/@fs\/|\/node_modules\/|hot-update|\/@react-refresh/;
 let act = null;   // { mode, phase: 'armed' | 'watching' | 'done', control, label, sent, before, said, t0, timer }
 let mode = 'fail';
-const realFetch = window.fetch, realOpen = XMLHttpRequest.prototype.open, realSend = XMLHttpRequest.prototype.send;
-
 function caught(url) { return act && act.phase === 'watching' && performance.now() - act.t0 < CATCH_MS && !MINE.test(String(url)); }
 
-function hook() {
-  window.fetch = function (input, init) {
-    const url = typeof input === 'string' ? input : input?.url ?? String(input);
-    if (!caught(url)) return realFetch.apply(this, arguments);
-    act.sent.push(url);
-    if (act.mode === 'slow') return new Promise((r) => setTimeout(r, SLOW_MS)).then(() => realFetch.call(window, input, init));
-    act.failedAt = performance.now();
-    // what a server that fell over sends: a 500 with a plain-text page, not the JSON the app hoped for
-    return Promise.resolve(new Response('Internal Server Error', { status: 500, statusText: 'Internal Server Error', headers: { 'Content-Type': 'text/plain' } }));
-  };
-  XMLHttpRequest.prototype.open = function (method, url) { this.__plumbUrl = url; this.__plumbArgs = [...arguments]; return realOpen.apply(this, arguments); };
-  XMLHttpRequest.prototype.send = function () {
-    if (!caught(this.__plumbUrl)) return realSend.apply(this, arguments);
-    act.sent.push(this.__plumbUrl);
-    if (act.mode === 'slow') { life.timeout(() => realSend.apply(this, arguments), SLOW_MS); return; }
-    act.failedAt = performance.now();
-    // an XHR cannot be answered by hand: sent to a closed port, it fails as a network error does
-    const args = this.__plumbArgs.slice(); args[1] = 'http://127.0.0.1:9/plumber-failed-this';
-    realOpen.apply(this, args); return realSend.call(this);
-  };
+// The page's fetch and XMLHttpRequest are replaced in one place, the early script (overlay/early.js). While the toy is
+// armed it asks here what to do with each request: fail it, hold it and then send it, or leave it alone
+const takes = (url) => {
+  if (!caught(url)) return null;
+  act.sent.push(url);
+  if (act.mode === 'slow') return 'slow';
+  act.failedAt = performance.now();
+  return 'fail';
+};
+async function hook() {
+  if (!window.__plumbNet) await import('../early.js').catch(() => {});
+  const net = window.__plumbNet;
+  if (!net || net.off || !act) return;
+  net.actionSlow = SLOW_MS; net.action = takes;
 }
-function unhook() { window.fetch = realFetch; XMLHttpRequest.prototype.open = realOpen; XMLHttpRequest.prototype.send = realSend; }
+function unhook() { if (window.__plumbNet?.action === takes) window.__plumbNet.action = null; }
 
 const CONTROL = 'button, [role="button"], a[href], input[type="submit"], input[type="button"], summary';
 const stateOf = (c) => ({ disabled: !!c.disabled || c.getAttribute('aria-disabled') === 'true', busy: c.getAttribute('aria-busy') === 'true', text: norm(c.textContent ?? c.value ?? '') });
@@ -827,7 +819,7 @@ function judgeAction() {
   paint();
 }
 
-function arm() { hook(); act = { mode, phase: 'armed' }; addEventListener('pointerdown', pressed, true); }
+function arm() { act = { mode, phase: 'armed' }; hook(); addEventListener('pointerdown', pressed, true); }
 function disarm() { if (act?.timer) clearTimeout(act.timer); act?.seen?.disconnect(); act = null; unhook(); removeEventListener('pointerdown', pressed, true); }
 export function setMode(next) { mode = next; if (toy === 'action') { disarm(); arm(); notes = []; paint(); } }
 
