@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Break one request on your own page (Alt+R).** Pick a request the page has sent and one thing to go wrong: the
+  next one fails, answers 3 seconds late, answers after the one that follows it, or is sent by a button pressed
+  twice. A press-twice never sends a second copy: the first is held before it leaves, and you choose whether it goes.
+  A mark at the top of the page says what is armed and what happened. Esc lets go of everything held.
+- **Record a page's answers and replay them with no backend.** Record answers (on the same card) keeps each answer the
+  page reads, with secrets taken out by `sm`'s scrubber before anything is written. Save writes them to
+  `.state/fault/plan.json`, the plan `sm fault run` answers a page from. A fault you tried on the page can be saved
+  into the same plan, so `sm fault run` tries it again. Needs an `sm` with `sm fault scrub` (after 0.14.0); with an
+  older one nothing is recorded, and the card says so.
+- **One place replaces the page's `fetch`.** Break it's action toy and the states row now share one interceptor. A
+  request the states row holds or slows is rejected when your app stops it, as `fetch` does. With
+  `globalThis.__plumbInterceptOff` set before the page's scripts, React Plumber replaces nothing (`sm fault` sets it).
+
 ## 0.10.0 · 2026-12-03
 
 - **Edit on the page (M).** Press M in `plumber shape`'s live view and drag a part's padding, gaps and sizes; each value

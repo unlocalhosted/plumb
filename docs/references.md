@@ -746,3 +746,14 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   picture's RMS contrast under it into the contrast the words would have on a plain ground, which must then meet the
   ratio WCAG asks there.
 - Used in: `overlay/src/shape/pixels.js`, [journey entry 246](journey.md#246-the-shape-engines-last-edges-closed-and-checked-on-every-page-2026-12-03).
+
+## 2026-12-07 · A review of an intercept layer for plumber (shared by the owner)
+- What: `docs/research/plumber-intercept-server.md`, an outside model's review of adding request interception to
+  plumber so that it complements `sm fault` (sm spec 23). Its file and line claims about plumber were spot-checked
+  and hold.
+- Why: the owner asked for phase 1 of it to be built, with changes: no unit tests, the recording saved as an
+  `sm fault` plan and not a HAR, the scrubber in sm, `__plumbInterceptOff` honoured, never in a production build.
+- What it changed: one interceptor instead of two; faults armed from the overlay; a recording scrubbed by sm and saved
+  as a plan. Not taken from it: a HAR, chips in the states row, a second fault engine in plumber.
+- Used in: `overlay/early.js`, `overlay/src/faults.js`, `src/fault-sink.ts`, sm's `src/fault/scrub.mjs`,
+  [journey entry 247](journey.md#247-break-one-request-on-your-own-page-and-hand-it-to-sm-fault-2026-12-07).
