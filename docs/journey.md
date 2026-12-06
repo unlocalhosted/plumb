@@ -9292,6 +9292,54 @@ into its own browser. Your app isn't changed.", then the findings.
   `verdict-gave-up.png`, `armed-let-go.png`, `suggestions-fresh.png`. The before is
   `docs/qa/fault-empirical2/shots/` (`v04-4x-settled.png`, `s01-people-fresh.png`).
 
+### 250. What a third Twenty run found: the wrong component, a kind word for silence, and a setup asked for once (2026-12-07)
+
+- **The itch:** entry 249's fixes were run on Twenty a third time (`docs/qa/fault-empirical3/`). Five things were
+  wrong. A probe and an issue for the New Task button named `NodeDimension.tsx:23`, a helper that measures whatever
+  it is given, as the component. Copy issue told the reader to arm "Fail next" for a fault that had failed four
+  times in a row. A failed Delete Task got "Handled well. The page changed to say so", though Twenty said nothing,
+  did not try again, and the row stayed. On fresh People and Tasks pages the first suggestion was the side bar's
+  "New chat", and the bar said "1/3" over two marks. A plan saved after Record and a reload had no
+  `ObjectMetadataItems` (483 KB), so a replay could not draw the page.
+- **How we found it:** the run's logs and shots: `logs/plancheck3.out` (the probe's file and line), `logs/d3.log`
+  (both "Handled well" verdicts), `shots/m04-delete-settled.png`, `shots/s01-people-fresh.png`,
+  `shots/s03-tasks-fresh.png`, and `logs/c2.log` for the reload.
+- **The system behind it:** three of the five come from reading the page's shape where the page's meaning was
+  needed. The nearest stamped element around a button is whatever wraps it, and a wrapper is not who wrote the
+  button. "The page changed" was taken as "the page said so", and a menu closing is a change. The first button in
+  the document whose name starts with New is often the app's, not the page's. The missing answer has its own cause:
+  Twenty keeps its object metadata in local storage and does not ask for it again on a reload. The log shows 15
+  remembered names before the reload and 14 requests after it. The early answers were only added at Save, from
+  memory, and a reload empties that memory.
+- **What we chose and why:** the place of a control is the first stamped element around it that one of its own
+  makers wrote. React keeps, for each element, the component that created it. The wrapper's div was created by the
+  wrapper, which never created the button, so it is passed over. A list of wrapper names to skip was not taken: it
+  would need a new name for every app. "Handled well" now needs the person to have been told: an alert, a status, a
+  toast, or words that say it failed. A retry that got through is already "Handled: the app retried". Anything else
+  that changed the page is butter. A button counts as the app's own when it is in a nav, an aside or a banner,
+  outside the page's `main`, or in a narrow full-height column at the side of the window (Twenty's side bar is plain
+  divs). The remembered answers now go with the recording when Record is turned on. They used to stay in the page
+  until Save. They go to the same place a recording goes: the dev server on your machine, scrubbed, in plumber's
+  cache.
+- **Dead ends:** the brief's guesses for the missing answer (the size limits, de-duplication, the interceptor not
+  being ready, a streamed body) were checked against the code and none fits: the memo kept the same answer at
+  483,152 characters through the same reader.
+- **The fix:** `overlay/early.js` finds a control's place through its makers and gives the component's own name.
+  The issue's step 2 names the fault armed ("Fail 4 in a row"). The oracle has a butter verdict, "Nothing told the
+  person the delete failed", with Try again and Save probe. Suggestions put the page's own buttons before the
+  app's, and a suggestion with no control is left to the list of every request when another has a mark, so the
+  count is the count of marks. Record sends the remembered answers at once. The run's own fix, `2a17cadf`, is part
+  of this: an answer is remembered up to 512 KB, the size a recording keeps, where it was 256 KB.
+- **The proof:** `e2e/fault-roundtrip.test.mjs` on the laptop with the installed Chrome and sm master: 19 of 19 (`PLUMBER_SM=../sm node --test e2e/fault-roundtrip.test.mjs`, 128 s); `sm check` on the four overlay files: 0 errors.
+  Two tests are new and four were made harder, on a fixture page that now has a measuring wrapper from another file
+  around Save note, a side bar with New chat first in the document, a menu row that fails without a word, and a
+  setup it asks for once and keeps in local storage. Not run: Twenty itself with these fixes, so the cause of the
+  missing answer rests on the log's counts and on the fixture that behaves the same way. The new tests were not
+  run against the old code.
+- **Media hooks:** `docs/qa/fault-ux3/`: `verdict-untold.png`, `suggestions-fresh.png`, `recording-with-early.png`,
+  `verdict-gave-up.png`. The before is `docs/qa/fault-empirical3/shots/` (`m04-delete-settled.png`,
+  `s03-tasks-fresh.png`).
+
 ### 246. The shape engine's last edges closed and checked on every page (2026-12-03)
 
 - **The itch:** the owner: "fix all the edges in engine and do a empirical check for correctness". The edges were the
@@ -13008,6 +13056,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
+- **Breaking requests, after the third Twenty run's fixes** (2026-12-07, [entry 250](#250-what-a-third-twenty-run-found-the-wrong-component-a-kind-word-for-silence-and-a-setup-asked-for-once-2026-12-07)):
+  not yet run on Twenty itself; that Twenty skips `ObjectMetadataItems` on a reload is read from request counts in
+  the log, not seen; a side bar is known by its tag, by `main`, or by its shape, and a top bar of plain divs with
+  app-wide buttons is not told apart from a page header; a tracker's answer remembered before Record is still saved
+  with the plan; an error written into words the page already had is found by the words around it, which can quote
+  a ragged phrase.
 - **Breaking requests, after the second Twenty run's fixes** (2026-12-07, [entry 249](#249-one-verdict-when-the-page-is-quiet-and-the-gaps-a-second-twenty-run-found-2026-12-07)):
   the fixes are proven on the fixture's second page, not yet on Twenty itself; whether Twenty's toast is read (it has
   to be an alert, a status, a toast or snackbar class, or added words that say something failed) and whether the
@@ -13100,6 +13154,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A failed request your app says nothing about is no longer called handled: the bar says "Nothing told the person
+  the delete failed" and offers Try again. An issue and a saved probe name the component that uses the button, not
+  a wrapper around it. Suggestions lead with your page's own New, Add or Save button before the side bar's. A plan
+  recorded across a reload keeps the setup your app asked for once. It matters because the third run on a real app
+  praised a silent failure and blamed a measuring helper.
+  [Entry 250](#250-what-a-third-twenty-run-found-the-wrong-component-a-kind-word-for-silence-and-a-setup-asked-for-once-2026-12-07)
 - A broken request now gets one answer, when your page has gone quiet: an app that waits a few seconds and tries
   again is handled, and one that gives up with a toast and leaves its button off is a bug, with the toast quoted.
   Esc stays your page's key while a fault is armed, and Let go is on the bar. "Whatever your next press saves" catches

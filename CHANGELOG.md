@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A failure nobody was told about is not "handled".** "Handled well" now needs an alert, a toast or words that
+  say it failed, or a retry that got through. A page that only changed gets "Nothing told the person the delete
+  failed", with Try again and Save probe.
+- **Issues and probes name the right component.** A button inside a measuring or layout wrapper is placed where
+  it is used, by the component that made it, and step 2 of an issue names the fault you armed ("Fail 4 in a row").
+- **Suggestions start with your page's own button.** New, Add, Create, Save and Delete in the page come before a
+  side bar's "New chat", and the count on the bar is the count of marks.
+- **A recording keeps the setup your page asked for once.** Answers from before Record go with the recording as
+  soon as it is on, up to 512 KB each (it was 256 KB), so a plan saved after a reload still has them.
 - **A broken request gets one verdict, when the page is quiet.** The bar waits until nothing is out, nothing new has
   been sent for 1.5 seconds, and anything left busy has stayed busy 6 seconds more (the times `sm fault` uses), so an
   app that tries again after a few seconds is mint and never coral first. "Fail 4 in a row" is judged when the app
