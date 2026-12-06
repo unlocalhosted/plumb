@@ -365,7 +365,9 @@
   // The last answer to each name since the page opened, in memory only: nothing of it is written or sent anywhere
   // unless the person turns Record on and saves. A page asks for its setup once, as it opens, before anyone could
   // have pressed Record; a plan without those answers replays a page that cannot start
-  const MEMO = { keys: 150, bytes: 6 * 1024 * 1024, body: 256 * 1024 };
+  // an answer is remembered up to the size a recording keeps (REC.body): Twenty's two biggest setup answers are 279 KB
+  // and 483 KB, and a plan saved without them replayed a page that never drew
+  const MEMO = { keys: 150, bytes: 6 * 1024 * 1024, body: REC.body };
   let memoBytes = 0;
   const remember = (url, method, status, type, body, req) => {
     if (!local || net.rec.on || typeof body !== 'string' || body.length > MEMO.body || status === 0) return;
