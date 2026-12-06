@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **A broken request gets one verdict, when the page is quiet.** The bar waits until nothing is out, nothing new has
+  been sent for 1.5 seconds, and anything left busy has stayed busy 6 seconds more (the times `sm fault` uses), so an
+  app that tries again after a few seconds is mint and never coral first. "Fail 4 in a row" is judged when the app
+  gives up, even after two failures: a toast with the button left disabled is a bug, and the toast is quoted. Copy
+  issue is on coral only; a verdict that could not tell has Try again.
+- **Esc is your page's key first.** While a fault is armed, Esc closes your menu or panel and the fault stays. Let go
+  is a button on the bar. A press on React Plumber no longer closes your page's menu or drops its selection.
+- **"Whatever your next press saves" catches more.** A row in a menu drawn with divs, and a field that saves after
+  you stop typing. Trackers and event streams are not suggested and not caught; links are never marked; a button gets
+  one mark; New, Add, Create, Save, Delete, Submit and Invite buttons are suggested before they have been pressed.
+- **Recording keeps what the page asked for before Record was on,** in memory only until you save. Save says how many.
+- **A saved probe carries its page.** Its own `url`, something to wait for (`ready`), the control's `label`, `times`
+  for four in a row, and a `file` and `line` even when the button is a styled or library component. Needs an `sm`
+  that reads these fields (after 0.14.0).
 - **Alt+R picks what to break, and says what happened.** Up to three requests worth breaking are marked on the
   buttons that send them, with the fault to try beside the first; Enter arms it. A GraphQL request is named by its
   operation, so a fault hits `CreateOneTask` and not whatever `/graphql` comes next. A fault can wait for one button's

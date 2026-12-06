@@ -9244,6 +9244,54 @@ into its own browser. Your app isn't changed.", then the findings.
   The before is `docs/qa/fault-empirical/shots/` (`01-card.png`, `c03-fail-6s.png`).
 - References: [the fault UX design](references.md#2026-12-07--a-design-for-the-fault-ux-found-by-us).
 
+### 249. One verdict when the page is quiet, and the gaps a second Twenty run found (2026-12-07)
+
+- **The itch:** entry 248's flow was run on Twenty again (58 screenshots, `docs/qa/fault-empirical2/`). The verdict
+  changed its mind: coral "stayed disabled" at 2.5 s, then mint when Twenty tried again at about 5 s. "Fail 4 in a row"
+  never gave a verdict: Twenty gave up after its retries, showed a toast, left New Task disabled for 40 s, and the bar
+  sat on "2 of 4 failed". That one is a real bug in the app and plumber missed it. A replay from the recording could
+  not start the page, because Twenty asks for 10 setup operations once, before anyone can press Record. Saved probes
+  had no file or line and opened the first page the plan was saved on. Esc meant for Twenty's side panel let go of
+  the fault. "Whatever your next press saves" missed Delete Task in the command menu and a title typed into a field.
+  A click in plumber's list deselected Twenty's selected row. On a fresh page the suggestions were TrackAnalytics, an
+  event-stream call and the sidebar's Tasks link, with three marks stacked on one button.
+- **How we found it:** the run's logs (`logs/b2.log`, `b3.log`, `b4.log`) and shots (`v03-4x-1s.png`,
+  `s01-people-fresh.png`, `s07-tasks-after-new-pick3.png`).
+- **The system behind it:** the watch had a clock where it needed a condition. It judged a fixed 2.5 s after the
+  failure, and a fault that fails more than once was only "fired" when its last failure was used, so an app that gave
+  up early was never judged. The rest share one cause: the first version was built on a fixture that has real
+  `<button>` tags, no menus drawn with divs, no click-outside listener, no tracker and no retries with a delay.
+- **What we chose and why:** the verdict is given once, when the page is quiet: no request out, none new for 1.5 s,
+  and anything left busy has stayed busy 6 s more with nothing sent. These are the times `sm fault` now judges by, so
+  a live verdict and a replayed one agree. Not taken: reading the verdict again when a late retry lands. A verdict
+  that flips is worse than one that takes a few seconds. Judge now is on the bar for someone who will not wait.
+  Esc goes to the page first while a fault is armed or judged. Plumber takes it when focus is on its own bar, or 150
+  ms later when the page did nothing with the key (did not stop it, changed nothing, moved no focus). Let go is a
+  button on the bar, so the way out never depends on a key the page also uses.
+  Plumber's presses are kept from the page by wrapping the press listeners a page puts on the window, the document
+  or the body, from the early script. Stopping the event at plumber's root was considered and dropped: a
+  click-outside listener on the document in the capture phase runs before the event reaches plumber at all.
+- **Dead ends:** a 15 s wait for anything left busy made every stuck verdict take 15 s; it became 6 s when sm settled
+  on that number. Taking the control from the last control pressed gave "More" for a delete pressed in the menu More
+  had opened; the control is now the one the press itself was on.
+- **The fix:** each failure of a multi-fail fault is said, the watch starts at the first, and what is left of the
+  fault is let go at the verdict. A toast seen while watching is kept even after it goes, and quoted: a toast with
+  the button left off is coral. The early script remembers the last answer per request in memory from page load
+  (nothing written, nothing sent) and Save adds the ones the recording lacks, and says how many. A probe is written
+  with its own `url`, a `ready` locator, the control's `label`, `times` for four in a row, and `file`/`line` from the
+  nearest stamped element when the control has no stamp of its own (Twenty's buttons are styled components, which
+  have no tag in the project's files to stamp). "Whatever your next press saves" takes the first request that changes
+  data within 10 s of a real press or key, and finds a control drawn with divs by its pointer cursor and its words.
+  Trackers and event streams are not suggested or taken; links are never marked; a control gets one mark; unpressed
+  New, Add, Create, Save, Delete, Submit and Invite buttons are suggested by name; the strip and the bar keep off
+  each other and off the control. Copy issue is on coral only; butter has Try again.
+- **The proof:** `e2e/fault-roundtrip.test.mjs`, 17 of 17 on the laptop with the installed Chrome and sm master (`PLUMBER_SM=../sm node --test e2e/fault-roundtrip.test.mjs`, 117 s), twice for the two tests that failed the first time. Six tests are new, on a second fixture page that retries after 3.5 s, draws its buttons through a component and its menu with divs, closes things on a press outside and reports to a tracker: the bar is never coral before mint; four in a row ends coral with the toast quoted and a probe with `url`, `ready`, `label`, `times: 4`, `file` and `line`; 3 answers from before Record are saved; Esc closes the page's panel and keeps the fault; a menu row and a typed field are caught and the tracker is not; the fresh page suggests Save note. The round trip still ends in `sm fault run` finding the stuck button. `npm run contrast`: 76 pairs ok. `sm check` on
+  `overlay/src/faults.js` and `overlay/early.js`: 0 errors; `sm prove faults`: 0 broken. Not run: Twenty itself with
+  these fixes, and the wider browser suite.
+- **Media hooks:** `docs/qa/fault-ux2/`: `watching-retrying.png`, `verdict-retried.png`, `watching-4-in-a-row.png`,
+  `verdict-gave-up.png`, `armed-let-go.png`, `suggestions-fresh.png`. The before is
+  `docs/qa/fault-empirical2/shots/` (`v04-4x-settled.png`, `s01-people-fresh.png`).
+
 ### 246. The shape engine's last edges closed and checked on every page (2026-12-03)
 
 - **The itch:** the owner: "fix all the edges in engine and do a empirical check for correctness". The edges were the
@@ -12960,8 +13008,16 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
+- **Breaking requests, after the second Twenty run's fixes** (2026-12-07, [entry 249](#249-one-verdict-when-the-page-is-quiet-and-the-gaps-a-second-twenty-run-found-2026-12-07)):
+  the fixes are proven on the fixture's second page, not yet on Twenty itself; whether Twenty's toast is read (it has
+  to be an alert, a status, a toast or snackbar class, or added words that say something failed) and whether the
+  nearest stamped element gives a useful line there are both unchecked; the strip moving under the bar has no test
+  where the two would meet (the bar moved out of the way first); a page that changes all the time never looks unused
+  to Esc, so only Let go clears a fault there; the press listeners a page puts on its own root element (not the
+  window, document or body) still hear plumber's presses; a typed save later than 10 s after the last key is missed;
+  a remembered answer is the last one per request, so a list read before and after a change is saved once.
 - **Breaking requests, what is left after the first UX slice** (2026-12-07, [entry 248](#248-faults-are-suggested-beside-the-control-aimed-at-one-request-and-judged-2026-12-07)):
-  the new flow has not been run on Twenty or any app but the fixture; sm's static findings do not feed the ranking yet
+  the new flow has been run on Twenty once (entry 249); sm's static findings do not feed the ranking yet
   (the ranker takes them, nothing sends them); a request the page sends as it opens is not tied to an element, so its
   strip sits under the bar; a GraphQL request sent as a `Request` object, a batch, tRPC and Next server actions are
   named by address only; a spinner seen during a wait is not a ranking signal; recording has no small "still
@@ -13044,6 +13100,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A broken request now gets one answer, when your page has gone quiet: an app that waits a few seconds and tries
+  again is handled, and one that gives up with a toast and leaves its button off is a bug, with the toast quoted.
+  Esc stays your page's key while a fault is armed, and Let go is on the bar. "Whatever your next press saves" catches
+  a menu row and a field that saves as you type. A saved probe opens the page it was saved on. It matters because
+  the first run on a real app called a retry a bug, then changed its mind, and missed the real bug beside it.
+  [Entry 249](#249-one-verdict-when-the-page-is-quiet-and-the-gaps-a-second-twenty-run-found-2026-12-07)
 - Alt+R now picks what to break for you: up to three requests, each marked on the button that sends it, with the
   fault to try one Enter away. When it fires, a bar says what your page did in one sentence and one colour (a bug,
   worth a look, or handled), and Copy issue puts it on your clipboard. On a GraphQL app each operation is its own
