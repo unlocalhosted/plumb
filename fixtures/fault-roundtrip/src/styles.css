@@ -10,3 +10,13 @@ button.quiet { background: #f1f0ec; color: #1c1b19; }
 button:disabled { opacity: .5; cursor: default; }
 .error { margin: 16px 0 0; color: #b3261e; }
 @media (prefers-color-scheme: dark) { body { background: #17171a; color: #f2f1ed; } .me { color: #a3a29d; } li { border-color: #2e2e33; } button { background: #f2f1ed; color: #17171a; } button.quiet { background: #2a2a2f; color: #f2f1ed; } .error { color: #ff8a80; } }
+/* the second page (Notes.jsx) */
+.notes nav { margin: 0 0 16px; } .notes nav a { color: inherit; }
+.notes .top { position: fixed; top: 20px; right: 120px; display: flex; gap: 8px; }
+.notes #title { width: 100%; height: 36px; margin: 0 0 16px; padding: 0 10px; box-sizing: border-box; border: 1px solid #d9d8d4; border-radius: 8px; font: inherit; background: transparent; color: inherit; }
+.notes li { cursor: default; } .notes li[data-picked] { background: #f1f0ec; }
+.notes .menu { position: fixed; top: 64px; right: 120px; width: 180px; padding: 6px; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+.notes .menu .item { padding: 8px 10px; border-radius: 6px; cursor: pointer; } .notes .menu .item:hover { background: #f1f0ec; }
+.notes .panel { position: fixed; top: 0; right: 0; bottom: 0; width: 300px; padding: 96px 24px; box-sizing: border-box; background: #f7f6f2; }
+.notes .notice { position: fixed; right: 24px; bottom: 24px; padding: 10px 14px; border-radius: 10px; background: #1c1b19; color: #fff; }
+@media (prefers-color-scheme: dark) { .notes li[data-picked], .notes .menu .item:hover { background: #2a2a2f; } .notes .menu { background: #232327; } .notes .panel { background: #1f1f23; } .notes .notice { background: #f2f1ed; color: #17171a; } .notes #title { border-color: #3a3a40; } }

@@ -8,6 +8,9 @@
 //  - Break it's action toy still fails what a press sends, through the one interceptor
 //  - with `__plumbInterceptOff` set, plumber replaces nothing
 //  - the round trip: record, save, save a fault tried on the page, stop the backend, and `sm fault run` replays it
+//  - what a second real app showed (fixtures/fault-roundtrip/src/Notes.jsx): one verdict, given when the page is quiet;
+//    four failures in a row judged when the app gives up; a probe that carries its page; Esc that is the page's first;
+//    a menu's row and a typed field caught by "whatever your next press saves"; suggestions on a page nobody has used
 // sm is read from PLUMBER_SM, else the checkouts beside this repository; without one that has the scrubber the file skips.
 // PLUMBER_SHOTS=<folder> keeps a screenshot of the suggestions, the armed bar and the verdict.
 // @tier browser
@@ -45,17 +48,21 @@ after(async () => {
 
 const o = (page, sel) => page.locator(`plumb-overlay ${sel}`);
 const bar = (page) => o(page, '.fl-bar');
-async function ready(t, init) {
+async function ready(t, init, path = '') {
   const { page, errors } = await open(t, 'about:blank');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   if (init) await page.addInitScript(init);
-  await page.goto(app.url);
+  await page.goto(app.url + path);
   await page.waitForFunction(() => window.__plumb?.ready, null, { timeout: 60000 });
   await page.evaluate(() => window.__plumb.ready());
   await page.locator('li').first().waitFor();
-  await page.waitForFunction(() => /open/.test(document.querySelector('.me').textContent));
+  await page.waitForFunction(() => /open|notes/.test(document.querySelector('.me').textContent));
   return { page, errors };
 }
+/** The second page: an app that tries again by itself, a menu drawn with divs, a field that saves as you type. */
+const notes = (t) => ready(t, null, 'notes.html');
+const shown = (page, sel) => page.locator(sel).count();
+const boxOf = (page, sel) => o(page, sel).boundingBox();
 /** Every request, asked for on purpose: Alt+R, All, the request's row, the fault. */
 async function arm(page, key, kind) {
   await page.keyboard.press('Alt+R');
@@ -67,7 +74,7 @@ async function arm(page, key, kind) {
 const says = (page, words) => page.waitForFunction((words) => document.querySelector('plumb-overlay')?.shadowRoot?.querySelector('.fl-bar:not([hidden])')?.textContent.includes(words), words, { timeout: 15000 });
 /** The verdict, once the page has been watched: its colour and its words. */
 async function verdict(page) {
-  await o(page, '.fl-bar[data-phase="verdict"]').waitFor({ timeout: 20000 });
+  await o(page, '.fl-bar[data-phase="verdict"]').waitFor({ timeout: 40000 });
   return { tone: await bar(page).getAttribute('data-tone'), head: await bar(page).locator('.head').textContent(), sub: await bar(page).locator('.sub').textContent() };
 }
 /** What reached the backend since `from`, once it has been quiet for a moment. */
@@ -178,6 +185,11 @@ test('out of order: only two requests of one name are paired; the first waits un
   // both answers carry the same list, so nothing on the page can tell them apart, and the verdict says so
   assert.equal(v.tone, 'advice');
   assert.match(v.head, /both answers had the same words/);
+  // nothing to file when it could not be told: no issue to copy; the same fault once more instead
+  assert.equal(await bar(page).locator('[data-do="copy"]').count(), 0, 'Copy issue is offered on a verdict that could not tell');
+  assert.equal(await bar(page).locator('[data-do="agent"]').count(), 0);
+  await bar(page).locator('[data-do="retry"]').click();
+  await says(page, 'The next two GET /api/errands will answer out of order (0 of 2).');
 });
 
 test('press twice: a second copy is never sent; Esc on the warning sends neither; a button that guards itself is mint', { skip, timeout: 120000 }, async (t) => {
@@ -278,6 +290,170 @@ test('arm, then walk to it: a fault on whatever the next press saves waits throu
   assert.deepEqual(await page.evaluate(() => { const f = window.__plumbNet.requests.filter((r) => r.fault).at(-1); return [f.key, f.by.sel]; }), ['POST /api/likes', 'role=button[name="Like · 0"]']);
 });
 
+test('one verdict, when the page is quiet: an app that waits 3.5 s and tries again is mint, never coral first', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  const from = backend.hits.length;
+  // Save note has sent nothing yet: pointed at, it is armed for its next press
+  await page.locator('#save').hover();
+  await page.keyboard.press('Alt+R');
+  await o(page, '.fl-strip').waitFor();
+  await page.keyboard.press('Enter');
+  await says(page, 'The next press on “Save note” will fail (500).');
+  // every colour the bar shows from the press to the verdict
+  await page.evaluate(() => { window.__tones = []; window.__subs = []; window.__look = setInterval(() => { const b = document.querySelector('plumb-overlay').shadowRoot.querySelector('.fl-bar'); window.__tones.push(`${b.dataset.phase}:${b.dataset.tone}`); window.__subs.push(b.querySelector('.sub')?.textContent ?? ''); }, 100); });
+  await page.locator('#save').click();
+  await says(page, 'Watching… (the app is retrying)');
+  await shot(page, 'watching-retrying.png');
+  const v = await verdict(page);
+  await delay(1500); // what used to turn it over: nothing does
+  const seen = await page.evaluate(() => { clearInterval(window.__look); return { tones: [...new Set(window.__tones)], subs: [...new Set(window.__subs)] }; });
+  assert.deepEqual(seen.tones.filter((x) => x.startsWith('verdict')), ['verdict:ok'], `the verdict changed its mind: ${seen.tones}`);
+  assert.ok(seen.subs.some((x) => /Something is still busy/.test(x)), 'the wait for the second try was not said');
+  assert.equal(v.tone, 'ok');
+  assert.match(v.head, /Handled: the app retried/);
+  assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('POST /api/notes')), ['POST /api/notes'], 'the failed one reached the backend, or the second try did not');
+  await shot(page, 'verdict-retried.png');
+});
+
+test('fail 4 in a row: judged when the app gives up; a toast with the button left off is still stuck, quoted, and saved with its page', { skip, timeout: 180000 }, async (t) => {
+  const { page } = await notes(t);
+  t.after(() => rm(join(root, '.state'), { recursive: true, force: true }));
+  const from = backend.hits.length;
+  await page.locator('#save').hover();
+  await page.keyboard.press('Alt+R');
+  await o(page, '.fl-strip').waitFor();
+  await page.keyboard.press('Enter');
+  await page.locator('#save').click();
+  assert.equal((await verdict(page)).tone, 'ok');
+  await bar(page).locator('[data-do="again"]').click();
+  await says(page, 'The next press on “Save note” will fail 4 times (500).');
+  await page.locator('#save').click();
+  // watched from the first failure, with the count; the app tries three times and gives up
+  await says(page, 'failed with a 500, 2 of 4');
+  await shot(page, 'watching-4-in-a-row.png');
+  await page.locator('.notice').waitFor({ timeout: 20000 });
+  const v = await verdict(page);
+  assert.equal(v.tone, 'wrong');
+  assert.match(v.head, /“Save note” stayed disabled \(“Saving…”\)/);
+  assert.match(v.sub, /After 3 failures of POST \/api\/notes \(500 each, none sent\)\. The page said “Couldn’t save the note\. Try again later\.”, and the button never came back\./);
+  assert.equal(await shown(page, '.notice'), 0, 'the toast is still up: the quote was not from one that had gone');
+  assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('POST /api/notes')), ['POST /api/notes'], 'a failed request reached the backend');
+  assert.equal(await page.evaluate(() => window.__plumbNet.faults.every((f) => f.spent)), true, 'what was left of the fault is still armed');
+  await shot(page, 'verdict-gave-up.png');
+  await bar(page).locator('[data-do="copy"]').click();
+  await bar(page).locator('[data-do="copy"]', { hasText: 'Copied' }).waitFor();
+  const issue = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(issue, /3 times in a row/);
+  assert.match(issue, /The app stopped trying after 3\./);
+  assert.match(issue, /The page said "Couldn’t save the note\. Try again later\."/);
+  // the button is drawn by a component with no tag of its own in the file: placed by the row around it
+  assert.match(issue, /- \*\*Component:\*\* `Notes` \(`[^`]*src\/Notes\.jsx:\d+`\)/);
+  // the probe carries its own page, what to wait for there, the control's name, its place, and the four failures
+  await bar(page).locator('[data-do="probe"]').click();
+  await says(page, 'Saved to .state/fault/plan.json');
+  const probe = JSON.parse(await readFile(join(root, '.state/fault/plan.json'), 'utf8')).probes.at(-1);
+  assert.deepEqual({ ...probe, line: typeof probe.line, file: probe.file.endsWith('src/Notes.jsx') }, { kind: 'fail-once', name: 'fail 4 in a row: POST /api/notes', endpoint: 'POST /api/notes', url: `${app.url}notes.html`,
+    ready: 'role=button[name="Save note"]', label: 'Save note', prep: [], trigger: [{ click: 'role=button[name="Save note"]' }], times: 4, file: true, line: 'number' });
+});
+
+test('answers the page read before Record was on are saved with the recording', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await ready(t);
+  t.after(() => rm(join(root, '.state'), { recursive: true, force: true }));
+  // the page has opened and asked for its list, its count and who is signed in, once. Record is turned on after
+  await page.keyboard.press('Alt+R');
+  await bar(page).locator('[data-do="record"]').click();
+  await bar(page).locator('[data-do="rec-on"]').click();
+  await says(page, 'Recording');
+  await page.locator('#like').click();
+  await says(page, 'Recording · 1 answer');
+  // nothing of what was remembered has left the page until Save
+  assert.deepEqual(JSON.parse(await readFile(join(root, '.plumber/cache/fault/session.json'), 'utf8')).routes.map((r) => r.match), ['POST /api/likes']);
+  await bar(page).locator('[data-do="keep"]').click();
+  await says(page, 'Saved 4 answers to .state/fault/plan.json, including 3 the page asked for before recording began');
+  const saved = await readFile(join(root, '.state/fault/plan.json'), 'utf8');
+  assert.deepEqual(JSON.parse(saved).routes.map((r) => (r.op ? `${r.match} ${r.op}` : r.match)).sort(), ['GET /api/errands', 'GET /api/me', 'POST /api/likes', 'POST /graphql ListStats']);
+  for (const [name, secret] of Object.entries(SECRETS)) assert.equal(saved.includes(secret), false, `${name} is in the plan`);
+});
+
+test('Esc is the page’s first while a fault is armed; Let go is on the bar', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  await arm(page, '*', 'fail-once');
+  await page.locator('#details').click();
+  await page.locator('.panel').waitFor();
+  // the page's own Esc: its panel closes and the fault is still armed
+  await page.keyboard.press('Escape');
+  await page.locator('.panel').waitFor({ state: 'detached' });
+  await delay(500);
+  assert.equal(await bar(page).getAttribute('data-phase'), 'armed', 'Esc meant for the page let go of the fault');
+  // an Esc the page has no use for is plumber's
+  await page.keyboard.press('Escape');
+  await bar(page).waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.__plumbNet.faults.length), 0);
+  // and the bar has its own way out
+  await arm(page, '*', 'fail-once');
+  await shot(page, 'armed-let-go.png');
+  await bar(page).locator('.fl-b[data-do="let-go"]').click();
+  await bar(page).waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.__plumbNet.faults.length), 0);
+});
+
+test('whatever your next press saves: a menu’s row drawn with divs, and a field that saves after the typing stops; plumber’s presses never reach the page', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  let from = backend.hits.length;
+  // a note is selected and the menu is open; a press outside either would close the menu and drop the selection
+  await page.locator('li').first().click();
+  await page.locator('#more').click();
+  await page.locator('.menu .item').waitFor();
+  await arm(page, '*', 'fail-once');
+  assert.equal(await shown(page, '.menu .item'), 1, 'arming closed the page’s menu');
+  assert.equal(await shown(page, 'li[data-picked]'), 1, 'arming dropped the page’s selection');
+  await page.locator('.menu .item').click();
+  await says(page, 'DELETE /api/notes/:id failed with a 500');
+  let v = await verdict(page);
+  assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('DELETE')), [], 'the delete reached the backend');
+  assert.deepEqual(await page.evaluate(() => { const f = window.__plumbNet.requests.filter((r) => r.fault).at(-1); return [f.key, f.by.sel]; }), ['DELETE /api/notes/:id', 'text="Delete note"']);
+  assert.equal(v.tone, 'ok');
+  assert.match(v.sub, /Showed “Couldn’t delete the note\.”/);
+  await bar(page).locator('button.fl-k').click();
+  await bar(page).waitFor({ state: 'hidden' });
+  // typing: the save goes out 0.8 s after the last key, with no button pressed at all. The tracker's report on the
+  // way is not what a press saves
+  from = backend.hits.length;
+  await arm(page, '*', 'fail-once');
+  await page.locator('nav a').click();
+  await page.locator('#title').click();
+  await page.keyboard.type('Garden');
+  await says(page, 'PATCH /api/notes/:id failed with a 500');
+  v = await verdict(page);
+  assert.deepEqual((await reached(from)).filter((hit) => !hit.startsWith('GET')), ['POST /api/track'], 'the rename reached the backend, or the tracker was the one failed');
+  assert.equal(v.tone, 'ok');
+  assert.match(v.sub, /Showed “Couldn’t rename the note\.”/);
+});
+
+test('a page nobody has used: its main buttons are suggested by name, one mark each, no tracker, no link; the strip keeps off the bar', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  await page.locator('nav a').click(); // a link pressed: what it sent is the tracker's
+  await delay(300);
+  await page.mouse.move(640, 700);
+  await page.keyboard.press('Alt+R');
+  await o(page, '.fl-strip').waitFor();
+  assert.match(await bar(page).locator('.head').textContent(), /No request seen from “Save note” yet\. Arm it, then press it\./);
+  await shot(page, 'suggestions-fresh.png');
+  // the strip is under the bar, clear of the bar's own controls, for a button at the top of the page
+  const [strip, top] = [await boxOf(page, '.fl-strip'), await boxOf(page, '.fl-bar')];
+  assert.ok(strip.y >= top.y + top.height || strip.y + strip.height <= top.y || strip.x >= top.x + top.width || strip.x + strip.width <= top.x, `the strip is on the bar: ${JSON.stringify([strip, top])}`);
+  const heads = [await bar(page).locator('.head').textContent()];
+  const count = Number((await bar(page).locator('.count').textContent()).split('/')[1]);
+  for (let i = 1; i < count; i++) { await page.keyboard.press(']'); heads.push(`${await bar(page).locator('.head').textContent()} ${await bar(page).locator('.sub').count() ? await bar(page).locator('.sub').textContent() : ''}`); }
+  assert.equal(heads.some((h) => /track|All notes/.test(h)), false, `a tracker or a link was suggested: ${heads}`);
+  // one mark on one control
+  const pins = await o(page, '.fl-pin:not([hidden])').evaluateAll((els) => els.filter((el) => el.style.visibility !== 'hidden').map((el) => `${el.style.left} ${el.style.top}`));
+  assert.equal(new Set(pins).size, pins.length, `two marks on one control: ${pins}`);
+  // in the list of every request the tracker is still there to choose on purpose
+  await bar(page).locator('[data-do="all"]').click();
+  assert.equal(await o(page, '.fl-pop [data-row="POST /api/track"]').count(), 1);
+});
+
 test('Break it’s action toy fails what a press sends, through the one interceptor', { skip, timeout: 120000 }, async (t) => {
   const { page } = await ready(t);
   // one place replaces the page's fetch: it is the same function before and after the toy is armed
@@ -361,6 +537,8 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   assert.deepEqual(made.probes.map(({ kind, endpoint, trigger, line, file }) => ({ kind, endpoint, trigger, line: typeof line, file: file.endsWith('src/Errands.jsx') })),
     [{ kind: 'fail-once', endpoint: 'POST /api/errands', trigger: [{ click: 'role=button[name="Add “Buy milk”"]' }], line: 'number', file: true }]);
   assert.equal(made.routes.length, 7, 'saving a fault kept the answers');
+  // and it carries the page it was saved on, something to wait for there, and the control's name
+  assert.deepEqual([made.probes[0].url, made.probes[0].ready, made.probes[0].label], [app.url, 'role=heading[name="Errands"]', 'Add “Buy milk”']);
 
   // the backend is gone; sm fault answers the page from the plan and breaks the same request
   await backend.close();

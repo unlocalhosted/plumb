@@ -12,14 +12,15 @@ export const SECRETS = {
 export async function startBackend(port = 0) {
   const errands = [{ id: 1, title: 'Water the plants' }, { id: 2, title: 'Call the bank' }];
   const hits = [];
+  const notes = [{ id: 1, title: 'Ideas for the garden' }, { id: 2, title: 'Books to read' }];
   let likes = 0, starred = false;
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     res.setHeader('access-control-allow-origin', req.headers.origin ?? '*');
     res.setHeader('access-control-allow-headers', 'content-type');
-    res.setHeader('access-control-allow-methods', 'GET, POST');
+    res.setHeader('access-control-allow-methods', 'GET, POST, PATCH, DELETE');
     if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
-    if (url.pathname !== '/graphql') hits.push(`${req.method} ${url.pathname}`);
+    if (url.pathname !== '/graphql') hits.push(`${req.method} ${url.pathname.replace(/\/\d+$/, '/:id')}`);
     const json = (value, status = 200) => { res.writeHead(status, { 'content-type': 'application/json', 'set-cookie': `${SECRETS.cookie}; HttpOnly` }); res.end(JSON.stringify(value)); };
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
@@ -28,6 +29,14 @@ export async function startBackend(port = 0) {
       if (url.pathname === '/api/errands' && req.method === 'GET') return json(errands);
       if (url.pathname === '/api/errands' && req.method === 'POST') { const errand = { id: errands.length + 1, title: JSON.parse(body || '{}').title ?? 'Untitled' }; errands.push(errand); return json(errand, 201); }
       if (url.pathname === '/api/likes' && req.method === 'POST') return json({ likes: ++likes });
+      // the second page (src/Notes.jsx): a list, a save, a rename, a delete, and a tracker
+      if (url.pathname === '/api/notes' && req.method === 'GET') return json(notes);
+      if (url.pathname === '/api/notes' && req.method === 'POST') { const note = { id: (notes.at(-1)?.id ?? 0) + 1, title: JSON.parse(body || '{}').title ?? 'Untitled' }; notes.push(note); return json(note, 201); }
+      const one = /^\/api\/notes\/(\d+)$/.exec(url.pathname), at = one ? notes.findIndex((n) => n.id === Number(one[1])) : -1;
+      if (one && at < 0) return json({ error: 'no such note' }, 404);
+      if (one && req.method === 'PATCH') { notes[at].title = JSON.parse(body || '{}').title ?? notes[at].title; return json(notes[at]); }
+      if (one && req.method === 'DELETE') { notes.splice(at, 1); return json({ ok: true }); }
+      if (url.pathname === '/api/track' && req.method === 'POST') return json({ ok: true });
       // one address, many operations: a hit is named by its operation, as the page's requests are
       if (url.pathname === '/graphql' && req.method === 'POST') {
         const { operationName: op, variables } = JSON.parse(body || '{}');
