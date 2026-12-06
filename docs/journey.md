@@ -9202,6 +9202,48 @@ into its own browser. Your app isn't changed.", then the findings.
   `saved-plan.png`); a clip of Add pressed with "Fail the next one" armed, the button stuck on "Adding…", then
   `sm fault run` reporting the same stuck button with the backend stopped.
 
+### 248. Faults are suggested beside the control, aimed at one request, and judged (2026-12-07)
+
+- **The itch:** entry 247's card was tried on a real app (Twenty, 53 screenshots in `docs/qa/fault-empirical/`). It
+  listed 3 requests where the page had sent about 36 GraphQL operations, because every one was `POST /graphql`. "Fail
+  the next one" failed whichever `/graphql` came first, sometimes one no press had caused. "Out of order" fired on two
+  different operations. The recorder kept one answer per address: the page read 76, the plan saved 3. A saved probe
+  pressed `div > div > div > div > div > button`. And on the fixture the Add button sat stuck on "Adding…" while the
+  mark said only "POST /api/errands failed with a 500", in calm white.
+- **How we found it:** the Twenty run's logs, and an outside model's design written from them
+  (`docs/research/plumber-fault-ux.md`), whose claims about plumber's code were spot-checked.
+- **The system behind it:** the card asked the developer to know which request to break, why, and whether what
+  happened was a bug. And a request's name was its address, which is one name for everything on a GraphQL app.
+- **What we chose and why:** the design's option C, a strip on the control and one bar, because the fix bar and the
+  token pickers already work that way: the bar says what, the element is where you decide. Not taken: a card in the
+  corner (the choice is far from the button), chips in the states row (two jobs in one row).
+  Changed from the design: the verdict bars are the hue's face lettered in its ink, not the solid block, because a
+  second line of small words on solid mint is 3.9:1 and the pairing list allows only bold there. An app that tries
+  again and gets through is mint ("Handled: the app retried"), not butter: on Twenty most faults were absorbed this
+  way and it is not a bug. An armed fault is not cleared when the route changes, because walking to a control through
+  a menu or another view has to work; the bar stays up the whole time instead. Request variables are not recorded.
+- **Dead ends:** reading whether a button turns itself off one task after the press: a key press can run first, and
+  the suggestion then said the wrong thing. It is read after two microtasks and again a task later. The first
+  fixture Star toggled on the server, so a test depended on the test before it.
+- **The fix:** Alt+R ranks up to three requests (`overlay/src/fault-rank.js`), marks their controls 1 to 3, and puts a
+  strip beside the first with the fault to try lit; Enter arms it. A GraphQL request is named by its operation
+  (`POST /graphql CreateOneTask`) and changes data only when it is a mutation, so press twice is offered only there.
+  A fault is aimed at one name, at one control's next press, or at whatever the next press saves, and stays armed
+  while you walk to it. Out of order pairs two requests of one name. After it fires, the bar reads the page with sm
+  fault's rules (`overlay/src/fault-oracle.js`) and says coral, butter or mint in a sentence; Copy issue puts it on
+  the clipboard as Markdown. A probe finds its control by role and name and takes its line from the control's own
+  stamp. Answers are recorded per name, five in order, with the operation in the route's `op`.
+- **The proof:** `e2e/fault-roundtrip.test.mjs`, 11 of 11 twice in a row on the laptop with the installed Chrome
+  (`node --test e2e/fault-roundtrip.test.mjs`, `PLUMBER_SM` at sm master): the suggestion and Enter, each fault against
+  what reached the backend, the three verdict colours, the issue's text, a fault on `StarList` that leaves `ListStats`
+  alone, the fault that waits for the next press that saves, and the round trip through `sm fault run` with 7 routes.
+  `npm run contrast`: 76 pairs ok. `sm check` on the changed files: 0 errors; `sm prove faults`: kept. Not run: the
+  wider browser suite (vm-agent was at load 10 on 8 cores), and nothing on Twenty itself yet.
+- **Media hooks:** `docs/qa/fault-ux1/` has each step by day and by night: `01-suggestions`, `05-armed`,
+  `07-verdict-coral`, `12-verdict-green-retried`, `09-issue-text`, and `design-faults.png`, the design page whole.
+  The before is `docs/qa/fault-empirical/shots/` (`01-card.png`, `c03-fail-6s.png`).
+- References: [the fault UX design](references.md#2026-12-07--a-design-for-the-fault-ux-found-by-us).
+
 ### 246. The shape engine's last edges closed and checked on every page (2026-12-03)
 
 - **The itch:** the owner: "fix all the edges in engine and do a empirical check for correctness". The edges were the
@@ -12918,13 +12960,15 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
-- **Breaking requests, what phase 1 left** (2026-12-07, [entry 247](#247-break-one-request-on-your-own-page-and-hand-it-to-sm-fault-2026-12-07)):
-  recording needs an sm with the scrubber, and the published one (0.14.0) has none, so until sm ships it a person
-  needs `PLUMBER_SM` or a checkout beside the repo; a request is named by method and path, so every GraphQL query is
-  one endpoint; a WebSocket or an EventSource is not seen; a fault on a request the page sends when it opens needs a
-  reload by hand, and cannot be saved as a probe (a probe needs a press); the card offers no retry count and no
-  dead-connection failure; on Next the early script is still fetched, not inlined; the card and the mark have no page
-  on the design site yet.
+- **Breaking requests, what is left after the first UX slice** (2026-12-07, [entry 248](#248-faults-are-suggested-beside-the-control-aimed-at-one-request-and-judged-2026-12-07)):
+  the new flow has not been run on Twenty or any app but the fixture; sm's static findings do not feed the ranking yet
+  (the ranker takes them, nothing sends them); a request the page sends as it opens is not tied to an element, so its
+  strip sits under the bar; a GraphQL request sent as a `Request` object, a batch, tRPC and Next server actions are
+  named by address only; a spinner seen during a wait is not a ranking signal; recording has no small "still
+  recording" pill once the bar is closed; the bar's Fail 4 in a row is the only retry count, and a dead connection or
+  a GraphQL `errors` answer can be armed in code but has no button; a WebSocket or an EventSource is not seen; on Next
+  the early script is still fetched, not inlined; recording needs an sm with the scrubber (`PLUMBER_SM` or a checkout
+  beside the repo until sm ships it).
 - ~~A page-first session's first check of a page is slower where the page needs most of the app~~ (closed
   2026-12-02): with each file confirmed once per moment ([entry 242](#242-a-question-confirms-each-file-once-per-moment-not-once-per-question-2026-12-02)), Twenty's first check after a fresh start is 63 s; reading the
   whole app at start was tried again and lost ([entry 243](#243-reading-the-whole-app-at-start-for-an-app-whose-pages-need-most-of-it-tried-and-taken-out-2026-12-02)).
@@ -13000,6 +13044,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- Alt+R now picks what to break for you: up to three requests, each marked on the button that sends it, with the
+  fault to try one Enter away. When it fires, a bar says what your page did in one sentence and one colour (a bug,
+  worth a look, or handled), and Copy issue puts it on your clipboard. On a GraphQL app each operation is its own
+  request. It matters because the first version made you guess which of forty requests to break and never said
+  whether what happened was a bug.
+  [Entry 248](#248-faults-are-suggested-beside-the-control-aimed-at-one-request-and-judged-2026-12-07)
 - You can break one request on your own page: Alt+R, pick a request, and make the next one fail, answer late, answer
   out of order, or be sent by a button pressed twice (the second copy is never sent). You can record the page's
   answers, with secrets taken out, and save them with the fault as a plan that `sm fault run` replays with no backend.

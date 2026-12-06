@@ -757,3 +757,14 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   as a plan. Not taken from it: a HAR, chips in the states row, a second fault engine in plumber.
 - Used in: `overlay/early.js`, `overlay/src/faults.js`, `src/fault-sink.ts`, sm's `src/fault/scrub.mjs`,
   [journey entry 247](journey.md#247-break-one-request-on-your-own-page-and-hand-it-to-sm-fault-2026-12-07).
+
+## 2026-12-07 · A design for the fault UX (found by us)
+- What: `docs/research/plumber-fault-ux.md`, an outside model's design for the Alt+R card, written after the card was
+  tried on Twenty (`docs/qa/fault-empirical/`). Its claims about plumber's code were spot-checked and hold.
+- Why: the owner asked for its first slice (section 13) to be built, with changes: no unit tests, GraphQL names as
+  `METHOD /path OpName`, an app's own second try counted as handled, a design page in scope, sm's static findings later.
+- What it changed: suggestions beside the control in place of a list, faults aimed at one request or one press, a
+  verdict in the bar, the issue on the clipboard. Not taken: solid colour blocks for the verdict (the second line
+  could not be read on mint), clearing an armed fault when the route changes, a second state machine for recording.
+- Used in: `overlay/src/faults.js`, `fault-rank.js`, `fault-oracle.js`, `fault-pieces.js`, `overlay/early.js`,
+  `web/design/parts/faults.js`, [journey entry 248](journey.md#248-faults-are-suggested-beside-the-control-aimed-at-one-request-and-judged-2026-12-07).

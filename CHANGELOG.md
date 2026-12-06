@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Alt+R picks what to break, and says what happened.** Up to three requests worth breaking are marked on the
+  buttons that send them, with the fault to try beside the first; Enter arms it. A GraphQL request is named by its
+  operation, so a fault hits `CreateOneTask` and not whatever `/graphql` comes next. A fault can wait for one button's
+  next press and stays armed while you walk to it through a menu. After it fires, one bar says what the page did:
+  coral for a bug you can see (a button left stuck), butter for worth a look, mint for handled, which includes an app
+  that tried again. Copy issue puts it on your clipboard as Markdown; Save probe keeps it for `sm fault run`.
+- **Recorded answers are kept per request.** Up to five answers for each request, in order, with the GraphQL
+  operation on each, where one answer per address was kept before.
 - **Break one request on your own page (Alt+R).** Pick a request the page has sent and one thing to go wrong: the
   next one fails, answers 3 seconds late, answers after the one that follows it, or is sent by a button pressed
   twice. A press-twice never sends a second copy: the first is held before it leaves, and you choose whether it goes.
