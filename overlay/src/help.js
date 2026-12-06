@@ -43,6 +43,10 @@ const KEYS = [
     ['C  S', 'Text too faint to read, spaces off its step'],
     ['←  →', 'Previous or next miss'],
   ]],
+  ['Break a request', [
+    ['Alt + R', 'Pick a request: fail it, answer it late or out of order, or press twice'],
+    ['Esc', 'Let go of what is held'],
+  ]],
 ];
 
 const HINTS = {

@@ -49,6 +49,7 @@ import { Blueprint, BLUEPRINT_CSS } from './blueprint.js';
 import { Readiness, READY_CSS } from './readiness.js';
 import { TextEditor, TEXT_EDIT_CSS } from './text-edit.js';
 import { StatesRow, STATES_ROW_CSS } from './states-row.js';
+import { Faults, FAULTS_CSS, FAULTS_ICON, FAULTS_WORDS } from './faults.js';
 import { Help, HELP_CSS, HELP_ICON } from './help.js';
 import { History, HISTORY_CSS, HISTORY_ICON } from './history.js';
 import { Craft } from './craft.js';
@@ -161,12 +162,12 @@ const css = `
   .dock[data-fold] .say { display: none; }
   @media (hover: hover) and (pointer: fine) { .dock[data-fold]:hover .say { display: inline; } }
   .dock[data-fold]:focus-within .say { display: inline; }
-  .dock :is(.pick, .bp-toggle, .list, .help, .history) { all: unset; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--pl-radius-tag); color: var(--pl-icon-secondary); cursor: pointer; }
-  .dock :is(.pick, .bp-toggle, .list, .help, .history) svg { width: 12px; height: 12px; }
-  .dock :is(.pick, .bp-toggle, .list, .help, .history):focus-visible { outline: 1px solid var(--pl-instrument); outline-offset: 1px; }
-  @media (hover: hover) and (pointer: fine) { .dock :is(.pick, .bp-toggle, .list, .help, .history):not(:disabled):hover { color: var(--pl-icon-hover); background: var(--pl-bg-surface-hover); } }
-  .dock :is(.pick, .bp-toggle, .list, .help, .history)[aria-pressed="true"] { color: var(--pl-instrument); background: var(--pl-bg-inset); }
-  .dock :is(.pick, .bp-toggle, .list, .help, .history):disabled { color: var(--pl-icon-disabled); cursor: default; }
+  .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults) { all: unset; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--pl-radius-tag); color: var(--pl-icon-secondary); cursor: pointer; }
+  .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults) svg { width: 12px; height: 12px; }
+  .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults):focus-visible { outline: 1px solid var(--pl-instrument); outline-offset: 1px; }
+  @media (hover: hover) and (pointer: fine) { .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults):not(:disabled):hover { color: var(--pl-icon-hover); background: var(--pl-bg-surface-hover); } }
+  .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults)[aria-pressed="true"] { color: var(--pl-instrument); background: var(--pl-bg-inset); }
+  .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults):disabled { color: var(--pl-icon-disabled); cursor: default; }
   .dock .act { all: unset; display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--pl-radius-tag); font: var(--pl-card-label); letter-spacing: var(--pl-tracking-label); color: var(--pl-text-secondary); cursor: pointer;
                transition: background var(--pl-dur-feedback), color var(--pl-dur-feedback); }
   .dock .act.write { color: var(--pl-on-action); background: var(--pl-action-soft); }
@@ -366,12 +367,13 @@ class PlumbOverlay extends HTMLElement {
     // connected again after a move (a page that re-parents <html>'s children): the root it already has is drawn afresh;
     // attachShadow a second time throws (docs/invariants/overlay.md #5)
     this.#root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
-    this.#root.innerHTML = `<style>${tokensCss}${LANGUAGE_CSS}${GLYPH_CSS}${CHOICES_CSS}${css}${BLUEPRINT_CSS}${READY_CSS}${TEXT_EDIT_CSS}${STATES_ROW_CSS}${HELP_CSS}${HISTORY_CSS}</style>
+    this.#root.innerHTML = `<style>${tokensCss}${LANGUAGE_CSS}${GLYPH_CSS}${CHOICES_CSS}${css}${BLUEPRINT_CSS}${READY_CSS}${TEXT_EDIT_CSS}${STATES_ROW_CSS}${FAULTS_CSS}${HELP_CSS}${HISTORY_CSS}</style>
       <i class="tick" data-c="tl" hidden></i><i class="tick" data-c="tr" hidden></i><i class="tick" data-c="bl" hidden></i><i class="tick" data-c="br" hidden></i>
       <div class="tag" hidden aria-hidden="true"></div>
       <div class="dock" role="toolbar" aria-label="React Plumber" data-state="starting" data-enter>
         <span class="bob">${ICON.bob}</span><span class="say" role="status" aria-live="polite"></span>
         <button class="act retry" type="button" hidden title="${DOCK.retryTitle}">${DOCK.retryNow}</button>
+        <button class="faults" type="button" aria-pressed="false" aria-label="${FAULTS_WORDS.button}" title="${FAULTS_WORDS.buttonTitle}">${FAULTS_ICON}</button>
         <button class="history" type="button" aria-pressed="false" aria-label="${DOCK.history}" title="${DOCK.historyTitle}">${HISTORY_ICON}</button>
         <button class="help" type="button" aria-pressed="false" aria-label="${DOCK.help}" title="${DOCK.helpTitle}">${HELP_ICON}</button>
         <button class="bp-toggle" type="button" aria-pressed="false" aria-label="Blueprint" title="${DOCK.blueprintTitle}">${ICON.blueprint}</button>
@@ -397,6 +399,8 @@ class PlumbOverlay extends HTMLElement {
     this.#history = new History(this.#root, { button: this.#$('.dock .history'), host: { opened: () => this.claim('history'), announce: text => this.#announce(text), changed: () => this.#dock() } });
     // Words on the page, edited like a CMS: double-click, type, Enter (docs/briefs/text-editing.md).
     this.#states = new StatesRow(this.#root);
+    // One request broken on purpose, and the page's answers recorded for sm fault (faults.js).
+    this.#faults = new Faults(this.#root, { button: this.#$('.dock .faults'), host: { opened: () => this.claim('faults'), announce: text => this.#announce(text) } });
     this.#text = new TextEditor(this.#root, { editing: (on, rect) => { if (on) { this.claim('task'); this.#help.hint('words'); } this.#blueprint?.editing(on, rect); }, wrote: (result, text) => this.#history.wrote(result, text), heard: () => this.#history.resumed, announce: text => this.#announce(text), changed: () => this.#dock(),
       inBlueprint: () => !!this.#blueprint?.active, blueprint: () => setTimeout(() => this.#blueprint?.enter({ instant: true }), 120) });
     this.#ready = new Readiness(this.#root, { dock: this.#$('.dock'), onOpen: () => this.changed?.() });
@@ -490,6 +494,7 @@ class PlumbOverlay extends HTMLElement {
     this.#ready?.destroy();
     this.#text?.destroy();
     this.#states?.destroy();
+    this.#faults?.destroy();
     this.#history?.destroy();
     this.#disarm();
     removeEventListener('keydown', this.#onKeyDown, true);
@@ -902,6 +907,7 @@ class PlumbOverlay extends HTMLElement {
   #closePanels(keep = null) {
     if (keep !== 'help' && this.#help?.open) this.#help.toggle(false);
     if (keep !== 'history' && this.#history?.open) this.#history.toggle(false);
+    if (keep !== 'faults' && this.#faults?.open) this.#faults.toggle(false);
     if (keep !== 'menu') this.#blueprint?.closeMenu?.();
   }
   // a task began: pop-ups close and the X-ray goes; a pop-up opened: the others close and the X-ray goes
@@ -1157,7 +1163,7 @@ class PlumbOverlay extends HTMLElement {
   }
 
   // ── armed: Alt held ──────────────────────────────────────
-  #text = null; #help = null; #history = null; #states = null;
+  #text = null; #help = null; #history = null; #states = null; #faults = null;
   #firstWords = null; #firstUntil = 0; // the first Alt's words, said in the dock's line until then
   #onKeyDown = event => {
     if (this.#text?.editing) return; // the words being edited take the keys: Enter saves, Esc cancels
@@ -1166,7 +1172,7 @@ class PlumbOverlay extends HTMLElement {
     if (/^(input|textarea)$/.test(event.composedPath()[0]?.localName ?? '') && this.#root.contains(event.composedPath()[0])) return;
     // ?: every gesture; Esc closes the sheet or a hint before anything else
     if (event.key === '?' && !event.altKey && !event.metaKey && !event.ctrlKey && !this.#typing(event)) { event.preventDefault(); event.stopPropagation(); this.#help.toggle(); return; }
-    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape())) { event.preventDefault(); event.stopPropagation(); return; }
+    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape() || this.#faults?.escape())) { event.preventDefault(); event.stopPropagation(); return; }
     // ⌥↑ ⌥↓ with a card open (an element's or words'): the card moves to the level above, or back down the way it came
     if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && this.#blueprint?.cardOpen) {
       event.preventDefault(); event.stopPropagation();
@@ -1180,6 +1186,7 @@ class PlumbOverlay extends HTMLElement {
     if (event.altKey && event.code === 'KeyB' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#closeShape(); this.#wholePage(); return; }
     // Alt+D: the page's shape (docs/briefs/one-surface.md, layer 2): its lines, its roles, its system, in the one bar.
     // Never on with Blueprint: each closes the other, and the dock steps aside for either.
+    if (event.altKey && event.code === 'KeyR' && !event.repeat && !event.metaKey && !event.ctrlKey) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#faults?.toggle(); return; }
     if (event.altKey && event.code === 'KeyD' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#toggleShape(); return; }
     // an open list is on top of the card: its Esc and Enter reach neither the pin nor Sync
     if (this.#xray?.listing && (event.key === 'Enter' || event.key === 'Escape')) {

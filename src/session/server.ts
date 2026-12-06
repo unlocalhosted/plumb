@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { Session } from './index.js';
 import type { ReadArgs, ReadMethod, SessionOptions } from './index.js';
+import { faultEndpoints, faultSink } from '../fault-sink.js';
 import { answersSerialized, isEndpoint, isRpcMethod, isWriteEndpoint, tracedWrites, verbOf } from './methods.js';
 import type { CheckOptions } from '../index.js';
 import { BusyError, errorCode, errorDiagnostic, errorMessage, UsageError } from '../errors.js';
@@ -507,8 +508,10 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
     }
     const client = options.client === true && isOverlayModule(method);
     if (client) headers['Cross-Origin-Embedder-Policy'] = 'require-corp';
-    const expected = verbOf(method);
-    const known = client || isEndpoint(method);
+    // the overlay's recording of the page's answers (fault-sink.ts): answered here, never through the session's queue
+    const faultVerb = faultEndpoints[method];
+    const expected = faultVerb ?? verbOf(method);
+    const known = client || isEndpoint(method) || faultVerb !== undefined;
     if (origin !== undefined) {
       headers.Vary = 'Origin';
       const supplied = request.header('origin');
@@ -546,6 +549,25 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
       } catch { trusted = false; }
       if (['cross-site', 'same-site'].includes(request.header('sec-fetch-site') ?? '')) trusted = false;
       if (!trusted) return refuse(403, 'A same-origin request from a trusted loopback host is required.', 'forbidden');
+    }
+    if (faultVerb !== undefined) {
+      // never on a production server, whatever started it
+      if (process.env.NODE_ENV === 'production') return refuse(404, 'Endpoint not found.', 'not-found');
+      if (request.method !== faultVerb) { headers.Allow = faultVerb; return refuse(405, `Use ${faultVerb} for this endpoint.`, 'method-not-allowed'); }
+      let params: unknown = Object.fromEntries(url.searchParams);
+      if (faultVerb === 'POST') {
+        let size = 0; const chunks: Buffer[] = [];
+        for await (const chunk of request.body) {
+          size += chunk.byteLength;
+          if (size > 1024 * 1024) return refuse(400, 'Request exceeds the 1 MiB request limit.', 'bad-request');
+          chunks.push(Buffer.from(chunk));
+        }
+        try { params = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return refuse(400, 'Request body must be valid JSON.', 'bad-request'); }
+      }
+      try {
+        const answer = await faultSink(current?.root ?? options.readinessProject?.root ?? process.cwd(), method, params);
+        return respond(answer.status, answer.body);
+      } catch (error) { return refuse(500, errorMessage(error), errorCode(error)); }
     }
     try {
       if (!known && (current || method.startsWith('readiness'))) return refuse(404, 'Endpoint not found.', 'not-found');

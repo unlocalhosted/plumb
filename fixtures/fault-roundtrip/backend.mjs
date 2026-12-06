@@ -1,0 +1,36 @@
+// The fixture's backend: a small API on a port of its own, as a real app's is. Its answers carry what real answers
+// carry and a recording must not keep: a session cookie, a token, an email. `hits` counts what reached it.
+import { createServer } from 'node:http';
+
+export const SECRETS = {
+  jwt: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI3IiwibmFtZSI6IlByaXlhIn0.c2lnbmF0dXJlLW9mLXRoZS1maXh0dXJl',
+  email: 'priya.raman@acme-corp.io',
+  cookie: 'sid=s3ss10n-0f-th3-f1xtur3',
+  apiKey: 'sk_live_' + 'f1xtur3K3yf1xtur3K3y9911',
+};
+
+export async function startBackend(port = 0) {
+  const errands = [{ id: 1, title: 'Water the plants' }, { id: 2, title: 'Call the bank' }];
+  const hits = [];
+  let likes = 0;
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    res.setHeader('access-control-allow-origin', req.headers.origin ?? '*');
+    res.setHeader('access-control-allow-headers', 'content-type');
+    res.setHeader('access-control-allow-methods', 'GET, POST');
+    if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
+    hits.push(`${req.method} ${url.pathname}`);
+    const json = (value, status = 200) => { res.writeHead(status, { 'content-type': 'application/json', 'set-cookie': `${SECRETS.cookie}; HttpOnly` }); res.end(JSON.stringify(value)); };
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      if (url.pathname === '/api/me') return json({ id: 7, name: 'Priya', email: SECRETS.email, accessToken: SECRETS.jwt, billing: { apiKey: SECRETS.apiKey } });
+      if (url.pathname === '/api/errands' && req.method === 'GET') return json(errands);
+      if (url.pathname === '/api/errands' && req.method === 'POST') { const errand = { id: errands.length + 1, title: JSON.parse(body || '{}').title ?? 'Untitled' }; errands.push(errand); return json(errand, 201); }
+      if (url.pathname === '/api/likes' && req.method === 'POST') return json({ likes: ++likes });
+      json({ error: 'not found' }, 404);
+    });
+  });
+  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+  return { url: `http://127.0.0.1:${server.address().port}`, hits, close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(resolve); }) };
+}
