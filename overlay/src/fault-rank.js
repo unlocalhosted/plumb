@@ -98,11 +98,18 @@ export function rank({ endpoints = [], pinned = null, controls = [], tested = ne
   // the page's main actions that have not been pressed yet (New, Add, Create, Save, Delete, Submit, Invite), each
   // armed for its own next press: above anything no control sent, under what a press has already shown
   const mains = controls.filter((c) => !isLink(c) && c.label.length <= 40 && PRIMARY.test(c.label) && !out.some((s) => sameControl(s.control, c)));
-  mains.filter((c, i) => mains.findIndex((m) => sameControl(m, c)) === i).slice(0, limit).forEach((main, i) => out.push({ key: null, endpoint: null, control: main, lead: 'fail-once', kinds: kindsFor(null), score: 60 - i, tier: 'T7', unseen: true,
+  // the page's own (in its content or its header) before the app's (a side bar's "New chat", a top bar's "New
+  // workspace"): `chrome` is set by whoever read the page (faults.js). The app's are still above what no control sent
+  const own = mains.filter((c, i) => mains.findIndex((m) => sameControl(m, c)) === i);
+  [...own.filter((c) => !c.chrome), ...own.filter((c) => c.chrome)].slice(0, limit).forEach((main, i) => out.push({ key: null, endpoint: null, control: main, lead: 'fail-once', kinds: kindsFor(null), score: (main.chrome ? 45 : 60) - i, tier: 'T7', unseen: true,
     why: `No request seen from ${said(main.label)} yet. Arm it, then press it.` }));
   out.sort((a, b) => b.score - a.score || Number(!!b.control?.el?.isConnected) - Number(!!a.control?.el?.isConnected) || (b.endpoint?.lastAt ?? 0) - (a.endpoint?.lastAt ?? 0) || String(a.key).localeCompare(String(b.key)));
   // one mark on one control: its best suggestion, never three stacked on a button
-  return out.filter((s, i) => !s.control || out.findIndex((o) => sameControl(o.control, s.control)) === i).slice(0, limit);
+  const picks = out.filter((s, i) => !s.control || out.findIndex((o) => sameControl(o.control, s.control)) === i);
+  // every suggestion has its mark: with a control to mark, what no control sent stays in the list of every request,
+  // so the count on the bar is the count of marks on the page
+  const marked = picks.filter((s) => s.control);
+  return (marked.length ? marked : picks).slice(0, limit);
 }
 
 /** Every request of the page in the three groups the list shows, each newest first. */

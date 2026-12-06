@@ -6,8 +6,9 @@
  * src/fault/probe.mjs and oracle.mjs) and gives one verdict in plain words:
  *
  *   wrong    a bug the person can see: a control left stuck, nothing said, an older answer over a newer one
- *   advice   worth a look, or not possible to tell
- *   ok       handled: an error was shown, the app tried again and got through, the newer answer stayed
+ *   advice   worth a look, or not possible to tell: a failure the page changed after and told nobody about
+ *   ok       handled: the person was told (an alert, a status, a toast, words that say it failed), the app tried
+ *            again and got through, the newer answer stayed. A page that only changed has not handled anything
  *
  * It is one run on a page that has been used, with no clean run beside it to compare with, so every verdict is a
  * sighting ("Live, 1 run"); `sm fault run` is what confirms one.
@@ -50,6 +51,21 @@ export function failureWords(node) {
   if (!(node instanceof HTMLElement) || mine(node) || node.localName === 'script' || node.localName === 'style') return null;
   const text = flat(node.textContent);
   return text.length >= 4 && text.length <= 200 && FAILED.test(text) ? text : null;
+}
+
+/**
+ * Words on the page now that say something failed and were not there before: an error written into a piece the page
+ * already had (no new node, no role). The words around the first one, cut at whole words; null when there are none.
+ * @param {string | undefined} before @param {string | undefined} after
+ */
+export function newlySaid(before, after) {
+  if (typeof before !== 'string' || typeof after !== 'string' || before === after) return null;
+  for (const m of after.matchAll(new RegExp(FAILED.source, 'gi'))) {
+    const from = Math.max(0, m.index - 30), bit = after.slice(from, m.index + m[0].length + 30);
+    if (before.includes(bit)) continue;
+    return bit.replace(from > 0 ? /^\S*\s/ : /^/, '').replace(m.index + m[0].length + 30 < after.length ? /\s\S*$/ : /$/, '').trim();
+  }
+  return null;
 }
 
 /** Every word or number an answer carries, as the page would print it (sm's `leaves`). */
@@ -154,7 +170,15 @@ export function judge(fault, seen) {
     return make('advice', 'silent', 'Nothing on screen said it failed', `${key} got ${how}. ${fault.label ? `${who} came back with no message.` : 'The page looks as it did before.'}`,
       { happened: `After \`${key}\` was answered with ${how} (it was not sent to the server), the page looks exactly as it did before. Nothing on screen says the request failed.`, expected: 'The page tells the person the request failed, and what they can do about it.', symptom: 'no message, and the page unchanged' });
   }
-  return make('ok', 'handled', 'Handled well', `${newAlerts.length ? `Showed “${newAlerts[0].slice(0, 50)}”${fault.label ? ` and ${who} is ready again` : ''}.` : 'The page changed to say so, and nothing is left stuck.'}${gaveUp}`);
+  // Handled well is for a page that told the person: an alert, a status or a toast, words it added that say it
+  // failed, or words now on the page that do. A page that only changed (a menu closed, a row redrawn) told nobody
+  const told = newAlerts[0] ?? newlySaid(seen.t0?.text, seen.end?.text);
+  if (!told) {
+    const act = /^[^a-z]*(delete|remove|save|add|create|update|rename|archive|send|invite|submit|publish|pay)\b/i.exec(flat(fault.label))?.[1]?.toLowerCase();
+    return make('advice', 'untold', `Nothing told the person the ${act ?? 'request'} failed`, `${key} got ${how}. The page changed, but no message said it failed, and the app did not try again.${gaveUp}`,
+      { happened: `After \`${key}\` was answered with ${how} (it was not sent to the server), the page changed, but no alert, toast or message said the request failed, and it was not sent again.${gaveUp}`, expected: 'The page tells the person the request failed, and what they can do about it.', symptom: 'no message says the request failed' });
+  }
+  return make('ok', 'handled', 'Handled well', `Showed “${told.slice(0, 50)}”${fault.label ? ` and ${who} is ready again` : ''}.${gaveUp}`);
 }
 
 // ── the issue ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -174,6 +198,8 @@ const FAULT_SAYS = {
   'double-trigger': () => '`double-trigger` (a second press 50 ms after the first; the second copy never sent)',
 };
 export const FAULT_LABEL = { 'fail-once': 'Fail next', slow: 'Slow 3 s', 'reverse-order': 'Out of order', 'double-trigger': 'Press twice' };
+/** The fault that was armed, by the name its button has: "Fail next", and "Fail 4 in a row" when it fails more than once. */
+export const faultName = (f) => (f.kind === 'fail-once' && f.times > 1 ? `Fail ${f.times} in a row` : FAULT_LABEL[f.kind]);
 
 /**
  * The verdict as an issue: what happened, what was expected, where, and how to see it again. Only the page's path,
@@ -198,7 +224,7 @@ export function issue(verdict, { fault, page, component = null, source = null, s
     ...(verdict.console ? [`- **Console:** \`${String(verdict.console).slice(0, 120)}\``] : []), '',
     '#### Steps to reproduce',
     `1. Open \`${page}\`.`,
-    `2. Arm **${FAULT_LABEL[fault.kind]}** on \`${verdict.endpoint}\` (\`Alt+R\` in React Plumber).`,
+    `2. Arm **${faultName(fault)}** on \`${verdict.endpoint}\` (\`Alt+R\` in React Plumber).`,
     `3. ${press}`,
     `4. See: ${verdict.symptom ?? verdict.detail}.`, '',
     '#### Replay (no backend)',

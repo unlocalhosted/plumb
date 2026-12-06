@@ -8,7 +8,15 @@
 //  - Details opens a side panel that Esc closes: Esc is the page's own key here
 //  - the title saves by itself a moment after the typing stops
 //  - every visit and every press of the All notes link reports to a tracker (`POST /api/track`)
+// and what a third real-app run met (journey 250):
+//  - Save note sits in a measuring wrapper from another file (`Measure`), which only holds it: the place a probe is
+//    given is still this file's, where the button is used
+//  - a side bar drawn with a plain div holds the app's own New chat, before the page's buttons in the document
+//  - the menu's Archive note row fails without a word: the menu closes and nothing says the archive failed
+//  - the page's setup (`GET /api/setup`) is asked for once and kept in local storage: loading the page again does
+//    not ask for it
 import { createElement, useEffect, useRef, useState } from 'react';
+import { Measure } from './Measure.jsx';
 
 const API = __API__;
 const send = (method, path, body) => fetch(`${API}${path}`, { method, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -28,7 +36,9 @@ export function Notes() {
   const timer = useRef(null);
   const load = () => send('GET', '/api/notes').then((r) => r.json()).then(setNotes);
   const track = (what) => send('POST', '/api/track', { what }).catch(() => {});
-  useEffect(() => { load(); track('visit'); }, []);
+  // the setup is kept: asked for once, never again while the browser remembers it
+  const setup = async () => { if (localStorage.getItem('notes:setup')) return; const r = await send('GET', '/api/setup'); localStorage.setItem('notes:setup', await r.text()); };
+  useEffect(() => { setup().then(load); track('visit'); }, []);
   // a press outside the menu and the list closes the menu and drops the selection
   useEffect(() => {
     const outside = (e) => { if (!e.target.closest?.('.menu, #more, li')) { setMenu(false); setPicked(null); } };
@@ -56,6 +66,8 @@ export function Notes() {
     const r = await send('DELETE', `/api/notes/${picked ?? notes[0].id}`).catch(() => null);
     if (r?.ok) { setPicked(null); await load(); } else setError('Couldn’t delete the note.');
   };
+  // it fails without a word: the menu has closed, and that is all
+  const archive = async () => { setMenu(false); await send('POST', `/api/notes/${picked ?? notes[0].id}/archive`).catch(() => null); };
   const rename = (value) => {
     setTitle(value);
     clearTimeout(timer.current);
@@ -65,10 +77,12 @@ export function Notes() {
     }, 800);
   };
   return (
+    <>
+    <div className="side"><Press id="chat" className="quiet">New chat</Press></div>
     <main className="notes">
       <nav><a href="#all" onClick={() => track('all')}>All notes</a></nav>
       <div className="top">
-        <Press id="save" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save note'}</Press>
+        <Measure><Press id="save" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save note'}</Press></Measure>
         <Press id="more" className="quiet" onClick={() => setMenu((on) => !on)}>More</Press>
         <Press id="details" className="quiet" onClick={() => setPanel(true)}>Details</Press>
       </div>
@@ -76,10 +90,11 @@ export function Notes() {
       <p className="me">{notes ? `${notes.length} notes` : 'Loading notes…'}</p>
       <input id="title" aria-label="Title of the first note" value={title} placeholder="Rename the first note" onChange={(e) => rename(e.target.value)} />
       {notes ? <ul>{notes.map((n) => <li key={n.id} data-picked={picked === n.id || undefined} onClick={() => setPicked(n.id)}>{n.title}</li>)}</ul> : null}
-      {menu ? <div className="menu"><div className="item" onClick={remove}>Delete note</div></div> : null}
+      {menu ? <div className="menu"><div className="item" onClick={remove}>Delete note</div><div className="item" onClick={archive}>Archive note</div></div> : null}
       {panel ? <aside className="panel">Details of the note. Esc closes this.</aside> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       {toast ? <div className="notice">{toast}</div> : null}
     </main>
+    </>
   );
 }

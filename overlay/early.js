@@ -18,8 +18,9 @@
  *  - what was touched last (`net.touch`: a real pointer press or key, anywhere on the page): a fault that waits for
  *    "whatever your next press saves" takes the first request that changes data after it, from a menu's row or after
  *    typing has settled
- *  - the last answer to each name since the page opened (`net.memo`, in memory only: nothing written, nothing sent).
- *    A recording begun after the page loaded has the page's first answers to save with it (`net.addEarly()`)
+ *  - the last answer to each name since the page opened (`net.memo`, in memory only: nothing written, nothing sent
+ *    until Record is turned on). A recording begun after the page loaded starts with the page's first answers
+ *    (`net.addEarly()`), so they are kept even when the page is loaded again and does not ask for them twice
  *  - plumber's own presses stay plumber's: a press on the overlay never reaches a listener the page put on the
  *    window, the document or the body (a click-outside that would close the page's menu or drop its selection)
  *  - recording, when asked for (`net.record(true)`): the address, status, type, body and GraphQL operation of each
@@ -90,10 +91,31 @@
   // where the control itself is written: its own stamp, else the first stamped thing inside it. Never the nearest
   // thing around it, which is whatever wraps it (a measuring helper, a layout)
   const stampOf = (el) => el.getAttribute('data-plumb-source') ?? el.querySelector('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? null;
-  // where it is in the code, for an issue and a saved probe: its own stamp, else the nearest stamped thing around it.
-  // A control drawn by a styled or library component (`<Button>`, `styled.button`) has no tag of its own in the
-  // project's files to stamp; the line that uses it is the nearest one there is
-  const placeOf = (el) => stampOf(el) ?? el.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? null;
+  // where it is in the code, for an issue and a saved probe: its own stamp, else the nearest stamped thing around it
+  // that was written by a component which made the control. A control drawn by a styled or library component
+  // (`<Button>`, `styled.button`) has no tag of its own in the project's files to stamp, and the nearest stamp around
+  // it is often a wrapper that only holds it (a measuring helper, a layout: the control came to it as `children`).
+  // React knows who made what: each element keeps the component that created it (its owner), and that one its own.
+  // A wrapper's tag was made by the wrapper, which is nowhere in the control's line of makers, so it is passed over
+  // for the first tag around it that one of those makers wrote. With no React to ask, the nearest stamp is used
+  const fiberOf = (el) => { for (const k in el) if (k.startsWith('__reactFiber$')) return el[k]; return null; };
+  const nameOfType = (type) => (typeof type === 'function' ? type.displayName || type.name : type?.displayName || type?.render?.displayName || type?.render?.name || type?.type?.displayName || type?.type?.name) || null;
+  const madeBy = (el) => {
+    const stamp = (n) => n.getAttribute('data-plumb-source');
+    const own = el.getAttribute('data-plumb-source') ? el : el.querySelector('[data-plumb-source]');
+    const makers = new Set();
+    for (let f = fiberOf(el)?._debugOwner, i = 0; f && i < 40; f = f._debugOwner, i++) { makers.add(f); if (f.alternate) makers.add(f.alternate); }
+    const makerOf = (n) => { const f = fiberOf(n)?._debugOwner; return f && makers.has(f) ? f : null; };
+    if (own) return { source: stamp(own), component: nameOfType((own === el ? fiberOf(el)?._debugOwner : makerOf(own))?.type) };
+    let nearest = null;
+    for (let n = el.parentElement?.closest('[data-plumb-source]'); n; n = n.parentElement?.closest('[data-plumb-source]')) {
+      nearest ??= n;
+      if (!makers.size) break;
+      const maker = makerOf(n);
+      if (maker) return { source: stamp(n), component: nameOfType(maker.type) };
+    }
+    return { source: nearest ? stamp(nearest) : null, component: null };
+  };
   const locatorOf = (el) => {
     const name = nameOf(el), role = el.getAttribute('role') || ROLE[el.tagName];
     if (role && name && name.length <= 80) return `role=${role}[name=${quoted(name)}]`;
@@ -102,7 +124,7 @@
     const stamp = stampOf(el);
     return stamp ? `[data-plumb-source=${quoted(stamp)}]` : selectorOf(el);
   };
-  const controlOf = (net.controlOf = (el) => ({ el, sel: locatorOf(el), label: nameOf(el), source: placeOf(el), at: performance.now() }));
+  const controlOf = (net.controlOf = (el) => ({ el, sel: locatorOf(el), label: nameOf(el), ...madeBy(el), at: performance.now() }));
   // the control a locator of ours names, on the page now
   net.find = (sel) => { for (const el of document.querySelectorAll(CONTROL)) if (!el.closest('plumb-overlay') && locatorOf(el) === sel) return el; return null; };
   const pressed = (e) => {
@@ -265,7 +287,7 @@
     return text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<UUID>').replace(/\b\d{13}\b/g, '<TS>');
   };
   const gate = (fault, body, pressedBy, idem) => {
-    if (!fault.trigger && pressedBy) { fault.trigger = pressedBy.sel; fault.source = pressedBy.source; fault.label = pressedBy.label; fault.control = pressedBy.el; }
+    if (!fault.trigger && pressedBy) { fault.trigger = pressedBy.sel; fault.source = pressedBy.source; fault.component = pressedBy.component ?? null; fault.label = pressedBy.label; fault.control = pressedBy.el; }
     if (fault.kind === 'fail-once') {
       const how = fault.transport === 'abort' ? 'as a dead connection' : `with a ${fault.status}`;
       fault.failedAt = performance.now();
@@ -363,8 +385,11 @@
     }
   };
   // The last answer to each name since the page opened, in memory only: nothing of it is written or sent anywhere
-  // unless the person turns Record on and saves. A page asks for its setup once, as it opens, before anyone could
-  // have pressed Record; a plan without those answers replays a page that cannot start
+  // unless the person turns Record on: then they go with the recording (scrubbed by the dev server, in plumber's
+  // cache), and into the plan on Save. A page asks for its setup once, as it opens, before anyone could have pressed
+  // Record; a plan without those answers replays a page that cannot start. They go when Record is turned on and not
+  // at Save, because an app that keeps its setup for itself (Twenty's 483 KB ObjectMetadataItems, held in local
+  // storage) does not ask for it when the page is loaded again, and what was remembered is gone with the old page
   // an answer is remembered up to the size a recording keeps (REC.body): Twenty's two biggest setup answers are 279 KB
   // and 483 KB, and a plan saved without them replayed a page that never drew
   const MEMO = { keys: 150, bytes: 6 * 1024 * 1024, body: REC.body };
@@ -378,7 +403,7 @@
     memoBytes += body.length - (old?.body.length ?? 0);
     net.memo.set(req.key, { method, url: at.href, status, type, body, ...(req.op ? { op: req.op } : {}) });
   };
-  // Save, with Record on: the remembered answers to names the recording has none for are queued with it. How many
+  // Record turned on, and Save: the remembered answers to names the recording has none for are queued with it. How many
   net.addEarly = () => {
     if (!net.rec.on && !perKey.size) return 0;
     let n = 0;

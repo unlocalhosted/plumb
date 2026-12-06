@@ -37,6 +37,8 @@ export async function startBackend(port = 0) {
       if (one && req.method === 'PATCH') { notes[at].title = JSON.parse(body || '{}').title ?? notes[at].title; return json(notes[at]); }
       if (one && req.method === 'DELETE') { notes.splice(at, 1); return json({ ok: true }); }
       if (url.pathname === '/api/track' && req.method === 'POST') return json({ ok: true });
+      // asked for once and kept by the page: its plan and what is switched on
+      if (url.pathname === '/api/setup' && req.method === 'GET') return json({ plan: 'free', features: ['notes', 'details', 'archive'] });
       // one address, many operations: a hit is named by its operation, as the page's requests are
       if (url.pathname === '/graphql' && req.method === 'POST') {
         const { operationName: op, variables } = JSON.parse(body || '{}');

@@ -110,6 +110,22 @@ const CONTROLS = 'button, [role="button"], input[type="submit"], [role="menuitem
 // more with nothing sent, so an app that tries again within about 7.5 s has handled it
 const QUIET = 1500, BUSY_HOLD = 6000, CEILING = 15000, LONGEST = 60000;
 const LAYER = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
+// The app's own furniture, not this page's: a side bar, a top bar, a navigation. By what it is called (nav, aside,
+// banner), by being outside the page's `main` when there is one, and for an app drawn with plain divs by its shape:
+// a narrow column the height of the window, at one of its sides. A dialog or a menu is never furniture
+const CHROME = 'nav, aside, [role="navigation"], [role="complementary"], [role="banner"], [role="search"]';
+function isChrome(el) {
+  if (el.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) return false;
+  if (el.closest(CHROME)) return true;
+  const main = document.querySelector('main, [role="main"]');
+  // a header outside `main` that holds the page's heading is the page's own header
+  if (main) return !main.contains(el) && !el.closest('header')?.querySelector('h1, h2, [role="heading"]');
+  for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+    const b = n.getBoundingClientRect();
+    if (b.height >= innerHeight * 0.7 && b.width <= Math.min(360, innerWidth * 0.3) && (b.left <= 8 || b.right >= innerWidth - 8)) return true;
+  }
+  return false;
+}
 const quoted = (text) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const onScreen = (el) => { if (!el?.isConnected) return null; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth ? b : null; };
 
@@ -137,6 +153,7 @@ export class Faults {
   #esc = null; // an Esc the page was given first: {} until it is known whether the page used it
   #rec = new Recorder(this.#life, () => this.#paint()); // recorded answers on their way to the dev server
   #recNote = null;
+  #early = 0; // how many answers from before Record was on went into this recording
   #listener = (event, fault, detail) => this.#heard(event, fault, detail);
 
   constructor(root, { button, host = {} } = {}) {
@@ -280,7 +297,7 @@ export class Faults {
     if (!this.#picksWanted) { this.#picks = []; this.#paint(); return; }
     // a control is called what it says now, not what it said when it was last pressed ("Like · 3")
     for (const e of n.endpoints.values()) if (e.control) { const el = e.control.el?.isConnected ? e.control.el : n.find(e.control.sel); if (el) { const now = n.controlOf(el); e.control.label = now.label; e.control.sel = now.sel; } e.control.shown = !!onScreen(el); }
-    const unseen = control ? [] : [...document.querySelectorAll(CONTROLS)].filter((el) => !el.closest('plumb-overlay') && onScreen(el) && !el.disabled).slice(0, 40).map((el) => n.controlOf(el));
+    const unseen = control ? [] : [...document.querySelectorAll(CONTROLS)].filter((el) => !el.closest('plumb-overlay') && onScreen(el) && !el.disabled).slice(0, 40).map((el) => ({ ...n.controlOf(el), chrome: isChrome(el) }));
     this.#picks = rank({ endpoints: [...n.endpoints.values()], pinned: control ? n.controlOf(control) : null, controls: unseen, tested: this.#tested });
     this.#hand = this.#picks[0]?.lead ?? null;
     this.#paint();
@@ -474,7 +491,9 @@ export class Faults {
       case 'more': this.#more = true; this.#list(); break;
       case 'record': this.#record(); break;
       case 'back': if (this.#send('back')) this.#suggest(null); break;
-      case 'rec-on': this.#rec.fresh(); n?.record(true); this.#recNote = null; this.#paint(); break;
+      // what the page asked for before Record was on (its setup, asked for once as it opened) goes with the recording
+      // from the start: an app that keeps its setup for itself does not ask again when the page is loaded again
+      case 'rec-on': this.#rec.fresh(); n?.record(true); this.#early = n?.addEarly() ?? 0; this.#rec.flush(); this.#recNote = null; this.#paint(); break;
       case 'rec-off': n?.record(false); this.#paint(); break;
       case 'keep': this.#keep(); break;
       case 'reload': location.reload(); break;
@@ -508,7 +527,7 @@ export class Faults {
     const flight = (this.#flight = {});
     this.#paint();
     // what the page asked for before Record was on (its setup, asked for once as it opened) is saved with the rest
-    const early = net()?.addEarly() ?? 0;
+    const early = this.#early + (net()?.addEarly() ?? 0);
     const result = await this.#scope.wait(this.#rec.flush().then(() => post('fault/save', { url: location.origin + location.pathname })).then((r) => ({ r }), (error) => ({ error })));
     if (this.#flight !== flight) return;
     this.#flight = null;
@@ -523,7 +542,8 @@ export class Faults {
   // where the pressed control is in the code (its own stamp: file:line:column), and the component it is in
   #place() {
     const at = /^(.*?):(\d+)(?::\d+)?(?:#.*)?$/.exec(this.#fault?.source ?? '');
-    return at ? { file: at[1], line: Number(at[2]), component: at[1].split('/').at(-1).replace(/\.\w+$/, '') } : null;
+    // the component that wrote that line, by its own name when React said which; else by its file's
+    return at ? { file: at[1], line: Number(at[2]), component: this.#fault.component ?? at[1].split('/').at(-1).replace(/\.\w+$/, '') } : null;
   }
   #issue() { const p = this.#place(); return issue(this.#verdict, { fault: this.#fault, page: location.pathname, component: p?.component, source: p ? `${p.file}:${p.line}` : null, saved: this.#saved }); }
   async #copyIssue() {

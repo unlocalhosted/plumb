@@ -344,9 +344,13 @@ test('fail 4 in a row: judged when the app gives up; a toast with the button lef
   await bar(page).locator('[data-do="copy"]', { hasText: 'Copied' }).waitFor();
   const issue = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(issue, /3 times in a row/);
+  // the step names the fault that was armed, not the one a single failure has
+  assert.match(issue, /2\. Arm \*\*Fail 4 in a row\*\* on `POST \/api\/notes`/);
   assert.match(issue, /The app stopped trying after 3\./);
   assert.match(issue, /The page said "Couldn’t save the note\. Try again later\."/);
-  // the button is drawn by a component with no tag of its own in the file: placed by the row around it
+  // the button is drawn by a component with no tag of its own in the file, inside a measuring wrapper from another
+  // file whose div is the nearest stamp: it is placed by the row its own makers wrote, never by the wrapper
+  assert.equal(await page.locator('#save').evaluate((el) => el.closest('[data-plumb-source]').getAttribute('data-plumb-source').includes('Measure.jsx')), true, 'the nearest stamp is not the wrapper’s: the fixture no longer shows the case');
   assert.match(issue, /- \*\*Component:\*\* `Notes` \(`[^`]*src\/Notes\.jsx:\d+`\)/);
   // the probe carries its own page, what to wait for there, the control's name, its place, and the four failures
   await bar(page).locator('[data-do="probe"]').click();
@@ -364,10 +368,11 @@ test('answers the page read before Record was on are saved with the recording', 
   await bar(page).locator('[data-do="record"]').click();
   await bar(page).locator('[data-do="rec-on"]').click();
   await says(page, 'Recording');
+  // what was remembered goes with the recording as soon as it is on (scrubbed, in plumber's cache; nowhere before)
+  await says(page, 'Recording · 3 answers');
   await page.locator('#like').click();
-  await says(page, 'Recording · 1 answer');
-  // nothing of what was remembered has left the page until Save
-  assert.deepEqual(JSON.parse(await readFile(join(root, '.plumber/cache/fault/session.json'), 'utf8')).routes.map((r) => r.match), ['POST /api/likes']);
+  await says(page, 'Recording · 4 answers');
+  assert.deepEqual(JSON.parse(await readFile(join(root, '.plumber/cache/fault/session.json'), 'utf8')).routes.map((r) => r.match).sort(), ['GET /api/errands', 'GET /api/me', 'POST /api/likes', 'POST /graphql']);
   await bar(page).locator('[data-do="keep"]').click();
   await says(page, 'Saved 4 answers to .state/fault/plan.json, including 3 the page asked for before recording began');
   const saved = await readFile(join(root, '.state/fault/plan.json'), 'utf8');
@@ -403,11 +408,11 @@ test('whatever your next press saves: a menu’s row drawn with divs, and a fiel
   // a note is selected and the menu is open; a press outside either would close the menu and drop the selection
   await page.locator('li').first().click();
   await page.locator('#more').click();
-  await page.locator('.menu .item').waitFor();
+  await page.locator('.menu .item').first().waitFor();
   await arm(page, '*', 'fail-once');
-  assert.equal(await shown(page, '.menu .item'), 1, 'arming closed the page’s menu');
+  assert.equal(await shown(page, '.menu .item'), 2, 'arming closed the page’s menu');
   assert.equal(await shown(page, 'li[data-picked]'), 1, 'arming dropped the page’s selection');
-  await page.locator('.menu .item').click();
+  await page.locator('.menu .item').first().click();
   await says(page, 'DELETE /api/notes/:id failed with a 500');
   let v = await verdict(page);
   assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('DELETE')), [], 'the delete reached the backend');
@@ -437,6 +442,7 @@ test('a page nobody has used: its main buttons are suggested by name, one mark e
   await page.mouse.move(640, 700);
   await page.keyboard.press('Alt+R');
   await o(page, '.fl-strip').waitFor();
+  // the page's own button leads; the side bar's New chat, first in the document, comes after it
   assert.match(await bar(page).locator('.head').textContent(), /No request seen from “Save note” yet\. Arm it, then press it\./);
   await shot(page, 'suggestions-fresh.png');
   // the strip is under the bar, clear of the bar's own controls, for a button at the top of the page
@@ -449,9 +455,54 @@ test('a page nobody has used: its main buttons are suggested by name, one mark e
   // one mark on one control
   const pins = await o(page, '.fl-pin:not([hidden])').evaluateAll((els) => els.filter((el) => el.style.visibility !== 'hidden').map((el) => `${el.style.left} ${el.style.top}`));
   assert.equal(new Set(pins).size, pins.length, `two marks on one control: ${pins}`);
+  // the count on the bar is the count of marks, and the app's own button is the last of them
+  assert.equal(pins.length, count, `the bar says ${count}, the page has ${pins.length} marks`);
+  assert.match(heads.at(-1), /No request seen from “New chat” yet/);
   // in the list of every request the tracker is still there to choose on purpose
   await bar(page).locator('[data-do="all"]').click();
   assert.equal(await o(page, '.fl-pop [data-row="POST /api/track"]').count(), 1);
+});
+
+test('a failure nobody was told about is butter, never handled well: the menu closed and no message came', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  const from = backend.hits.length;
+  await page.locator('li').first().click();
+  await page.locator('#more').click();
+  await page.locator('.menu .item').first().waitFor();
+  await arm(page, '*', 'fail-once');
+  await page.locator('.menu .item', { hasText: 'Archive note' }).click();
+  await says(page, 'POST /api/notes/:id/archive failed with a 500');
+  const v = await verdict(page);
+  // the page changed (its menu closed), which told nobody anything
+  assert.equal(await shown(page, '.menu'), 0);
+  assert.equal(v.tone, 'advice');
+  assert.equal(v.head, 'Nothing told the person the archive failed');
+  assert.match(v.sub, /The page changed, but no message said it failed, and the app did not try again\./);
+  assert.deepEqual(await bar(page).locator('button[data-do]').evaluateAll((els) => els.map((el) => el.dataset.do).slice(0, 2)), ['retry', 'probe']);
+  assert.deepEqual((await reached(from)).filter((hit) => /archive/.test(hit)), [], 'the archive reached the backend');
+  await shot(page, 'verdict-untold.png');
+});
+
+test('Record, then load the page again: the setup an app keeps for itself and does not ask for twice is in the plan', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  t.after(() => rm(join(root, '.state'), { recursive: true, force: true }));
+  await page.keyboard.press('Alt+R');
+  await bar(page).locator('[data-do="record"]').click();
+  await bar(page).locator('[data-do="rec-on"]').click();
+  await says(page, 'Recording · 3 answers'); // the list, the setup and the visit's report, from before Record was on
+  await shot(page, 'recording-with-early.png');
+  const from = backend.hits.length;
+  await page.reload();
+  await page.waitForFunction(() => window.__plumb?.ready, null, { timeout: 60000 });
+  await page.locator('li').first().waitFor();
+  assert.equal((await reached(from)).includes('GET /api/setup'), false, 'the page asked for its setup again: the fixture no longer shows the case');
+  await page.keyboard.press('Alt+R');
+  if (!(await bar(page).locator('[data-do="keep"]').count())) await bar(page).locator('[data-do="record"]').click();
+  await bar(page).locator('[data-do="keep"]').click();
+  await says(page, 'Saved ');
+  const routes = JSON.parse(await readFile(join(root, '.state/fault/plan.json'), 'utf8')).routes.map((r) => r.match);
+  assert.ok(routes.includes('GET /api/setup'), `the setup is not in the plan: ${routes}`);
+  assert.ok(routes.includes('GET /api/notes'));
 });
 
 test('Break it’s action toy fails what a press sends, through the one interceptor', { skip, timeout: 120000 }, async (t) => {
