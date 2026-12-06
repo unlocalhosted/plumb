@@ -11,10 +11,14 @@
  *                        control that has sent nothing yet is armed for its next press
  *  armed                 the strip and the marks go; the control gets a ring and the same bar says what will happen,
  *                        for as long as it will. It stays while you walk to the control: open a menu, change a view
- *  fired                 the bar watches the page (fault-oracle.js, the rules `sm fault` uses) and says what it saw:
- *                        coral for a bug you can see, butter for worth a look, mint for handled. Copy issue puts it on
- *                        the clipboard as Markdown; Save probe keeps it in .state/fault/plan.json for `sm fault run`;
- *                        For agent leaves it as a note your agent reads
+ *  fired                 the bar watches the page until it is quiet (no request out, none new for 1.5 s; something
+ *                        left busy is given 6 s more, as `sm fault` gives it) and then says what it saw, once
+ *                        (fault-oracle.js, the rules `sm fault` uses): coral for a bug you can see, butter for worth a
+ *                        look, mint for handled. On coral, Copy issue puts it on the clipboard as Markdown and For
+ *                        agent leaves it as a note your agent reads; on butter, Try again arms the same fault. Save
+ *                        probe keeps it in .state/fault/plan.json for `sm fault run`, with the page it was on
+ *  Esc                   while a fault is armed or its verdict is up, Esc is the page's first: plumber takes it only
+ *                        when focus is on its own bar, or when the page did nothing with the key. Let go is on the bar
  *  record                a second job of the same bar, entered on purpose: each answer the page reads goes to the dev
  *                        server, which scrubs it; Save plan writes them as the routes `sm fault` answers from
  *
@@ -26,7 +30,7 @@ import { Scope } from './scope.js';
 import { esc } from './choices.js';
 import { post } from './api.js';
 import { grouped, kindsFor, rank, said, shortName } from './fault-rank.js';
-import { FAULT_LABEL, failedAs, issue, judge, snapshot } from './fault-oracle.js';
+import { FAULT_LABEL, alertsNow, failedAs, failureWords, issue, judge, snapshot } from './fault-oracle.js';
 import { FAULTS_WORDS, GLYPH, KINDS, code, faultBar, faultButton, faultStrip, faultWhy } from './fault-pieces.js';
 
 export { FAULTS_CSS, FAULTS_ICON, FAULTS_WORDS } from './fault-pieces.js';
@@ -66,7 +70,7 @@ export const FAULTS = {
   },
   promises: {
     kept: { settles: ['keeping'], why: 'Save plan ends with the answers in the plan or with the reason they are not; the bar never waits for good' },
-    judged: { settles: ['judging'], why: 'watching ends when the page is at rest, at 8 s at the latest, plus 2.5 s for something left busy; Esc ends it sooner' },
+    judged: { settles: ['judging'], why: 'watching ends when the page is quiet (no request out, none new for 1.5 s), 6 s later when something stays busy, 15 s after the last failure or second try at the latest and 60 s in all; Judge now and Let go end it sooner' },
     saved: { settles: ['saving'], why: 'a probe or a note saved or not, the bar says so and Esc still clears it' },
   },
 };
@@ -100,6 +104,13 @@ class Recorder {
 }
 
 const CONTROLS = 'button, [role="button"], input[type="submit"], [role="menuitem"]';
+// the page is quiet: no request of its own out and none new for this long; and how long a page that never comes to
+// rest is watched after the last failure or second try before it is judged as it stands
+// The same times `sm fault` judges by (sm spec 23): quiet for 1.5 s, and something left busy has to stay busy 6 s
+// more with nothing sent, so an app that tries again within about 7.5 s has handled it
+const QUIET = 1500, BUSY_HOLD = 6000, CEILING = 15000, LONGEST = 60000;
+const LAYER = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
+const quoted = (text) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const onScreen = (el) => { if (!el?.isConnected) return null; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth ? b : null; };
 
 export class Faults {
@@ -123,6 +134,7 @@ export class Faults {
   #saved = false; // the fault in hand is in the plan
   #tested = new Map(); // request name → how the page did, this visit
   #from = null; // where focus was before Alt+R
+  #esc = null; // an Esc the page was given first: {} until it is known whether the page used it
   #rec = new Recorder(this.#life, () => this.#paint()); // recorded answers on their way to the dev server
   #recNote = null;
   #listener = (event, fault, detail) => this.#heard(event, fault, detail);
@@ -137,7 +149,12 @@ export class Faults {
     this.#pop = piece('section', 'fl-pop', { 'aria-label': 'Every request this page has sent' });
     for (let i = 0; i < 3; i++) this.#pins.push(Object.assign(piece('button', 'fl-pin', { type: 'button' }), { textContent: String(i + 1) }));
     this.#life.listen(button, 'click', () => this.toggle());
-    for (const el of [this.#bar, this.#strip, this.#pop, ...this.#pins]) this.#life.listen(el, 'click', (e) => this.#pressed(e));
+    for (const el of [this.#bar, this.#strip, this.#pop, ...this.#pins]) {
+      this.#life.listen(el, 'click', (e) => this.#pressed(e));
+      // a press on plumber's own pieces leaves the page's focus where it was (a selected row, an open menu's item);
+      // only a field of ours takes it
+      this.#life.listen(el, 'mousedown', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
+    }
     // the sentence is for the fault in hand; while the pointer is on another it is for that one, and goes back after
     this.#life.listen(this.#strip, 'pointerover', (e) => { const k = e.target.closest?.('[data-kind]')?.dataset.kind ?? null; if (k !== this.#over) { this.#over = k; this.#say(); } });
     this.#life.listen(this.#strip, 'pointerleave', () => { this.#over = null; this.#say(); });
@@ -191,17 +208,40 @@ export class Faults {
   }
 
   /** Esc. True when it did something. `layer`: the page has a menu or dialog of its own open, whose Esc this is. */
-  escape({ layer = false } = {}) {
+  escape({ layer = false, event = null } = {}) {
     if (this.#phase === 'browsing') { this.#send('back'); this.#paint(); this.#focus(); return true; }
     if (this.#phase === 'recording' && this.#picksWanted) { this.#send('back'); this.#suggest(null); return true; }
     if (this.open) { this.toggle(false); if (this.#from?.isConnected && this.#from !== document.body) this.#from.focus?.({ preventScroll: true }); else this.#button.focus({ preventScroll: true }); return true; }
     if (this.#phase === 'closed') return false;
-    // armed, and the page has a menu open on the way to the control: this Esc closes the menu, the next lets go
-    if (this.#phase === 'armed' && layer) return false;
-    this.#flight = null;
+    // A fault is armed, held or judged, and the person is using their page: Esc is the page's first (its menu, its
+    // side panel, its field). It is plumber's at once only when focus is on plumber's own bar
+    const ours = [this.#bar, this.#strip, this.#pop].some((el) => el.contains(this.#root.activeElement));
+    if (ours || !event) { this.#letGo(); return true; }
+    if (!layer) this.#pageFirst(event);
+    return false;
+  }
+  // Let go: every held request is sent as the page sent it, nothing more is failed, and the bar goes
+  #letGo() {
+    this.#flight = null; this.#esc = null;
     net()?.clear();
     if (this.#send('clear')) { this.#forget(); this.#paint(); } // a fault early.js no longer has (the page's own script cleared it)
-    return true;
+  }
+  // The page gets the key. If it did nothing with it (did not stop it or prevent it, changed nothing on the page,
+  // moved no focus) by a moment later, it was meant for plumber: the fault is let go
+  #pageFirst(event) {
+    const token = (this.#esc = {}), phase = this.#phase, focus = document.activeElement, look = this.#life.child();
+    let reached = false, moved = false;
+    const observer = new MutationObserver(() => { moved = true; });
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    look.onEnd(() => observer.disconnect());
+    look.listen(window, 'keydown', (e) => { if (e === event) reached = true; });
+    look.timeout(() => {
+      look.end();
+      if (this.#esc !== token || this.#phase !== phase) return;
+      this.#esc = null;
+      if (event.defaultPrevented || !reached || moved || document.activeElement !== focus) return;
+      this.#letGo();
+    }, 150);
   }
 
   /** A key while something of the picker is up. True when it was the picker's. `typing`: the person is in a field of the page. */
@@ -221,9 +261,10 @@ export class Faults {
       return false;
     }
     if (this.#phase === 'verdict' && !typing && !inOurs) {
-      if (k === 'c' && this.#verdict?.tone !== 'ok') { this.#copyIssue(); return true; }
+      if (k === 'c' && this.#verdict?.tone === 'wrong') { this.#copyIssue(); return true; }
       if (k === 's' && this.#fault?.trigger) { this.#saveProbe(); return true; }
-      if (k === 'a' && this.#verdict?.tone !== 'ok') { this.#toAgent(); return true; }
+      if (k === 'a' && this.#verdict?.tone === 'wrong') { this.#toAgent(); return true; }
+      if (k === 't' && this.#verdict?.tone === 'advice') { this.#rearm(); return true; }
       if (k === 'n' || k === 'ArrowRight') { this.#next(); return true; }
     }
     return false;
@@ -238,7 +279,7 @@ export class Faults {
     this.#pinned = !!control; this.#at = 0; this.#over = null; this.#row = null; this.#filter = ''; this.#more = false;
     if (!this.#picksWanted) { this.#picks = []; this.#paint(); return; }
     // a control is called what it says now, not what it said when it was last pressed ("Like · 3")
-    for (const e of n.endpoints.values()) if (e.control?.el?.isConnected) { const now = n.controlOf(e.control.el); e.control.label = now.label; e.control.sel = now.sel; }
+    for (const e of n.endpoints.values()) if (e.control) { const el = e.control.el?.isConnected ? e.control.el : n.find(e.control.sel); if (el) { const now = n.controlOf(el); e.control.label = now.label; e.control.sel = now.sel; } e.control.shown = !!onScreen(el); }
     const unseen = control ? [] : [...document.querySelectorAll(CONTROLS)].filter((el) => !el.closest('plumb-overlay') && onScreen(el) && !el.disabled).slice(0, 40).map((el) => n.controlOf(el));
     this.#picks = rank({ endpoints: [...n.endpoints.values()], pinned: control ? n.controlOf(control) : null, controls: unseen, tested: this.#tested });
     this.#hand = this.#picks[0]?.lead ?? null;
@@ -257,11 +298,12 @@ export class Faults {
   // focus goes to the fault in hand, so Enter is its and a screen reader says it. Not while the page has a menu or a
   // dialog open: taking focus from it would close it, and the control the person came for would be gone
   #focus() {
+    if (this.#phase !== 'suggesting' && this.#phase !== 'browsing') return;
+    if (this.#layer()) return;
     if (this.#phase === 'browsing') { this.#pop.querySelector('input')?.focus({ preventScroll: true }); return; }
-    if (this.#phase !== 'suggesting' || this.#layer()) return;
     (this.#strip.querySelector('[data-hand]') ?? this.#bar.querySelector('button'))?.focus({ preventScroll: true });
   }
-  #layer() { return [...document.querySelectorAll('[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]')].some((e) => !e.closest('plumb-overlay') && e.getClientRects().length); }
+  #layer() { return [...document.querySelectorAll(LAYER)].some((e) => !e.closest('plumb-overlay') && e.getClientRects().length); }
   #target(pick) { const c = pick?.control; return c ? (c.el?.isConnected ? c.el : net()?.find(c.sel)) ?? null : null; }
 
   #arm(kind, { key, anyPress = false, left = 1 } = {}) {
@@ -279,16 +321,44 @@ export class Faults {
   #record() { if (this.#send('record')) { this.#recNote = null; this.#paint(); this.#bar.querySelector('button')?.focus({ preventScroll: true }); } }
   #next() { if (this.#send('open')) { this.#forget(); this.#host.opened?.(); this.#suggest(null); } }
   #forget() { this.#fault = null; this.#seen = null; this.#verdict = null; this.#note = null; this.#copy = null; this.#saved = false; }
+  // the same fault once more (Try again), or four failures in a row past an app's own second tries. A fault that
+  // waited for "whatever the next press saves" has its request and its control by now, and is aimed at them
+  #rearm(left) {
+    const f = this.#fault, n = net();
+    if (!f || !n) return;
+    const el = f.control?.isConnected ? f.control : null;
+    const press = f.press?.any ? (f.trigger ? { el, sel: f.trigger, label: f.label, source: f.source } : null) : f.press;
+    n.arm({ kind: f.kind, endpoint: f.endpoint, press, left: left ?? f.times, delayMs: f.delayMs, status: f.status, transport: f.transport, format: f.format });
+  }
+  // What a saved probe waits for before it starts: something that was drawn on this page when the fault was armed.
+  // The control itself when it is on the page from the start (not in a menu), else the page's heading, else the first
+  // control on screen
+  #readyOf(fault) {
+    const n = net(), free = (el) => !el.closest('plumb-overlay') && !el.closest(LAYER) && onScreen(el);
+    const control = fault.press?.el?.isConnected ? fault.press.el : null;
+    if (control && free(control)) return n.controlOf(control).sel;
+    const words = (el) => String(el.getAttribute('aria-label') || el.innerText || '').replace(/\s+/g, ' ').trim();
+    const heading = [...document.querySelectorAll('h1, h2, [role="heading"]')].find((el) => free(el) && words(el) && words(el).length <= 60);
+    if (heading) return `role=heading[name=${quoted(words(heading))}]`;
+    const first = [...document.querySelectorAll('nav a[href], button, [role="button"], a[href]')].find((el) => free(el) && words(el) && words(el).length <= 40);
+    return first ? n.controlOf(first).sel : null;
+  }
+  #begin(fault) {
+    this.#forget();
+    this.#seen = { t0: document.readyState === 'complete' ? snapshot() : null, busyAt: null, mid: null, errors: [], rejections: [], retries: [], said: [], chose: null, last: performance.now(), since: performance.now(), retrying: false,
+      url: location.origin + location.pathname + location.search, ready: document.readyState === 'complete' ? this.#readyOf(fault) : null };
+  }
 
   // ── what early.js says ───────────────────────────────────────────────────────────────────────────────────────
 
   #heard(event, fault, detail) {
     if (event === 'press') { if (this.#phase === 'armed' && this.#seen) this.#seen.t0 = snapshot(); return; } // before the app's own handler has run
+    if (event === 'sent') { this.#asked(detail); return; }
     if (event === 'done') { this.#answered(detail); return; }
     if (event === 'mid') { if (this.#seen) this.#seen.mid = snapshot(); return; }
     if (event === 'record') { this.#paint(); return; }
     if (event === 'armed') {
-      if (fault !== this.#fault) { this.#forget(); this.#seen = { t0: null, busyAt: null, mid: null, errors: [], rejections: [], retries: [], chose: null }; }
+      if (fault !== this.#fault) this.#begin(fault);
       this.#fault = fault;
       this.#send('armed');
     } else if (event === 'holding') {
@@ -297,10 +367,14 @@ export class Faults {
       // a request held on purpose: whether the page shows it is waiting is read a moment in
       if (this.#send('holding') && fault.kind === 'slow') this.#scope.timeout(() => { if (this.#seen) this.#seen.busyAt = snapshot(); }, 400);
     } else if (event === 'fired') {
+      if (!this.#seen) this.#begin(fault);
       this.#fault = fault;
-      this.#seen ??= { t0: null, busyAt: null, mid: null, errors: [], rejections: [], retries: [], chose: null };
       // a request the page sent by itself has no press to read the page at: it is read now, as the request is met
       if (!fault.trigger && fault.armedAt > 0 && document.readyState === 'complete' && !this.#seen.t0) this.#seen.t0 = snapshot();
+      this.#seen.ready ??= document.readyState === 'complete' ? this.#readyOf(fault) : null;
+      // each failure of a fault that fails more than once: the watch goes on from here
+      this.#seen.since = this.#seen.last = performance.now();
+      if (fault.failed > 1) this.#seen.retrying = true;
       if (fault.result.code === 'twice') { if (this.#send('twice')) this.#host.announce?.(`${said(fault.label)} sent ${fault.endpoint} twice. Neither has reached your server.`); }
       else if (this.#send('fired')) this.#watch();
     } else if (event === 'chosen') {
@@ -311,53 +385,76 @@ export class Faults {
     this.#paint();
     if (this.#phase === 'deciding') this.#bar.querySelector('button')?.focus({ preventScroll: true });
   }
-  // a request of the page answered: an app that tries the failed request again, and gets through, handled it
+  // a request of the page sent: the page is not quiet. The failed request sent again is the app trying again
+  #asked(req) {
+    const f = this.#fault, seen = this.#seen;
+    if (!f || !seen || this.#verdict || req.endpoint.noise || req.endpoint.telemetry) return;
+    seen.last = performance.now();
+    if (f.kind !== 'fail-once' || req.key !== f.endpoint || !(req.at >= (f.failedAt ?? Infinity))) return;
+    seen.since = seen.last;
+    if (!seen.retrying) { seen.retrying = true; if (this.#phase === 'judging') this.#paint(); }
+  }
+  // a request of the page answered: an app that tries the failed request again, and gets through, handled it. The
+  // verdict is given once, when the page is quiet, so a second try is always in it and never changes it afterwards
   #answered(req) {
-    const f = this.#fault;
-    if (!f || !this.#seen || f.kind !== 'fail-once' || req.key !== f.endpoint || req.fault || !(req.at >= (f.failedAt ?? Infinity))) return;
-    this.#seen.retries.push(req.status);
-    // it came after the verdict (an app that waits seconds before its second try): the verdict is read again
-    if (this.#phase === 'verdict' && this.#verdict?.tone !== 'ok' && req.status >= 200 && req.status < 400) this.#scope.timeout(() => { this.#conclude(judge(f, { ...this.#seen, end: snapshot(), settled: true, held: true })); this.#paint(); }, 300);
+    const f = this.#fault, seen = this.#seen;
+    if (!f || !seen || this.#verdict || req.endpoint.noise || req.endpoint.telemetry) return;
+    seen.last = performance.now();
+    if (f.kind !== 'fail-once' || req.key !== f.endpoint || req.fault || !(req.at >= (f.failedAt ?? Infinity))) return;
+    seen.retries.push(req.status);
   }
 
-  // The page is watched until it comes to rest: no request of its own left out, nothing changing for a quarter of a
-  // second. Something left busy that was free before the press is looked at again 2.5 s later (sm's busy hold)
+  // The page is watched until it is quiet: no request of its own out, none new for 1.5 s, nothing changing, and
+  // nothing left busy that was free before the press. An app that waits seconds before it tries again is still
+  // busy while it waits, so it is watched on: busy for 6 s more with nothing sent is stuck. A page that never comes
+  // to rest is judged 15 s after the last failure or second try, as it stands. The verdict is given once
   async #watch() {
     const flight = (this.#flight = {}), f = this.#fault, seen = this.#seen, n = net(), scope = this.#scope;
     let changed = performance.now();
-    const observer = new MutationObserver(() => { changed = performance.now(); });
+    // words the page adds while it is watched that say something failed: a toast that has gone again by the time
+    // the page is quiet was still shown, and is quoted
+    const observer = new MutationObserver((records) => {
+      changed = performance.now();
+      for (const r of records) for (const node of r.addedNodes) { const words = failureWords(node); if (words && seen.said.length < 5 && !seen.said.includes(words)) seen.said.push(words); }
+    });
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     scope.onEnd(() => observer.disconnect());
     const rest = (ms) => scope.wait(new Promise((done) => scope.timeout(done, ms)));
-    const out = () => [...n.pending].filter((r) => r.at >= f.armedAt && !r.endpoint.noise).length;
+    const out = () => [...n.pending].filter((r) => r.at >= f.armedAt && !r.endpoint.noise && !r.endpoint.telemetry).length;
+    const retried = () => seen.retries.some((s) => s >= 200 && s < 400);
     const started = performance.now();
-    let settled = false;
+    const before = seen.t0?.alerts ?? [];
+    let settled = false, held = false, end = null, busySince = null;
     for (;;) {
       await rest(100);
-      const now = performance.now(), waited = now - started;
-      if (out() === 0 && now - changed >= 250 && waited >= 400) { settled = true; break; }
-      // a second try that is out is waited for; otherwise 4.5 s is long enough to call the page restless
-      if (waited >= ((n.endpoints.get(f.endpoint)?.out ?? 0) > 0 ? 8000 : 4500)) break;
-    }
-    if (this.#flight !== flight) return;
-    let end = snapshot(), held = false;
-    const trigger = f.control?.isConnected ? f.control : null;
-    const busy = () => [...end.busy.keys()].some((el) => !seen.t0?.busy.has(el)) || (trigger && /(?:…|\.\.\.)$/.test(trigger.innerText.trim()) && trigger.innerText.trim() !== String(f.label ?? '').trim());
-    if (f.kind === 'fail-once' && seen.t0 && busy() && !seen.retries.some((s) => s >= 200 && s < 400)) {
-      seen.busy = true; this.#paint();
-      await rest(2500);
-      end = snapshot(); held = (n.endpoints.get(f.endpoint)?.out ?? 0) === 0;
+      if (this.#flight !== flight) return;
+      const now = performance.now();
+      for (const a of alertsNow()) if (!before.includes(a) && seen.said.length < 5 && !seen.said.includes(a)) seen.said.push(a);
+      if (out() === 0 && now - seen.last >= QUIET && now - changed >= 250) {
+        end = snapshot();
+        const trigger = f.control?.isConnected ? f.control : null;
+        const busy = f.kind === 'fail-once' && !!seen.t0 && !retried() && ([...end.busy.keys()].some((el) => !seen.t0.busy.has(el)) || (!!trigger && /(?:…|\.\.\.)$/.test(trigger.innerText.trim()) && trigger.innerText.trim() !== String(f.label ?? '').trim()));
+        if (!busy) { settled = true; break; }
+        // left busy with the page quiet: stuck once it has stayed so for 6 s with nothing sent
+        busySince ??= now;
+        if (now - Math.max(busySince, seen.last) >= BUSY_HOLD) { held = true; break; }
+        if (!seen.busy) { seen.busy = true; this.#paint(); }
+      } else if (out() > 0 || now - seen.last < QUIET) busySince = null;
+      if (seen.hurry || now - seen.since >= CEILING || now - started >= LONGEST) { held = out() === 0; break; }
     }
     if (this.#flight !== flight) return;
     this.#flight = null;
-    this.#conclude(judge(f, { ...seen, end, settled, held }));
+    // a fault that fails more than once and was not used up (the app stopped trying): what is left is let go
+    n.spend(f);
+    end = snapshot();
+    this.#conclude(judge(f, { ...seen, end, settled, held, heldMs: performance.now() - (f.failedAt ?? started) }));
     this.#send('judged');
     this.#paint();
   }
   #conclude(verdict) {
     this.#verdict = verdict;
     if (verdict.endpoint) this.#tested.set(verdict.endpoint, verdict.tone);
-    this.#host.announce?.(`${verdict.tone === 'wrong' ? 'A bug, seen once: ' : ''}${verdict.title}. ${verdict.detail}${verdict.tone === 'ok' ? '' : ' Press C to copy it as an issue.'}`);
+    this.#host.announce?.(`${verdict.tone === 'wrong' ? 'A bug, seen once: ' : ''}${verdict.title}. ${verdict.detail}${verdict.tone === 'wrong' ? ' Press C to copy it as an issue.' : verdict.tone === 'advice' ? ' Press T to try it again.' : ''}`);
   }
 
   // ── presses ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -368,7 +465,7 @@ export class Faults {
     const n = net(), d = b.dataset;
     if (b.classList.contains('fl-pin')) { this.#step(this.#pins.indexOf(b) - this.#at); return; }
     if (d.kind) { this.#arm(d.kind, { key: d.key || undefined, anyPress: d.any === '1' }); return; }
-    if (d.row !== undefined) { this.#row = this.#row === d.row ? null : d.row; this.#list(); this.#pop.querySelector('.open .fl-chip')?.focus({ preventScroll: true }); return; }
+    if (d.row !== undefined) { this.#row = this.#row === d.row ? null : d.row; this.#list(); if (!this.#layer()) this.#pop.querySelector('.open .fl-chip')?.focus({ preventScroll: true }); return; }
     switch (d.do) {
       case 'prev': this.#step(-1); break;
       case 'next-pick': this.#step(1); break;
@@ -387,7 +484,10 @@ export class Faults {
       case 'probe': this.#saveProbe(); break;
       case 'agent': this.#toAgent(); break;
       case 'next': this.#next(); break;
-      case 'again': { const f = this.#fault; n?.arm({ kind: 'fail-once', endpoint: f.endpoint, press: f.press, left: 4 }); break; }
+      case 'again': this.#rearm(4); break;
+      case 'retry': this.#rearm(); break;
+      case 'judge': if (this.#seen) this.#seen.hurry = true; break;
+      case 'let-go': if (this.open) this.escape(); else this.#letGo(); break;
       default:
     }
   }
@@ -407,10 +507,12 @@ export class Faults {
     if (!this.#send('keep')) return;
     const flight = (this.#flight = {});
     this.#paint();
+    // what the page asked for before Record was on (its setup, asked for once as it opened) is saved with the rest
+    const early = net()?.addEarly() ?? 0;
     const result = await this.#scope.wait(this.#rec.flush().then(() => post('fault/save', { url: location.origin + location.pathname })).then((r) => ({ r }), (error) => ({ error })));
     if (this.#flight !== flight) return;
     this.#flight = null;
-    this.#recNote = result.error ? result.error.message : `Saved ${many(result.r.answers, 'answer')} to ${result.r.file}${takenOut(result.r.receipt)}.`;
+    this.#recNote = result.error ? result.error.message : `Saved ${many(result.r.answers, 'answer')} to ${result.r.file}${early ? `, including ${early} the page asked for before recording began` : ''}${takenOut(result.r.receipt)}.`;
     this.#send('kept');
     this.#host.announce?.(this.#recNote);
     this.#paint();
@@ -443,7 +545,11 @@ export class Faults {
     const flight = (this.#flight = {});
     this.#paint();
     const p = this.#place();
-    const probe = { kind: f.kind, name: `${FAULT_LABEL[f.kind].toLowerCase()}: ${f.endpoint}`, endpoint: f.endpoint, prep: [], trigger: [{ click: f.trigger }],
+    // the probe carries its own page, something to wait for on it, the control's name and its place in the code: a
+    // plan holds probes from many pages, and each opens the one it was saved on
+    const seen = this.#seen;
+    const probe = { kind: f.kind, name: `${f.times > 1 ? `fail ${f.times} in a row` : FAULT_LABEL[f.kind].toLowerCase()}: ${f.endpoint}`, endpoint: f.endpoint, ...(seen?.url ? { url: seen.url } : {}), ...(seen?.ready ? { ready: seen.ready } : {}),
+      ...(f.label ? { label: String(f.label).replace(/\s+/g, ' ').trim().slice(0, 80) } : {}), prep: [], trigger: [{ click: f.trigger }], ...(f.times > 1 ? { times: f.times } : {}),
       ...(f.kind === 'slow' ? { delayMs: f.delayMs } : {}), ...(f.transport === 'abort' ? { transport: 'abort' } : {}), ...(p ? { file: p.file, line: p.line } : {}) };
     const result = await this.#scope.wait(this.#rec.flush().then(() => post('fault/save', { url: location.origin + location.pathname, probes: [probe] })).then((r) => ({ r }), (error) => ({ error })));
     if (this.#flight !== flight) return;
@@ -502,21 +608,23 @@ export class Faults {
       const any = f.press?.any;
       head = any ? `Your next press that changes data will ${f.kind === 'fail-once' ? 'fail (500)' : f.kind === 'slow' ? 'answer 3 s late' : 'be pressed twice'}.` : esc(KINDS[f.kind].armed(who ?? (f.press?.label ? said(f.press.label) : null), f));
       const key = f.endpoint && (who || f.press) ? code(f.endpoint) : '';
-      sub = [key, f.kind === 'fail-once' ? 'Not sent to your server' : f.kind === 'double-trigger' ? 'A second copy is never sent' : '', f.times > 1 && f.left < f.times ? `${f.times - f.left} of ${f.times} failed` : ''].filter(Boolean).join(' · ');
+      sub = [key, f.kind === 'fail-once' ? 'Not sent to your server' : f.kind === 'double-trigger' ? 'A second copy is never sent' : ''].filter(Boolean).join(' · ');
       // a request the page sends as it opens: loading the page again is the press
       const e = f.endpoint ? n?.endpoints.get(f.endpoint) : null;
-      if (e?.onLoad && !f.press) acts = btn('reload', W.reload, { main: true });
+      acts = (e?.onLoad && !f.press ? btn('reload', W.reload, { main: true }) : '') + btn('let-go', W.letGo, { title: W.letGoSays });
     } else if (phase === 'holding') {
       tone = 'armed'; head = esc(KINDS[f.kind].holding(f));
-      if (f.kind === 'reverse-order') acts = btn('send-now', W.sendNow, { title: 'Send the held request as the page sent it, and let the fault go' });
+      acts = f.kind === 'reverse-order' ? btn('send-now', W.sendNow, { title: 'Send the held request as the page sent it, and let the fault go' }) : btn('let-go', W.letGo, { title: W.letGoSays });
     } else if (phase === 'deciding') {
       tone = 'wrong'; hue = 'coral';
       head = `${esc(who ?? 'A second press')} sent ${code(f.endpoint)} twice. Neither has reached your server.`;
       acts = btn('choose', W.sendFirst, { main: true, data: 'data-what="first"' }) + btn('choose', W.sendNeither, { data: 'data-what="drop"' });
     } else if (phase === 'judging') {
-      const what = f.kind === 'fail-once' ? `${code(f.endpoint)} failed with ${failedAs(f)}` : f.kind === 'slow' ? `${code(f.endpoint)} was sent ${f.delayMs / 1000} s late` : f.kind === 'reverse-order' ? `The second ${code(f.endpoint)} answered before the first` : `${code(f.endpoint)} was sent once`;
+      const what = f.kind === 'fail-once' ? `${code(f.endpoint)} failed with ${failedAs(f)}${f.times > 1 ? `, ${f.failed} of ${f.times}` : ''}` : f.kind === 'slow' ? `${code(f.endpoint)} was sent ${f.delayMs / 1000} s late` : f.kind === 'reverse-order' ? `The second ${code(f.endpoint)} answered before the first` : `${code(f.endpoint)} was sent once`;
       head = `<i class="dot live"></i>${what}.`;
-      sub = this.#seen?.busy ? 'Something is still busy. Looking again in 2.5 s…' : 'Watching the page…';
+      const seen = this.#seen;
+      sub = seen?.retrying ? W.retrying : seen?.busy ? W.stillBusy : W.watching;
+      if (seen?.busy || seen?.retrying) acts = btn('judge', W.judgeNow, { title: 'Say what the page looks like now, without waiting for it to come to rest' });
     } else if (this.#verdict) {
       const v = this.#verdict;
       tone = v.tone; hue = v.tone === 'wrong' ? 'coral' : v.tone === 'ok' ? 'mint' : 'butter';
@@ -524,7 +632,9 @@ export class Faults {
       sub = this.#copy ? `<textarea readonly aria-label="The issue, to copy">${esc(this.#copy)}</textarea>` : this.#note && this.#note !== 'copied' ? esc(this.#note) : `${esc(v.detail)} <span class="live">${v.live}</span>`;
       const busy = phase === 'saving', more = this.#picks.length > 1 || this.#tested.size > 0;
       const save = f.trigger && !this.#saved ? btn('probe', W.saveProbe, { off: busy, title: 'Keep it in .state/fault/plan.json, for sm fault run to try again (S)' }) : '';
-      if (v.tone === 'ok') acts = (more ? btn('next', `${W.next} →`, { main: true, title: 'The next request worth trying (N)' }) : '') + (v.retried ? btn('again', W.again, { title: 'Fail it four times in a row, past the app’s own second tries' }) : '') + save;
+      if (v.tone === 'ok') acts = (more ? btn('next', `${W.next} →`, { main: true, title: 'The next request worth trying (N)' }) : '') + (v.retried && f.times === 1 ? btn('again', W.again, { title: 'Fail it four times in a row, past the app’s own second tries' }) : '') + save;
+      // worth a look, or not possible to tell: nothing to file yet. The same fault once more, or kept for sm fault
+      else if (v.tone === 'advice') acts = btn('retry', W.tryAgain, { main: true, off: busy, title: 'Arm the same fault once more (T)' }) + save;
       else acts = btn('copy', this.#note === 'copied' ? `${W.copied} ✓` : W.copy, { main: true, cls: this.#note === 'copied' ? 'done' : '', title: 'The verdict as Markdown, on your clipboard (C)' }) + save + btn('agent', W.agent, { off: busy, title: 'Leave it as a note your agent reads with plumber fix --notes (A)' });
     }
     this.#bar.dataset.tone = tone; this.#bar.dataset.phase = phase;
@@ -566,6 +676,8 @@ export class Faults {
         let x = box ? box.left : bar.left + bar.width / 2 - w / 2, y = box ? box.bottom + 8 : bar.bottom + 8, flipped = false;
         if (box && y + h + 30 > innerHeight) { y = box.top - h - 8; flipped = true; }
         x = Math.max(12, Math.min(x, innerWidth - w - 12));
+        // never on the bar: a control at the top of the page has its strip under the bar, clear of the bar's own controls
+        if (this.#bar.dataset.at !== 'bottom' && x < bar.right + 8 && x + w > bar.left - 8 && y < bar.bottom + 8 && y + h > bar.top - 8) { y = bar.bottom + 8; flipped = false; }
         put(this.#strip, x, y);
         if (!this.#why.hidden) put(this.#why, x, flipped ? y - this.#why.offsetHeight - 6 : y + h + 6);
       }
@@ -587,15 +699,19 @@ export class Faults {
     }
     if (phase === 'browsing') put(this.#pop, innerWidth / 2, this.#bar.dataset.at === 'bottom' ? Math.max(12, bar.top - 8 - this.#pop.offsetHeight) : bar.bottom + 8);
   }
-  // the bar never sits on the page's own controls: with something to press under it, it goes to the bottom
+  // the bar never sits on the page's own controls: with something to press under it, it goes to the bottom. Least
+  // of all on the control the fault is about (the one suggested, armed, or left stuck), wherever under the bar it is
   #dodge() {
-    if (this.#bar.dataset.dodged === this.#phase) return;
-    if (this.#phase !== 'suggesting' && this.#phase !== 'armed') return;
-    this.#bar.dataset.dodged = this.#phase;
+    const phase = this.#phase;
+    if (this.#bar.dataset.dodged === phase) return;
+    if (phase !== 'suggesting' && phase !== 'armed' && phase !== 'judging' && phase !== 'verdict') return;
+    this.#bar.dataset.dodged = phase;
     const was = this.#bar.dataset.at; delete this.#bar.dataset.at;
     const b = this.#bar.getBoundingClientRect();
-    const under = [0.2, 0.5, 0.8].flatMap((t) => document.elementsFromPoint(b.left + b.width * t, b.top + b.height / 2)).some((el) => !el.closest('plumb-overlay') && el.matches('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="menuitem"]'));
-    if (under || (was === 'bottom' && this.#phase !== 'suggesting')) this.#bar.dataset.at = 'bottom';
+    const under = [0.04, 0.2, 0.5, 0.8, 0.96].flatMap((t) => document.elementsFromPoint(b.left + b.width * t, b.top + b.height / 2)).some((el) => !el.closest('plumb-overlay') && el.matches('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="menuitem"]'));
+    const about = phase === 'suggesting' ? this.#picks.map((p) => this.#target(p)) : [this.#verdict?.stuck, this.#fault?.control];
+    const on = about.some((el) => { const c = onScreen(el); return !!c && c.left < b.right && c.right > b.left && c.top < b.bottom && c.bottom > b.top; });
+    if (under || on || (was === 'bottom' && phase !== 'suggesting')) this.#bar.dataset.at = 'bottom';
   }
   // every request, in three groups; a row opens in place to its faults
   #list(fresh = false) {

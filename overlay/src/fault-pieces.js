@@ -68,6 +68,11 @@ export const FAULTS_CSS = `
   .fl-k { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 5px; background: color-mix(in oklab, currentColor 13%, transparent);
     font: 600 10.5px/1 var(--pl-sans); }
   .fl-bar > .fl-k { margin-inline: 2px 4px; flex: none; }
+  button.fl-k { all: unset; position: relative; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 5px; background: color-mix(in oklab, currentColor 13%, transparent);
+    font: 600 10.5px/1 var(--pl-sans); cursor: pointer; transition: background-color 120ms var(--pl-ease-out); }
+  button.fl-k::after { content: ''; position: absolute; inset: -7px -5px; }
+  button.fl-k:hover { background: color-mix(in oklab, currentColor 24%, transparent); }
+  button.fl-k:focus-visible { outline: 2px solid var(--pl-sky); outline-offset: 2px; }
   .fl-bar textarea { width: 280px; height: 54px; resize: none; border: 0; border-radius: 8px; padding: 6px; background: var(--pl-paper); color: var(--pl-ink); font: 11px/14px var(--pl-mono); }
 
   /* ── the strip: the choice, beside the control it is about ── */
@@ -141,7 +146,9 @@ export const FAULTS_WORDS = {
   all: 'All', record: 'Record', back: 'Back', reload: 'Reload page',
   startRec: 'Start recording', recSays: 'Keeps each answer this page reads, with secrets taken out, to replay it with no backend.',
   recording: 'Recording', stop: 'Stop', savePlan: 'Save plan',
-  copy: 'Copy issue', copied: 'Copied', saveProbe: 'Save probe', agent: 'For agent', next: 'Next', again: 'Fail 4 in a row',
+  copy: 'Copy issue', copied: 'Copied', saveProbe: 'Save probe', agent: 'For agent', next: 'Next', again: 'Fail 4 in a row', tryAgain: 'Try again',
+  letGo: 'Let go', letGoSays: 'Take the fault away: nothing is failed, and anything held is sent as the page sent it',
+  watching: 'Watching the page…', retrying: 'Watching… (the app is retrying)', stillBusy: 'Something is still busy. Watching 6 s more, in case the app tries again…', judgeNow: 'Judge now',
   sendFirst: 'Send first only', sendNeither: 'Send neither', sendNow: 'Send it now',
   anyPress: 'Whatever your next press saves',
 };
@@ -163,7 +170,8 @@ export const KINDS = {
 };
 export const code = (text) => `<code>${esc(text)}</code>`;
 // The pieces as markup, the same for the page and for the design site's sheet of them (web/design/parts/faults.js)
-const ESC_CAP = '<kbd class="fl-k" title="Esc takes this away">Esc</kbd>';
+// The way out, on the bar itself: Esc belongs to the page first while a fault is armed, so the bar never depends on it
+const ESC_CAP = '<button class="fl-k" type="button" data-do="let-go" title="Take this away (Esc, when focus is here or the page has no use for it)" aria-label="Take this away">Esc</button>';
 export const faultButton = (act, label, { main = false, title = '', off = false, cls = '', data = '' } = {}) => `<button class="fl-b${main ? ' main' : ''}${cls ? ` ${cls}` : ''}" type="button" data-do="${act}" ${data} ${title ? `title="${esc(title)}"` : ''} ${off ? 'disabled' : ''}>${label}</button>`;
 export const faultBar = ({ hue = 'butter', head = '', sub = '', acts = '' }) => `${faultToy(hue)}<div class="say"><b class="head">${head}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${acts ? `<div class="acts">${acts}</div>` : ''}${ESC_CAP}`;
 export const faultStrip = (kinds, hand) => kinds.map((k) => `<button class="fl-chip" type="button" data-kind="${k}" ${k === hand ? 'data-hand aria-current="true"' : ''}>${GLYPH[k]}${KINDS[k].label}${k === hand ? '<kbd class="fl-k">↵</kbd>' : ''}</button>`).join('');

@@ -13,6 +13,8 @@
  * sighting ("Live, 1 run"); `sm fault run` is what confirms one.
  *
  *   snapshot()                 what a person would see and could press right now
+ *   alertsNow()                only what the page is saying in an alert, a status or a toast right now
+ *   failureWords(node)         a piece the page just added, when its words say something failed
  *   judge(fault, seen)         the verdict: { tone, id, rule, title, detail, happened, expected, symptom, stuck }
  *   issue(verdict, about)      the verdict as Markdown for an issue, with nothing secret in it
  * ───────────────────────────────────────────────────────── */
@@ -31,8 +33,23 @@ export function snapshot() {
   add('[role="progressbar"], progress', 'progress');
   add('[data-loading="true"], [data-state="loading"], .animate-spin, .spinner, svg[class*="spin"]', 'spinner');
   add('button:disabled, input[type="submit"]:disabled, fieldset:disabled, [role="button"][aria-disabled="true"], button[aria-disabled="true"]', 'disabled');
-  const alerts = [...document.querySelectorAll('[role="alert"], [role="status"], [aria-live="assertive"], [aria-live="polite"], [data-sonner-toast], [class*="toast" i]')].filter((el) => !mine(el) && visible(el)).map((el) => flat(el.textContent)).filter(Boolean);
-  return { text: document.body ? flat(document.body.innerText) : '', busy, alerts: [...new Set(alerts)], at: performance.now() };
+  return { text: document.body ? flat(document.body.innerText) : '', busy, alerts: alertsNow(), at: performance.now() };
+}
+const ALERTS = '[role="alert"], [role="status"], [aria-live="assertive"], [aria-live="polite"], [data-sonner-toast], [class*="toast" i], [class*="snackbar" i]';
+/** What the page is saying right now in an alert, a status or a toast. Cheap enough to ask ten times a second. */
+export function alertsNow() {
+  return [...new Set([...document.querySelectorAll(ALERTS)].filter((el) => !mine(el) && visible(el)).map((el) => flat(el.textContent)).filter((text) => text && text.length <= 300))];
+}
+const FAILED = /\b(?:fail(?:ed|ure)?|errors?|couldn[’']t|could not|unable to|not successful|went wrong|try again|status code|timed out|not saved|offline)\b/i;
+/**
+ * A piece the page just added, when it is short and its words say something failed: a toast drawn with no role and
+ * no class to know it by. Its words, or null. Plumber's own pieces are never read.
+ * @param {Node} node
+ */
+export function failureWords(node) {
+  if (!(node instanceof HTMLElement) || mine(node) || node.localName === 'script' || node.localName === 'style') return null;
+  const text = flat(node.textContent);
+  return text.length >= 4 && text.length <= 200 && FAILED.test(text) ? text : null;
 }
 
 /** Every word or number an answer carries, as the page would print it (sm's `leaves`). */
@@ -56,7 +73,8 @@ export const failedAs = (f) => (f.transport === 'abort' || f.xhr ? 'a dead conne
 export function judge(fault, seen) {
   const who = said(fault.label), key = fault.endpoint, how = failedAs(fault), code = fault.result?.code;
   const make = (tone, id, title, detail, more = {}) => ({ tone, id, rule: RULE[id] ?? null, title, detail, kind: fault.kind, endpoint: key, live: 'Live, 1 run', ...more });
-  const newAlerts = (seen.end?.alerts ?? []).filter((a) => !(seen.t0?.alerts ?? []).includes(a));
+  // what the page said about it: an alert still up at the end, or one shown while the page was watched and gone again
+  const newAlerts = [...new Set([...(seen.end?.alerts ?? []).filter((a) => !(seen.t0?.alerts ?? []).includes(a)), ...(seen.said ?? [])])];
   if (seen.errors.length) {
     return make('wrong', 'crash', 'The page threw an error nothing caught', `With ${key} ${HOW[fault.kind]}: ${seen.errors[0].slice(0, 120)}`,
       { happened: `With \`${key}\` ${HOW[fault.kind]}, the page threw an error nothing caught: \`${seen.errors[0].slice(0, 120)}\`.`, expected: 'The page handles this case where the answer is read, and shows a failed or still-loading state.', symptom: 'an uncaught error in the console', console: seen.errors[0] });
@@ -100,7 +118,11 @@ export function judge(fault, seen) {
   }
 
   // fail-once
-  const tries = fault.times > 1 ? `${fault.times} failures` : '1 failure';
+  const failed = fault.failed ?? fault.times ?? 1, tries = failed > 1 ? `${failed} failures` : '1 failure';
+  // an app that stopped trying before the fault was used up: it gave up, which is the thing to judge
+  const gaveUp = fault.times > 1 && failed < fault.times ? ` The app stopped trying after ${failed}.` : '';
+  const after = failed > 1 ? `${failed} failures of ${key} (${how.replace(/^a /, '')} each, none sent)` : `${how} on ${key} (not sent)`;
+  const secs = Math.max(2.5, Math.round((seen.heldMs ?? 2500) / 500) / 2);
   if (seen.retries.some((s) => s >= 200 && s < 400)) {
     return make('ok', 'retried', 'Handled: the app retried', `${key} was sent again after ${tries} and answered ${seen.retries.find((s) => s >= 200 && s < 400)}.`, { retried: true });
   }
@@ -114,9 +136,9 @@ export function judge(fault, seen) {
     const state = held.why === 'disabled' ? 'stayed disabled' : held.why === 'words' ? 'still says it is working' : 'kept spinning';
     const shown = held.text && (isTrigger || held.why === 'words') ? ` (“${held.text.replace(/[“”]/g, '’').slice(0, 30)}”)` : '';
     return make('wrong', 'stuck', held.why === 'disabled' || held.why === 'words' ? `${name} ${state}${shown}` : 'A spinner kept spinning after the failure',
-      `After ${how} on ${key} (not sent). ${newAlerts.length ? `It showed “${newAlerts[0].slice(0, 40)}”.` : 'No error showed.'}`,
-      { stuck: held.el, happened: `After \`${key}\` was answered with ${how} (it was not sent to the server), ${name} ${state}${shown ? ` on ${shown.trim().slice(1, -1)}` : ''} for more than 2.5 s with no request left to wait for. ${newAlerts.length ? `The page showed "${newAlerts[0].slice(0, 80)}".` : 'No error message or alert appeared on the page.'}`,
-        expected: `${name} comes back when the request fails, and the page says the request failed.`, symptom: `${name} ${state} and ${newAlerts.length ? 'cannot be pressed again' : 'nothing explains the failure'}`, console: seen.rejections[0] ?? null });
+      `After ${after}. ${newAlerts.length ? `The page said “${newAlerts[0].slice(0, 60)}”, and ${isTrigger ? 'the button' : 'it'} never came back.` : 'No error showed.'}`,
+      { stuck: held.el, said: newAlerts[0] ?? null, happened: `After \`${key}\` was answered with ${how}${failed > 1 ? ` ${failed} times in a row` : ''} (it was not sent to the server), ${name} ${state}${shown ? ` on ${shown.trim().slice(1, -1)}` : ''} for ${secs} s with no request left to wait for.${gaveUp} ${newAlerts.length ? `The page said "${newAlerts[0].slice(0, 120)}", and the control was still off after it.` : 'No error message or alert appeared on the page.'}`,
+        expected: `${name} comes back when the request fails, ${newAlerts.length ? 'so the person can try again' : 'and the page says the request failed'}.`, symptom: `${name} ${state} and ${newAlerts.length ? 'cannot be pressed again' : 'nothing explains the failure'}`, console: seen.rejections[0] ?? null });
   }
   const same = seen.end && seen.t0 && seen.end.text === seen.t0.text;
   if (seen.rejections.length && same && !newAlerts.length) {
@@ -127,12 +149,12 @@ export function judge(fault, seen) {
     return make('advice', 'uncaught', 'An error showed, but the failure was caught by nothing', newAlerts.length ? `The page showed “${newAlerts[0].slice(0, 50)}”. The rejection still reached the console.` : `The page changed, and the rejection still reached the console: ${seen.rejections[0].slice(0, 60)}`,
       { happened: `After \`${key}\` was answered with ${how}, the page changed, but the rejected promise was caught by nothing.`, expected: 'The failure is caught where the request is awaited.', symptom: 'an unhandled rejection in the console', console: seen.rejections[0] });
   }
-  if (!seen.settled) return make('advice', 'unsettled', 'The page kept changing. Check it yourself', `${key} got ${how}, and the page had not come to rest after 4.5 s.`);
+  if (!seen.settled) return make('advice', 'unsettled', 'The page kept changing. Check it yourself', `${key} got ${how}, and the page had not come to rest ${Math.round(secs)} s later.`);
   if (same && !newAlerts.length) {
     return make('advice', 'silent', 'Nothing on screen said it failed', `${key} got ${how}. ${fault.label ? `${who} came back with no message.` : 'The page looks as it did before.'}`,
       { happened: `After \`${key}\` was answered with ${how} (it was not sent to the server), the page looks exactly as it did before. Nothing on screen says the request failed.`, expected: 'The page tells the person the request failed, and what they can do about it.', symptom: 'no message, and the page unchanged' });
   }
-  return make('ok', 'handled', 'Handled well', newAlerts.length ? `Showed “${newAlerts[0].slice(0, 50)}”${fault.label ? ` and ${who} is ready again` : ''}.` : 'The page changed to say so, and nothing is left stuck.');
+  return make('ok', 'handled', 'Handled well', `${newAlerts.length ? `Showed “${newAlerts[0].slice(0, 50)}”${fault.label ? ` and ${who} is ready again` : ''}.` : 'The page changed to say so, and nothing is left stuck.'}${gaveUp}`);
 }
 
 // ── the issue ────────────────────────────────────────────────────────────────────────────────────────────────────

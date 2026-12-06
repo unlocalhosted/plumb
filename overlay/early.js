@@ -15,6 +15,13 @@
  *  - a fault the person armed (`net.arm`, overlay/src/faults.js): fail the next, answer it late, answer two out of
  *    order, or press twice with the second never sent. It is aimed at one name, at what one control's next press
  *    sends, or at both. One is armed at a time; `net.clear()` lets go of everything held
+ *  - what was touched last (`net.touch`: a real pointer press or key, anywhere on the page): a fault that waits for
+ *    "whatever your next press saves" takes the first request that changes data after it, from a menu's row or after
+ *    typing has settled
+ *  - the last answer to each name since the page opened (`net.memo`, in memory only: nothing written, nothing sent).
+ *    A recording begun after the page loaded has the page's first answers to save with it (`net.addEarly()`)
+ *  - plumber's own presses stay plumber's: a press on the overlay never reaches a listener the page put on the
+ *    window, the document or the body (a click-outside that would close the page's menu or drop its selection)
  *  - recording, when asked for (`net.record(true)`): the address, status, type, body and GraphQL operation of each
  *    answer the page reads, queued for faults.js to send to the dev server. No header but the content type is read
  * Plumber's own requests pass untouched. With `globalThis.__plumbInterceptOff` set before this runs (sm fault sets it:
@@ -28,8 +35,8 @@
   const local = /^(?:localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(location.hostname);
   const listeners = new Set();
   const net = (w.__plumbNet = { requests: [], endpoints: new Map(), pending: new Set(), open: 0, rule: null, slow: 3000, action: null, actionSlow: 4000, faults: [], control: null, listeners,
-    rec: { on: false, queue: [], seen: 0, bytes: 0, skipped: 0, full: false, wake: null }, off: !!w.__plumbInterceptOff, local,
-    arm: () => null, clear() {}, choose() {}, record() {}, keyOf: (method, p) => `${method} ${p}`, opOf: () => null, find: () => null });
+    rec: { on: false, queue: [], seen: 0, bytes: 0, skipped: 0, full: false, wake: null }, memo: new Map(), touch: null, off: !!w.__plumbInterceptOff, local,
+    arm: () => null, clear() {}, choose() {}, record() {}, spend() {}, addEarly: () => 0, keyOf: (method, p) => `${method} ${p}`, opOf: () => null, find: () => null });
   // something else answers this page's requests (sm fault): plumber replaces nothing and arms nothing
   if (net.off) return;
   // the page's own timer, taken before the states row holds the app's long ones: a slowed request still arrives
@@ -63,7 +70,7 @@
   const ruleFor = (p, method) => { const r = net.rule; return r && r.mode !== 'through' && (!r.paths || r.paths.includes(p)) && (!r.methods || r.methods.includes(method)) ? r.mode : null; };
   // what was pressed last: a request sent within a moment of a press was sent by it (its place in the code, stamped).
   // `net.control` is the control itself, for pressing it a second time and for saying where a saved probe presses
-  const CONTROL = 'button, [role="button"], a[href], input[type="submit"], input[type="button"], summary';
+  const CONTROL = 'button, [role="button"], a[href], input[type="submit"], input[type="button"], summary, [role="menuitem"], [role="option"]';
   const selectorOf = (el) => {
     if (el.id) return `#${CSS.escape(el.id)}`;
     const parts = [];
@@ -83,6 +90,10 @@
   // where the control itself is written: its own stamp, else the first stamped thing inside it. Never the nearest
   // thing around it, which is whatever wraps it (a measuring helper, a layout)
   const stampOf = (el) => el.getAttribute('data-plumb-source') ?? el.querySelector('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? null;
+  // where it is in the code, for an issue and a saved probe: its own stamp, else the nearest stamped thing around it.
+  // A control drawn by a styled or library component (`<Button>`, `styled.button`) has no tag of its own in the
+  // project's files to stamp; the line that uses it is the nearest one there is
+  const placeOf = (el) => stampOf(el) ?? el.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? null;
   const locatorOf = (el) => {
     const name = nameOf(el), role = el.getAttribute('role') || ROLE[el.tagName];
     if (role && name && name.length <= 80) return `role=${role}[name=${quoted(name)}]`;
@@ -91,7 +102,7 @@
     const stamp = stampOf(el);
     return stamp ? `[data-plumb-source=${quoted(stamp)}]` : selectorOf(el);
   };
-  const controlOf = (net.controlOf = (el) => ({ el, sel: locatorOf(el), label: nameOf(el), source: stampOf(el), at: performance.now() }));
+  const controlOf = (net.controlOf = (el) => ({ el, sel: locatorOf(el), label: nameOf(el), source: placeOf(el), at: performance.now() }));
   // the control a locator of ours names, on the page now
   net.find = (sel) => { for (const el of document.querySelectorAll(CONTROL)) if (!el.closest('plumb-overlay') && locatorOf(el) === sel) return el; return null; };
   const pressed = (e) => {
@@ -102,7 +113,30 @@
     if (control && !control.closest('plumb-overlay')) { net.control = controlOf(control); say('press', null, net.control); }
   };
   for (const type of ['click', 'submit', 'keydown']) w.addEventListener(type, (e) => { if (type !== 'keydown' || e.key === 'Enter') pressed(e); }, true);
+  // What was touched last: a real pointer press or key anywhere on the page, never one on plumber's own pieces. A
+  // press on something that is no button to the browser (a row of a command menu drawn with divs) still has a
+  // control: the thing under the pointer that shows a hand, by its words
+  const handOf = (el) => {
+    let found = null;
+    for (let n = el, i = 0; n && n !== document.body && i < 6; n = n.parentElement, i++) {
+      const text = nameOf(n);
+      if (text.length > 80 || getComputedStyle(n).cursor !== 'pointer') break;
+      if (text) found = n;
+    }
+    return found;
+  };
+  const touched = (e) => {
+    if (!e.isTrusted || !(e.target instanceof Element) || e.target.closest('plumb-overlay')) return;
+    if (e.type === 'keydown' && /^(?:Shift|Control|Alt|Meta|CapsLock|Tab|Escape)$/.test(e.key)) return;
+    const press = e.type === 'pointerdown' || e.key === 'Enter' || e.key === ' ';
+    const el = press ? e.target.closest(CONTROL) ?? (e.type === 'pointerdown' ? handOf(e.target) : null) : null;
+    net.touch = { at: performance.now(), kind: e.type === 'pointerdown' ? 'pointer' : 'key', control: el ? controlOf(el) : null };
+  };
+  for (const type of ['pointerdown', 'keydown']) w.addEventListener(type, touched, true);
   const ASSET = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp[34]|webm|ogg|wav|css|m?[jt]sx?|map|wasm|html?)$|^\/_next\/|hot-update|^\/@|^\/__/i;
+  // a request that reports on the person and changes nothing they can see: never suggested, never taken by "whatever
+  // your next press saves"
+  const TELEMETRY = /analytics|telemetry|track(?:event|pageview)|eventstream|event-stream|event_stream|heartbeat|beacon|pageview|\/(?:track|collect|ping)$/i;
   const NOISE = /(?:^|\.)(?:sentry\.io|google-analytics\.com|googletagmanager\.com|doubleclick\.net|segment\.(?:io|com)|posthog\.com|datadoghq\.com|mixpanel\.com|amplitude\.com|hotjar\.com|fullstory\.com|intercom\.io|clarity\.ms|fonts\.(?:googleapis|gstatic)\.com)$/i;
   const loaded = performance.now();
   // one line per name, for the card to choose from: the last 200 names, however many requests the page has sent
@@ -111,7 +145,7 @@
     if (!e) {
       if (net.endpoints.size >= 200) net.endpoints.delete(net.endpoints.keys().next().value);
       let host = ''; try { host = new URL(String(url), location.href).hostname; } catch { /* as written */ }
-      e = { key: req.key, method: req.method, path: req.path, op: req.op, graphql: req.graphql, mutation: req.mutation, noise: ASSET.test(req.path) || NOISE.test(host) || req.method === 'OPTIONS',
+      e = { key: req.key, method: req.method, path: req.path, op: req.op, graphql: req.graphql, mutation: req.mutation, noise: ASSET.test(req.path) || NOISE.test(host) || req.method === 'OPTIONS', telemetry: TELEMETRY.test(req.op ?? req.path),
         count: 0, out: 0, lastAt: 0, lastStatus: null, lastMs: null, overlapped: false, rapid: false, onLoad: false, control: null, guarded: null };
       net.endpoints.set(req.key, e);
     }
@@ -137,6 +171,7 @@
     net.open++; net.pending.add(req);
     // the list is for the states row, which reads it by place: it stops at 1000; the names above never stop
     if (net.requests.length < 1000) net.requests.push(req);
+    say('sent', null, req);
     // a request a press sent is kept for the tab: the row learns it from the person's own press, and playing states
     // loads the page again
     if (press && method !== 'GET') try {
@@ -195,6 +230,8 @@
     keep();
     if (had.length) say('cleared', null);
   };
+  // a fault that fails more than once and has been judged: what is left of it is let go
+  net.spend = (fault) => { if (fault && !fault.spent) { fault.spent = true; keep(); } };
   // the person's answer once a second press sent the request again: 'first' sends the first only, 'drop' sends neither
   net.choose = (id, what) => {
     const f = net.faults.find((x) => x.id === id);
@@ -203,13 +240,17 @@
     say('chosen', f, what);
   };
   try { const kept = JSON.parse(sessionStorage.getItem('plumb:faults') ?? 'null'); if (local && kept?.page === here && kept.until > Date.now()) for (const f of kept.faults) net.arm(f); else if (kept) sessionStorage.removeItem('plumb:faults'); } catch { /* none */ }
-  const by = (f, pressedBy) => !!pressedBy && (f.press.any || pressedBy.el === f.press.el || pressedBy.sel === f.press.sel);
+  const by = (f, pressedBy) => !!pressedBy && (pressedBy.el === f.press.el || pressedBy.sel === f.press.sel);
+  // "whatever your next press saves": the first request that changes data after a real press or key since it was
+  // armed, for as long as ten seconds after (a field that saves a while after the typing stops)
+  const afterTouch = (f, req) => !!net.touch && net.touch.at > f.armedAt && req.at - net.touch.at < 10000 && !req.endpoint.telemetry;
   // the fault this request meets: one aimed at its name (and, where it waits for a control, sent by that control's
   // press), or one waiting for a press, which takes the first request that press sends and keeps its name
   const faultFor = (req) => {
     if (!local) return null;
-    const f = net.faults.find((x) => !x.spent && (x.endpoint ? x.endpoint === req.key && (!x.press || x.met || by(x, req.by)) : !req.endpoint.noise && by(x, req.by) && (!x.mutating || req.mutation))) ?? null;
-    if (f && !f.met) { f.met = true; f.endpoint = req.key; f.mutation = req.mutation; f.graphql = req.graphql; }
+    const f = net.faults.find((x) => !x.spent && (x.endpoint ? x.endpoint === req.key && (!x.press || x.met || by(x, req.by)) : !req.endpoint.noise && (x.press.any ? afterTouch(x, req) : by(x, req.by)) && (!x.mutating || req.mutation))) ?? null;
+    // (for "whatever your next press saves" the control is the one that press was on, never one pressed a moment before it)
+    if (f && !f.met) { f.met = true; f.endpoint = req.key; f.mutation = req.mutation; f.graphql = req.graphql; if (f.press?.any) req.by = net.touch?.control ?? null; }
     return f;
   };
   const holdIn = (fault, twin = false) => { let release; const verdict = new Promise((r) => { release = r; }); const h = { twin, release: (v) => { const i = fault.held.indexOf(h); if (i >= 0) fault.held.splice(i, 1); release(v); } }; fault.held.push(h); keep(); return { h, verdict }; };
@@ -228,7 +269,11 @@
     if (fault.kind === 'fail-once') {
       const how = fault.transport === 'abort' ? 'as a dead connection' : `with a ${fault.status}`;
       fault.failedAt = performance.now();
-      if (--fault.left <= 0) fired(fault, { code: 'failed', said: `failed ${fault.endpoint} ${how}; it was not sent` }); else { keep(); say('armed', fault); }
+      // each failure is said, so the page is watched from the first: an app that gives up after two of four has still
+      // been failed, and is judged when it comes to rest (`net.spend` then lets the fault go)
+      fault.failed = (fault.failed ?? 0) + 1;
+      const result = { code: 'failed', said: `failed ${fault.endpoint} ${how}; it was not sent` };
+      if (--fault.left <= 0) fired(fault, result); else { fault.result = result; keep(); console.info(`[plumb] ${result.said}`); say('fired', fault); }
       return { verdict: Promise.resolve('fail') };
     }
     if (fault.kind === 'slow') {
@@ -303,9 +348,9 @@
     r.wake?.();
   };
   // the answer's words, read from a copy the app never sees; a body past the limit (or one that never ends) is let go
-  const readCopy = async (response) => {
+  const readCopy = async (response, most = REC.body) => {
     const length = Number(response.headers.get('content-length') ?? 0);
-    if (length > REC.body) return null;
+    if (length > most) return null;
     const reader = response.clone().body?.getReader();
     if (!reader) return '';
     const decoder = new TextDecoder(); let text = '', size = 0;
@@ -313,13 +358,36 @@
       const { done, value } = await reader.read();
       if (done) return text + decoder.decode();
       size += value.byteLength;
-      if (size > REC.body) { reader.cancel().catch(() => {}); return null; }
+      if (size > most) { reader.cancel().catch(() => {}); return null; }
       text += decoder.decode(value, { stream: true });
     }
   };
+  // The last answer to each name since the page opened, in memory only: nothing of it is written or sent anywhere
+  // unless the person turns Record on and saves. A page asks for its setup once, as it opens, before anyone could
+  // have pressed Record; a plan without those answers replays a page that cannot start
+  const MEMO = { keys: 150, bytes: 6 * 1024 * 1024, body: 256 * 1024 };
+  let memoBytes = 0;
+  const remember = (url, method, status, type, body, req) => {
+    if (!local || net.rec.on || typeof body !== 'string' || body.length > MEMO.body || status === 0) return;
+    let at; try { at = new URL(String(url), location.href); } catch { return; }
+    if (!/^https?:$/.test(at.protocol) || ASSET.test(at.pathname) || NOISE.test(at.hostname) || !READABLE.test(type ?? '') || req.fault) return;
+    const old = net.memo.get(req.key);
+    if (!old && (net.memo.size >= MEMO.keys || memoBytes + body.length > MEMO.bytes)) return;
+    memoBytes += body.length - (old?.body.length ?? 0);
+    net.memo.set(req.key, { method, url: at.href, status, type, body, ...(req.op ? { op: req.op } : {}) });
+  };
+  // Save, with Record on: the remembered answers to names the recording has none for are queued with it. How many
+  net.addEarly = () => {
+    if (!net.rec.on && !perKey.size) return 0;
+    let n = 0;
+    for (const [key, entry] of net.memo) if (!perKey.has(key)) { perKey.set(key, 1); net.rec.queue.push(entry); n++; }
+    return n;
+  };
   const recordFetch = (url, method, response, req) => {
     if (response.type === 'opaque' || response.type === 'opaqueredirect') { if (net.rec.on) net.rec.skipped++; return; }
-    const type = response.headers.get('content-type'), at = wanted(url, type);
+    const type = response.headers.get('content-type');
+    if (!net.rec.on) { if (local && READABLE.test(type ?? '')) readCopy(response, MEMO.body).then((body) => remember(url, method, response.status, type, body, req), () => {}); return; }
+    const at = wanted(url, type);
     if (at) readCopy(response).then((body) => { if (body === null) net.rec.skipped++; else kept(at, method, response.status, type, body, req); }, () => {});
   };
 
@@ -378,6 +446,7 @@
         ended(req, this.status, this.getResponseHeader('content-type'));
         const to = this.status && (this.responseType === '' || this.responseType === 'text' || this.responseType === 'json') ? wanted(at.url, req.type) : null;
         if (to) { let body = null; try { body = this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText; } catch { /* not readable */ } if (typeof body === 'string' && body.length <= REC.body) kept(to, at.method, this.status, req.type, body, req); else net.rec.skipped++; }
+        else if (!net.rec.on && this.status && (this.responseType === '' || this.responseType === 'text' || this.responseType === 'json')) { try { remember(at.url, at.method, this.status, req.type, this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText, req); } catch { /* not readable */ } }
       });
       // an XHR cannot be answered by hand: its failure is the one a dead connection gives
       const dead = () => later(() => { ended(req, 0); this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0);
@@ -408,6 +477,37 @@
         Object.defineProperty(this, 'response', { configurable: true, get: () => (this.readyState !== 4 ? resp.call(this) : this.responseType === 'json' ? JSON.parse(body()) : body()) });
       }
       return send.apply(this, args);
+    };
+  }
+
+  // ── plumber's own presses stay plumber's ────────────────────────────────────────────────────────────────────────
+  // A page listens for a press "outside" on the window, the document or the body (a menu that closes, a row that
+  // loses its selection). A press on plumber's bar is outside to it, so arming a fault closed the very menu the
+  // person had walked to. A listener the page puts there for a press is skipped when the press was on the overlay.
+  // Plumber's own listeners (its files are served from /__plumb/) are left as they are; so is everything not a press
+  if (local) {
+    const PRESS = new Set(['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'touchstart', 'touchend']);
+    const OURS = /\/__plumb\/|\/overlay\/(?:src|dist)\//;
+    const outer = (t) => t === w || t === document || (!!t && (t === document.documentElement || t === document.body));
+    const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
+    const wraps = new WeakMap(); // the page's listener → its wrapper, by event and phase
+    const slot = (type, options) => `${type}|${typeof options === 'boolean' ? options : !!options?.capture}`;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (!listener || !PRESS.has(type) || !outer(this) || OURS.test(new Error().stack ?? '')) return add.call(this, type, listener, options);
+      const key = slot(type, options), of = wraps.get(listener) ?? new Map();
+      if (of.has(key)) return add.call(this, type, of.get(key), options); // the same listener twice is one listener
+      const target = this, once = typeof options === 'object' && !!options?.once;
+      const wrapper = function (e) {
+        if (e.target instanceof Element && e.target.localName === 'plumb-overlay') return undefined;
+        if (once) { remove.call(target, type, wrapper, options); of.delete(key); }
+        return typeof listener === 'function' ? listener.call(this, e) : listener.handleEvent(e);
+      };
+      of.set(key, wrapper); wraps.set(listener, of);
+      return add.call(this, type, wrapper, once ? { ...options, once: false } : options);
+    };
+    EventTarget.prototype.removeEventListener = function (type, listener, options) {
+      const wrapper = listener && wraps.get(listener)?.get(slot(type, options));
+      return remove.call(this, type, wrapper && outer(this) ? wrapper : listener, options);
     };
   }
 })();

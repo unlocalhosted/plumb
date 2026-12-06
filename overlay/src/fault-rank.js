@@ -19,7 +19,9 @@
 export const KIND_ORDER = ['fail-once', 'slow', 'reverse-order', 'double-trigger'];
 const AUTH = /\/(?:me|session|sessions|auth|whoami|user|client-config|config)$|(?:CurrentUser|Viewer|Session|WhoAmI|ClientConfig)/i;
 const HEAVY = /delete|remove|destroy|archive|pay|charge|checkout|cancel|send|invite|publish/i;
-const PRIMARY = /^(?:add|save|create|delete|remove|submit|send|post|new|update|pay|invite|publish)\b/i;
+const PRIMARY = /^[^a-z]*(?:add|save|create|delete|remove|submit|send|post|new|update|pay|invite|publish)\b/i;
+// a link takes the person somewhere: what its press sends is the next page's, or a tracker's, never a save to press twice
+const isLink = (control) => /^role=link\b/.test(control?.sel ?? '') || control?.el?.localName === 'a';
 
 /** A control's name as a sentence would say it: “Add ‘Buy milk’”, never longer than a short phrase. */
 export function said(label) {
@@ -48,8 +50,16 @@ const RULES = {
 
 /** One request's line as a candidate: its score, the fault to lead with, and why. */
 function candidate(e, now) {
-  const who = e.control ? said(e.control.label) : null, name = shortName(e);
-  const pressed = e.control && now - e.control.at < 60000;
+  const name = shortName(e);
+  // a request no control on screen sent (the page's own, a link's, a control that has gone) is still in the list of
+  // every request; as a suggestion it goes under anything with a button to press
+  if (!e.control || isLink(e.control) || e.control.shown === false) {
+    if (e.mutation) return { score: 30 + (HEAVY.test(e.key) ? 2 : 0), tier: 'T8', lead: 'fail-once', loose: true, why: `${name} changes data. Try failing it.` };
+    if (AUTH.test(e.op ?? e.path)) return { score: 15, tier: 'T9', lead: 'fail-once', loose: true, why: `${name} checks who is signed in. Try a 500.` };
+    return { score: 25 + (e.lastMs >= 300 ? 3 : 0), tier: 'T8', lead: 'fail-once', loose: true, why: `${name} loads this view. Check what it shows when that fails.` };
+  }
+  const who = said(e.control.label);
+  const pressed = now - e.control.at < 60000;
   if (e.mutation && pressed && e.guarded === false) return { score: 85, tier: 'T3', lead: 'double-trigger', why: `${who} stayed on while it saved. Try pressing it twice.` };
   if (e.mutation && pressed && e.guarded) return { score: 82, tier: 'T3', lead: 'fail-once', why: `${who} turns off while it saves. Check it comes back when the save fails.` };
   if (e.mutation && pressed) return { score: 80, tier: 'T3', lead: 'fail-once', why: `${who} just changed data. Try failing it.` };
@@ -63,7 +73,7 @@ function candidate(e, now) {
  * @param {{ endpoints: object[], pinned?: { el: Element, sel: string, label: string } | null, controls?: object[], tested?: Map<string, string>, findings?: object[], now?: number, limit?: number }} input
  */
 export function rank({ endpoints = [], pinned = null, controls = [], tested = new Map(), findings = [], now = performance.now(), limit = 3 } = {}) {
-  const lines = endpoints.filter((e) => !e.noise);
+  const lines = endpoints.filter((e) => !e.noise && !e.telemetry);
   const sameControl = (a, b) => !!a && !!b && (a.el === b.el || a.sel === b.sel);
   const out = [];
   for (const e of lines) {
@@ -77,7 +87,7 @@ export function rank({ endpoints = [], pinned = null, controls = [], tested = ne
     }
     // handled well already on this page: still there, never first again
     if (tested.get(e.key) === 'ok') c.score -= 40;
-    out.push({ key: e.key, endpoint: e, control: e.control ?? null, kinds: kindsFor(e, c.lead), ...c });
+    out.push({ key: e.key, endpoint: e, control: c.loose ? null : e.control, kinds: kindsFor(e, c.lead).filter((k) => !(c.loose && k === 'double-trigger')), ...c });
   }
   // the control the person pointed at: its own request if it has sent one, else a fault that waits for its press
   if (pinned) {
@@ -85,13 +95,14 @@ export function rank({ endpoints = [], pinned = null, controls = [], tested = ne
     if (mine.length) return [{ ...mine[0], tier: 'T1' }];
     return [{ key: null, endpoint: null, control: pinned, lead: 'fail-once', kinds: kindsFor(null), score: 200, tier: 'T1', unseen: true, why: `No request seen from ${said(pinned.label)} yet. Arm it, then press it.` }];
   }
-  // a page nobody has pressed anything on: its main action, armed for the press, beside what the page loaded
-  if (!out.some((s) => s.endpoint.mutation && s.control)) {
-    const main = controls.find((c) => PRIMARY.test(c.label) && !out.some((s) => sameControl(s.control, c)));
-    if (main) out.push({ key: null, endpoint: null, control: main, lead: 'fail-once', kinds: kindsFor(null), score: 45, tier: 'T7', unseen: true, why: `No request seen from ${said(main.label)} yet. Arm it, then press it.` });
-  }
+  // the page's main actions that have not been pressed yet (New, Add, Create, Save, Delete, Submit, Invite), each
+  // armed for its own next press: above anything no control sent, under what a press has already shown
+  const mains = controls.filter((c) => !isLink(c) && c.label.length <= 40 && PRIMARY.test(c.label) && !out.some((s) => sameControl(s.control, c)));
+  mains.filter((c, i) => mains.findIndex((m) => sameControl(m, c)) === i).slice(0, limit).forEach((main, i) => out.push({ key: null, endpoint: null, control: main, lead: 'fail-once', kinds: kindsFor(null), score: 60 - i, tier: 'T7', unseen: true,
+    why: `No request seen from ${said(main.label)} yet. Arm it, then press it.` }));
   out.sort((a, b) => b.score - a.score || Number(!!b.control?.el?.isConnected) - Number(!!a.control?.el?.isConnected) || (b.endpoint?.lastAt ?? 0) - (a.endpoint?.lastAt ?? 0) || String(a.key).localeCompare(String(b.key)));
-  return out.slice(0, limit);
+  // one mark on one control: its best suggestion, never three stacked on a button
+  return out.filter((s, i) => !s.control || out.findIndex((o) => sameControl(o.control, s.control)) === i).slice(0, limit);
 }
 
 /** Every request of the page in the three groups the list shows, each newest first. */

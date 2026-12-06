@@ -1172,8 +1172,9 @@ class PlumbOverlay extends HTMLElement {
     if (/^(input|textarea)$/.test(event.composedPath()[0]?.localName ?? '') && this.#root.contains(event.composedPath()[0])) return;
     // ?: every gesture; Esc closes the sheet or a hint before anything else
     if (event.key === '?' && !event.altKey && !event.metaKey && !event.ctrlKey && !this.#typing(event)) { event.preventDefault(); event.stopPropagation(); this.#help.toggle(); return; }
-    // (a fault that is armed leaves Esc to a menu or dialog the page has open: the person is on the way to a control in it)
-    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape() || this.#faults?.escape({ layer: pageLayerOpen() }))) { event.preventDefault(); event.stopPropagation(); return; }
+    // (a fault that is armed or judged leaves Esc to the page first: its menu, its panel, its field. Plumber takes it when
+    // focus is on its own bar, or a moment later when the page did nothing with the key; faults.js)
+    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape() || this.#faults?.escape({ layer: pageLayerOpen(), event }))) { event.preventDefault(); event.stopPropagation(); return; }
     // the fault picker's own keys while it is up: Enter arms, the arrows step, C copies a verdict as an issue
     if (this.#faults?.key(event, this.#typing(event))) { event.preventDefault(); event.stopPropagation(); return; }
     // ⌥↑ ⌥↓ with a card open (an element's or words'): the card moves to the level above, or back down the way it came
