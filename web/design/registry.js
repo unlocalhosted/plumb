@@ -43,6 +43,8 @@ export const GROUPS = [
   ['Organisms', [
     { id: 'fix-bar', hue: 'lilac', toy: 'corner', name: 'Fix bar', says: 'What is hard-coded, in one line; the whole-page clean-up in the same bar.', ready: true,
       lede: 'One line at the bottom says what is hard-coded, in plain words, and the same bar carries the whole-page clean-up. The choice itself is made on the element.' },
+    { id: 'faults', hue: 'butter', toy: 'toast', name: 'Break a request', says: 'What breaks when a request fails, is slow, or is sent twice: the choice beside the control, the verdict in one bar.', ready: true,
+      lede: 'Plumber picks the requests worth breaking and puts the choice beside the control that sends them. After the fault fires, one bar says what the page did: a bug, worth a look, or handled. Every state, by day and by night.' },
     { id: 'change-motion', hue: 'mint', toy: 'motion', name: 'How a change moves', says: 'Every kind of fix landing on the page: guides, the move, the number landing. One tile each.', ready: true,
       lede: 'When Clean up or a fix changes your page, the change is shown happening: what is measured, how it moves, where it lands. One tile for each kind of change, from text size to tap targets. Press Play.' },
     { id: 'xray', hue: 'sky', toy: 'size', name: 'X-ray', says: 'Point at anything and see what it is made of: its space, size, type, colour and source.', ready: true,

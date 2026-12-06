@@ -30,6 +30,7 @@ const LOAD = {
   icons: () => import('./parts/icons.js'),
   buttons: () => import('./parts/buttons.js'),
   'fix-bar': () => import('./parts/fix-bar.js'),
+  faults: () => import('./parts/faults.js'),
   pickers: () => import('./parts/pickers.js'),
   'text-ideas': () => import('./parts/text-ideas.js'),
   'colour-ideas': () => import('./parts/colour-ideas.js'),

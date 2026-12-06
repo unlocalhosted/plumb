@@ -121,7 +121,9 @@
     if (pressedBy) {
       e.control = pressedBy;
       // whether the control turned itself off while its request was out: looked at a moment after the press
-      later(() => { e.guarded = !pressable(pressedBy.el); }, 0);
+      const look = () => { e.guarded = !pressable(pressedBy.el); };
+      // (after the app's own update to the page, which a framework draws before the next task: two turns, then a task)
+      Promise.resolve().then(() => Promise.resolve().then(look)); later(look, 0);
     } else if (req.at - loaded < 4000) e.onLoad = true;
     return e;
   };

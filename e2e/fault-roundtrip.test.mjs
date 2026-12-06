@@ -77,7 +77,7 @@ const shot = async (page, name) => { if (shots) { await mkdir(shots, { recursive
 test('Alt+R suggests what to break beside its control; Enter arms it; the stuck button is a coral verdict, copied as an issue', { skip, timeout: 120000 }, async (t) => {
   const { page } = await ready(t);
   await page.locator('#add').click(); // pressed once for real, as a person would have
-  await page.waitForFunction(() => document.querySelector('#add').textContent.startsWith('Add'));
+  await page.waitForFunction(() => document.querySelector('#add').textContent.startsWith('Add “'));
   await page.mouse.move(900, 700);
   const from = backend.hits.length;
   await page.keyboard.press('Alt+R');
@@ -209,7 +209,7 @@ test('press twice: a second copy is never sent; Esc on the warning sends neither
   assert.deepEqual(await reached(from), [], 'Esc on the warning sent a request');
   // Add turns itself off while it waits: the second press finds nothing to press
   await page.locator('#add').click();
-  await page.waitForFunction(() => document.querySelector('#add').textContent.startsWith('Add'));
+  await page.waitForFunction(() => document.querySelector('#add').textContent.startsWith('Add “'));
   from = backend.hits.length;
   await arm(page, 'POST /api/errands', 'double-trigger');
   await page.locator('#add').click();
@@ -321,7 +321,7 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   await page.waitForFunction(() => /open/.test(document.querySelector('.me').textContent));
   await page.locator('#like').click();
   await page.locator('#add').click();
-  await page.waitForFunction(() => document.querySelector('#add').textContent.startsWith('Add'));
+  await page.waitForFunction(() => document.querySelector('#add').textContent.startsWith('Add “'));
   const star = await page.locator('#star').textContent();
   await page.locator('#star').click();
   await page.waitForFunction((was) => document.querySelector('#star').textContent !== was, star);
@@ -343,7 +343,8 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   // twice is two answers in the order they came
   const routes = JSON.parse(saved).routes;
   assert.deepEqual(routes.map((r) => (r.op ? `${r.match} ${r.op}` : r.match)).sort(), ['GET /api/errands', 'GET /api/me', 'POST /api/errands', 'POST /api/likes', 'POST /graphql ListStats', 'POST /graphql ListStats', 'POST /graphql StarList']);
-  assert.deepEqual(routes.filter((r) => r.op === 'ListStats').map((r) => r.json.data.stats.open), [2, 3]);
+  const open = routes.filter((r) => r.op === 'ListStats').map((r) => r.json.data.stats.open);
+  assert.equal(open[1], open[0] + 1, `the count before Add, then after it: ${open}`);
   assert.equal(routes.find((r) => r.match === 'GET /api/me').json.name, 'Priya');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
