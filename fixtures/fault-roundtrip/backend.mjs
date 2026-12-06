@@ -12,14 +12,14 @@ export const SECRETS = {
 export async function startBackend(port = 0) {
   const errands = [{ id: 1, title: 'Water the plants' }, { id: 2, title: 'Call the bank' }];
   const hits = [];
-  let likes = 0;
+  let likes = 0, starred = false;
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     res.setHeader('access-control-allow-origin', req.headers.origin ?? '*');
     res.setHeader('access-control-allow-headers', 'content-type');
     res.setHeader('access-control-allow-methods', 'GET, POST');
     if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
-    hits.push(`${req.method} ${url.pathname}`);
+    if (url.pathname !== '/graphql') hits.push(`${req.method} ${url.pathname}`);
     const json = (value, status = 200) => { res.writeHead(status, { 'content-type': 'application/json', 'set-cookie': `${SECRETS.cookie}; HttpOnly` }); res.end(JSON.stringify(value)); };
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
@@ -28,6 +28,14 @@ export async function startBackend(port = 0) {
       if (url.pathname === '/api/errands' && req.method === 'GET') return json(errands);
       if (url.pathname === '/api/errands' && req.method === 'POST') { const errand = { id: errands.length + 1, title: JSON.parse(body || '{}').title ?? 'Untitled' }; errands.push(errand); return json(errand, 201); }
       if (url.pathname === '/api/likes' && req.method === 'POST') return json({ likes: ++likes });
+      // one address, many operations: a hit is named by its operation, as the page's requests are
+      if (url.pathname === '/graphql' && req.method === 'POST') {
+        const { operationName: op, variables } = JSON.parse(body || '{}');
+        hits.push(`POST /graphql ${op}`);
+        if (op === 'ListStats') return json({ data: { stats: { open: errands.length } } });
+        if (op === 'StarList') { starred = !!variables?.starred; return json({ data: { starList: { starred } } }); }
+        return json({ errors: [{ message: 'unknown operation' }] });
+      }
       json({ error: 'not found' }, 404);
     });
   });

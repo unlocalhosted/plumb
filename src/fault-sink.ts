@@ -19,7 +19,10 @@ import { cacheDirectory, ignoreCache } from './paths.js';
 export const faultEndpoints: Record<string, 'GET' | 'POST'> = { 'fault/record': 'POST', 'fault/save': 'POST', 'fault/status': 'GET', 'fault/clear': 'POST' };
 export const PLAN = '.state/fault/plan.json';
 
-interface Route { match: string; query?: Record<string, string>; status?: number; json?: unknown; body?: string; headers?: Record<string, string> }
+// `op`: the GraphQL operation the answer is to. One address answers many operations, and sm fault tells them apart by it.
+interface Route { match: string; op?: string; query?: Record<string, string>; status?: number; json?: unknown; body?: string; headers?: Record<string, string> }
+/** How many answers are kept for one request name, in the order they came (a list read again after a save is its second answer). */
+const PER_KEY = 5;
 interface Receipt { routes: number; headersDropped: number; fieldsRedacted: number; valuesRedacted: Record<string, number>; queryDropped: number }
 interface Probe { kind: string; name: string; [key: string]: unknown }
 interface Scrubber {
@@ -59,7 +62,9 @@ async function write(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await atomicWrite(path, `${JSON.stringify(value, null, 2)}\n`);
 }
-const keyOf = (route: Route) => `${route.match}?${JSON.stringify(Object.entries(route.query ?? {}).sort())}`;
+// one name for the answers to one request: its method and path, its GraphQL operation, and its query
+const keyOf = (route: Route) => `${route.match} ${route.op ?? ''}?${JSON.stringify(Object.entries(route.query ?? {}).sort())}`;
+const same = (a: Route, b: Route) => JSON.stringify([a.status ?? 200, a.json, a.body]) === JSON.stringify([b.status ?? 200, b.json, b.body]);
 const text = (value: unknown, max: number): string | null => (typeof value === 'string' && value.length <= max ? value : null);
 const add = (into: Receipt, more: Receipt): void => {
   into.headersDropped += more.headersDropped; into.fieldsRedacted += more.fieldsRedacted; into.queryDropped += more.queryDropped;
@@ -75,6 +80,8 @@ function routeOf(entry: unknown): Route | null {
   let at: URL;
   try { at = new URL(url); } catch { return null; }
   const route: Route = { match: `${method} ${at.pathname}` };
+  const op = text(e.op, 200);
+  if (op && /^[A-Za-z_]\w*$/.test(op)) route.op = op;
   if (at.search) route.query = Object.fromEntries(at.searchParams);
   if (e.status !== 200) route.status = e.status;
   const type = text(e.type, 200) ?? '';
@@ -99,7 +106,7 @@ export async function faultSink(root: string, endpoint: string, params: unknown)
   const scrub = await loadScrubber();
   if (endpoint === 'fault/status') {
     const draft = await readJson<Draft>(draftPath(root));
-    return { status: 200, body: { answers: draft?.routes.length ?? 0, endpoints: draft?.routes.map(r => r.match) ?? [], scrubber: !!scrub, plan: existsSync(join(root, PLAN)) ? PLAN : null } };
+    return { status: 200, body: { answers: draft?.routes.length ?? 0, endpoints: [...new Set(draft?.routes.map(r => (r.op ? `${r.match} ${r.op}` : r.match)) ?? [])], scrubber: !!scrub, plan: existsSync(join(root, PLAN)) ? PLAN : null } };
   }
   if (endpoint === 'fault/clear') {
     await inLine(root, () => rm(draftPath(root), { force: true }));
@@ -119,8 +126,10 @@ export async function faultSink(root: string, endpoint: string, params: unknown)
         const route = scrub.scrubRoute(raw, receipt);
         // an answer still holding something secret-like after the scrub is not kept at all
         if (scrub.leaksIn(route).length) continue;
-        const at = draft.routes.findIndex(r => keyOf(r) === keyOf(route));
-        if (at >= 0) draft.routes[at] = route; else if (draft.routes.length < 500) draft.routes.push(route);
+        // up to five answers for one name, in order; the same answer twice in a row is one answer
+        const mine = draft.routes.filter(r => keyOf(r) === keyOf(route));
+        if (mine.length && same(mine[mine.length - 1]!, route)) continue;
+        if (mine.length < PER_KEY && draft.routes.length < 1000) draft.routes.push(route);
       }
       add(draft.receipt, receipt);
       draft.receipt.routes = draft.routes.length;
@@ -135,11 +144,12 @@ export async function faultSink(root: string, endpoint: string, params: unknown)
     const old = await readJson<Record<string, unknown>>(file) ?? {};
     const probes = (Array.isArray(input.probes) ? input.probes : []).filter((p): p is Probe => !!p && typeof p === 'object' && typeof (p as Probe).kind === 'string' && typeof (p as Probe).name === 'string' && Array.isArray((p as Probe).trigger));
     if (!draft.routes.length && !probes.length) return { status: 400, body: { error: 'Nothing to save yet: no answer has been recorded.', code: 'bad-request' } };
-    // a route recorded now replaces the plan's route of the same address; the rest of the plan is kept as written
+    // the answers recorded now replace the plan's answers to the same request; the rest of the plan is kept as written
     const routes = [...draft.routes];
-    for (const r of (Array.isArray(old.routes) ? old.routes as Route[] : [])) if (typeof r?.match === 'string' && !routes.some(n => keyOf(n) === keyOf(r))) routes.push(r);
-    // sm tries routes in order: one narrowed by its query goes before the one of the same address that takes any
-    routes.sort((a, b) => Number(!!b.query) - Number(!!a.query));
+    for (const r of (Array.isArray(old.routes) ? old.routes as Route[] : [])) if (typeof r?.match === 'string' && !draft.routes.some(n => keyOf(n) === keyOf(r))) routes.push(r);
+    // sm tries routes in order: one narrowed by its operation or its query goes before the one of the same address
+    // that takes any. The sort is stable, so the answers to one request stay in the order they came
+    routes.sort((a, b) => (Number(!!b.op) + Number(!!b.query)) - (Number(!!a.op) + Number(!!a.query)));
     const kept = (Array.isArray(old.probes) ? old.probes as Probe[] : []).filter(p => !probes.some(n => n.name === p?.name));
     const url = text(input.url, 2048);
     const made: Record<string, unknown> = { ...old, ...(old.dir || old.url || !url ? {} : { url }), routes, probes: [...kept, ...probes] };
