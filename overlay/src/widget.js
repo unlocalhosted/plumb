@@ -653,7 +653,7 @@ class PlumbOverlay extends HTMLElement {
       // the page's element under the pointer: through blueprint's glass and marks, never the overlay's own panels
       // plumber's own pieces: the bar, its lists, the choice beside a fix, the dock, the pills and cards. Blueprint's bar
       // lives inside its layer, which the page is read through, so the X-ray looked through the bar to the page under it
-      ours: (e) => e.composedPath().some((n) => n.matches?.('.fx, .fx-pop, .dock, .bp-hint, .xr-note, .xr-list, .tx-toast, .rd, .rd-callout, .lay-h, .st-row')),
+      ours: (e) => e.composedPath().some((n) => n.matches?.('.fx, .fx-pop, .dock, .bp-hint, .xr-note, .xr-list, .tx-toast, .rd, .rd-callout, .lay-h, .st-row, .fl-bar, .fl-strip, .fl-pop, .fl-pin, .fl-why')),
       // the component the X-ray is on: its states, in a row beside it (states-row.js)
       shown: (el) => this.#states?.follow(el),
       partAt: (e) => {
@@ -870,7 +870,7 @@ class PlumbOverlay extends HTMLElement {
   // the problems it counted: one key per (place, cause), the number the dock and the fix panel's line say
   get problems() { return this.#problems; }
   occluders() {
-    return [...['.w:not([hidden]) .card', '.dock'].map(sel => this.#root.querySelector(sel)).filter(Boolean).map(el => el.getBoundingClientRect()), ...[this.#blueprint?.panelRect?.()].filter(Boolean), ...(this.#help?.occluders() ?? []), ...(this.#history?.occluders() ?? []), ...[this.#ready?.rect()].filter(Boolean)];
+    return [...['.w:not([hidden]) .card', '.dock'].map(sel => this.#root.querySelector(sel)).filter(Boolean).map(el => el.getBoundingClientRect()), ...[this.#blueprint?.panelRect?.()].filter(Boolean), ...(this.#help?.occluders() ?? []), ...(this.#history?.occluders() ?? []), ...(this.#faults?.occluders() ?? []), ...[this.#ready?.rect()].filter(Boolean)];
   }
   // What the blueprint needs: a mark puts its cause in hand; the dock redrawn; caches dropped after a write.
   // a pin, a label or a panel row: with blueprint on, the element is selected and the fix is taken on it (select.js)
@@ -901,7 +901,7 @@ class PlumbOverlay extends HTMLElement {
   #owner() {
     const bp = this.#blueprint;
     if (bp?.fixing || bp?.cleaning || bp?.scope || bp?.cardOpen || this.#text?.editing) return 'task';
-    if (this.#help?.open || this.#history?.open || bp?.menuOpen) return 'panel';
+    if (this.#help?.open || this.#history?.open || this.#faults?.open || bp?.menuOpen) return 'panel';
     return 'idle';
   }
   #closePanels(keep = null) {
@@ -1172,7 +1172,10 @@ class PlumbOverlay extends HTMLElement {
     if (/^(input|textarea)$/.test(event.composedPath()[0]?.localName ?? '') && this.#root.contains(event.composedPath()[0])) return;
     // ?: every gesture; Esc closes the sheet or a hint before anything else
     if (event.key === '?' && !event.altKey && !event.metaKey && !event.ctrlKey && !this.#typing(event)) { event.preventDefault(); event.stopPropagation(); this.#help.toggle(); return; }
-    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape() || this.#faults?.escape())) { event.preventDefault(); event.stopPropagation(); return; }
+    // (a fault that is armed leaves Esc to a menu or dialog the page has open: the person is on the way to a control in it)
+    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape() || this.#faults?.escape({ layer: pageLayerOpen() }))) { event.preventDefault(); event.stopPropagation(); return; }
+    // the fault picker's own keys while it is up: Enter arms, the arrows step, C copies a verdict as an issue
+    if (this.#faults?.key(event, this.#typing(event))) { event.preventDefault(); event.stopPropagation(); return; }
     // ⌥↑ ⌥↓ with a card open (an element's or words'): the card moves to the level above, or back down the way it came
     if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && this.#blueprint?.cardOpen) {
       event.preventDefault(); event.stopPropagation();
@@ -1186,7 +1189,7 @@ class PlumbOverlay extends HTMLElement {
     if (event.altKey && event.code === 'KeyB' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#closeShape(); this.#wholePage(); return; }
     // Alt+D: the page's shape (docs/briefs/one-surface.md, layer 2): its lines, its roles, its system, in the one bar.
     // Never on with Blueprint: each closes the other, and the dock steps aside for either.
-    if (event.altKey && event.code === 'KeyR' && !event.repeat && !event.metaKey && !event.ctrlKey) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#faults?.toggle(); return; }
+    if (event.altKey && event.code === 'KeyR' && !event.repeat && !event.metaKey && !event.ctrlKey) { event.preventDefault(); event.stopPropagation(); const target = this.#hover?.element ?? (pageLayerOpen() ? [...document.querySelectorAll(':hover')].at(-1) : null) ?? null; this.#disarm(); this.#faults?.toggle(undefined, { target }); return; }
     if (event.altKey && event.code === 'KeyD' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#toggleShape(); return; }
     // an open list is on top of the card: its Esc and Enter reach neither the pin nor Sync
     if (this.#xray?.listing && (event.key === 'Enter' || event.key === 'Escape')) {

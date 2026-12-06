@@ -9,11 +9,14 @@
  *    slows the component's requests from the very first, which is when a component that loads on mount asks
  *  - what was pressed just before a request was sent, so a request a click sends (a save) is known by its button
  *  - Break it's pressed action (`net.action`, set by breakit.js while its toy is armed) fails or slows what a press sends
- *  - a fault the person armed on one request (`net.arm`, overlay/src/faults.js): fail the next, answer it late, answer
- *    two out of order, or press twice with the second never sent. One is armed at a time; `net.clear()` lets go of
- *    everything held
- *  - recording, when asked for (`net.record(true)`): the address, status, type and body of each answer the page reads,
- *    queued for faults.js to send to the dev server. No request body and no header but the content type is ever read
+ *  - one name for the requests of one endpoint (`net.keyOf`): `METHOD /path`, and for GraphQL the operation after it
+ *    (`POST /graphql CreateOneTask`). The operation is read from the request's body in the page and nothing else of the
+ *    body is kept. `net.endpoints` holds one line per name: how often, how long, which control's press sent it
+ *  - a fault the person armed (`net.arm`, overlay/src/faults.js): fail the next, answer it late, answer two out of
+ *    order, or press twice with the second never sent. It is aimed at one name, at what one control's next press
+ *    sends, or at both. One is armed at a time; `net.clear()` lets go of everything held
+ *  - recording, when asked for (`net.record(true)`): the address, status, type, body and GraphQL operation of each
+ *    answer the page reads, queued for faults.js to send to the dev server. No header but the content type is read
  * Plumber's own requests pass untouched. With `globalThis.__plumbInterceptOff` set before this runs (sm fault sets it:
  * Playwright answers the requests there), nothing is replaced. Faults and recording work on this machine's own
  * addresses only (localhost, 127.0.0.1, *.localhost). Loaded again as a module by every-state.js where a host can't
@@ -24,9 +27,9 @@
   if (w.__plumbNet) return;
   const local = /^(?:localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(location.hostname);
   const listeners = new Set();
-  const net = (w.__plumbNet = { requests: [], rule: null, slow: 3000, action: null, actionSlow: 4000, faults: [], control: null, listeners,
+  const net = (w.__plumbNet = { requests: [], endpoints: new Map(), pending: new Set(), open: 0, rule: null, slow: 3000, action: null, actionSlow: 4000, faults: [], control: null, listeners,
     rec: { on: false, queue: [], seen: 0, bytes: 0, skipped: 0, full: false, wake: null }, off: !!w.__plumbInterceptOff, local,
-    arm: () => null, clear() {}, choose() {}, record() {}, keyOf: (method, p) => `${method} ${p}` });
+    arm: () => null, clear() {}, choose() {}, record() {}, keyOf: (method, p) => `${method} ${p}`, opOf: () => null, find: () => null });
   // something else answers this page's requests (sm fault): plumber replaces nothing and arms nothing
   if (net.off) return;
   // the page's own timer, taken before the states row holds the app's long ones: a slowed request still arrives
@@ -37,7 +40,23 @@
   const pathOf = (u) => { try { return new URL(String(u), location.href).pathname; } catch { return String(u); } };
   const ours = (p) => p.startsWith('/__plumb/') || p.startsWith('/@') || p.startsWith('/node_modules/');
   // one name for the requests of one endpoint, the same as sm fault's (sm spec 23.2): numbers and ids are `:id`
-  const keyOf = (net.keyOf = (method, p) => `${method} ${String(p).split('/').map((s) => (/^\d+$/.test(s) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(s) ? ':id' : s)).join('/')}`);
+  // and a GraphQL request carries its operation, so forty operations sent to one address are forty names
+  const keyOf = (net.keyOf = (method, p, op) => `${method} ${String(p).split('/').map((s) => (/^\d+$/.test(s) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(s) ? ':id' : s)).join('/')}${op ? ` ${op}` : ''}`);
+  // A GraphQL request's operation: { name, mutation }. Its name is `operationName`, else the first named operation in
+  // `query`; it changes data only when that operation is a `mutation`. Read here, in the page; the body goes no further
+  const opOf = (net.opOf = (method, p, body) => {
+    if (method !== 'POST' || typeof body !== 'string' || body.length > 400000 || !/^\s*[[{]/.test(body) || !(/graphql/i.test(p) || /"(?:query|operationName)"\s*:/.test(body.slice(0, 2000)))) return null;
+    let b; try { b = JSON.parse(body); } catch { return null; }
+    const batched = Array.isArray(b);
+    if (batched) b = b[0];
+    if (!b || typeof b !== 'object' || (typeof b.query !== 'string' && typeof b.operationName !== 'string')) return null;
+    const q = typeof b.query === 'string' ? b.query.replace(/#[^\n]*/g, ' ') : '';
+    const given = typeof b.operationName === 'string' && /^[A-Za-z_]\w*$/.test(b.operationName) ? b.operationName : null;
+    const first = /(?:^|[\s}])(query|mutation|subscription)\s+([A-Za-z_]\w*)/.exec(q);
+    const name = given ?? first?.[2] ?? null;
+    const kind = (name && new RegExp(`(?:^|[\\s}])(query|mutation|subscription)\\s+${name}\\b`).exec(q)?.[1]) ?? (/^\s*mutation\b/.test(q) ? 'mutation' : 'query');
+    return { name, mutation: kind === 'mutation', batched };
+  });
   // the rule for this request: { mode: 'hold' | 'fail' | 'empty' | 'slow' | 'through', paths?: [...] } (no paths: every
   // request). Slow sends it `net.slow` ms late, so its answer comes no sooner than that
   // `methods`, when the rule has them: only requests sent that way (a held POST leaves the GET of the same address alone)
@@ -55,17 +74,67 @@
     }
     return parts.join(' > ');
   };
+  // What a control is called, and how a test would find it again: by its role and name (Playwright's `role=` words,
+  // which sm fault's steps take), else by its words, else its id, else its stamp. A path of tags is the last resort:
+  // `div > div > button` finds another button the next day
+  const ROLE = { BUTTON: 'button', A: 'link', SUMMARY: 'button', INPUT: 'button' };
+  const nameOf = (el) => String(el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+  const quoted = (text) => `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  // where the control itself is written: its own stamp, else the first stamped thing inside it. Never the nearest
+  // thing around it, which is whatever wraps it (a measuring helper, a layout)
+  const stampOf = (el) => el.getAttribute('data-plumb-source') ?? el.querySelector('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? null;
+  const locatorOf = (el) => {
+    const name = nameOf(el), role = el.getAttribute('role') || ROLE[el.tagName];
+    if (role && name && name.length <= 80) return `role=${role}[name=${quoted(name)}]`;
+    if (name && name.length <= 80) return `text=${quoted(name)}`;
+    if (el.id) return `#${CSS.escape(el.id)}`;
+    const stamp = stampOf(el);
+    return stamp ? `[data-plumb-source=${quoted(stamp)}]` : selectorOf(el);
+  };
+  const controlOf = (net.controlOf = (el) => ({ el, sel: locatorOf(el), label: nameOf(el), source: stampOf(el), at: performance.now() }));
+  // the control a locator of ours names, on the page now
+  net.find = (sel) => { for (const el of document.querySelectorAll(CONTROL)) if (!el.closest('plumb-overlay') && locatorOf(el) === sel) return el; return null; };
   const pressed = (e) => {
     const el = e.target?.closest?.('[data-plumb-source]');
     if (el && !el.closest('plumb-overlay')) net.press = { source: el.getAttribute('data-plumb-source'), at: performance.now() };
     const control = e.target?.closest?.(CONTROL);
-    if (control && !control.closest('plumb-overlay')) net.control = { el: control, sel: selectorOf(control), source: control.closest('[data-plumb-source]')?.getAttribute('data-plumb-source') ?? null, at: performance.now() };
+    // told before the app's own handler runs: what the page looked like when it was pressed is read here (faults.js)
+    if (control && !control.closest('plumb-overlay')) { net.control = controlOf(control); say('press', null, net.control); }
   };
   for (const type of ['click', 'submit', 'keydown']) w.addEventListener(type, (e) => { if (type !== 'keydown' || e.key === 'Enter') pressed(e); }, true);
-  const note = (p, method) => {
+  const ASSET = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp[34]|webm|ogg|wav|css|m?[jt]sx?|map|wasm|html?)$|^\/_next\/|hot-update|^\/@|^\/__/i;
+  const NOISE = /(?:^|\.)(?:sentry\.io|google-analytics\.com|googletagmanager\.com|doubleclick\.net|segment\.(?:io|com)|posthog\.com|datadoghq\.com|mixpanel\.com|amplitude\.com|hotjar\.com|fullstory\.com|intercom\.io|clarity\.ms|fonts\.(?:googleapis|gstatic)\.com)$/i;
+  const loaded = performance.now();
+  // one line per name, for the card to choose from: the last 200 names, however many requests the page has sent
+  const summed = (req, url, pressedBy) => {
+    let e = net.endpoints.get(req.key);
+    if (!e) {
+      if (net.endpoints.size >= 200) net.endpoints.delete(net.endpoints.keys().next().value);
+      let host = ''; try { host = new URL(String(url), location.href).hostname; } catch { /* as written */ }
+      e = { key: req.key, method: req.method, path: req.path, op: req.op, graphql: req.graphql, mutation: req.mutation, noise: ASSET.test(req.path) || NOISE.test(host) || req.method === 'OPTIONS',
+        count: 0, out: 0, lastAt: 0, lastStatus: null, lastMs: null, overlapped: false, rapid: false, onLoad: false, control: null, guarded: null };
+      net.endpoints.set(req.key, e);
+    }
+    if (e.out > 0) e.overlapped = true;
+    if (e.count && req.at - e.lastAt < 2000) e.rapid = true;
+    e.count++; e.out++; e.lastAt = req.at;
+    if (pressedBy) {
+      e.control = pressedBy;
+      // whether the control turned itself off while its request was out: looked at a moment after the press
+      later(() => { e.guarded = !pressable(pressedBy.el); }, 0);
+    } else if (req.at - loaded < 4000) e.onLoad = true;
+    return e;
+  };
+  const note = (p, method, body, url) => {
     const press = net.press && performance.now() - net.press.at < 1500 ? net.press.source : null;
-    const req = { path: p, method, stack: new Error().stack ?? '', at: performance.now(), done: null, status: null, type: null, press };
-    if (net.requests.length < 300) net.requests.push(req);
+    const gql = opOf(method, p, body);
+    const req = { path: p, method, stack: new Error().stack ?? '', at: performance.now(), done: null, status: null, type: null, press,
+      op: gql?.name ?? null, graphql: !!gql, mutation: gql ? gql.mutation : !/^(?:GET|HEAD|OPTIONS)$/.test(method), key: keyOf(method, p, gql?.name) };
+    req.by = net.control && req.at - net.control.at < 1500 ? net.control : null;
+    req.endpoint = summed(req, url, req.by);
+    net.open++; net.pending.add(req);
+    // the list is for the states row, which reads it by place: it stops at 1000; the names above never stop
+    if (net.requests.length < 1000) net.requests.push(req);
     // a request a press sent is kept for the tab: the row learns it from the person's own press, and playing states
     // loads the page again
     if (press && method !== 'GET') try {
@@ -73,6 +142,15 @@
       if (!kept.some((k) => k.method === method && k.path === p && k.press === press)) sessionStorage.setItem('plumb:states-pressed', JSON.stringify([...kept, { method, path: p, press, stack: req.stack }].slice(-30)));
     } catch { /* this page only */ }
     return req;
+  };
+  // a request answered, failed or let go: its line is brought up to date and whoever watches is told (the verdict
+  // waits for the page's requests to end, and sees an app's own second try)
+  const ended = (req, status, type = null) => {
+    if (req.done !== null) return;
+    req.done = performance.now(); req.status = status; req.type = type;
+    net.open = Math.max(0, net.open - 1); net.pending.delete(req);
+    const e = req.endpoint; e.out = Math.max(0, e.out - 1); e.lastStatus = status; e.lastMs = Math.round(req.done - req.at);
+    say('done', null, req);
   };
   const failed = () => new Response('{"error":"plumber failed this request"}', { status: 500, headers: { 'content-type': 'application/json' } });
   const emptied = (text) => (String(text).trim().startsWith('[') ? '[]' : '{}');
@@ -90,20 +168,28 @@
   // { id, kind: 'fail-once' | 'slow' | 'reverse-order' | 'double-trigger', endpoint, left, delayMs, status, transport,
   //   spent, held: [...], result, trigger (the control whose press sent it), source }
   const say = (event, fault, detail) => { for (const l of listeners) try { l(event, fault, detail); } catch { /* a listener of ours */ } };
-  const keep = () => { try { const armed = net.faults.filter((f) => !f.spent && !f.held.length).map(({ kind, endpoint, left, delayMs, status, transport }) => ({ kind, endpoint, left, delayMs, status, transport })); if (armed.length) sessionStorage.setItem('plumb:faults', JSON.stringify({ page: here, faults: armed })); else sessionStorage.removeItem('plumb:faults'); } catch { /* this page only */ } };
+  // an armed fault is kept across a reload (a request the page sends as it opens), for ten minutes: a tab opened
+  // again an hour later starts clean
+  const keep = () => { try { const armed = net.faults.filter((f) => !f.spent && !f.held.length).map(({ kind, endpoint, left, delayMs, status, transport, format, mutating, press }) => ({ kind, endpoint, left, delayMs, status, transport, format, mutating, press: press ? { sel: press.sel, label: press.label, any: press.any, source: press.source } : null })); if (armed.length) sessionStorage.setItem('plumb:faults', JSON.stringify({ page: here, until: Date.now() + 600000, faults: armed })); else sessionStorage.removeItem('plumb:faults'); } catch { /* this page only */ } };
   const fired = (fault, result) => { fault.spent = true; fault.result = result; keep(); console.info(`[plumb] ${result.said}`); say('fired', fault); };
   let ids = 0;
   net.arm = (want) => {
     if (!local) return null;
     net.clear();
-    const fault = { id: ++ids, kind: want.kind, endpoint: want.endpoint, left: want.left ?? 1, delayMs: want.delayMs ?? 3000, status: want.status ?? 500, transport: want.transport ?? 'http', spent: false, held: [], result: null, trigger: null, source: null };
+    // `endpoint`: the one name it is aimed at. `press`: { el, sel, label } the control whose next press it waits for,
+    // or { any: true } for the next press of anything; with no endpoint it takes the first request that press sends
+    // (`mutating`: the first that changes data), and from then on that request's name is its endpoint
+    if (!want.endpoint && !want.press) return null;
+    const fault = { id: ++ids, kind: want.kind, endpoint: want.endpoint ?? null, press: want.press ?? null, mutating: !!want.mutating, left: want.left ?? 1, times: want.left ?? 1, delayMs: want.delayMs ?? 3000, status: want.status ?? 500,
+      transport: want.transport ?? 'http', format: want.format ?? 'http', spent: false, held: [], result: null, trigger: null, source: null, label: want.press?.label ?? null, control: want.press?.el ?? null, mutation: null, answers: {}, armedAt: performance.now() };
     net.faults.push(fault); keep(); say('armed', fault);
     return fault;
   };
   // Esc: every request held is sent once, as the page sent it; a second copy of one is never sent
   net.clear = () => {
     const had = net.faults.splice(0);
-    for (const f of had) { f.spent = true; for (const h of f.held.splice(0)) h.release(h.twin ? 'twin' : 'send'); }
+    // a button that sent its request twice is the one case where letting go sends neither: Esc on a warning must not write
+    for (const f of had) { f.spent = true; for (const h of f.held.splice(0)) h.release(f.twice ? 'drop' : h.twin ? 'twin' : 'send'); }
     keep();
     if (had.length) say('cleared', null);
   };
@@ -114,18 +200,32 @@
     for (const h of f.held.splice(0)) h.release(what === 'drop' ? 'drop' : h.twin ? 'twin' : 'send');
     say('chosen', f, what);
   };
-  try { const kept = JSON.parse(sessionStorage.getItem('plumb:faults') ?? 'null'); if (local && kept?.page === here) for (const f of kept.faults) net.arm(f); } catch { /* none */ }
-  const faultFor = (key) => (local ? net.faults.find((f) => !f.spent && f.endpoint === key) ?? null : null);
+  try { const kept = JSON.parse(sessionStorage.getItem('plumb:faults') ?? 'null'); if (local && kept?.page === here && kept.until > Date.now()) for (const f of kept.faults) net.arm(f); else if (kept) sessionStorage.removeItem('plumb:faults'); } catch { /* none */ }
+  const by = (f, pressedBy) => !!pressedBy && (f.press.any || pressedBy.el === f.press.el || pressedBy.sel === f.press.sel);
+  // the fault this request meets: one aimed at its name (and, where it waits for a control, sent by that control's
+  // press), or one waiting for a press, which takes the first request that press sends and keeps its name
+  const faultFor = (req) => {
+    if (!local) return null;
+    const f = net.faults.find((x) => !x.spent && (x.endpoint ? x.endpoint === req.key && (!x.press || x.met || by(x, req.by)) : !req.endpoint.noise && by(x, req.by) && (!x.mutating || req.mutation))) ?? null;
+    if (f && !f.met) { f.met = true; f.endpoint = req.key; f.mutation = req.mutation; f.graphql = req.graphql; }
+    return f;
+  };
   const holdIn = (fault, twin = false) => { let release; const verdict = new Promise((r) => { release = r; }); const h = { twin, release: (v) => { const i = fault.held.indexOf(h); if (i >= 0) fault.held.splice(i, 1); release(v); } }; fault.held.push(h); keep(); return { h, verdict }; };
   const pressable = (el) => el?.isConnected && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && getComputedStyle(el).pointerEvents !== 'none' && el.getClientRects().length > 0;
   // What this request does under the fault: { verdict } resolves to 'send' (let it go now), 'fail' (answer it 500, or
   // as a dead connection), 'drop' (a dead connection) or 'twin' (the first one's answer, nothing sent). `sent(promise)`
   // is told when a request let through has been answered
-  const gate = (fault, body) => {
-    const pressedBy = net.control && performance.now() - net.control.at < 1500 ? net.control : null;
-    if (!fault.trigger && pressedBy) { fault.trigger = pressedBy.sel; fault.source = pressedBy.source; }
+  // two bodies one button's two presses would send: keys in order, random ids and clock times taken out (sm's bodyHash)
+  const canon = (body) => {
+    let text = body ?? '';
+    try { const sort = (v) => (Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])])) : v); text = JSON.stringify(sort(JSON.parse(text))); } catch { /* as written */ }
+    return text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<UUID>').replace(/\b\d{13}\b/g, '<TS>');
+  };
+  const gate = (fault, body, pressedBy, idem) => {
+    if (!fault.trigger && pressedBy) { fault.trigger = pressedBy.sel; fault.source = pressedBy.source; fault.label = pressedBy.label; fault.control = pressedBy.el; }
     if (fault.kind === 'fail-once') {
       const how = fault.transport === 'abort' ? 'as a dead connection' : `with a ${fault.status}`;
+      fault.failedAt = performance.now();
       if (--fault.left <= 0) fired(fault, { code: 'failed', said: `failed ${fault.endpoint} ${how}; it was not sent` }); else { keep(); say('armed', fault); }
       return { verdict: Promise.resolve('fail') };
     }
@@ -136,38 +236,50 @@
       return { verdict };
     }
     if (fault.kind === 'reverse-order') {
-      if (!fault.first) { fault.first = holdIn(fault); say('holding', fault); return { verdict: fault.first.verdict }; }
-      return { verdict: Promise.resolve('send'), sent: (answered) => {
+      if (!fault.first) {
+        fault.first = holdIn(fault); say('holding', fault);
+        // a second one that never comes: the first is sent after two minutes, and the fault is let go
+        later(() => { if (!fault.spent && !fault.second && net.faults.includes(fault)) { console.info('[plumb] sent the held request after 120 s'); net.clear(); } }, 120000);
+        return { verdict: fault.first.verdict, slot: 'first' };
+      }
+      return { verdict: Promise.resolve('send'), slot: 'second', sent: (answered) => {
         if (fault.second) return;
         fault.second = true;
-        // the second answer is on the page for two frames and a beat before the first is sent
-        answered.finally(() => requestAnimationFrame(() => requestAnimationFrame(() => later(() => { if (fault.spent) return; fault.first.h.release('send'); fired(fault, { code: 'reversed', said: `answered the second ${fault.endpoint} before the first` }); }, 150))));
+        // the second answer is on the page for two frames and a beat before the first is sent; `mid` is that moment
+        answered.finally(() => requestAnimationFrame(() => requestAnimationFrame(() => later(() => { if (fault.spent) return; say('mid', fault); fault.first.h.release('send'); fired(fault, { code: 'reversed', said: `answered the second ${fault.endpoint} before the first` }); }, 150))));
       } };
     }
     // double-trigger: the first is held before it leaves; the control is pressed again 50 ms later, as a person's
     // double press would; a second copy is never sent
     if (!fault.first) {
-      fault.first = holdIn(fault); fault.body = body; say('holding', fault);
+      fault.first = holdIn(fault); fault.body = body; fault.idem = idem; say('holding', fault);
       later(() => { if (fault.spent || fault.twice) return; fault.again = pressable(pressedBy?.el); if (fault.again) pressedBy.el.click(); }, 50);
       later(() => { if (fault.spent || fault.twice) return; fault.first.h.release('send'); fired(fault, { code: fault.again ? 'once' : 'blocked', said: fault.again ? `pressed twice: ${fault.endpoint} was sent once` : `could not press a second time: ${fault.endpoint} was sent once` }); }, 700);
       return { verdict: fault.first.verdict, sent: (answered, response) => { fault.answer = response; } };
     }
-    const same = typeof body !== 'string' || typeof fault.body !== 'string' || body === fault.body;
+    // the same request again: the same body once ids and times are out, and no key of its own that tells the server
+    // it is a copy (a different Idempotency-Key on each press is the app guarding itself)
+    const same = (typeof body !== 'string' || typeof fault.body !== 'string' || canon(body) === canon(fault.body)) && !(idem && fault.idem && idem !== fault.idem);
     if (!same) return { verdict: Promise.resolve('send') };
     fault.twice = true;
     const twin = holdIn(fault, true);
     fired(fault, { code: 'twice', said: `a second press sent ${fault.endpoint} again; neither has been sent` });
     return { verdict: twin.verdict };
   };
-  const injected = (fault) => new Response(JSON.stringify({ error: 'plumber_fault_injected', message: `Injected ${fault.status}` }), { status: fault.status, headers: { 'content-type': 'application/json', 'x-plumb-fault': fault.kind } });
+  // what a failed request is answered with: the status asked for, or, for GraphQL asked to fail the way GraphQL does, a 200 that carries `errors`
+  const injected = (fault) => (fault.format === 'graphql'
+    ? new Response(JSON.stringify({ data: null, errors: [{ message: 'plumber fault injected', extensions: { code: 'INTERNAL_SERVER_ERROR' } }] }), { status: 200, headers: { 'content-type': 'application/json', 'x-plumb-fault': fault.kind } })
+    : new Response(JSON.stringify({ error: 'plumber_fault_injected', message: `Injected ${fault.status}` }), { status: fault.status, headers: { 'content-type': 'application/json', 'x-plumb-fault': fault.kind } }));
+  // the key a request carries so a server can drop a copy of it; only ever compared, never kept
+  const idemOf = (headers) => { try { const h = headers instanceof Headers ? headers : new Headers(headers ?? {}); return h.get('idempotency-key') ?? h.get('x-idempotency-key') ?? null; } catch { return null; } };
+  // an answer's words, for telling two answers apart on the page (out of order): JSON or text, up to 200 KB
+  const wordsOf = (response) => (/json|^text\//i.test(response.headers.get('content-type') ?? '') ? response.clone().text().then((t) => t.slice(0, 200000), () => null) : Promise.resolve(null));
 
   // ── recording (asked for; overlay/src/faults.js sends the queue to the dev server) ──────────────────────────────
-  const REC = { entries: 200, bytes: 10 * 1024 * 1024, body: 512 * 1024 };
-  const ASSET = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp[34]|webm|ogg|wav|css|m?[jt]sx?|map|wasm|html?)$|^\/_next\/|hot-update|^\/@|^\/__/i;
-  const NOISE = /(?:^|\.)(?:sentry\.io|google-analytics\.com|googletagmanager\.com|doubleclick\.net|segment\.(?:io|com)|posthog\.com|datadoghq\.com|mixpanel\.com|amplitude\.com|hotjar\.com|fullstory\.com|intercom\.io|clarity\.ms|fonts\.(?:googleapis|gstatic)\.com)$/i;
+  const REC = { entries: 400, bytes: 10 * 1024 * 1024, body: 512 * 1024, perKey: 5 };
   const READABLE = /json|^text\/(?:plain|csv|xml)|^application\/xml/i;
   try { net.rec.on = local && sessionStorage.getItem('plumb:rec') === '1'; } catch { /* off */ }
-  net.record = (on) => { net.rec.on = !!on && local; try { if (net.rec.on) sessionStorage.setItem('plumb:rec', '1'); else sessionStorage.removeItem('plumb:rec'); } catch { /* this page only */ } say('record', null); };
+  net.record = (on) => { if (on && !net.rec.on) { perKey.clear(); net.rec.seen = 0; net.rec.bytes = 0; net.rec.full = false; } net.rec.on = !!on && local; try { if (net.rec.on) sessionStorage.setItem('plumb:rec', '1'); else sessionStorage.removeItem('plumb:rec'); } catch { /* this page only */ } say('record', null); };
   // whether this answer is one to keep: an API's answer the page can read as text, not a file, a stream or a tracker's
   const wanted = (url, type) => {
     if (!net.rec.on || net.rec.full) return null;
@@ -175,11 +287,17 @@
     if (!/^https?:$/.test(at.protocol) || ASSET.test(at.pathname) || NOISE.test(at.hostname) || !READABLE.test(type ?? '')) { net.rec.skipped++; return null; }
     return at;
   };
-  const kept = (at, method, status, type, body) => {
+  // up to five answers are kept for one name, in the order they came: a list read again after a save is its second
+  // answer, not a replacement for the first
+  const perKey = new Map();
+  const kept = (at, method, status, type, body, req) => {
     const r = net.rec;
+    const n = perKey.get(req.key) ?? 0;
+    if (n >= REC.perKey) { r.skipped++; return; }
     if (r.seen >= REC.entries || r.bytes + body.length > REC.bytes) { r.full = true; say('record', null); return; }
+    perKey.set(req.key, n + 1);
     r.seen++; r.bytes += body.length;
-    r.queue.push({ method, url: at.href, status, type, body });
+    r.queue.push({ method, url: at.href, status, type, body, ...(req.op ? { op: req.op } : {}) });
     r.wake?.();
   };
   // the answer's words, read from a copy the app never sees; a body past the limit (or one that never ends) is let go
@@ -197,10 +315,10 @@
       text += decoder.decode(value, { stream: true });
     }
   };
-  const recordFetch = (url, method, response) => {
+  const recordFetch = (url, method, response, req) => {
     if (response.type === 'opaque' || response.type === 'opaqueredirect') { if (net.rec.on) net.rec.skipped++; return; }
     const type = response.headers.get('content-type'), at = wanted(url, type);
-    if (at) readCopy(response).then((body) => { if (body === null) net.rec.skipped++; else kept(at, method, response.status, type, body); }, () => {});
+    if (at) readCopy(response).then((body) => { if (body === null) net.rec.skipped++; else kept(at, method, response.status, type, body, req); }, () => {});
   };
 
   const realFetch = w.fetch.bind(w);
@@ -210,18 +328,19 @@
     if (ours(p)) return realFetch(input, init);
     const method = String(init?.method ?? input?.method ?? 'GET').toUpperCase();
     const signal = init?.signal ?? input?.signal ?? null;
-    const req = note(p, method);
-    const done = (status, type = null) => { req.done = performance.now(); req.status = status; req.type = type; };
-    const send = () => realFetch(input, init).then((r) => { done(r.status, r.headers.get('content-type')); recordFetch(url, method, r); return r; }, (e) => { done(0); throw e; });
+    const body = typeof init?.body === 'string' ? init.body : null;
+    const req = note(p, method, body, url);
+    const done = (status, type = null) => ended(req, status, type);
+    const send = () => realFetch(input, init).then((r) => { done(r.status, r.headers.get('content-type')); recordFetch(url, method, r, req); return r; }, (e) => { done(0); throw e; });
     // Break it's action toy: what the pressed button sends fails as a server that fell over, or is held and then sent
     const toy = net.action?.(url) ?? null;
     if (toy === 'slow') return unlessStopped(wait(net.actionSlow), signal).then(send);
     // what a server that fell over sends: a 500 with a plain-text page, not the JSON the app hoped for
     if (toy === 'fail') { done(500); return Promise.resolve(new Response('Internal Server Error', { status: 500, statusText: 'Internal Server Error', headers: { 'Content-Type': 'text/plain' } })); }
-    const fault = faultFor(keyOf(method, p));
+    const fault = faultFor(req);
     if (fault) {
       req.fault = fault.kind;
-      const g = gate(fault, typeof init?.body === 'string' ? init.body : null);
+      const g = gate(fault, body, req.by, idemOf(init?.headers ?? input?.headers));
       return unlessStopped(g.verdict, signal).then((v) => {
         if (v === 'fail' && fault.transport !== 'abort') { done(fault.status); return injected(fault); }
         if (v === 'fail' || v === 'drop') { done(0); throw new TypeError('Failed to fetch'); }
@@ -231,8 +350,9 @@
         const copy = fault.kind === 'double-trigger' ? sent.then((r) => r.clone()) : null;
         copy?.catch(() => {});
         g.sent?.(sent.then(() => {}, () => {}), copy);
+        if (g.slot) sent.then((r) => wordsOf(r)).then((words) => { fault.answers[g.slot] = words; }, () => {});
         return sent;
-      });
+      }, (e) => { done(0); throw e; });
     }
     const mode = ruleFor(p, method);
     // held for good, as a request that never answers is; the app stopping it still rejects as fetch does
@@ -251,22 +371,22 @@
       const at = this.__plumb;
       // `__plumbOwn`: one of plumber's own (overlay/src/net.js), whatever its address
       if (!at || this.__plumbOwn || ours(at.p)) return send.apply(this, args);
-      const req = note(at.p, at.method);
+      const req = note(at.p, at.method, typeof args[0] === 'string' ? args[0] : null, at.url);
       this.addEventListener('loadend', () => {
-        req.done = performance.now(); req.status = this.status; req.type = this.getResponseHeader('content-type');
+        ended(req, this.status, this.getResponseHeader('content-type'));
         const to = this.status && (this.responseType === '' || this.responseType === 'text' || this.responseType === 'json') ? wanted(at.url, req.type) : null;
-        if (to) { let body = null; try { body = this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText; } catch { /* not readable */ } if (typeof body === 'string' && body.length <= REC.body) kept(to, at.method, this.status, req.type, body); else net.rec.skipped++; }
+        if (to) { let body = null; try { body = this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText; } catch { /* not readable */ } if (typeof body === 'string' && body.length <= REC.body) kept(to, at.method, this.status, req.type, body, req); else net.rec.skipped++; }
       });
       // an XHR cannot be answered by hand: its failure is the one a dead connection gives
-      const dead = () => later(() => { req.done = performance.now(); req.status = 0; this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0);
+      const dead = () => later(() => { ended(req, 0); this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0);
       const toy = net.action?.(at.url) ?? null;
       if (toy === 'slow') { later(() => send.apply(this, args), net.actionSlow); return undefined; }
       // sent to a closed port, it fails as a network error does
       if (toy === 'fail') { const to = at.args.slice(); to[1] = 'http://127.0.0.1:9/plumber-failed-this'; open.apply(this, to); return send.call(this); }
-      const fault = faultFor(keyOf(at.method, at.p));
+      const fault = faultFor(req);
       if (fault) {
-        req.fault = fault.kind;
-        const g = gate(fault, typeof args[0] === 'string' ? args[0] : null);
+        req.fault = fault.kind; fault.xhr = true;
+        const g = gate(fault, typeof args[0] === 'string' ? args[0] : null, req.by, null);
         g.verdict.then((v) => {
           if (v !== 'send') { dead(); return; }
           g.sent?.(new Promise((r) => this.addEventListener('loadend', r, { once: true })), null);
@@ -277,7 +397,7 @@
       const mode = ruleFor(at.p, at.method);
       if (mode === 'hold') return undefined;
       if (mode === 'slow') { later(() => send.apply(this, args), net.slow); return undefined; }
-      if (mode === 'fail') { setTimeout(() => { req.done = performance.now(); req.status = 0; this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0); return undefined; }
+      if (mode === 'fail') { setTimeout(() => { ended(req, 0); this.dispatchEvent(new ProgressEvent('error')); this.dispatchEvent(new ProgressEvent('loadend')); }, 0); return undefined; }
       if (mode === 'empty') {
         // what the app reads, once the answer is in: the empty shape of it
         const text = Object.getOwnPropertyDescriptor(XHR, 'responseText').get, resp = Object.getOwnPropertyDescriptor(XHR, 'response').get;

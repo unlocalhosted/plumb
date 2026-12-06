@@ -44,7 +44,11 @@ const KEYS = [
     ['←  →', 'Previous or next miss'],
   ]],
   ['Break a request', [
-    ['Alt + R', 'Pick a request: fail it, answer it late or out of order, or press twice'],
+    ['Alt + R', 'Up to three requests worth breaking, each beside the control that sends it'],
+    ['↵', 'Arm the fault in hand: fail, slow, out of order, or press twice'],
+    ['←  →', 'Another fault'],
+    ['↑  ↓', 'Another request'],
+    ['C', 'Copy what the page did as an issue'],
     ['Esc', 'Let go of what is held'],
   ]],
 ];
