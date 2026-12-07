@@ -34,9 +34,11 @@ export const FAULTS_CSS = `
   .fl-bar { inset-block-start: 16px; inset-inline-start: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(900px, calc(100vw - 32px)); min-height: 40px;
     padding: 6px 8px 6px 10px; border-radius: 18px; background: var(--pl-paper); color: var(--pl-ink); font: 500 13px/18px var(--pl-sans); animation: fl-pop 220ms var(--pl-spring-pop); }
   .fl-bar[data-at="bottom"] { inset-block-start: auto; inset-block-end: max(calc(var(--pl-space-6) + var(--pl-tag-h) + var(--pl-space-4)), var(--pl-floor, 0px)); }
-  .fl-bar[data-tone="armed"], .fl-bar[data-tone="advice"] { background: var(--pl-butter-face); color: var(--pl-butter-ink); }
-  .fl-bar[data-tone="wrong"] { background: var(--pl-coral-face); color: var(--pl-coral-ink); }
-  .fl-bar[data-tone="ok"] { background: var(--pl-mint-face); color: var(--pl-mint-ink); }
+  /* like the fix bar: paper in every state. What happened is told by the toy's hue (butter armed or unsure, coral wrong,
+     mint handled), not by painting the bar; the sentence with the evidence is one hover away (visual-language, "Words
+     with pictures") */
+  .fl-bar .say .sub { display: none; }
+  .fl-bar:is(:hover, :focus-within) .say .sub, .fl-bar[data-tone="paper"] .say .sub { display: block; }
   .fl-bar .fl-toy { width: 24px; height: 24px; flex: none; }
   .fl-toy .body { fill: var(--pl-butter); } .fl-toy .cut { fill: var(--pl-butter-on); }
   .fl-toy[data-hue="coral"] .body { fill: var(--pl-coral); } .fl-toy[data-hue="mint"] .body { fill: var(--pl-mint); }
@@ -44,8 +46,8 @@ export const FAULTS_CSS = `
   .fl-bar .say { display: grid; gap: 1px; min-width: 0; flex: 1; }
   .fl-bar .head { font: var(--pl-round-w, 700) 14px/19px var(--pl-round); text-wrap: balance; }
   .fl-bar .sub { font: 500 12.5px/17px var(--pl-sans); text-wrap: pretty; font-variant-numeric: tabular-nums; }
-  .fl-bar[data-tone="paper"] .sub { color: var(--pl-ink-2); }
-  .fl-bar .live { white-space: nowrap; margin-inline-start: 6px; padding: 0 6px; border-radius: 6px; background: color-mix(in oklab, currentColor 12%, transparent); font-weight: 600; }
+  .fl-bar .sub { color: var(--pl-ink-2); }
+  .fl-bar .live { white-space: nowrap; margin-inline-start: 6px; padding: 0 6px; border-radius: 6px; background: var(--pl-paper-2); color: var(--pl-ink-2); font-weight: 600; }
   .fl-bar code { font: 600 12px/17px var(--pl-mono); }
   .fl-bar .acts { display: flex; align-items: center; gap: 4px; flex: none; }
   .fl-bar .dot { width: 8px; height: 8px; margin: 0 4px 0 6px; flex: none; border-radius: 50%; background: var(--pl-ink-3); }
@@ -58,10 +60,8 @@ export const FAULTS_CSS = `
   .fl-b:active { scale: .97; }
   .fl-b:focus-visible, .fl-pin:focus-visible, .fl-pop :is(input, button):focus-visible { outline: 2px solid var(--pl-sky); outline-offset: 2px; }
   .fl-b:disabled { cursor: default; opacity: .55; }
-  .fl-b.main { background: var(--pl-paper); color: var(--pl-ink); box-shadow: 0 1px 2px rgb(28 27 25 / 0.18); }
-  .fl-b.main:hover { background: var(--pl-paper-2); }
-  .fl-bar[data-tone="paper"] .fl-b.main { height: 30px; font-size: 14px; background: var(--pl-pink-block); color: var(--pl-pink-block-on); }
-  .fl-bar[data-tone="paper"] .fl-b.main:hover { background: var(--pl-action-bg-hover); }
+  .fl-b.main { height: 30px; font-size: 14px; background: var(--pl-pink-block); color: var(--pl-pink-block-on); }
+  .fl-b.main:hover { background: var(--pl-action-bg-hover); }
   .fl-b.done { background: var(--pl-mint-soft); color: var(--pl-mint-ink); }
   .fl-b.step { padding: 0; width: 24px; justify-content: center; }
   .fl-bar .count { min-width: 30px; text-align: center; color: var(--pl-ink-2); font: 600 12.5px/1 var(--pl-sans); font-variant-numeric: tabular-nums; }
