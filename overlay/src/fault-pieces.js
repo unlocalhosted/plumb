@@ -10,10 +10,11 @@ import { failedAs } from './fault-oracle.js';
 
 // The dock's glyph: a pipe with a piece out of it
 export const FAULTS_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4.2h3.9L4.2 7.8H1zM7.8 4.2H11v3.6H7.1z" fill="currentColor"/></svg>';
-// The toy: one tile, a pipe cut out of it with a clean snap through the middle. Whole again when a fault was handled.
-// On butter the pipe is drawn in butter's own ink (white vanishes on yellow); on coral and mint it is a cut-out.
-export const faultToy = (tone = 'butter') => `<svg class="fl-toy" data-hue="${tone}" viewBox="0 0 24 24" aria-hidden="true"><rect class="body" x="2.5" y="2.5" width="19" height="19" rx="5.5"/>${tone === 'mint'
-  ? '<path class="cut" d="M4.5 8.2h15v7.6h-15z"/>' : '<path class="cut" d="M4.5 8.2h6.6l-2 7.6H4.5zM14.9 8.2h4.6v7.6h-6.6z"/>'}</svg>`;
+// The toy: one pipe, solid, with a flange at each end. A drop falls from it while a fault waits or found something;
+// handled, the pipe is whole and dry. One body in one hue: the drop is the only second thing.
+const PIPE = 'M2 6a1.5 1.5 0 0 1 1.5-1.5h1.8A1.5 1.5 0 0 1 6.8 6v.5h10.4V6a1.5 1.5 0 0 1 1.5-1.5h1.8A1.5 1.5 0 0 1 22 6v8.5a1.5 1.5 0 0 1-1.5 1.5h-1.8a1.5 1.5 0 0 1-1.5-1.5V14H6.8v.5A1.5 1.5 0 0 1 5.3 16H3.5A1.5 1.5 0 0 1 2 14.5z';
+const DROP = 'M12 16.4c1.3 1.7 2 2.8 2 3.6a2 2 0 0 1-4 0c0-.8.7-1.9 2-3.6z';
+export const faultToy = (tone = 'butter') => `<svg class="fl-toy" data-hue="${tone}" viewBox="0 0 24 24" aria-hidden="true"><path class="body" d="${PIPE}"/>${tone === 'mint' ? '' : `<path class="body drop" d="${DROP}"/>`}</svg>`;
 // The four faults as glyphs: ink, the pen's 1px line (a row in a picker takes glyphs, not toys). Each acts its fault
 // out when its chip is pointed at or in hand
 export const GLYPH = {
@@ -45,9 +46,8 @@ export const FAULTS_CSS = `
   .fl-bar .acts > .fl-b:not(.main), .fl-bar > .fl-k, .fl-bar .acts > .fl-k { display: none; }
   .fl-bar:is(:hover, :focus-within) .acts > .fl-b:not(.main), .fl-bar:is(:hover, :focus-within) > .fl-k, .fl-bar:is(:hover, :focus-within) .acts > .fl-k { display: inline-flex; }
   .fl-bar .fl-toy { width: 24px; height: 24px; flex: none; }
-  .fl-toy .body { fill: var(--pl-butter); } .fl-toy .cut { fill: var(--pl-butter-on); }
+  .fl-toy .body { fill: var(--pl-butter); }
   .fl-toy[data-hue="coral"] .body { fill: var(--pl-coral); } .fl-toy[data-hue="mint"] .body { fill: var(--pl-mint); }
-  .fl-toy:is([data-hue="coral"], [data-hue="mint"]) .cut { fill: var(--pl-cut); }
   .fl-bar .say { display: grid; gap: 1px; min-width: 0; flex: 1; }
   .fl-bar .head { font: var(--pl-round-w, 700) 14px/19px var(--pl-round); text-wrap: balance; }
   .fl-bar .sub { font: 500 12.5px/17px var(--pl-sans); text-wrap: pretty; font-variant-numeric: tabular-nums; }

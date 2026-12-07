@@ -124,9 +124,9 @@ export function mount(host, root, css) {
       <li><b>The choice is beside the control.</b> A small strip under the button that sends the request, never over it. The bar says what and why; the control is where you decide.</li>
       <li><b>A fault is aimed.</b> At one request by name (a GraphQL operation, not its address), at what one control’s next press sends, or both. Press twice is only offered where a request changes data.</li>
       <li><b>The verdict is a colour and a sentence.</b> Coral is a bug you can see. Butter is worth a look. Mint is handled, which includes an app that tried again and got through. It is one run in a live page, and it says so.</li>
-      <li><b>One loud thing.</b> The fault in hand is the only pink. On a verdict the bar is the colour and the one paper button is what to do next.</li>
+      <li><b>One loud thing.</b> The fault in hand is the only pink. The bar is paper like the fix bar; the toy’s colour says what happened, and the one pink button is what to do next.</li>
     </ol></section>
-  <section class="scene"><h2>The toy</h2><p>A pipe with a clean snap through it, cut out of one tile. Butter while it waits, coral when it found a bug, mint and whole again when the page handled it. Checked at 44, 24 and 16.</p>
+  <section class="scene"><h2>The toy</h2><p>A pipe with a drop falling from it. Butter while it waits, coral when it found a bug, mint and dry again when the page handled it. One body; the drop is the only second thing. Checked at 44, 24 and 16.</p>
     <div class="sizes">${['butter', 'coral', 'mint'].map((h) => `<figure><div class="trio">${[44, 24, 16].map((s) => faultToy(h).replace('<svg ', `<svg width="${s}" height="${s}" `)).join('')}</div><figcaption>${h === 'butter' ? 'waiting, or worth a look' : h === 'coral' ? 'a bug' : 'handled'}</figcaption></figure>`).join('')}</div></section>
   <section class="scene"><h2>Three ways it could have gone</h2><p>They differ in kind: where you choose, and where the answer comes back.</p>
     <div class="ways">
