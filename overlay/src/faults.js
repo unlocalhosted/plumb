@@ -70,7 +70,7 @@ export const FAULTS = {
   },
   promises: {
     kept: { settles: ['keeping'], why: 'Save plan ends with the answers in the plan or with the reason they are not; the bar never waits for good' },
-    judged: { settles: ['judging'], why: 'watching ends when the page is quiet (no request out, none new for 1.5 s), 6 s later when something stays busy, 15 s after the last failure or second try at the latest and 60 s in all; Judge now and Let go end it sooner' },
+    judged: { settles: ['judging'], why: 'watching ends when the page is quiet (no request out, none new for 1.5 s) and has said it failed or tried again, 6 s after a failure nobody was told about, 6 s later when something stays busy, 15 s after the last failure or second try at the latest and 60 s in all; Judge now and Let go end it sooner' },
     saved: { settles: ['saving'], why: 'a probe or a note saved or not, the bar says so and Esc still clears it' },
   },
 };
@@ -108,7 +108,12 @@ const CONTROLS = 'button, [role="button"], input[type="submit"], [role="menuitem
 // rest is watched after the last failure or second try before it is judged as it stands
 // The same times `sm fault` judges by (sm spec 23): quiet for 1.5 s, and something left busy has to stay busy 6 s
 // more with nothing sent, so an app that tries again within about 7.5 s has handled it
-const QUIET = 1500, BUSY_HOLD = 6000, CEILING = 15000, LONGEST = 60000;
+// A failure nobody was told about, with nothing left busy, is watched the same 6 s after the failure before it is
+// judged: an app's own second try often waits seconds (Apollo's retry on Twenty: up to 6 s), and a verdict given
+// before it would say the app did not try again
+const QUIET = 1500, BUSY_HOLD = 6000, RETRY_HOLD = 6000, CEILING = 15000, LONGEST = 60000;
+// how often the suggestions are read again while they are up: a page still loading draws its main button late
+const REREAD = 600;
 const LAYER = '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]';
 // The app's own furniture, not this page's: a side bar, a top bar, a navigation. By what it is called (nav, aside,
 // banner), by being outside the page's `main` when there is one, and for an app drawn with plain divs by its shape:
@@ -141,6 +146,7 @@ export class Faults {
   #hand = null; // the fault Enter arms: the lead until an arrow or a pointer moves it
   #over = null; // the fault the pointer is on, while it is on one
   #pinned = false; // the strip is for one control the person pointed at
+  #moved = false; // the person chose among the suggestions: a re-read keeps the one in hand
   #filter = ''; #row = null; #more = false; // the list of every request: what is typed, the row opened, the reads shown in full
   #fault = null; // the fault armed or fired (overlay/early.js keeps it)
   #seen = null; // what was read of the page for the verdict: before the press, while held, errors, an app's own second try
@@ -268,7 +274,7 @@ export class Faults {
     if (this.#phase === 'suggesting') {
       const pick = this.#picks[this.#at];
       if (k === 'Enter') { if (inOurs) return false; if (pick) this.#arm(this.#hand); return !!pick; }
-      if ((k === 'ArrowRight' || k === 'ArrowLeft') && pick) { const i = pick.kinds.indexOf(this.#hand); this.#hand = pick.kinds[(i + (k === 'ArrowRight' ? 1 : pick.kinds.length - 1)) % pick.kinds.length]; this.#over = null; this.#draw(); this.#focus(); return true; }
+      if ((k === 'ArrowRight' || k === 'ArrowLeft') && pick) { const i = pick.kinds.indexOf(this.#hand); this.#hand = pick.kinds[(i + (k === 'ArrowRight' ? 1 : pick.kinds.length - 1)) % pick.kinds.length]; this.#over = null; this.#moved = true; this.#draw(); this.#focus(); return true; }
       if (typing) return false;
       if (k === 'ArrowDown' || k === ']' || k === 'j') return this.#step(1);
       if (k === 'ArrowUp' || k === '[' || k === 'k') return this.#step(-1);
@@ -295,18 +301,44 @@ export class Faults {
     const n = net();
     this.#pinned = !!control; this.#at = 0; this.#over = null; this.#row = null; this.#filter = ''; this.#more = false;
     if (!this.#picksWanted) { this.#picks = []; this.#paint(); return; }
+    this.#picks = this.#read(control);
+    this.#hand = this.#picks[0]?.lead ?? null;
+    this.#moved = false;
+    this.#paint();
+    this.#focus();
+    if (!control) { const scope = this.#scope; scope.timeout(() => this.#reread(scope), REREAD); }
+  }
+  // what is worth breaking on the page as it is now (fault-rank.js)
+  #read(control) {
+    const n = net();
     // a control is called what it says now, not what it said when it was last pressed ("Like · 3")
     for (const e of n.endpoints.values()) if (e.control) { const el = e.control.el?.isConnected ? e.control.el : n.find(e.control.sel); if (el) { const now = n.controlOf(el); e.control.label = now.label; e.control.sel = now.sel; } e.control.shown = !!onScreen(el); }
     const unseen = control ? [] : [...document.querySelectorAll(CONTROLS)].filter((el) => !el.closest('plumb-overlay') && onScreen(el) && !el.disabled).slice(0, 40).map((el) => ({ ...n.controlOf(el), chrome: isChrome(el) }));
-    this.#picks = rank({ endpoints: [...n.endpoints.values()], pinned: control ? n.controlOf(control) : null, controls: unseen, tested: this.#tested });
-    this.#hand = this.#picks[0]?.lead ?? null;
+    return rank({ endpoints: [...n.endpoints.values()], pinned: control ? n.controlOf(control) : null, controls: unseen, tested: this.#tested });
+  }
+  // The suggestions were read once, when Alt+R was pressed. On a page still loading that is before its main button
+  // is drawn (Twenty's "New Task" comes after its first requests), and the bar kept saying "New chat" beside a page
+  // that had moved on. They are read again while they are up. Until the person has chosen one (an arrow, a number,
+  // a pointer on a fault) the new first is taken; after that the one in hand is kept and the rest change around it
+  #reread(scope) {
+    if (!scope.open || this.#phase !== 'suggesting' || this.#pinned || !this.#picksWanted) return;
+    scope.timeout(() => this.#reread(scope), REREAD);
+    if (this.#over || this.#layer()) return;
+    const name = (p) => `${p.key ?? ''}|${p.control?.sel ?? ''}|${p.lead}|${p.tier}`;
+    const next = this.#read(null), was = this.#picks[this.#at];
+    if (next.map(name).join('\n') === this.#picks.map(name).join('\n')) return;
+    const kept = this.#moved && was ? next.findIndex((p) => p.key === was.key && p.control?.sel === was.control?.sel) : 0;
+    if (kept < 0) return; // the one in hand is no longer suggested: it stays until the person moves on
+    const ours = document.activeElement?.localName === 'plumb-overlay';
+    this.#picks = next; this.#at = Math.min(kept, Math.max(0, next.length - 1));
+    if (!this.#moved) this.#hand = next[0]?.lead ?? null;
     this.#paint();
-    this.#focus();
+    if (ours) this.#focus();
   }
   #step(by) {
     if (this.#pinned || this.#picks.length < 2) return false;
     this.#at = (this.#at + by + this.#picks.length) % this.#picks.length;
-    this.#hand = this.#picks[this.#at].lead; this.#over = null;
+    this.#hand = this.#picks[this.#at].lead; this.#over = null; this.#moved = true;
     const el = this.#target(this.#picks[this.#at]);
     if (el && !onScreen(el)) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     this.#paint(); this.#focus();
@@ -446,18 +478,28 @@ export class Faults {
       await rest(100);
       if (this.#flight !== flight) return;
       const now = performance.now();
+      let calm = false; // quiet with nothing busy: only a second try is waited for
       for (const a of alertsNow()) if (!before.includes(a) && seen.said.length < 5 && !seen.said.includes(a)) seen.said.push(a);
       if (out() === 0 && now - seen.last >= QUIET && now - changed >= 250) {
         end = snapshot();
         const trigger = f.control?.isConnected ? f.control : null;
         const busy = f.kind === 'fail-once' && !!seen.t0 && !retried() && ([...end.busy.keys()].some((el) => !seen.t0.busy.has(el)) || (!!trigger && /(?:…|\.\.\.)$/.test(trigger.innerText.trim()) && trigger.innerText.trim() !== String(f.label ?? '').trim()));
-        if (!busy) { settled = true; break; }
-        // left busy with the page quiet: stuck once it has stayed so for 6 s with nothing sent
-        busySince ??= now;
-        if (now - Math.max(busySince, seen.last) >= BUSY_HOLD) { held = true; break; }
-        if (!seen.busy) { seen.busy = true; this.#paint(); }
+        if (!busy) {
+          // quiet, nothing busy, and nobody told: the app may still try again by itself. Watched until 6 s have
+          // passed since the failure with nothing sent. A page that said it failed, threw, or got through on a
+          // second try is judged now
+          const told = seen.errors.length > 0 || seen.said.length > 0 || end.alerts.some((a) => !before.includes(a));
+          if (f.kind !== 'fail-once' || retried() || told || now - Math.max(seen.since, seen.last) >= RETRY_HOLD) { settled = true; break; }
+          calm = true;
+          if (!seen.waiting) { seen.waiting = true; this.#paint(); }
+        } else {
+          // left busy with the page quiet: stuck once it has stayed so for 6 s with nothing sent
+          busySince ??= now;
+          if (now - Math.max(busySince, seen.last) >= BUSY_HOLD) { held = true; break; }
+          if (!seen.busy) { seen.busy = true; this.#paint(); }
+        }
       } else if (out() > 0 || now - seen.last < QUIET) busySince = null;
-      if (seen.hurry || now - seen.since >= CEILING || now - started >= LONGEST) { held = out() === 0; break; }
+      if (seen.hurry || now - seen.since >= CEILING || now - started >= LONGEST) { held = out() === 0; settled = calm; break; }
     }
     if (this.#flight !== flight) return;
     this.#flight = null;
@@ -643,8 +685,8 @@ export class Faults {
       const what = f.kind === 'fail-once' ? `${code(f.endpoint)} failed with ${failedAs(f)}${f.times > 1 ? `, ${f.failed} of ${f.times}` : ''}` : f.kind === 'slow' ? `${code(f.endpoint)} was sent ${f.delayMs / 1000} s late` : f.kind === 'reverse-order' ? `The second ${code(f.endpoint)} answered before the first` : `${code(f.endpoint)} was sent once`;
       head = `<i class="dot live"></i>${what}.`;
       const seen = this.#seen;
-      sub = seen?.retrying ? W.retrying : seen?.busy ? W.stillBusy : W.watching;
-      if (seen?.busy || seen?.retrying) acts = btn('judge', W.judgeNow, { title: 'Say what the page looks like now, without waiting for it to come to rest' });
+      sub = seen?.retrying ? W.retrying : seen?.busy ? W.stillBusy : seen?.waiting ? W.quietWait : W.watching;
+      if (seen?.busy || seen?.retrying || seen?.waiting) acts = btn('judge', W.judgeNow, { title: 'Say what the page looks like now, without waiting for it to come to rest' });
     } else if (this.#verdict) {
       const v = this.#verdict;
       tone = v.tone; hue = v.tone === 'wrong' ? 'coral' : v.tone === 'ok' ? 'mint' : 'butter';

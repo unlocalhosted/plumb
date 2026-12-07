@@ -15,6 +15,11 @@
 //  - the menu's Archive note row fails without a word: the menu closes and nothing says the archive failed
 //  - the page's setup (`GET /api/setup`) is asked for once and kept in local storage: loading the page again does
 //    not ask for it
+// and what a fourth real-app run met (journey 251):
+//  - the menu's Pin note row tries again by itself 4 s after a failure, with nothing on the page busy or said while
+//    it waits (a retry inside the app's client, as Apollo's on Twenty): the menu has closed and that is all
+//  - with `?late` in the address the page's own buttons are drawn late, after a `notes:late` event (a page still
+//    loading when Alt+R is pressed draws its main button after its first requests)
 import { createElement, useEffect, useRef, useState } from 'react';
 import { Measure } from './Measure.jsx';
 
@@ -34,6 +39,8 @@ export function Notes() {
   const [panel, setPanel] = useState(false);
   const [title, setTitle] = useState('');
   const timer = useRef(null);
+  const [top, setTop] = useState(() => !new URLSearchParams(location.search).has('late'));
+  useEffect(() => { const draw = () => setTop(true); window.addEventListener('notes:late', draw); return () => window.removeEventListener('notes:late', draw); }, []);
   const load = () => send('GET', '/api/notes').then((r) => r.json()).then(setNotes);
   const track = (what) => send('POST', '/api/track', { what }).catch(() => {});
   // the setup is kept: asked for once, never again while the browser remembers it
@@ -68,6 +75,15 @@ export function Notes() {
   };
   // it fails without a word: the menu has closed, and that is all
   const archive = async () => { setMenu(false); await send('POST', `/api/notes/${picked ?? notes[0].id}/archive`).catch(() => null); };
+  // a second try by the client, seconds later: nothing is busy and nothing is said in between
+  const pin = async () => {
+    setMenu(false);
+    for (let tries = 0; tries < 2; tries++) {
+      if (tries) await wait(4000);
+      const r = await send('POST', `/api/notes/${picked ?? notes[0].id}/pin`).catch(() => null);
+      if (r?.ok) return;
+    }
+  };
   const rename = (value) => {
     setTitle(value);
     clearTimeout(timer.current);
@@ -81,16 +97,16 @@ export function Notes() {
     <div className="side"><Press id="chat" className="quiet">New chat</Press></div>
     <main className="notes">
       <nav><a href="#all" onClick={() => track('all')}>All notes</a></nav>
-      <div className="top">
+      {top ? <div className="top">
         <Measure><Press id="save" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save note'}</Press></Measure>
         <Press id="more" className="quiet" onClick={() => setMenu((on) => !on)}>More</Press>
         <Press id="details" className="quiet" onClick={() => setPanel(true)}>Details</Press>
-      </div>
+      </div> : null}
       <h1>Notes</h1>
       <p className="me">{notes ? `${notes.length} notes` : 'Loading notes…'}</p>
       <input id="title" aria-label="Title of the first note" value={title} placeholder="Rename the first note" onChange={(e) => rename(e.target.value)} />
       {notes ? <ul>{notes.map((n) => <li key={n.id} data-picked={picked === n.id || undefined} onClick={() => setPicked(n.id)}>{n.title}</li>)}</ul> : null}
-      {menu ? <div className="menu"><div className="item" onClick={remove}>Delete note</div><div className="item" onClick={archive}>Archive note</div></div> : null}
+      {menu ? <div className="menu"><div className="item" onClick={remove}>Delete note</div><div className="item" onClick={archive}>Archive note</div><div className="item" onClick={pin}>Pin note</div></div> : null}
       {panel ? <aside className="panel">Details of the note. Esc closes this.</aside> : null}
       {error ? <p className="error" role="alert">{error}</p> : null}
       {toast ? <div className="notice">{toast}</div> : null}

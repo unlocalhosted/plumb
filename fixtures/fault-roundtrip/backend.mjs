@@ -36,6 +36,7 @@ export async function startBackend(port = 0) {
       if (one && at < 0) return json({ error: 'no such note' }, 404);
       if (one && req.method === 'PATCH') { notes[at].title = JSON.parse(body || '{}').title ?? notes[at].title; return json(notes[at]); }
       if (one && req.method === 'DELETE') { notes.splice(at, 1); return json({ ok: true }); }
+      if (/^\/api\/notes\/\d+\/pin$/.test(url.pathname) && req.method === 'POST') return json({ ok: true });
       if (url.pathname === '/api/track' && req.method === 'POST') return json({ ok: true });
       // asked for once and kept by the page: its plan and what is switched on
       if (url.pathname === '/api/setup' && req.method === 'GET') return json({ plan: 'free', features: ['notes', 'details', 'archive'] });

@@ -148,7 +148,7 @@ export const FAULTS_WORDS = {
   recording: 'Recording', stop: 'Stop', savePlan: 'Save plan',
   copy: 'Copy issue', copied: 'Copied', saveProbe: 'Save probe', agent: 'For agent', next: 'Next', again: 'Fail 4 in a row', tryAgain: 'Try again',
   letGo: 'Let go', letGoSays: 'Take the fault away: nothing is failed, and anything held is sent as the page sent it',
-  watching: 'Watching the page…', retrying: 'Watching… (the app is retrying)', stillBusy: 'Something is still busy. Watching 6 s more, in case the app tries again…', judgeNow: 'Judge now',
+  watching: 'Watching the page…', retrying: 'Watching… (the app is retrying)', stillBusy: 'Something is still busy. Watching 6 s more, in case the app tries again…', quietWait: 'No message yet. Watching 6 s more, in case the app tries again…', judgeNow: 'Judge now',
   sendFirst: 'Send first only', sendNeither: 'Send neither', sendNow: 'Send it now',
   anyPress: 'Whatever your next press saves',
 };

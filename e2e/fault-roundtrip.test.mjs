@@ -410,7 +410,7 @@ test('whatever your next press saves: a menu’s row drawn with divs, and a fiel
   await page.locator('#more').click();
   await page.locator('.menu .item').first().waitFor();
   await arm(page, '*', 'fail-once');
-  assert.equal(await shown(page, '.menu .item'), 2, 'arming closed the page’s menu');
+  assert.equal(await shown(page, '.menu .item'), 3, 'arming closed the page’s menu');
   assert.equal(await shown(page, 'li[data-picked]'), 1, 'arming dropped the page’s selection');
   await page.locator('.menu .item').first().click();
   await says(page, 'DELETE /api/notes/:id failed with a 500');
@@ -481,6 +481,80 @@ test('a failure nobody was told about is butter, never handled well: the menu cl
   assert.deepEqual(await bar(page).locator('button[data-do]').evaluateAll((els) => els.map((el) => el.dataset.do).slice(0, 2)), ['retry', 'probe']);
   assert.deepEqual((await reached(from)).filter((hit) => /archive/.test(hit)), [], 'the archive reached the backend');
   await shot(page, 'verdict-untold.png');
+});
+
+test('a second try that comes seconds later, with nothing busy in between, is waited for: mint, never butter first', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  const from = backend.hits.length;
+  await page.locator('li').first().click();
+  await page.locator('#more').click();
+  await page.locator('.menu .item').first().waitFor();
+  await arm(page, '*', 'fail-once');
+  await page.evaluate(() => { window.__tones = []; window.__subs = []; window.__look = setInterval(() => { const b = document.querySelector('plumb-overlay').shadowRoot.querySelector('.fl-bar'); window.__tones.push(`${b.dataset.phase}:${b.dataset.tone}`); window.__subs.push(b.querySelector('.sub')?.textContent ?? ''); }, 100); });
+  const at = Date.now();
+  await page.locator('.menu .item', { hasText: 'Pin note' }).click();
+  await says(page, 'POST /api/notes/:id/pin failed with a 500');
+  // quiet, nothing busy, nobody told: the bar says it is still watching, and Judge now is there for someone in a hurry
+  await says(page, 'No message yet. Watching 6 s more, in case the app tries again…');
+  assert.equal(await bar(page).locator('[data-do="judge"]').count(), 1);
+  await shot(page, 'watching-quiet.png');
+  const v = await verdict(page);
+  const took = Date.now() - at;
+  await delay(1500);
+  const seen = await page.evaluate(() => { clearInterval(window.__look); return { tones: [...new Set(window.__tones)], subs: [...new Set(window.__subs)] }; });
+  // the page's own second try came 4 s after the failure: before, the verdict was butter at about 1.8 s
+  assert.deepEqual(seen.tones.filter((x) => x.startsWith('verdict')), ['verdict:ok'], `a verdict before the second try, or one that changed: ${seen.tones}`);
+  assert.equal(v.tone, 'ok');
+  assert.match(v.head, /Handled: the app retried/);
+  assert.ok(took >= 4000, `judged ${took} ms after the press, before the second try`);
+  assert.deepEqual((await reached(from)).filter((hit) => /pin/.test(hit)), ['POST /api/notes/1/pin'], 'the failed one reached the backend, or the second try did not');
+  await shot(page, 'verdict-late-retry.png');
+});
+
+test('a failure nobody is told about and nobody tries again is butter 6 s after it, and Judge now gives it sooner', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await notes(t);
+  for (const hurry of [false, true]) {
+    await page.locator('li').first().click();
+    await page.locator('#more').click();
+    await page.locator('.menu .item').first().waitFor();
+    await arm(page, '*', 'fail-once');
+    const at = Date.now();
+    await page.locator('.menu .item', { hasText: 'Archive note' }).click();
+    await says(page, 'No message yet. Watching 6 s more, in case the app tries again…');
+    if (hurry) await bar(page).locator('[data-do="judge"]').click();
+    const v = await verdict(page);
+    const took = Date.now() - at;
+    assert.equal(v.head, 'Nothing told the person the archive failed');
+    if (hurry) assert.ok(took < 5000, `Judge now took ${took} ms`); else assert.ok(took >= 6000 && took < 12000, `judged ${took} ms after the press: the wait for a second try is 6 s`);
+    await page.keyboard.press('Escape');
+    await o(page, '.fl-bar').waitFor({ state: 'hidden' });
+  }
+});
+
+test('a page still loading when Alt+R is pressed: its main button is suggested when it is drawn, first and with its mark', { skip, timeout: 120000 }, async (t) => {
+  const { page } = await ready(t, null, 'notes.html?late');
+  assert.equal(await shown(page, '#save'), 0, 'the page drew its buttons at once: the fixture no longer shows the case');
+  await page.mouse.move(640, 700);
+  await page.keyboard.press('Alt+R');
+  await o(page, '.fl-strip').waitFor();
+  // only the app's own button is on the page yet
+  assert.match(await bar(page).locator('.head').textContent(), /No request seen from “New chat” yet/);
+  await page.evaluate(() => window.dispatchEvent(new Event('notes:late')));
+  await page.locator('#save').waitFor();
+  // read again: the page's own button leads, the strip is beside it, and each suggestion has its mark
+  await says(page, 'No request seen from “Save note” yet. Arm it, then press it.');
+  const [strip, save] = [await boxOf(page, '.fl-strip'), await page.locator('#save').boundingBox()];
+  assert.ok(Math.abs(strip.x - save.x) < 200 && Math.abs(strip.y - save.y) < 120, `the strip is not beside Save note: ${JSON.stringify([strip, save])}`);
+  const count = Number((await bar(page).locator('.count').textContent()).split('/')[1]);
+  const pins = await o(page, '.fl-pin:not([hidden])').evaluateAll((els) => els.filter((el) => el.style.visibility !== 'hidden').length);
+  assert.ok(count >= 2 && pins === count, `the bar says ${count}, the page has ${pins} marks`);
+  await shot(page, 'suggestions-late.png');
+  // the one the person has chosen stays in hand when the page changes again
+  await page.keyboard.press(']');
+  const mine = await bar(page).locator('.head').textContent();
+  await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Add folder'; document.querySelector('main .top').prepend(b); });
+  await delay(1500);
+  assert.equal(await bar(page).locator('.head').textContent(), mine, 'a re-read took the suggestion out of the person’s hand');
 });
 
 test('Record, then load the page again: the setup an app keeps for itself and does not ask for twice is in the plan', { skip, timeout: 120000 }, async (t) => {

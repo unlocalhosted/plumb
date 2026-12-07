@@ -100,6 +100,37 @@
   // for the first tag around it that one of those makers wrote. With no React to ask, the nearest stamp is used
   const fiberOf = (el) => { for (const k in el) if (k.startsWith('__reactFiber$')) return el[k]; return null; };
   const nameOfType = (type) => (typeof type === 'function' ? type.displayName || type.name : type?.displayName || type?.render?.displayName || type?.render?.name || type?.type?.displayName || type?.type?.name) || null;
+  // React 18's dev build also keeps where each element was written (`_debugSource`: file and line). An app drawn with
+  // styled components all the way up (Twenty) has no tag of the control's makers to carry a stamp, so the stamps
+  // around its button are only wrappers'. There the control's place is the first element in its line of makers that
+  // was written in the project's own files (`<Button>` in CommandMenuButton.tsx:36), and its component is the one
+  // that wrote that line. The project's folder is read off any stamped element: its stamp is the same file, from
+  // the project's root. React 19 keeps no such line, and the stamps are asked as before
+  let projectRoot = null;
+  const rootOf = () => {
+    if (projectRoot) return projectRoot;
+    let tried = 0;
+    for (const n of document.querySelectorAll('[data-plumb-source]')) {
+      const file = fiberOf(n)?._debugSource?.fileName?.replace(/\\/g, '/');
+      if (!file) { if (++tried > 200) break; continue; }
+      const rel = n.getAttribute('data-plumb-source').replace(/:\d+:\d+(?:#.*)?$/, '');
+      if (file.endsWith(`/${rel}`)) return (projectRoot = file.slice(0, file.length - rel.length));
+      if (++tried > 200) break;
+    }
+    return null;
+  };
+  const writtenAt = (el) => {
+    const first = fiberOf(el);
+    if (!first || !('_debugSource' in first)) return null;
+    const root = rootOf();
+    if (!root) return null;
+    for (let f = first, i = 0; f && i < 12; f = f._debugOwner, i++) {
+      const at = f._debugSource, file = at?.fileName?.replace(/\\/g, '/');
+      if (!file || !file.startsWith(root) || file.includes('/node_modules/')) continue;
+      return { source: `${file.slice(root.length)}:${at.lineNumber}:${at.columnNumber ?? 1}`, component: nameOfType(f._debugOwner?.type) };
+    }
+    return null;
+  };
   const madeBy = (el) => {
     const stamp = (n) => n.getAttribute('data-plumb-source');
     const own = el.getAttribute('data-plumb-source') ? el : el.querySelector('[data-plumb-source]');
@@ -107,6 +138,8 @@
     for (let f = fiberOf(el)?._debugOwner, i = 0; f && i < 40; f = f._debugOwner, i++) { makers.add(f); if (f.alternate) makers.add(f.alternate); }
     const makerOf = (n) => { const f = fiberOf(n)?._debugOwner; return f && makers.has(f) ? f : null; };
     if (own) return { source: stamp(own), component: nameOfType((own === el ? fiberOf(el)?._debugOwner : makerOf(own))?.type) };
+    const written = writtenAt(el);
+    if (written) return written;
     let nearest = null;
     for (let n = el.parentElement?.closest('[data-plumb-source]'); n; n = n.parentElement?.closest('[data-plumb-source]')) {
       nearest ??= n;
@@ -114,7 +147,9 @@
       const maker = makerOf(n);
       if (maker) return { source: stamp(n), component: nameOfType(maker.type) };
     }
-    return { source: nearest ? stamp(nearest) : null, component: null };
+    // React says who made the control and none of them wrote a stamped tag around it: every stamp there is a
+    // wrapper's. No place is said, which is better than a wrapper's. With no React to ask, the nearest stamp is used
+    return { source: nearest && !makers.size ? stamp(nearest) : null, component: null };
   };
   const locatorOf = (el) => {
     const name = nameOf(el), role = el.getAttribute('role') || ROLE[el.tagName];
@@ -126,7 +161,10 @@
   };
   const controlOf = (net.controlOf = (el) => ({ el, sel: locatorOf(el), label: nameOf(el), ...madeBy(el), at: performance.now() }));
   // the control a locator of ours names, on the page now
-  net.find = (sel) => { for (const el of document.querySelectorAll(CONTROL)) if (!el.closest('plumb-overlay') && locatorOf(el) === sel) return el; return null; };
+  // An app may draw a control twice: once off screen to measure it, once to be pressed (Twenty's page header). The
+  // one on screen is the control; the first in the document is only taken when none is
+  const inView = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth; };
+  net.find = (sel) => { let first = null; for (const el of document.querySelectorAll(CONTROL)) if (!el.closest('plumb-overlay') && locatorOf(el) === sel) { if (inView(el)) return el; first ??= el; } return first; };
   const pressed = (e) => {
     const el = e.target?.closest?.('[data-plumb-source]');
     if (el && !el.closest('plumb-overlay')) net.press = { source: el.getAttribute('data-plumb-source'), at: performance.now() };
