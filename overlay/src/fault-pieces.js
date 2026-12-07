@@ -38,7 +38,12 @@ export const FAULTS_CSS = `
      mint handled), not by painting the bar; the sentence with the evidence is one hover away (visual-language, "Words
      with pictures") */
   .fl-bar .say .sub { display: none; }
-  .fl-bar:is(:hover, :focus-within) .say .sub, .fl-bar[data-tone="paper"] .say .sub { display: block; }
+  .fl-bar:is(:hover, :focus-within) .say .sub { display: block; }
+  /* the sentence for a fault in the strip comes with the pointer, like every other word */
+  .fl-strip:not(:hover) + .fl-why { display: none; }
+  /* at rest: the toy, one sentence, the one action. The quieter actions and the key cap come with the pointer */
+  .fl-bar .acts > .fl-b:not(.main), .fl-bar > .fl-k, .fl-bar .acts > .fl-k { display: none; }
+  .fl-bar:is(:hover, :focus-within) .acts > .fl-b:not(.main), .fl-bar:is(:hover, :focus-within) > .fl-k, .fl-bar:is(:hover, :focus-within) .acts > .fl-k { display: inline-flex; }
   .fl-bar .fl-toy { width: 24px; height: 24px; flex: none; }
   .fl-toy .body { fill: var(--pl-butter); } .fl-toy .cut { fill: var(--pl-butter-on); }
   .fl-toy[data-hue="coral"] .body { fill: var(--pl-coral); } .fl-toy[data-hue="mint"] .body { fill: var(--pl-mint); }
@@ -89,6 +94,9 @@ export const FAULTS_CSS = `
     transition: translate 140ms var(--pl-spring-pop), box-shadow 140ms var(--pl-ease-out); }
   .fl-chip[data-hand]:hover { background: linear-gradient(180deg, color-mix(in oklab, var(--pl-pink-block) 84%, #fff), var(--pl-pink-block)); }
   .fl-chip[data-hand]:active { translate: 0 2.5px; box-shadow: inset 0 1.5px 0 0 color-mix(in oklab, #fff 45%, transparent), 0 0.5px 0 0 color-mix(in oklab, var(--pl-pink-block) 70%, #000); }
+  /* in the strip only the fault in hand carries its word; the others are their toy, and say their word when pointed at */
+  .fl-strip .fl-chip:not([data-hand]) { width: 30px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .fl-strip .fl-chip:not([data-hand]):is(:hover, :focus-visible) { width: auto; padding: 0 9px; font-size: 13px; gap: 6px; }
   .fl-chip .g { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
   .fl-chip .g * { transition: translate 180ms var(--pl-ease-out), rotate 180ms var(--pl-ease-out); transform-box: fill-box; }
   .fl-chip:is(:hover, [data-hand])[data-kind="fail-once"] .a { translate: -1px 0; } .fl-chip:is(:hover, [data-hand])[data-kind="fail-once"] .b { translate: 1px 0; }

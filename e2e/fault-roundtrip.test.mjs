@@ -48,6 +48,8 @@ after(async () => {
 
 const o = (page, sel) => page.locator(`plumb-overlay ${sel}`);
 const bar = (page) => o(page, '.fl-bar');
+// the bar's quieter actions come with the pointer, so press them as a person would: point at the bar, then press
+const barPress = async (page, sel) => { await bar(page).hover(); await bar(page).locator(sel).click(); };
 async function ready(t, init, path = '') {
   const { page, errors } = await open(t, 'about:blank');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -66,7 +68,7 @@ const boxOf = (page, sel) => o(page, sel).boundingBox();
 /** Every request, asked for on purpose: Alt+R, All, the request's row, the fault. */
 async function arm(page, key, kind) {
   await page.keyboard.press('Alt+R');
-  await bar(page).locator('[data-do="all"]').click();
+  await barPress(page, '[data-do="all"]');
   await o(page, `.fl-pop [data-row="${key}"]`).click();
   await o(page, `.fl-pop [data-kind="${kind}"]${key === '*' ? '[data-any]' : `[data-key="${key}"]`}`).click();
   await o(page, '.fl-bar[data-phase="armed"]').waitFor();
@@ -122,7 +124,7 @@ test('Alt+R suggests what to break beside its control; Enter arms it; the stuck 
   assert.equal(await o(page, '.fl-ring[data-tone="stuck"]').isVisible(), true, 'the stuck button is not marked');
   await shot(page, 'verdict-coral.png');
   // the issue: what happened, where, and how to see it again; found by role and name, placed by the button's own stamp
-  await bar(page).locator('[data-do="copy"]').click();
+  await barPress(page, '[data-do="copy"]');
   await bar(page).locator('[data-do="copy"]', { hasText: 'Copied' }).waitFor();
   const issue = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(issue, /^### “Add ‘Buy milk’” stayed disabled/);
@@ -188,7 +190,7 @@ test('out of order: only two requests of one name are paired; the first waits un
   // nothing to file when it could not be told: no issue to copy; the same fault once more instead
   assert.equal(await bar(page).locator('[data-do="copy"]').count(), 0, 'Copy issue is offered on a verdict that could not tell');
   assert.equal(await bar(page).locator('[data-do="agent"]').count(), 0);
-  await bar(page).locator('[data-do="retry"]').click();
+  await barPress(page, '[data-do="retry"]');
   await says(page, 'The next two GET /api/errands will answer out of order (0 of 2).');
 });
 
@@ -204,7 +206,7 @@ test('press twice: a second copy is never sent; Esc on the warning sends neither
   await o(page, '.fl-bar[data-phase="deciding"]').waitFor({ timeout: 15000 });
   assert.match(await bar(page).textContent(), /sent POST \/api\/likes twice\. Neither has reached your server\./);
   assert.deepEqual(await reached(from), [], 'a request left the page while both were held');
-  await bar(page).locator('[data-what="first"]').click();
+  await barPress(page, '[data-what="first"]');
   let v = await verdict(page);
   assert.equal(v.tone, 'wrong');
   assert.match(v.head, /sent POST \/api\/likes twice/);
@@ -239,7 +241,7 @@ test('GraphQL: requests are named by operation; a fault on one leaves the others
   await delay(300);
   assert.deepEqual(await page.evaluate(() => [...window.__plumbNet.endpoints.values()].filter((e) => e.graphql).map((e) => [e.key, e.mutation]).sort()), [['POST /graphql ListStats', false], ['POST /graphql StarList', true]]);
   await page.keyboard.press('Alt+R');
-  await bar(page).locator('[data-do="all"]').click();
+  await barPress(page, '[data-do="all"]');
   // pressing twice is for what changes data: on the mutation, not on the query
   await o(page, '.fl-pop [data-row="POST /graphql ListStats"]').click();
   assert.deepEqual(await o(page, '.fl-pop .open [data-kind]').evaluateAll((els) => els.map((el) => el.dataset.kind)), ['fail-once', 'slow', 'reverse-order']);
@@ -325,7 +327,7 @@ test('fail 4 in a row: judged when the app gives up; a toast with the button lef
   await page.keyboard.press('Enter');
   await page.locator('#save').click();
   assert.equal((await verdict(page)).tone, 'ok');
-  await bar(page).locator('[data-do="again"]').click();
+  await barPress(page, '[data-do="again"]');
   await says(page, 'The next press on “Save note” will fail 4 times (500).');
   await page.locator('#save').click();
   // watched from the first failure, with the count; the app tries three times and gives up
@@ -340,7 +342,7 @@ test('fail 4 in a row: judged when the app gives up; a toast with the button lef
   assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('POST /api/notes')), ['POST /api/notes'], 'a failed request reached the backend');
   assert.equal(await page.evaluate(() => window.__plumbNet.faults.every((f) => f.spent)), true, 'what was left of the fault is still armed');
   await shot(page, 'verdict-gave-up.png');
-  await bar(page).locator('[data-do="copy"]').click();
+  await barPress(page, '[data-do="copy"]');
   await bar(page).locator('[data-do="copy"]', { hasText: 'Copied' }).waitFor();
   const issue = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(issue, /3 times in a row/);
@@ -353,7 +355,7 @@ test('fail 4 in a row: judged when the app gives up; a toast with the button lef
   assert.equal(await page.locator('#save').evaluate((el) => el.closest('[data-plumb-source]').getAttribute('data-plumb-source').includes('Measure.jsx')), true, 'the nearest stamp is not the wrapper’s: the fixture no longer shows the case');
   assert.match(issue, /- \*\*Component:\*\* `Notes` \(`[^`]*src\/Notes\.jsx:\d+`\)/);
   // the probe carries its own page, what to wait for there, the control's name, its place, and the four failures
-  await bar(page).locator('[data-do="probe"]').click();
+  await barPress(page, '[data-do="probe"]');
   await says(page, 'Saved to .state/fault/plan.json');
   const probe = JSON.parse(await readFile(join(root, '.state/fault/plan.json'), 'utf8')).probes.at(-1);
   assert.deepEqual({ ...probe, line: typeof probe.line, file: probe.file.endsWith('src/Notes.jsx') }, { kind: 'fail-once', name: 'fail 4 in a row: POST /api/notes', endpoint: 'POST /api/notes', url: `${app.url}notes.html`,
@@ -365,15 +367,15 @@ test('answers the page read before Record was on are saved with the recording', 
   t.after(() => rm(join(root, '.state'), { recursive: true, force: true }));
   // the page has opened and asked for its list, its count and who is signed in, once. Record is turned on after
   await page.keyboard.press('Alt+R');
-  await bar(page).locator('[data-do="record"]').click();
-  await bar(page).locator('[data-do="rec-on"]').click();
+  await barPress(page, '[data-do="record"]');
+  await barPress(page, '[data-do="rec-on"]');
   await says(page, 'Recording');
   // what was remembered goes with the recording as soon as it is on (scrubbed, in plumber's cache; nowhere before)
   await says(page, 'Recording · 3 answers');
   await page.locator('#like').click();
   await says(page, 'Recording · 4 answers');
   assert.deepEqual(JSON.parse(await readFile(join(root, '.plumber/cache/fault/session.json'), 'utf8')).routes.map((r) => r.match).sort(), ['GET /api/errands', 'GET /api/me', 'POST /api/likes', 'POST /graphql']);
-  await bar(page).locator('[data-do="keep"]').click();
+  await barPress(page, '[data-do="keep"]');
   await says(page, 'Saved 4 answers to .state/fault/plan.json, including 3 the page asked for before recording began');
   const saved = await readFile(join(root, '.state/fault/plan.json'), 'utf8');
   assert.deepEqual(JSON.parse(saved).routes.map((r) => (r.op ? `${r.match} ${r.op}` : r.match)).sort(), ['GET /api/errands', 'GET /api/me', 'POST /api/likes', 'POST /graphql ListStats']);
@@ -397,7 +399,7 @@ test('Esc is the page’s first while a fault is armed; Let go is on the bar', {
   // and the bar has its own way out
   await arm(page, '*', 'fail-once');
   await shot(page, 'armed-let-go.png');
-  await bar(page).locator('.fl-b[data-do="let-go"]').click();
+  await barPress(page, '.fl-b[data-do="let-go"]');
   await bar(page).waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.__plumbNet.faults.length), 0);
 });
@@ -419,7 +421,7 @@ test('whatever your next press saves: a menu’s row drawn with divs, and a fiel
   assert.deepEqual(await page.evaluate(() => { const f = window.__plumbNet.requests.filter((r) => r.fault).at(-1); return [f.key, f.by.sel]; }), ['DELETE /api/notes/:id', 'text="Delete note"']);
   assert.equal(v.tone, 'ok');
   assert.match(v.sub, /Showed “Couldn’t delete the note\.”/);
-  await bar(page).locator('button.fl-k').click();
+  await barPress(page, 'button.fl-k');
   await bar(page).waitFor({ state: 'hidden' });
   // typing: the save goes out 0.8 s after the last key, with no button pressed at all. The tracker's report on the
   // way is not what a press saves
@@ -459,7 +461,7 @@ test('a page nobody has used: its main buttons are suggested by name, one mark e
   assert.equal(pins.length, count, `the bar says ${count}, the page has ${pins.length} marks`);
   assert.match(heads.at(-1), /No request seen from “New chat” yet/);
   // in the list of every request the tracker is still there to choose on purpose
-  await bar(page).locator('[data-do="all"]').click();
+  await barPress(page, '[data-do="all"]');
   assert.equal(await o(page, '.fl-pop [data-row="POST /api/track"]').count(), 1);
 });
 
@@ -521,7 +523,7 @@ test('a failure nobody is told about and nobody tries again is butter 6 s after 
     const at = Date.now();
     await page.locator('.menu .item', { hasText: 'Archive note' }).click();
     await says(page, 'No message yet. Watching 6 s more, in case the app tries again…');
-    if (hurry) await bar(page).locator('[data-do="judge"]').click();
+    if (hurry) await barPress(page, '[data-do="judge"]');
     const v = await verdict(page);
     const took = Date.now() - at;
     assert.equal(v.head, 'Nothing told the person the archive failed');
@@ -561,8 +563,8 @@ test('Record, then load the page again: the setup an app keeps for itself and do
   const { page } = await notes(t);
   t.after(() => rm(join(root, '.state'), { recursive: true, force: true }));
   await page.keyboard.press('Alt+R');
-  await bar(page).locator('[data-do="record"]').click();
-  await bar(page).locator('[data-do="rec-on"]').click();
+  await barPress(page, '[data-do="record"]');
+  await barPress(page, '[data-do="rec-on"]');
   await says(page, 'Recording · 3 answers'); // the list, the setup and the visit's report, from before Record was on
   await shot(page, 'recording-with-early.png');
   const from = backend.hits.length;
@@ -571,8 +573,8 @@ test('Record, then load the page again: the setup an app keeps for itself and do
   await page.locator('li').first().waitFor();
   assert.equal((await reached(from)).includes('GET /api/setup'), false, 'the page asked for its setup again: the fixture no longer shows the case');
   await page.keyboard.press('Alt+R');
-  if (!(await bar(page).locator('[data-do="keep"]').count())) await bar(page).locator('[data-do="record"]').click();
-  await bar(page).locator('[data-do="keep"]').click();
+  if (!(await bar(page).locator('[data-do="keep"]').count())) await barPress(page, '[data-do="record"]');
+  await barPress(page, '[data-do="keep"]');
   await says(page, 'Saved ');
   const routes = JSON.parse(await readFile(join(root, '.state/fault/plan.json'), 'utf8')).routes.map((r) => r.match);
   assert.ok(routes.includes('GET /api/setup'), `the setup is not in the plan: ${routes}`);
@@ -612,8 +614,8 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   const plan = join(root, '.state/fault/plan.json');
   // recording is its own job of the bar, asked for; it holds across the reload that sends the page's first requests again
   await page.keyboard.press('Alt+R');
-  await bar(page).locator('[data-do="record"]').click();
-  await bar(page).locator('[data-do="rec-on"]').click();
+  await barPress(page, '[data-do="record"]');
+  await barPress(page, '[data-do="rec-on"]');
   await says(page, 'Recording');
   await page.reload();
   await page.waitForFunction(() => window.__plumb?.ready, null, { timeout: 60000 });
@@ -628,14 +630,14 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   await page.waitForFunction((was) => document.querySelector('#star').textContent !== was, star);
   await delay(300);
   await page.keyboard.press('Alt+R');
-  await bar(page).locator('[data-do="record"]').click();
+  await barPress(page, '[data-do="record"]');
   // every answer the page read: three as it opened, Like, Add, and Star with the count read again after it
   await says(page, 'Recording · 7 answers');
   // nothing is in the plan until Save plan; what waits is in plumber's cache, which git never sees
   assert.equal(existsSync(plan), false, 'a plan was written before Save plan');
   const draft = await readFile(join(root, '.plumber/cache/fault/session.json'), 'utf8');
   assert.match(await readFile(join(root, '.plumber/cache/.gitignore'), 'utf8'), /^\*$/m);
-  await bar(page).locator('[data-do="keep"]').click();
+  await barPress(page, '[data-do="keep"]');
   await says(page, 'Saved 7 answers to .state/fault/plan.json');
   assert.match(await bar(page).locator('.sub').textContent(), /taken out\./);
   const saved = await readFile(plan, 'utf8');
@@ -654,7 +656,7 @@ test('the round trip: record, save, stop the backend, and sm fault run replays t
   await arm(page, 'POST /api/errands', 'fail-once');
   await page.locator('#add').click();
   assert.equal((await verdict(page)).tone, 'wrong');
-  await bar(page).locator('[data-do="probe"]').click();
+  await barPress(page, '[data-do="probe"]');
   await says(page, 'Saved to .state/fault/plan.json. Run npx sm fault run');
   const made = JSON.parse(await readFile(plan, 'utf8'));
   assert.equal(made.url, app.url);
