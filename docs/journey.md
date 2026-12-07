@@ -9340,6 +9340,71 @@ into its own browser. Your app isn't changed.", then the findings.
   `verdict-gave-up.png`. The before is `docs/qa/fault-empirical3/shots/` (`m04-delete-settled.png`,
   `s03-tasks-fresh.png`).
 
+### 251. A fourth Twenty run: the button's own file, a page still loading, and a second try that comes late (2026-12-07)
+
+- **The itch:** entry 250's fixes were run on Twenty a fourth time (`docs/qa/fault-empirical4/`) and three things
+  were still wrong. The issue and the probes for New Task named `NodeDimension.tsx:23`. A fresh Tasks page
+  suggested only the side bar's "New chat", with no marks. A failed Delete Task got butter, "the app did not try
+  again", at 1.8 s, and Twenty sent it again 2.7 to 5.6 s after the press and got a 200.
+- **How we found it:** three short scripts run on Twenty's page (`docs/qa/fault-empirical5/logs/d.mjs`, `d2.mjs`,
+  `d4.mjs`). The first printed the button's line of makers and every stamped element around it. The second listed
+  every control on screen. The third pressed Alt+R 0.5 s, 3 s and 6 s after the page was ready. Twenty's
+  `apollo.factory.ts` has the retry: one more try, after a random wait of up to 6 s.
+- **The system behind it:** each of the three read the page once, at a moment or in a place the fixture never
+  made hard.
+  The place: Twenty draws its buttons with styled components all the way up, so none of the button's makers
+  wrote a tag that can carry a stamp. The only stamp around New Task is the measuring helper's div, and entry
+  250's walk fell back to it when no maker matched. Twenty also draws the button twice, one copy at -9999 px to
+  measure it, and a search by name found that copy first.
+  The moment for suggestions: they were read when Alt+R was pressed and never again. The first cold load in run
+  4 was slower than the script's 6 s wait, so the read came before New Task was drawn. With a 3 s wait on a warm
+  server the button was first, with its mark.
+  The moment for the verdict: a quiet page with nothing busy was judged at once. Twenty's retry waits inside its
+  client with nothing on the page busy, so the page looked finished.
+- **What we chose and why:** React 18's development build keeps the file and line each element was written at.
+  The control's place is now the first element in its line of makers that was written in the project's own
+  files, and the component is the one that wrote that line. The project's folder is read off any stamped
+  element, so nothing is configured. When React names the makers and none of them wrote a stamp, no place is
+  said: a wrapper's file in an issue sends the reader to the wrong component. Not taken: a list of wrapper names
+  to skip, for the reason in entry 250.
+  Suggestions are read again every 0.6 s while they are up. Until the person has moved among them the new first
+  one is taken. After that the one in hand stays and the others change around it. Waiting for the page to finish
+  loading before the first read was not taken: a page that polls never finishes.
+  A failure with nothing busy and nothing said is watched until 6 s have passed since the failure with nothing
+  sent, the same 6 s a busy control is held and the longest Twenty's retry waits. The bar says "No message yet.
+  Watching 6 s more, in case the app tries again…" and has Judge now. A page that said it failed, threw an
+  error, or already got through is judged as soon as it is quiet, as before. Turning a butter verdict to mint
+  when a retry lands after it was not taken: the verdict is still given once (entry 249).
+- **Dead ends:** the brief's guesses for the missed button (its words against its accessible name, a header
+  outside `main`, a layout of divs) were checked on the page and none was the cause: the button was read and
+  ranked first whenever it was there to read. `memo` and `forwardRef` were not the cause of the wrong component
+  either. The maker chain was complete, and none of the makers had a stamped tag.
+- **The fix:** `overlay/early.js` reads a control's place from where its makers wrote it, and a search by name
+  takes the copy on screen. `overlay/src/faults.js` reads the suggestions again and waits for a second try.
+  `overlay/src/fault-pieces.js` has the new line for the bar.
+- **The proof:** on Twenty, with its real backend on vm-agent (`docs/qa/fault-empirical5/logs/p1.log`, `p2.log`).
+  The issue's line is ``- **Component:** `CommandMenuButton`
+  (`packages/twenty-front/src/modules/command-menu/components/CommandMenuButton.tsx:36`)``, which is where Twenty
+  writes the `<Button>`, and both saved probes have that file and line 36 (`logs/plan-saved.json`). Alt+R pressed
+  0.3 s after the page was ready, before New Task was drawn: the bar went from a request to "New chat" to "No
+  request seen from “Create new Task” yet", 1/2, with two marks (`shots/a01-tasks-fresh-early.png`). Six seconds
+  in, the same first suggestion. Delete Task from the command menu, failed once, four presses: mint all four
+  times, "Handled: the app retried". Twenty's second try left 4.8, 3.7, 4.7 and 1.7 s after the press and the
+  verdict came 2.9 s after each, one verdict per press.
+  On the fixture: `e2e/fault-roundtrip.test.mjs`, 21 of 22 on the laptop with the installed Chrome and sm master
+  (`PLUMBER_SM=../sm node --test e2e/fault-roundtrip.test.mjs`). The one that failed counted the menu's rows,
+  which are three now that the fixture has Pin note; it passed when run again with the count changed. Three
+  tests are new: a second try 4 s later with nothing busy is mint and never butter first; a failure nobody
+  tries again is butter between 6 and 12 s after the press, and under 5 s with Judge now; buttons drawn after
+  Alt+R are suggested first with their marks, and the suggestion in hand stays when the page changes again.
+  `sm check` on `faults.js` and `fault-pieces.js`: 0 errors. `sm prove faults`: 0 broken. Not reproduced on the
+  fixture: the place read from React 18's lines, because the fixture runs React 19, which does not keep them.
+  The full file was not run a second time after the count was changed.
+- **Media hooks:** `docs/qa/fault-empirical5/shots/`: `a00-fresh-early-before.png` and `a01-tasks-fresh-early.png`
+  (the suggestion changing as the page loads), `d04-4x-issue.png`, `z01-watching.png` and `z01-delete.png` (the
+  wait, then mint). On the fixture, `docs/qa/fault-ux4/`: `watching-quiet.png`, `verdict-late-retry.png`,
+  `suggestions-late.png`. The before is `docs/qa/fault-empirical4/shots/` (`a01-tasks-fresh.png`, `z01-delete.png`).
+
 ### 246. The shape engine's last edges closed and checked on every page (2026-12-03)
 
 - **The itch:** the owner: "fix all the edges in engine and do a empirical check for correctness". The edges were the
@@ -9399,6 +9464,11 @@ into its own browser. Your app isn't changed.", then the findings.
 
 ## Open gaps
 
+- From the fourth Twenty run ([entry 251](#251-a-fourth-twenty-run-the-buttons-own-file-a-page-still-loading-and-a-second-try-that-comes-late-2026-12-07)):
+  on React 19, a button whose makers are all styled or library components gets no file and no Component line,
+  because React 19 no longer keeps the line an element was written at. The fixture's off-screen twin of a button
+  (Twenty draws New Task twice) is not in a test. An app whose second try comes more than 6 s after a silent
+  failure still gets butter.
 - From the vision run, after [entry 246](#246-the-shape-engines-last-edges-closed-and-checked-on-every-page-2026-12-03): the
   owner's own judging of the marks (no number has been set against screens a person marked) and a model of where
   people look trained on interfaces (paid) are the owner's. The engine's edges listed after entry 238 are closed,
@@ -13154,6 +13224,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- On an app drawn with styled components, an issue and a saved probe now name the file where the button is
+  written (`CommandMenuButton.tsx:36` on Twenty), not a helper around it. Alt+R on a page that is still loading
+  picks up the page's main button when it is drawn. A failure your app retries a few seconds later, with nothing
+  on screen in between, is waited for and comes out as handled. It matters because the fourth run on a real app
+  still blamed the wrong file and called a retry "did not try again".
+  [Entry 251](#251-a-fourth-twenty-run-the-buttons-own-file-a-page-still-loading-and-a-second-try-that-comes-late-2026-12-07)
 - A failed request your app says nothing about is no longer called handled: the bar says "Nothing told the person
   the delete failed" and offers Try again. An issue and a saved probe name the component that uses the button, not
   a wrapper around it. Suggestions lead with your page's own New, Add or Save button before the side bar's. A plan

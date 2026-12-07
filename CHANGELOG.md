@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A retry that comes late is waited for.** When a request fails and your page says nothing and nothing is busy,
+  the bar watches 6 seconds more for a second try ("No message yet. Watching 6 s more…", with Judge now) before
+  it says nobody was told. A page that showed an error is still judged as soon as it is quiet.
+- **Suggestions keep up with a page that is still loading.** They are read again while they are up, so a main
+  button drawn after Alt+R ("New Task") becomes the first suggestion, with its mark. The one you have chosen stays.
+- **The right file on apps built with styled components.** With React 18, a button's place is the line where your
+  code writes it (`CommandMenuButton.tsx:36`), read from React itself. A wrapper's file is never given: when the
+  place is not known, the Component line is left out. A button drawn twice, once off screen, is found on screen.
 - **A failure nobody was told about is not "handled".** "Handled well" now needs an alert, a toast or words that
   say it failed, or a retry that got through. A page that only changed gets "Nothing told the person the delete
   failed", with Try again and Save probe.
