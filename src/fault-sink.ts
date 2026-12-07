@@ -42,9 +42,9 @@ let scrubber: Promise<Scrubber | null> | undefined;
 function loadScrubber(): Promise<Scrubber | null> {
   return scrubber ??= (async () => {
     const from = [
-      ...(process.env.PLUMBER_SM ? [pathToFileURL(join(process.env.PLUMBER_SM, 'src', 'fault', 'scrub.mjs')).href] : []),
-      '@unlocalhosted/sm/src/fault/scrub.mjs',
-      pathToFileURL(join(new URL('../../sm', import.meta.url).pathname, 'src', 'fault', 'scrub.mjs')).href,
+      ...(process.env.PLUMBER_SM ? [pathToFileURL(join(process.env.PLUMBER_SM, 'src', 'api', 'scrub.mjs')).href] : []),
+      '@unlocalhosted/sm/scrub',
+      pathToFileURL(join(new URL('../../sm', import.meta.url).pathname, 'src', 'api', 'scrub.mjs')).href,
     ];
     for (const at of from) {
       try { const loaded = await import(at) as Partial<Scrubber>; if (loaded.scrubRoute && loaded.scrubPlan && loaded.leaksIn) return loaded as Scrubber; } catch { /* the next place */ }

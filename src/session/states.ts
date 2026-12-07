@@ -13,10 +13,9 @@ interface Sm {
 }
 let sm: Promise<Sm> | null = null;
 const load = (): Promise<Sm> => (sm ??= (async () => {
-  const [draft, sidecar, reach] = await Promise.all([
-    import('@unlocalhosted/sm/src/draft.mjs' as string), import('@unlocalhosted/sm/src/sidecar.mjs' as string), import('@unlocalhosted/sm/src/reach.mjs' as string),
-  ]);
-  return { draftFile: draft.draftFile, readSidecar: sidecar.readSidecar, reach: reach.reach } as Sm;
+  // sm's public entry for this (sm 0.14.1 and later); never a file inside its src/
+  const states = await import('@unlocalhosted/sm/states' as string);
+  return { draftFile: states.draftFile, readSidecar: states.readSidecar, reach: states.reach } as Sm;
 })());
 
 /**

@@ -27,8 +27,8 @@ import { startApp } from '../fixtures/fault-roundtrip/app.mjs';
 import { SECRETS, startBackend } from '../fixtures/fault-roundtrip/backend.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const SM = [process.env.PLUMBER_SM, join(repo, '../sm')].filter(Boolean).find((dir) => existsSync(join(dir, 'src/fault/scrub.mjs')));
-const skip = SM ? false : 'no copy of sm with the scrubber (src/fault/scrub.mjs): set PLUMBER_SM';
+const SM = [process.env.PLUMBER_SM, join(repo, '../sm')].filter(Boolean).find((dir) => existsSync(join(dir, 'src/api/scrub.mjs')));
+const skip = SM ? false : 'no copy of sm with the scrubber (src/api/scrub.mjs): set PLUMBER_SM';
 const shots = process.env.PLUMBER_SHOTS;
 
 let root, backend, app;

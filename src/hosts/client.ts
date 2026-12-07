@@ -55,9 +55,9 @@ let instrument: ((file: string, text: string, options: { endpoint: string }) => 
 async function recorded(module: string, code: string): Promise<string> {
   if (instrument === undefined) {
     const from = [
-      ...(process.env.PLUMBER_SM ? [pathToFileURL(join(process.env.PLUMBER_SM, 'src', 'trace.mjs')).href] : []),
-      '@unlocalhosted/sm/src/trace.mjs',
-      pathToFileURL(join(new URL('../../../sm', import.meta.url).pathname, 'src', 'trace.mjs')).href,
+      ...(process.env.PLUMBER_SM ? [pathToFileURL(join(process.env.PLUMBER_SM, 'src', 'api', 'trace.mjs')).href] : []),
+      '@unlocalhosted/sm/trace',
+      pathToFileURL(join(new URL('../../../sm', import.meta.url).pathname, 'src', 'api', 'trace.mjs')).href,
     ];
     for (const at of from) {
       try { instrument = (await import(at)).instrument; break; } catch { /* the next place */ }
