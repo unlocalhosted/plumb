@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { cp, mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rename, rm, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -165,6 +165,8 @@ test('agent-docs derives whys from decisions, enabled habits and shared loop; ab
 
 test('install --hooks merges settings, preserves existing hooks and stays idempotent', async t => {
   const directory = await fixture(t);
+  // its own repository: the hooks go to the repository's root, which would otherwise be plumber's own checkout
+  git(directory, 'init', '-q');
   await mkdir(join(directory, '.claude')); await mkdir(join(directory, '.cursor'));
   const original = { permissions: { allow: ['Read'] }, env: { TEAM: 'kept' }, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo done' }] }], PostToolUse: [{ matcher: 'Write', hooks: [{ type: 'command', command: 'format' }] }] } };
   const cursor = { version: 1, team: 'kept', hooks: { beforeShellExecution: [{ command: 'audit' }], afterFileEdit: [{ command: 'format' }] } };
@@ -174,10 +176,43 @@ test('install --hooks merges settings, preserves existing hooks and stays idempo
   const merged = JSON.parse(await readFile(claudeFile, 'utf8')), mergedCursor = JSON.parse(await readFile(cursorFile, 'utf8'));
   assert.deepEqual(merged.permissions, original.permissions); assert.deepEqual(merged.env, original.env); assert.deepEqual(merged.hooks.Stop, original.hooks.Stop);
   assert.deepEqual(merged.hooks.PostToolUse[0], original.hooks.PostToolUse[0]);
-  assert.equal(merged.hooks.PostToolUse[1].hooks[0].command, 'npx --no-install plumber check --changed --agent --strict-ledger');
-  assert.deepEqual(mergedCursor.hooks.beforeShellExecution, cursor.hooks.beforeShellExecution); assert.equal(mergedCursor.team, 'kept'); assert.equal(mergedCursor.hooks.afterFileEdit.length, 2);
+  assert.equal(merged.hooks.PostToolUse[1].hooks[0].command, 'cd "$CLAUDE_PROJECT_DIR" && npx --no-install plumber check --changed --agent --strict-ledger --hook claude');
+  assert.deepEqual(mergedCursor.hooks.beforeShellExecution, cursor.hooks.beforeShellExecution); assert.equal(mergedCursor.team, 'kept');
+  // Cursor reads a hook's words back only from postToolUse; afterFileEdit keeps the team's own hook
+  assert.deepEqual(mergedCursor.hooks.afterFileEdit, cursor.hooks.afterFileEdit);
+  assert.deepEqual(mergedCursor.hooks.postToolUse, [{ command: 'npx --no-install plumber check --changed --agent --strict-ledger --hook cursor', matcher: 'Write' }]);
   const before = await readFile(claudeFile, 'utf8'); assert.match(run(directory, ['install', '--hooks']).stdout, /Kept \.claude\/settings\.json\./); assert.equal(await readFile(claudeFile, 'utf8'), before);
   await writeFile(cursorFile, '{bad'); assert.match(run(directory, ['install', '--hooks'], 2).stderr, /Invalid JSON/); assert.equal(await readFile(claudeFile, 'utf8'), before);
+});
+
+test('an edit hook hands the report to the agent in its own shape, only for edits in its package', async t => {
+  const repo = await fixture(t), directory = join(repo, 'site');
+  await mkdir(directory); for (const name of ['src', 'plumber.config.ts', 'package.json']) await rename(join(repo, name), join(directory, name));
+  run(directory, ['baseline']); await history(repo);
+  run(directory, ['install', '--hooks']);
+  const settings = JSON.parse(await readFile(join(repo, '.claude/settings.json'), 'utf8'));
+  assert.match(settings.hooks.PostToolUse[0].hooks[0].command, /^cd "\$CLAUDE_PROJECT_DIR\/site" && .* --hook claude$/);
+  await writeFile(join(directory, 'src/Card.tsx'), 'export const Card = () => <div className="gap-10" />;\n');
+  const edit = (agent, file) => spawnSync(process.execPath, [cli, 'check', '--changed', '--agent', '--strict-ledger', '--hook', agent], { cwd: directory, encoding: 'utf8',
+    input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: { file_path: join(repo, file) } }) });
+  const claude = edit('claude', 'site/src/Card.tsx');
+  assert.equal(claude.status, 0, claude.stderr);
+  const answer = JSON.parse(claude.stdout);
+  assert.equal(answer.decision, 'block'); assert.match(answer.reason, /src\/Card.tsx/); assert.match(answer.reason, /gap-step-small/); assert.ok(answer.reason.length < 10000);
+  assert.match(JSON.parse(edit('cursor', 'site/src/Card.tsx').stdout).additional_context, /gap-step-small/);
+  const outside = edit('claude', 'api/index.ts');
+  assert.equal(outside.status, 0); assert.equal(outside.stdout, '');
+});
+
+test('agent report says a grown ledger once, with every entry', async t => {
+  const directory = await fixture(t); run(directory, ['baseline']); await history(directory);
+  const css = join(directory, 'src/styles.css');
+  await writeFile(css, (await readFile(css, 'utf8')).replace('--spacing: 1px;', '--spacing: 1px;\n' + [1, 2, 3, 4].map(n => ` /* why: step ${n} */ --spacing-step-${n}: ${n * 4 + 12}px;`).join('\n')));
+  run(directory, ['ledger', 'accept', '--decisions', '--why', 'four steps']);
+  const output = run(directory, ['--changed', '--agent', '--strict-ledger'], 1).stdout;
+  assert.equal(output.match(/ledger entr/g)?.length, 1, output);
+  assert.match(output, /This change adds 4 ledger entries/); assert.match(output, /Entries \(4\):/);
+  for (const n of [1, 2, 3, 4]) assert.match(output, new RegExp(`decision:spacing:--spacing-step-${n}\\n`));
 });
 
 test('surfaces reject conflicting formats and invalid hook/scope flags', async t => {

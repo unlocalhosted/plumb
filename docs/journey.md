@@ -9462,8 +9462,67 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the andersdrage tile where "picture beside the words" only slid the tag across the photo; the
   crafting-ui proof page.
 
+### 252. The check after each edit now reaches the agent (2026-12-08)
+
+- **The itch:** while installing plumber 0.10.0 in the wogNext website (a Vite site in a subfolder of its repo), the
+  owner's agent never heard from the hook `plumber install --hooks` sets up. It took a wrapper script in that repo to
+  get the report through. The `--agent` report was also loud: with 164 new token decisions not yet committed, it said
+  "## 1 of 164 This change adds 164 ledger entries", then "## 2 of 164" with the same words, and on through all 164.
+- **How we found it:** that install, then the hook contracts as Claude Code and Cursor document them today, then a
+  headless Claude Code session in a scratch repo with a Vite app in `site/`.
+- **The system behind it:** three separate things with one cause: the hook was written for a person reading a
+  terminal, and its tests checked the settings file it wrote, never what an agent receives from it.
+  - Claude Code passes a PostToolUse hook's words to the model in two forms only: JSON (`decision: "block"` with a
+    `reason`, or `additionalContext`), or text on stderr with exit code 2. The hook printed its report on stdout and
+    exited 1, which Claude Code shows the person and not the model. Cursor's `afterFileEdit` has no output an agent
+    reads at all. Its `postToolUse` does, through `additional_context`.
+  - Claude Code reads `.claude/settings.json` only from the folder a session starts in, and Cursor reads
+    `.cursor/hooks.json` from the folder it opened. For a package in a subfolder that folder is the repository's
+    root, and the install wrote the hook into the package, where it was never read.
+  - The ledger keeps one finding per added line, which is right for a reviewer's tools, and the agent report made
+    each finding its own group. New tokens not yet accepted had the same problem, one group per token.
+- **What we chose and why:**
+  - `plumber check --hook claude|cursor` writes the report in the shape that agent reads back and exits 0. For Claude
+    it is `decision: "block"` with the report as the reason, which puts it next to the edit's result. Exit 2 with
+    stderr would also have worked, but Cursor reads exit 2 as "block the action", so JSON serves both. Claude Code
+    shows the model at most 10,000 characters of it, so the hook drops to fewer groups until the report fits, with
+    the failing ones first.
+  - The hooks are written at the repository's root. Claude's command is `cd "$CLAUDE_PROJECT_DIR/site" && npx
+    --no-install plumber check … --hook claude`. Claude Code runs a hook in the session's current folder, which moves
+    with the agent's `cd`, while `CLAUDE_PROJECT_DIR` stays put. `npx` from the root can't find a plumber installed in
+    the package, hence the `cd`. The hook reads the edited file from what the agent sends and says nothing when the
+    edit is outside the package. The install says where it wrote the hooks and why. An older plumber hook in the
+    package's own settings is brought up to date where it is. Cursor's old `afterFileEdit` entry is removed, and
+    the team's other hooks stay.
+  - In the agent report, each ledger or theme rule is one group with a count and the list of entries ("This change
+    adds 30 ledger entries", "30 tokens are new in your theme and not yet accepted").
+  - Found on the way: the "tokens never used" finding lists the unused tokens, and the report read them as tokens to
+    change to. It offered `--spacing-step-1: var(--spacing-step-1)` to every unused token, which made that one group
+    1,058 lines long. Those tokens are no longer offered as edits.
+  - Not done: `/llms.txt` and markdown versions of the docs pages. Proving them needs a full export of the site, which
+    is not a cheap job (backlog).
+- **The fix and the proof:**
+  - Same scratch repo, same prompt to a headless Claude Code session ("write this file, then say whether any hook
+    feedback arrived"), the drifting class `gap-10 p-[13px]`. With the old command the model answered "No hook
+    feedback arrived after the Write". With the new one it quoted the report: "React Plumber, this project's
+    design-token check, ran after the edit to src/Badge.tsx … 2 new". The session's transcript has it as a
+    `hook_blocking_error` on the Write.
+  - The installed command run by hand with Claude's input from another folder: a `decision: "block"` answer of 1,667
+    characters for an edit inside `site/`, and nothing for an edit in `api/`. The Cursor command gives
+    `additional_context`. Cursor itself wasn't run, so that half is checked against its documented contract only.
+  - The ledger: 30 accepted tokens in the scratch app took `--agent` from 31 groups and 1,103 lines to 2 groups and
+    140 lines, with the ledger group first.
+  - Tests: two new end-to-end tests (the hook's answer in each agent's shape, silence outside the package; the
+    grown ledger said once), and the install tests updated to the new hook format.
+- **Media hooks:** the two answers side by side, "No hook feedback arrived" and the quoted report; the agent report
+  for 30 new tokens before (1,103 lines) and after (140).
+
 ## Open gaps
 
+- **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
+  Cursor's half is checked against its documented contract only, never in Cursor; its file edits are matched as the
+  `Write` tool, the one its docs name. The docs site still has no `/llms.txt` or markdown pages. The "tokens never
+  used" group tells an agent to mark tokens published in the config, which the loop's own rules forbid.
 - From the fourth Twenty run ([entry 251](#251-a-fourth-twenty-run-the-buttons-own-file-a-page-still-loading-and-a-second-try-that-comes-late-2026-12-07)):
   on React 19, a button whose makers are all styled or library components gets no file and no Component line,
   because React 19 no longer keeps the line an element was written at. The fixture's off-screen twin of a button
@@ -13224,6 +13283,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- The check plumber runs after each edit now reaches the coding agent. Before, Claude Code showed its report to
+  the person and never to the agent, and a hook written into an app's subfolder was never read at all. The hooks
+  now go in the repository's root and answer in the form each agent reads back. A change that adds many tokens is
+  one group in the agent's report, not one per token. It matters because an agent that never hears the check keeps
+  making up values. [Entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)
 - On an app drawn with styled components, an issue and a saved probe now name the file where the button is
   written (`CommandMenuButton.tsx:36` on Twenty), not a helper around it. Alt+R on a page that is still loading
   picks up the page's main button when it is drawn. A failure your app retries a few seconds later, with nothing

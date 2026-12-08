@@ -32,7 +32,7 @@ export function githubSummary(report: Report, base?: Report, scope?: LineScope):
   }
   sections.push({ title: 'Coverage', lines: coverage });
   const growth = report.findings.filter(f => f.rule === 'ledger/grew');
-  sections.push({ title: 'Ledger', lines: [`${count(report.ledger?.growth ?? 0, 'growth line')}.`, ...growth.map(f => markdown(f.title))] });
+  sections.push({ title: 'Ledger', lines: [`${count(report.ledger?.growth ?? 0, 'growth line')}.`, ...[...new Set(growth.map(f => f.title))].map(markdown)] });
   const annotations = reviewAnnotations(report, scope);
   sections.push({ title: 'Review annotations', lines: [
     `New: ${annotations.filter(a => a.kind === 'new').length}.`,

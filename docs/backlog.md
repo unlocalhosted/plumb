@@ -88,6 +88,18 @@ reserved.)
 
 ## Doesn't do yet
 
+- **The docs site has no form an agent reads cheaply (found 2026-12-08).** `/llms.txt` and `/docs.md` are 404, and a
+  docs page is about 3.5 KB of words inside 80 KB of script. Plan: a step in `web/scripts/export.mjs` that turns each
+  `out/docs/<page>.html` into `<page>.md` (the article only), and an `llms.txt` listing every page from
+  `web/docs/manifest.js` with its title. Not built with the hook fix because proving it needs a full export of the
+  site (journey entry 252).
+- **The "tokens never used" group asks an agent to edit the config (found 2026-12-08).** Its fix says "mark them
+  published: decisions.<family>.exported: true", and the agent loop's rules forbid editing the config. For an
+  agent it should say NEEDS-DECISION, like the ledger groups. Its sites also count toward "N new", so a project that
+  adds tokens it hasn't used yet never reaches "0 new" (journey entry 252).
+- **Cursor's edit hook is checked against its docs only (2026-12-08).** `postToolUse` with the `Write` matcher and
+  `additional_context` follow Cursor's documented contract; no Cursor session has run it (journey entry 252).
+
 - ~~**Two flaky tests from the 0.9.0 release run (2026-12-02).**~~ Fixed the same day: both were a page read judged
   before the page named its files, cached empty (journey entry 236).
 

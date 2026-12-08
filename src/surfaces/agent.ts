@@ -18,11 +18,27 @@ export const renderLoop = () => `## Rules for this loop\n\n${loopRules.map(rule 
 // nothing, then what one edit settles, then a choice between tokens, then what needs a person; the most places first
 // within each. An agent works the top `top` groups, runs again, and the next ones come up.
 export const AGENT_TOP = 10;
+const governedRule = (finding: Report['findings'][number]) => ['ledger', 'decisions'].includes(finding.family);
+const groupTitle = (rule: string, n: number): string | undefined => ({
+  'ledger/grew': `This change adds ${n} ledger entries`,
+  'decisions/unaccepted': `${n} tokens are new in your theme and not yet accepted`,
+  'decisions/vanished': `${n} accepted tokens are gone from your theme`,
+  'ledger/no-why': `${n} exceptions have no reason`,
+} as Record<string, string>)[rule];
 export function formatAgent(report: Report, top: number = AGENT_TOP): string {
   const urgency = (f: Report['findings'][number]) => f.rule.startsWith('existence/') ? 0
     : ['ledger', 'decisions'].includes(f.family) ? 3 : editChoices(f).length === 1 ? 1 : editChoices(f).length ? 2 : 3;
-  const all = report.findings.map(finding => ({ finding, sites: newSites(finding), urgency: urgency(finding) })).filter(f => f.sites.length)
-    .sort((a, b) => a.urgency - b.urgency || b.sites.length - a.sites.length);
+  // a ledger or theme finding is one per entry in the report (a reviewer's tools point at each line), but to an agent
+  // each rule is one question: this change grew the ledger, these tokens aren't accepted. 164 new token decisions read
+  // as one group, with the count and the entries, never as 164 groups saying the same thing
+  const merged = report.findings.filter(f => !governedRule(f) || !newSites(f).length);
+  for (const rule of new Set(report.findings.filter(f => governedRule(f) && newSites(f).length).map(f => f.rule))) {
+    const group = report.findings.filter(f => f.rule === rule && newSites(f).length), sites = group.flatMap(newSites);
+    merged.push(group.length === 1 ? group[0]! : { ...group[0]!, sites, title: groupTitle(rule, sites.length) ?? group[0]!.title });
+  }
+  const all = merged.map(finding => ({ finding, sites: newSites(finding), urgency: urgency(finding) })).filter(f => f.sites.length)
+    // what fails the check comes before what only informs: an edit hook may show only the first few groups
+    .sort((a, b) => Number(a.finding.severity !== 'error') - Number(b.finding.severity !== 'error') || a.urgency - b.urgency || b.sites.length - a.sites.length);
   const findings = all.slice(0, top);
   const where = (site: Site) => `${pathFor(report, site.file)}:${site.line}:${site.column}`;
   const sections = findings.map(({ finding, sites }, index) => {
@@ -36,17 +52,22 @@ export function formatAgent(report: Report, top: number = AGENT_TOP): string {
         return `- ${d.resolved ?? d.value}: use ${use}; why: ${d.why || '(no reason recorded)'}`;
       }));
     }
+    if (governedRule(finding)) {
+      // a ledger line names its entry; a theme or config line is shown where it is
+      const entry = (site: Site) => { try { const e = JSON.parse(site.text) as { kind?: string; key?: string }; if (e.key) return e.kind && !e.key.startsWith(`${e.kind}:`) ? `${e.kind} ${e.key}` : e.key; } catch { /* not a ledger line */ } return `${where(site)}  \`${site.text}\``; };
+      lines.push(`Entries (${sites.length}):`, ...sites.map(site => `- ${entry(site)}`),
+        'Edit: NEEDS-DECISION: report this change for review. Do not change config, ledger, or theme to pass.');
+      return lines.join('\n');
+    }
     lines.push(`Sites: ${sites.map(where).join(', ')}`);
-    const governed = ['ledger', 'decisions'].includes(finding.family);
     // the whole group in one command, written by the fix bar's writer, when plumber can write at least one place
-    const writable = !governed && candidates.some(decision => sites.some(site => replacement(finding, site, decision, report)));
+    const writable = candidates.some(decision => sites.some(site => replacement(finding, site, decision, report)));
     if (writable) lines.push(candidates.length === 1 ? `Apply: plumber fix ${quote(finding.key)}  (writes every place below; plumber fix --undo takes it back)`
       : `Apply: plumber fix ${quote(finding.key)} --token <${candidates.map(d => d.name).join('|')}>  (after you choose)`);
     for (const site of sites) {
       const d = atSite(finding, site);
       lines.push(`- ${where(site)}  \`${site.text}\`${site.defined ? `  (a variable defined at ${where({ ...site, ...site.defined })})` : ''}`, `  Compiles to: ${d.prop}: ${d.resolved ?? d.value} (via ${d.origin})`);
       const place = site.defined ? { ...site, ...site.defined } : site;
-      if (governed) { lines.push('  Edit: NEEDS-DECISION: report this change for review. Do not change config, ledger, or theme to pass.'); continue; }
       const edits = candidates.map(decision => {
         const change = replacement(finding, site, decision, report);
         return { decision, edit: change ? `replace \`${change.from}\` with \`${change.to}\`` : undefined };

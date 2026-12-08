@@ -200,10 +200,10 @@ export async function installProject(root: string, options: InstallOptions = {})
   // The hook runs the project's own plumber after every edit and never downloads one: with no install it would fail
   // on every edit, so it waits until the package is there. The instructions work either way.
   const hookless = !installed(root) && selected.some(agent => agent === 'claude' || agent === 'cursor');
-  if (!hookless) for (const scope of scopes) {
-    const agents = (['claude', 'cursor'] as const).filter(agent => selected.includes(agent) && (detected.get(agent) ?? root) === scope);
-    if (agents.length) hooks.push(...await planHooks(scope, agents, scope === root ? undefined : relative(scope, root).replaceAll('\\', '/')));
-  }
+  // the hooks go to the repository's root whichever folder the agent was found in: that is where an agent reads them
+  // (src/surfaces/hooks.ts says why)
+  const hookAgents = (['claude', 'cursor'] as const).filter(agent => selected.includes(agent));
+  if (!hookless && hookAgents.length) hooks.push(...await planHooks(root, [...hookAgents]));
   const output = ['Agents: ' + ([...detected.keys()].map(agent => labels[agent]).join(', ') || 'none detected') + '.',
     'Selected: ' + selected.map(agent => labels[agent]).join(', ') + '.'];
   const name = (file: string) => relative(root, file).replaceAll('\\', '/');

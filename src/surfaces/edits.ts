@@ -44,7 +44,9 @@ export function replacement(finding: Finding, site: Site, decision: Decision, re
   return { from: site.text, to, token: decision.name };
 }
 
-export const editChoices = (finding: Finding) => (finding.choices ?? finding.decisions).filter(d => !(finding.rule.endsWith('/framework') && d.origin === 'framework'));
+// an unused-token finding lists the unused tokens themselves, never tokens to change to: pointing one at another (or at
+// itself, `--step-1: var(--step-1)`) fixes nothing
+export const editChoices = (finding: Finding) => finding.rule.startsWith('dead/') ? [] : (finding.choices ?? finding.decisions).filter(d => !(finding.rule.endsWith('/framework') && d.origin === 'framework'));
 const sameSite = (a: Site, b: Site) => a.file === b.file && a.line === b.line && a.column === b.column;
 /** A copy of a token's value carries its matching token per site (edits), not a list of choices. */
 const siteChoices = (finding: Finding, site: Site): Decision[] => finding.rule.endsWith('/by-value') && !finding.choices?.length

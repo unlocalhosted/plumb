@@ -5,7 +5,7 @@ const text = [...common, 'verbose'];
 const report = [...text, 'json'];
 
 export const commandFlags: Record<string, readonly string[]> = {
-  check: [...report, 'base', 'changed', 'agent', 'top', 'sarif', 'format', 'strict-ledger', 'watch', 'all', 'broken', 'family', 'file', 'rule', 'new', 'debt', 'no-open'],
+  check: [...report, 'base', 'changed', 'agent', 'top', 'sarif', 'format', 'strict-ledger', 'hook', 'watch', 'all', 'broken', 'family', 'file', 'rule', 'new', 'debt', 'no-open'],
   presets: report,
   state: report,
   propose: [...report, 'family', 'write', 'yes', 'decline', 'roles'],

@@ -17,7 +17,7 @@ For Claude Code this writes two files, and keeps what is already in your setting
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
-        "hooks": [{ "type": "command", "command": "npx --no-install plumber check --changed --agent --strict-ledger" }]
+        "hooks": [{ "type": "command", "command": "cd \"$CLAUDE_PROJECT_DIR\" && npx --no-install plumber check --changed --agent --strict-ledger --hook claude" }]
       }
     ]
   }
@@ -34,6 +34,10 @@ Other agents get instructions in the place they read them:
 | Copilot | `copilot` | a block in `.github/copilot-instructions.md` | no |
 | Gemini CLI | `gemini` | a block in `GEMINI.md` | no |
 | Windsurf | `windsurf` | `.windsurf/rules/plumber.md` | no |
+
+`--hook claude` hands the report back in the form Claude Code passes to the agent. A hook's ordinary output only reaches you, the person, so without it the agent would never see what the check found. Cursor's hook does the same with `--hook cursor`. The report is sent only when there is something to fix.
+
+When your app is in a subfolder of its repository, the hooks go in the repository's root, where Claude Code and Cursor look for them, and the command starts with `cd` into your app's folder. They check an edit only when it is inside that folder.
 
 To add only the hooks for Claude Code and Cursor, run `npx plumber install --hooks`. Pass `--agent` more than once to set up several agents. `npx plumber install --list` shows what it would write without writing it.
 

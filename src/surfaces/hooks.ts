@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
 import MagicString from 'magic-string';
 import { parseSync } from 'oxc-parser';
@@ -14,7 +15,7 @@ const check = 'plumber check --changed --agent --strict-ledger';
 const runners = { npm: 'npx --no-install', pnpm: 'npx --no-install', yarn: 'yarn', bun: 'npx --no-install', deno: 'npx --no-install' } as const;
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 /** `hash`: of `before`, the text the plan was made from; null when there is no settings file yet. */
-interface Plan { file: string; root: string; before: string; hash: string | null; after: string }
+interface Plan { file: string; root: string; before: string; hash: string | null; after: string; agent?: 'claude' | 'cursor'; project?: string }
 
 type Expression = Extract<Node, { type: 'ObjectExpression' | 'ArrayExpression' | 'Literal' }>;
 type Property = import('@oxc-project/types').ObjectProperty;
@@ -57,7 +58,21 @@ class Settings {
   }
 }
 
-async function plan(root: string, name: string, event: string, entry: { matcher?: string; hooks?: { type: string; command: string }[]; command?: string }, cursor: boolean, command: string): Promise<Plan> {
+/** The package a plumber hook command checks, as a path from the settings file's folder ('' for that folder itself), or
+ * undefined when the command isn't plumber's. It reads every form plumber has written: a bare `plumber check …`, one
+ * with `--root 'pkg'`, and one that `cd`s into the package first. */
+function hookPackage(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.includes(check)) return undefined;
+  const unquote = (text: string) => text.replaceAll("'\\''", "'");
+  const cd = /^cd "\$\{?(?:CLAUDE|CURSOR)_PROJECT_DIR\}?(?:\/([^"]*))?"/.exec(value) ?? /^cd '((?:[^']|'\\'')*)'/.exec(value);
+  if (cd) return unquote(cd[1] ?? '');
+  const root = / --root '((?:[^']|'\\'')*)'/.exec(value);
+  return root ? unquote(root[1]!) : '';
+}
+const quoted = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+type Entry = { matcher?: string; hooks?: { type: string; command: string }[]; command?: string };
+
+async function plan(root: string, name: string, event: string, entry: Entry, cursor: boolean, command: string, project: string, legacy?: string): Promise<Plan> {
   const file = resolve(root, name);
   const current = await readSourceIfExists(root, file), before = current?.text ?? '', hash = current?.hash ?? null;
   let settings: unknown;
@@ -67,9 +82,22 @@ async function plan(root: string, name: string, event: string, entry: { matcher?
   const hooks = settings.hooks as Record<string, unknown> | undefined ?? {};
   const existing = hooks[event] ?? [];
   if (!Array.isArray(existing)) throw new UsageError(`Expected hooks.${event} array in ${name}; no hook settings changed.`);
-  // a plumber hook already there, written with this command or an older one (a bare `plumber check …`)
-  const ours = (value: unknown) => typeof value === 'string' && value.endsWith(command.slice(command.indexOf(check)));
+  // a plumber hook for this package already there, written with this command or an older one
+  const ours = (value: unknown) => hookPackage(value) === project;
   const commands = (item: unknown): unknown[] => !object(item) ? [] : cursor ? [item.command] : item.matcher === 'Edit|Write|MultiEdit' && Array.isArray(item.hooks) ? item.hooks.map(h => object(h) && h.type === 'command' ? h.command : undefined) : [];
+  // Cursor's afterFileEdit hook, which plumber wrote before: its output never reaches the agent, so it goes, and the
+  // file is written again as JSON (a hooks file is short and written by tools)
+  const old = legacy && Array.isArray(hooks[legacy]) ? (hooks[legacy] as unknown[]).filter(item => commands(item).some(ours)) : [];
+  if (old.length) {
+    const kept = (hooks[legacy!] as unknown[]).filter(item => !old.includes(item));
+    if (kept.length) hooks[legacy!] = kept; else delete hooks[legacy!];
+    const list = (hooks[event] ?? []) as unknown[];
+    const at = list.findIndex(item => commands(item).some(ours));
+    if (at >= 0) list[at] = entry; else list.push(entry);
+    hooks[event] = list;
+    const next: Record<string, unknown> = cursor && settings.version === undefined ? { version: 1, ...settings, hooks } : { ...settings, hooks };
+    return { file, root, before, hash, after: JSON.stringify(next, null, new Settings(before, name).step()) + '\n' };
+  }
   if (existing.some(item => commands(item).includes(command))) return { file, root, before, hash, after: before };
   if (!before.trim()) {
     const fresh: Record<string, unknown> = cursor ? { version: 1 } : {};
@@ -102,29 +130,63 @@ async function plan(root: string, name: string, event: string, entry: { matcher?
   try { JSON.parse(after); } catch { throw new UsageError(`Could not add the hook to ${name} without rewriting it; no hook settings changed.`); }
   return { file, root, before, hash, after };
 }
-export async function planHooks(root: string, agents: ('claude' | 'cursor')[] = ['claude', 'cursor'], project?: string): Promise<Plan[]> {
+function gitRoot(root: string): string | undefined {
+  const result = spawnSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  return result.status === 0 && result.stdout.trim() ? resolve(result.stdout.trim()) : undefined;
+}
+/** The commands each agent's hook runs for the package at `root`, from the folder its settings file is in. */
+export function hookCommands(root: string, from = gitRoot(root) ?? root): Record<'claude' | 'cursor', string> {
   const runner = runners[packageManagerOf(root).value ?? 'npm'];
-  const base = `${runner} ${check}`;
-  const command = project === undefined ? base : `${base} --root '${project.replaceAll("'", "'\\''")}'`;
-  // Validate every target before writing either. Unknown settings and hooks survive.
-  const plans = [];
-  if (agents.includes('claude')) plans.push(await plan(root, '.claude/settings.json', 'PostToolUse', { matcher: 'Edit|Write|MultiEdit', hooks: [{ type: 'command', command }] }, false, command));
-  if (agents.includes('cursor')) plans.push(await plan(root, '.cursor/hooks.json', 'afterFileEdit', { command }, true, command));
+  const project = relative(from, root).replaceAll('\\', '/');
+  // Claude Code runs a hook in the session's current folder, which follows the agent's `cd`; CLAUDE_PROJECT_DIR stays
+  // the folder it read the settings from. Cursor runs a project hook from the project root.
+  return {
+    claude: `cd "$CLAUDE_PROJECT_DIR${project ? `/${project.replaceAll(/["\\$`]/g, '\\$&')}` : ''}" && ${runner} ${check} --hook claude`,
+    cursor: `${project ? `cd ${quoted(project)} && ` : ''}${runner} ${check} --hook cursor`,
+  };
+}
+/**
+ * Claude Code reads `.claude/settings.json` only from the folder a session starts in, and Cursor `.cursor/hooks.json`
+ * from the workspace it opened: for a package in a subfolder that is the repository's root, almost always, and a file
+ * in the package is never read. So the hooks are written at the repository's root, `cd` into the package, and the
+ * check stays quiet for an edit outside it (`--hook`, src/surfaces/hook-output.ts). A plumber hook already in the
+ * package's own settings (an older install) is brought up to date where it is, for a session started there.
+ */
+export async function planHooks(root: string, agents: ('claude' | 'cursor')[] = ['claude', 'cursor']): Promise<Plan[]> {
+  root = resolve(root);
+  const repo = gitRoot(root) ?? root;
+  const plans: Plan[] = [];
+  for (const from of repo === root ? [root] : [repo, root]) {
+    const commands = hookCommands(root, from), project = relative(from, root).replaceAll('\\', '/');
+    const claude = { matcher: 'Edit|Write|MultiEdit', hooks: [{ type: 'command', command: commands.claude }] };
+    // Cursor's postToolUse reads `additional_context` back to the agent; its file edits are the Write tool
+    const cursor = { command: commands.cursor, matcher: 'Write' };
+    for (const agent of agents) {
+      const made = agent === 'claude' ? await plan(from, '.claude/settings.json', 'PostToolUse', claude, false, commands.claude, project)
+        : await plan(from, '.cursor/hooks.json', 'postToolUse', cursor, true, commands.cursor, project, 'afterFileEdit');
+      // the package's own file is only kept up to date, never started
+      if (from !== root || repo === root || (made.before && made.after !== made.before)) plans.push({ ...made, agent, project });
+    }
+  }
   return plans;
 }
-/** Write each changed settings file and say what changed, as a diff of the changed lines with paths from `shown`. */
+/** Write each changed settings file and say what changed, as a diff of the changed lines with paths from `shown`, and
+ * where the hooks went when that isn't the package's own folder. */
 export async function writeHooks(plans: Plan[], list = false, shown?: string): Promise<string> {
   const output: string[] = [];
   for (const { file, root, before, hash, after } of plans) {
     const name = relative(shown ?? root, file).replaceAll('\\', '/');
-    if (list) { output.push(`Would write ${name}.`); continue; }
+    if (list) { output.push(`${after === before ? 'Kept' : 'Would write'} ${name}.`); continue; }
     if (after === before) { output.push(`Kept ${name}.`); continue; }
     await writeSource(root, file, { expectHash: hash, next: after });
     output.push(diff({ file, before: before || undefined, after }, shown ?? root) + `Wrote ${name}.`);
   }
+  const outer = plans.find(plan => plan.project);
+  if (outer) output.push(`The hooks are at the repository's root (${outer.root}), not in ${outer.project}/: Claude Code reads a project's hooks only from the folder a session starts in, and Cursor from the folder it opened, which for this repository is its root. They check an edit only when it is inside ${outer.project}/.`);
   return output.join('\n\n') + '\n';
 }
 
-export async function installHooks(root: string, agents: ('claude' | 'cursor')[] = ['claude', 'cursor'], project?: string, list = false): Promise<string> {
-  return writeHooks(await planHooks(root, agents, project), list);
+export async function installHooks(root: string, agents: ('claude' | 'cursor')[] = ['claude', 'cursor'], list = false): Promise<string> {
+  // paths are said from the package, as plumber install says them: `../.claude/settings.json` for a package in a subfolder
+  return writeHooks(await planHooks(root, agents), list, resolve(root));
 }

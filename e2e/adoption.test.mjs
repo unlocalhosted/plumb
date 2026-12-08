@@ -220,7 +220,7 @@ test('nested install puts workflow at git root, scopes approval to ledger owners
   assert.match(workflow, /ledger-approvers: "@docs-owner"/);
   assert.equal(await readFile(join(directory, 'AGENTS.md'), 'utf8'), 'Parent instructions.\n');
   const hooks = JSON.parse(await readFile(join(directory, '.claude/settings.json'), 'utf8'));
-  assert.match(hooks.hooks.PostToolUse[0].hooks[0].command, /--root 'apps\/docs'/);
+  assert.match(hooks.hooks.PostToolUse[0].hooks[0].command, /^cd "\$CLAUDE_PROJECT_DIR\/apps\/docs" && /);
   run(nested, ['check']);
 });
 

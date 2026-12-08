@@ -16,6 +16,7 @@ import { loadConfig } from './config.js';
 import { sarif } from './surfaces/sarif.js';
 import { githubCommands, githubSummary, renderSummary } from './surfaces/github.js';
 import { formatAgent, AGENT_TOP } from './surfaces/agent.js';
+import { editedFile, editInside, hookAgents, hookOutput, HOOK_LIMIT, readHookInput, type HookAgent } from './surfaces/hook-output.js';
 import { writeAgentDocs } from './surfaces/docs.js';
 import { installHooks } from './surfaces/hooks.js';
 import { baseReport } from './surfaces/base.js';
@@ -55,6 +56,8 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
 
        plumber check [--changed | --base <git-ref>] [--strict-ledger] [--watch]
        plumber check [--json | --sarif | --agent [--top <n>|all] | --format github]
+       plumber check --changed --agent --hook claude|cursor
+                                     The check an agent's edit hook runs: the report as the JSON that agent reads
        plumber check [--all | --broken | --new | --debt | --family <name> | --file <path> | --rule <id>]
                                      Your code against your rules; once set up, new problems fail
        plumber check --page [--url <dev server>] [--routes / /settings] [--only <check,...>] [--sarif <file>] [--json]
@@ -118,7 +121,7 @@ async function main(): Promise<void> {
       const options = {
           yes: { type: 'boolean' }, json: { type: 'boolean' }, verbose: { type: 'boolean' }, root: { type: 'string' }, config: { type: 'string' },
           base: { type: 'string' }, top: { type: 'string' }, 'strict-ledger': { type: 'boolean' }, force: { type: 'boolean' }, why: { type: 'string' }, rule: { type: 'string' }, site: { type: 'string' }, ratchet: { type: 'boolean' }, prune: { type: 'boolean' }, rebase: { type: 'boolean' },
-          changed: { type: 'boolean' }, agent: { type: 'boolean' }, sarif: { type: 'boolean' }, format: { type: 'string' }, hooks: { type: 'boolean' }, ci: { type: 'boolean' },
+          changed: { type: 'boolean' }, agent: { type: 'boolean' }, sarif: { type: 'boolean' }, format: { type: 'string' }, hook: { type: 'string' }, hooks: { type: 'boolean' }, ci: { type: 'boolean' },
           family: { type: 'string', multiple: true }, preset: { type: 'string' }, decline: { type: 'string', multiple: true }, suggest: { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' },
           all: { type: 'boolean' }, broken: { type: 'boolean' }, file: { type: 'string' }, new: { type: 'boolean' }, debt: { type: 'boolean' },
           lang: { type: 'string' }, as: { type: 'string' }, port: { type: 'string' }, stdio: { type: 'boolean' }, watch: { type: 'boolean' },
@@ -203,6 +206,7 @@ async function main(): Promise<void> {
   if (args.values.json && args.values.markdown) throw new UsageError('Choose --json or --markdown.\n  → plumber check --trend --markdown');
   if (args.values.since?.trim() === '') throw new UsageError('Provide a non-empty Git ref for --since.\n  → plumber check --trend --since HEAD');
   if (comparingTokens && !args.positionals[1]?.trim()) throw new UsageError('Provide a token export path for plumber system --compare.\n  → plumber system --compare tokens.json');
+  if (args.values.hook !== undefined && (!hookAgents.includes(args.values.hook as HookAgent) || !args.values.agent)) throw new UsageError('--hook takes claude or cursor, with --agent.\n  → plumber check --changed --agent --hook claude');
   if (args.values.changed && args.values.base !== undefined) throw new UsageError('Choose --changed (HEAD) or --base.\n  → plumber check --changed');
   const installAgents = validateAgents(Array.isArray(args.values.agent) ? args.values.agent : []);
   if (args.values.write && command !== 'propose' && command !== 'shape' && (!args.values.overlay || args.values.list)) throw new UsageError('--write requires install --overlay; omit --list.\n  → plumber install --overlay --write');
@@ -230,6 +234,11 @@ async function main(): Promise<void> {
     printWith(runner);
     process.stdout.write = ((chunk: unknown, ...rest: unknown[]) => write(typeof chunk === 'string' ? runnable(chunk, runner) : chunk, ...rest)) as typeof process.stdout.write;
   }
+  // an edit hook: the edit is read from stdin, and an edit outside this project (another package of the repository)
+  // is not this check's to judge, so it says nothing
+  const hook = args.values.hook as HookAgent | undefined;
+  const edited = hook ? editedFile(await readHookInput()) : undefined;
+  if (hook && !editInside(resolve(options.root), edited)) return;
   let prepared = false;
   const prepare = async () => {
     if (prepared || command === 'doctor') return;
@@ -528,7 +537,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  if (command === 'install' && args.values.hooks) { process.stdout.write(await installHooks(resolve(options.root ?? process.cwd()), undefined, undefined, args.values.list)); return; }
+  if (command === 'install' && args.values.hooks) { process.stdout.write(await installHooks(resolve(options.root ?? process.cwd()), undefined, args.values.list)); return; }
   if (command === 'install') { process.stdout.write(await installProject(resolve(options.root ?? process.cwd()), { list: args.values.list ?? false, ci: args.values.ci ?? false, agents: installAgents })); return; }
   // an agent takes a problem group the way the fix bar does, and undoes it the same way (cli-apply.ts)
   // the person's notes for their agent, written on the page (notes.ts)
@@ -606,7 +615,15 @@ async function main(): Promise<void> {
   };
   const emitCheck = async (report: import('./report.js').Report): Promise<void> => {
     if (args.values.sarif) process.stdout.write(`${JSON.stringify(sarif(report), null, 2)}\n`);
-    else if (args.values.agent) process.stdout.write(runnable(await withNotes(formatAgent(report, agentTop()), options.root), runnerOf(options.root)));
+    else if (hook) {
+      // the fewest groups that fit what the agent is shown in full; the rest come up on the next edit
+      const failing = report.findings.some(finding => finding.severity === 'error');
+      let text = '';
+      for (const top of [agentTop(), 5, 3, 1]) { text = runnable(await withNotes(formatAgent(report, top), options.root), runnerOf(options.root)); if (text.length <= HOOK_LIMIT) break; }
+      if (text.length > HOOK_LIMIT) text = `${text.slice(0, HOOK_LIMIT)}\n…\nThe report is longer than an agent is shown; run plumber check --changed --agent for all of it.\n`;
+      process.stdout.write(hookOutput(hook, text, failing, edited && relative(options.root, edited)));
+      return;
+    } else if (args.values.agent) process.stdout.write(runnable(await withNotes(formatAgent(report, agentTop()), options.root), runnerOf(options.root)));
     else if (args.values.format === 'github') {
       const base = args.values.base === undefined ? undefined : await baseReport(report.root, args.values.base, options);
       const scope = args.values.base !== undefined || args.values.changed ? await changedLines(report.root, args.values.base ?? 'HEAD') : undefined;
@@ -763,7 +780,8 @@ try {
   await main();
 } catch (error) {
   process.stderr.write(formatUserError(error));
-  process.exitCode = 2;
+  // in an edit hook, exit 2 hands stderr to the agent as if it were the edit's problem: a broken setup goes to the person
+  process.exitCode = process.argv.includes('--hook') ? 1 : 2;
 }
 
 /**
