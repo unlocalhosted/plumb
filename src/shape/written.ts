@@ -42,6 +42,37 @@ function candidates(folder: string): string[] {
   return found;
 }
 
+interface Package { folder: string; name: string | undefined }
+/** The packages of a repository (folders with a package.json, two levels down from its root at most, not dependencies). */
+function repositoryPackages(top: string): Package[] {
+  const out: Package[] = [];
+  const visit = (folder: string, depth: number) => {
+    try {
+      const name = (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: string }).name;
+      if (folder !== top) out.push({ folder, name });
+    } catch { /* not a package */ }
+    if (depth >= 2) return;
+    let entries: string[] = [];
+    try { entries = readdirSync(folder); } catch { return; }
+    for (const entry of entries) if (!entry.startsWith('.') && entry !== 'node_modules' && entry !== 'dist' && entry !== 'build') {
+      try { if (statSync(join(folder, entry)).isDirectory()) visit(join(folder, entry), depth + 1); } catch { /* gone */ }
+    }
+  };
+  visit(top, 0);
+  return out;
+}
+/**
+ * A rules file above the app's own folder, in a repository of several packages, may be written about one of them:
+ * MetalUI's CSS habits doc covers the library's shipped CSS, and setup turned its habits on for the docs site too. A
+ * file that names another package (its folder or its name) and never names this app is about that package.
+ */
+function aboutAnother(text: string, root: string, self: Package, packages: Package[], top: string): boolean {
+  const names = (pkg: Package) => [relative(top, pkg.folder).replaceAll('\\', '/'), ...pkg.name ? [pkg.name] : []].filter(name => name.length > 2);
+  const mentions = (pkg: Package) => names(pkg).some(name => text.includes(name));
+  if (mentions(self)) return false;
+  return packages.some(pkg => pkg.folder !== root && !(root + '/').startsWith(pkg.folder + '/') && mentions(pkg));
+}
+
 /** From the project up to its repository root: a design system in packages/ keeps its rules beside the monorepo's docs. */
 export function writtenHabits(root: string): WrittenHabit[] {
   const folders: string[] = [];
@@ -50,9 +81,12 @@ export function writtenHabits(root: string): WrittenHabit[] {
     if (existsSync(join(folder, '.git')) || dirname(folder) === folder || folders.length > 6) break;
   }
   const found = new Map<string, WrittenHabit & { breadth: number }>();
-  for (const file of folders.flatMap(candidates)) {
+  const packages = folders.length > 1 ? repositoryPackages(folders.at(-1)!) : [];
+  const self = packages.find(pkg => pkg.folder === root) ?? { folder: root, name: undefined };
+  for (const [file, folder] of folders.flatMap(folder => candidates(folder).map(file => [file, folder] as const))) {
     let text: string;
     try { text = readFileSync(file, 'utf8'); } catch { continue; }
+    if (folder !== root && aboutAnother(text, root, self, packages, folders.at(-1)!)) continue;
     const prose = /\.mdx?$|rules$|\.mdc$/i.test(file) || basename(file).startsWith('.cursorrules') || basename(file).startsWith('.windsurfrules');
     // one written rule is one list item or paragraph, so a match is cited at the line where that rule starts
     const lines = text.split('\n');
