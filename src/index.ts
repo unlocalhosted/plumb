@@ -271,10 +271,45 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   profileProgress('phase:habits');
   const contexts = new Map<Declaration, string>();
   const managedFocus = new Set<Declaration>();
+  // A ring drawn for an element by a rule elsewhere: `.card:has(.card-link:focus-visible) { outline: … }`, or
+  // Tailwind's `has-[.mu-card-link:focus-visible]:focus-ring` on the card. The link that removes its own outline is
+  // then covered, whichever file or component puts the two together (MetalUI entry 28). Only a class the rule names
+  // counts: a bare `:has(:focus-visible)` or `:focus-within` would need the page's ancestry, which the source can't give.
+  const focusProxies = new Set<string>();
+  for (const declaration of declarations) {
+    if (!/^(?:outline|box-shadow|border|--tw-ring|--tw-shadow)/.test(declaration.prop)) continue;
+    for (const condition of declaration.when) if (condition.kind === 'selector' && condition.text.includes(':has(')) {
+      for (const has of condition.text.matchAll(/:has\(((?:[^()]|\([^()]*\))*)\)/g)) {
+        for (const compound of has[1]!.split(/[\s>+~,]+/)) {
+          if (!/:focus(?:-visible|-within)?(?![\w-])/.test(compound)) continue;
+          for (const name of compound.matchAll(/\.((?:\\.|[\w-])+)/g)) focusProxies.add(name[1]!.replace(/\\(.)/g, '$1'));
+        }
+      }
+    }
+  }
+  const contextTokens = new Map<string, string[]>();
+  if (focusProxies.size) for (const site of sites) if (site.context) {
+    const tokens = contextTokens.get(site.context) ?? []; tokens.push(site.token); contextTokens.set(site.context, tokens);
+  }
+  // an ancestor's focus variant (`focus-within:focus-ring-flush` on a field's wrapper) covers the input inside it when,
+  // compiled, it draws an outline, ring, shadow or border
+  const focusDrawers = new Map<string, boolean>();
+  const drawsFocus = (token: string): boolean => {
+    let known = focusDrawers.get(token);
+    if (known === undefined) {
+      known = false;
+      for (const site of sites) if (site.token === token) {
+        known = site.declarations.some(declaration => /^(?:outline|box-shadow|border|--tw-ring|--tw-shadow)/.test(declaration.prop) && !/^(?:none|0|0px)$/.test(declaration.value.trim()));
+        break;
+      }
+      focusDrawers.set(token, known);
+    }
+    return known;
+  };
   for (const [i, site] of sites.entries()) {
     if (i % 4096 === 0) await pause();
     if (site.context) for (const declaration of site.declarations) contexts.set(declaration, site.context);
-    if (site.managedFocus) for (const declaration of site.declarations) managedFocus.add(declaration);
+    if (site.managedFocus || site.context && contextTokens.get(site.context)?.some(token => focusProxies.has(token)) || site.focusAncestors?.some(drawsFocus)) for (const declaration of site.declarations) managedFocus.add(declaration);
   }
   for (const [i, inline] of collected.styles.sites.entries()) {
     if (i % 4096 === 0) await pause();

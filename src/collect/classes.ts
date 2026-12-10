@@ -30,6 +30,9 @@ export interface ClassSite extends Site {
   context?: string;
   /** Library-managed composite focus or a script-only container. */
   managedFocus?: boolean;
+  /** For a class that removes the outline: the focus variants on the elements around it in the same JSX
+   * (`focus-within:focus-ring-flush` on a field's wrapper), which may draw the ring for it. */
+  focusAncestors?: string[];
   owner: Declaration['owner'];
   conditions: Condition[];
   opaque?: 'dynamic-class';
@@ -232,7 +235,8 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
       // the usage site stands on the element; the edit belongs at the literal it reads
       const locations = [literal, ...(usage ? [{ ...usage, text: token, defined: { file: literal.file, line: literal.line, column: literal.column } }] : [])];
       for (const location of locations) {
-        const entry: ClassSite = { ...location, token, owner, conditions, ...(classContext ? { context: classContext } : {}), ...(managedFocus ? { managedFocus: true } : {}), ...(dynamic ? { opaque: 'dynamic-class' as const } : {}) };
+        const entry: ClassSite = { ...location, token, owner, conditions, ...(classContext ? { context: classContext } : {}), ...(managedFocus ? { managedFocus: true } : {}),
+          ...(ancestorFocus.length && /(?:^|:)!?(?:outline-(?:none|0|hidden)|ring-0)!?$/.test(token) ? { focusAncestors: ancestorFocus } : {}), ...(dynamic ? { opaque: 'dynamic-class' as const } : {}) };
         const key = `${location.file}\0${location.line}:${location.column}\0${token}\0${context}`;
         // Shared literals cannot become exempt because their last use happens
         // to be a script-focused container.
@@ -243,6 +247,7 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
   }
 
   let hops = 0;
+  let ancestorFocus: string[] = [];
   // the objects React reads as props (see the walk), and their `className` properties
   const propsObjects = new WeakSet<Node>(), classProps = new WeakSet<Node>();
   const propsCall = /^(?:cloneElement|createElement|mergeProps|useRender|jsxs?|jsxDEV)$|Props$/;
@@ -527,6 +532,13 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
       }
       if (node.type === 'Property' && classProps.has(node)) { classContext = `${file}:${node.start}`; evaluate(node.value, src, next, owner); classContext = undefined; return; }
       if (node.type === 'CallExpression' && helpers.has(name(node.callee))) { classContext = `${file}:${node.start}`; evaluate(node, src, next, owner); classContext = undefined; return; }
+      // the focus variants an element carries reach every element inside it in this JSX
+      let outer: string[] | undefined;
+      if (node.type === 'JSXElement') {
+        const attribute = node.openingElement.attributes.find(item => item.type === 'JSXAttribute' && ['className', 'class'].includes(name(item.name)));
+        const tokens = attribute?.type === 'JSXAttribute' && attribute.value ? focusVariants(attribute.value, next) : [];
+        if (tokens.length) { outer = ancestorFocus; ancestorFocus = [...outer, ...tokens]; }
+      }
       // Walk directly: avoid a temporary children array at every AST node.
       const record = node as unknown as Record<string, unknown>;
       for (const key of keys) {
@@ -537,6 +549,36 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
           for (const child of value) if (child) walk(child as Node, next, owner);
         } else if (value) walk(value as Node, next, owner);
       }
+      if (outer) ancestorFocus = outer;
+    }
+    /** The class tokens in a className value that draw focus for what is inside (`focus-within:…`,
+     * `has-[…:focus-visible]:…`), reading literals and constants one step away. */
+    function focusVariants(value: Node, scopes: Scope[]): string[] {
+      const texts: string[] = [];
+      const walkNode = (item: Node, visit: (child: Node) => void): void => {
+        visit(item);
+        const fields = item as unknown as Record<string, unknown>;
+        for (const key of visitorKeys[item.type] ?? []) {
+          const child = fields[key];
+          if (Array.isArray(child)) { for (const each of child) if (each && typeof each === 'object') walkNode(each as Node, visit); }
+          else if (child && typeof child === 'object') walkNode(child as Node, visit);
+        }
+      };
+      const read = (item: Node, depth: number) => walkNode(item, (child: Node) => {
+        if (child.type === 'Literal' && typeof child.value === 'string') texts.push(child.value);
+        else if (child.type === 'TemplateElement') texts.push(child.value.cooked ?? '');
+        else if (child.type === 'Identifier' && depth === 0) {
+          for (let index = scopes.length - 1; index >= 0; index--) {
+            const found = scopes[index]!.get(child.name);
+            if (found === undefined) continue;
+            const binding = typeof found === 'function' ? found() : found;
+            if (binding) read(binding.node, 1);
+            break;
+          }
+        }
+      });
+      read(value, 0);
+      return [...new Set(texts.flatMap(text => text.split(/\s+/)).filter(token => /(?:^|:)(?:group-)?focus-within:|has-\[[^\]]*:focus/.test(token)))];
     }
     if (!onlyFile || file === onlyFile) walk(ast, [imports], { kind: 'component', name: '<module>' });
     // Keep exported literal nodes for later imports; release unrelated ASTs
