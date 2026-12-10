@@ -112,6 +112,14 @@ reserved.)
   one finding per shadow), layer 8 (habits the project already follows: each habit has to count the places it
   applies to, not only its breaks, before `init` can propose by follow rate), layer 9 (pile-ups and
   NEEDS-DECISION), npm-installed libraries (compiled JS), and focus drawn from another component (needs the page).
+  **Layers 3, 6, 8 and 9 shipped 2026-12-10 (entries 258 to 261):** a "not judged" line apart from debt, with
+  runtime values kept in the ledger but not counted as debt; a shape check that only warns (component folders
+  learned from imports, part-name prefixes, generated files, pile-ups, repeated exceptions), handed to the agent as
+  NEEDS-DECISION; token aliases followed through every colourway; rings as one finding; one finding per shadow;
+  debt carried across a rule that a finer one replaced; `init` habits from written rules and follow rates. Still
+  open: components of a library installed from npm (compiled JS, no JSX); focus drawn by another component (needs
+  `check --page`); an alias of a per-colourway raw value that reaches no token is counted as not judged, not yet
+  compared colourway by colourway.
 - **The docs site has no form an agent reads cheaply (found 2026-12-08).** `/llms.txt` and `/docs.md` are 404, and a
   docs page is about 3.5 KB of words inside 80 KB of script. Plan: a step in `web/scripts/export.mjs` that turns each
   `out/docs/<page>.html` into `<page>.md` (the article only), and an `llms.txt` listing every page from

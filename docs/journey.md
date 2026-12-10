@@ -9704,6 +9704,96 @@ into its own browser. Your app isn't changed.", then the findings.
   the page can confirm.
 - **Media hooks:** the card on MetalUI's Card page with its keyboard ring, beside the finding that is gone.
 
+### 258. The "not judged" count and the shape check (2026-12-10)
+
+- **The itch:** MetalUI's docs site recorded 243 runtime values (`borderRadius: R`, ternaries) as debt, so its debt
+  count held values nobody had judged (entry 12a). A `var(--c)` that only code sets was called "a raw colour"
+  (entry 17). And `init` wrote "Components: 0 found" for a site that keeps 30 components in `src/ui` (entry 11).
+- **How we found it:** MetalUI's report, then the docs site's JSON before and after: the five findings on
+  `kds.css:514-515` and the ledger summary line.
+- **The system behind it:** a finding had two states, judged or not reported, so a value plumber couldn't read
+  either became a finding or vanished. And every guess about the project's layout (components in `src/components`,
+  every unstyled class a typo, every file hand-written) was made silently, with nothing saying it was a guess.
+- **What we chose and why:** a third state. What plumber read and couldn't judge is counted in its own line: values
+  computed at runtime, class names built at runtime, values that read a variable with no value in the CSS, and
+  places another package's config judges. Runtime values stay in the ledger, so wrapping a raw value in a variable
+  can't hide it, but they no longer count as debt. A variable with no readable value is never a raw value; a
+  variable nothing sets is still reported as undefined. For the guesses, a shape check says where the code
+  disagrees with the config, with the line that shows it, and only warns: it never changes a finding, so `check`,
+  the overlay and `--stdin` keep agreeing. It knows three shapes so far: components kept somewhere else (found from
+  how folders are imported, not from their names), part names that share a prefix, and findings in generated files.
+- **The fix and the proof:** the docs site's ledger line reads "1,859 debt, 242 recorded but computed at runtime"
+  (it was 2,199 debt). 83 wrong findings left, all variables with no readable value: 67 shadows and 15 colours
+  that alias the library's tokens, and `--c`. The library's shape check names its `mu-` part names (904 places) and
+  2,968 places in four generated files, `tokens.css` among them. The docs site's check names `src/ui`,
+  `src/ui/xray`, `src/app` and `src/blocks`. On algorecall 81 findings left, all unreadable variables;
+  `var(--success)` is still reported as never defined at its 13 places. Twenty's findings are unchanged; its check
+  notes that its own components live in many `modules/*/components` folders.
+- **Media hooks:** the docs site's summary before and after, with the "Not judged" line and "Your project's shape".
+
+### 259. Token aliases across colourways, rings and shadow colours (2026-12-10)
+
+- **The itch:** the docs site names the library's tokens locally (`--raise: var(--mu-raise)`), and plumber reported
+  109 shadows as off-token and 69 `var(--green-deep)` places as "matches a token but doesn't use it" (entry 13).
+  Its own `--font-sans` was called Tailwind's default (15). Guide rings drawn at many widths were called shadows,
+  and 46 shadows were reported twice, once for the shadow and once for the colour inside it (24).
+- **How we found it:** MetalUI's report; then the library's `tokens.css`, which defines `--mu-raise` only under each
+  colourway (`[data-mu-colorway="bone"]`, `"graphite"`, dark), never in `:root`.
+- **The system behind it:** a variable was compared by its value in one theme. A value that exists only per
+  colourway has no single value, so the alias resolved to nothing and was judged as hand-written.
+- **What we chose and why:** compare by where an alias leads. A `var(--x)` is the token when every definition of
+  `--x`, in every colourway, leads through plain aliases to a token of the same kind, or to the variable a token
+  is an alias of. A Tailwind name the project sets in its own `@theme` holds the project's value. A shadow that is
+  only a spread is a ring: all of a project's rings form one finding, and its line says how many widths are in
+  use, since that is the decision to make. A shadow's colours are judged with the shadow. Moving rings to their
+  own rule would have shown recorded debt as new, so the ledger now carries debt across a rule that a finer one
+  replaced.
+- **The fix and the proof:** on the docs site, the 78 `var(--green-deep)` copies left; shadows on tokens went from
+  53 to 138; two font findings left; 66 rings became one finding whose line reads "rings use 11 widths (.5px, .6px,
+  .75px, .8px, .9px, …)". Colour findings went from 110 to 72 on the site and from 699 to 414 on the library. New
+  findings stayed at 135 and 213, the same as before. On algorecall 204 duplicates left and each of their 189
+  places kept its one shadow finding; Twenty is unchanged.
+- **Media hooks:** the ring line with its widths; `var(--raise)` before (off-token) and after (on `--shadow-raise`).
+
+### 260. init proposes the habits a project already wrote down or already keeps (2026-12-10)
+
+- **The itch:** MetalUI writes 16 CSS rules in `docs/CSS_HABITS.md` and checks them with its own lint script, and
+  `init` turned on the same four habits it turns on everywhere, leaving `safe-area-fallback` and `overflow-clip`
+  off with 0 breaks each (MetalUI's proposal 8).
+- **How we found it:** the report, then `init` on a copy of MetalUI with its config removed.
+- **The system behind it:** a habit counted only its breaks. With no count of the places a habit applies to, 0
+  breaks could mean "always kept" or "never comes up", so `init` couldn't tell a habit the code follows from one
+  it never meets.
+- **What we chose and why:** each habit counts the places it is about (a hover rule, an `overflow: hidden`, a
+  `letter-spacing`), kept or broken. `init` turns a habit on when the team wrote it down (agent rule files,
+  CSS and style guides in `docs/`, cursor rules, lint scripts, from the project up to its repository root) or
+  when the code keeps it at 95% of 20 places or more, and its comment says which, with the line. The most specific
+  written line wins over a summary that names several rules. Written prose only drafts the config; nothing written
+  runs as a rule at check time.
+- **The fix and the proof:** on the copy of MetalUI's library, `init` turned on 12 habits. Nine cite their numbered
+  rule in `CSS_HABITS.md`, one cites `AGENTS.md:35`, and two are kept by the code with no written rule
+  (`tracking-em` in all 488 places, `reduced-motion-fade` in all 113). On the docs site it now says "360 found in
+  src/ui, src/app, src/ui/xray, 212 more from @unlocalhosted/metalui", where it said 0.
+- **Media hooks:** the habits block of the generated config, each line with its source.
+
+### 261. Pile-ups and repeated exceptions become questions for the person (2026-12-10)
+
+- **The itch:** some facts about a project only its team can settle: whether a file of variables is a layer of the
+  design system, whether an exception accepted again and again is really a rule. A coding agent that meets one
+  either guesses or edits the config to make a finding pass.
+- **How we found it:** the design review: Fable warned that a pile-up which reclassified findings at check time
+  would make one finding's status depend on the others.
+- **The system behind it:** plumber had no way to ask; everything it noticed became a finding.
+- **What we chose and why:** two more shape notes, both proposals. A pile-up is most of a kind of finding in one
+  file that defines 20 or more variables and supplies no token; it proposes the file as a token source. Three or
+  more exceptions of one kind propose the rule they add up to: a token for the value, a marker for the prefix, or
+  the habit off. `check --agent` lists every shape note as NEEDS-DECISION with its evidence, so the agent asks;
+  `--status --verbose` shows them in a Shape table.
+- **The fix and the proof:** on a copy of the docs site, three exceptions for `color: #fff` produced "You accepted
+  3 exceptions of one kind: provenance/color/by-value for #fff". It proposes a token. The docs site's agent report
+  now opens its NEEDS-DECISION section with its component folders. Neither MetalUI project has a pile-up.
+- **Media hooks:** the agent report's NEEDS-DECISION block.
+
 ## Open gaps
 
 - **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
@@ -13471,6 +13561,20 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- The summary says what plumber read and couldn't judge, on its own line, apart from debt: values and class names
+  built at runtime, variables with no value in the CSS, places another package judges. Runtime values stay in
+  the ledger but no longer count as debt. A "Your project's shape" section says where the code and the config
+  disagree (component folders found from how they're imported, a part-name prefix, findings in generated files),
+  with the line that shows it. [Entry 258](#258-the-not-judged-count-and-the-shape-check-2026-12-10)
+- A local name for a token (`--raise: var(--mu-raise)`) counts as the token, in every colourway. A ring drawn
+  with box-shadow is judged as a ring, every width in one finding. A shadow is one finding, not one more for its
+  colour. A finding moved to a finer rule keeps its recorded debt. On MetalUI's docs site 78 false "token copy"
+  findings and 38 duplicate colour findings left. [Entry 259](#259-token-aliases-across-colourways-rings-and-shadow-colours-2026-12-10)
+- `plumber init` turns on the habits a team already wrote down in its CSS guide, agent rules or lint scripts,
+  citing the line, and the ones its code already keeps almost everywhere. It finds component folders that aren't
+  called `components`. [Entry 260](#260-init-proposes-the-habits-a-project-already-wrote-down-or-already-keeps-2026-12-10)
+- `check --agent` hands the coding agent the questions only the person can answer about the project's setup, as
+  NEEDS-DECISION with evidence. Three exceptions of one kind propose the rule they add up to. [Entry 261](#261-pile-ups-and-repeated-exceptions-become-questions-for-the-person-2026-12-10)
 - An app that uses a design system from its own repository now hears about restyling that system's components from
   outside: `<Button className="px-0! bg-transparent">`, or a stylesheet that sets the Button's own variables. What
   counts as outside is learned from how the design system uses its own parts, so a part meant to be sized by its
