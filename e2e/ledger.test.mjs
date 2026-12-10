@@ -89,7 +89,8 @@ test('spacing fix groups stay identical through baseline; one new gap-10 joins t
   const baselined = run(directory);
   assert.equal(baselined.findings.length, before.findings.length);
   assert.deepEqual(grouping(baselined), grouping(before));
-  assert.equal(baselined.ledger.debt, before.ledger.new);
+  // a runtime value is recorded but is not debt: it is counted as not judged (entry 258)
+  assert.equal(baselined.ledger.debt + (baselined.ledger.unjudged ?? 0), before.ledger.new);
   assert.equal(baselined.ledger.new, 0);
   assert.ok(baselined.findings.every(f => f.status === 'debt' && f.sites.every(s => s.ledger.status === 'debt')));
   const path = join(directory, 'src/App.tsx');

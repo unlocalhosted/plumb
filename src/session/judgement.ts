@@ -252,7 +252,12 @@ export class JudgementState {
     }
     const summaries = judgeHabits([], config.habits ?? [], new Map(), hover, list, new Set(), overrides).summaries;
     await breathe(pause);
-    for (const result of results) for (const summary of summaries) if (summary.breaks !== null) summary.breaks += result.summaries.find(s => s.id === summary.id)?.breaks ?? 0;
+    for (const result of results) for (const summary of summaries) {
+      const part = result.summaries.find(s => s.id === summary.id);
+      if (summary.breaks !== null) summary.breaks += part?.breaks ?? 0;
+      // the places each habit is about, summed over files the way a cold run counts them over the project (layer 8)
+      if (summary.applies != null) summary.applies += part?.applies ?? 0;
+    }
     const customIds = new Set((config.habits ?? []).flatMap(entry => typeof entry === 'string' ? [] : [entry.id]));
     const findings = mergeFindings(results.map(r => r.findings), declarations).sort((a, b) => Number(customIds.has(a.rule.slice(7))) - Number(customIds.has(b.rule.slice(7))));
     return { findings, summaries };
