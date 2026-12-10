@@ -212,3 +212,28 @@ test('a component from a design system linked from outside the project is named 
  assert.match(button.action, /Defined in @acme\/published\/index\.js:\d+\./);
  assert.doesNotMatch(button.action, /\.\.\//);
 });
+
+test('a part that takes its text colour from where it sits may be given one; a part that sets its own may not', async t => {
+ const dir=await project(t, `import { Well, Chip, Row } from './components/parts'; <Well className="text-brand"/>; <Chip className="text-brand"/>; <Row className="text-brand"/>;`, { source: ['src/**/*.{tsx,css}'], components: { from: 'src/components/parts' } }, {
+  'src/components/parts/index.tsx': `import './parts.css';
+export function Well(props: { className?: string }) { return <div className={'mu-well ' + (props.className ?? '')} />; }
+export function Chip(props: { className?: string }) { return <span className={'mu-chip ' + (props.className ?? '')} />; }
+export function Row(props: { className?: string }) { return <div className={'mu-row ' + (props.className ?? '')} />; }`,
+  'src/components/parts/parts.css': `.mu-well { background-color: var(--color-brand); color: inherit; }
+.mu-chip { background-color: var(--color-brand); color: white; }
+.mu-row { border-color: var(--color-brand); }`,
+ });
+ const colour=ownership(run(dir)).filter(f=>f.declaration.prop==='color');
+ assert.deepEqual(colour.map(f=>f.rule), ['ownership/Chip']);
+});
+
+test('an installed component keeps its variants when its package keeps its types in their own folder', async t => {
+ const dir=await project(t, `import {Button} from '@acme/ui'; <Button className="bg-brand"/>;`, {components:{from:'package:@acme/ui'}}, {
+  'node_modules/@acme/ui/package.json': '{"name":"@acme/ui","type":"module","main":"./dist/index.js","types":"./types/index.d.ts"}',
+  'node_modules/@acme/ui/dist/index.js': `import {jsx as _jsx} from 'react/jsx-runtime';\nexport function Button(props) { return _jsx('button',{className:'mu-button', 'data-variant': props.variant}); }`,
+  'node_modules/@acme/ui/types/index.d.ts': `import type { ComponentProps } from 'react'; export interface ButtonProps extends ComponentProps<'button'> { variant?: 'primary'|'secondary'|'ghost' } export declare function Button(props: ButtonProps): JSX.Element;`,
+ });
+ const button=ownership(run(dir)).find(f=>f.rule==='ownership/Button');
+ assert.deepEqual(button.component.variants.variant, ['primary','secondary','ghost']);
+ assert.match(button.action, /Use a variant: variant = primary \| secondary \| ghost/);
+});

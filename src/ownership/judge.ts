@@ -193,6 +193,43 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     try { name = (JSON.parse(readFileSync(join(home, 'package.json'), 'utf8')) as { name?: string }).name; } catch { /* no name */ }
     return name ? `${name}/${relative(home, file).replaceAll('\\', '/')}` : file;
   };
+  // A part that takes its text colour from where it sits does not decide it, so a page that sets it overrides
+  // nothing: that is how the part is meant to be used (MetalUI's Surface, Well and Row, 29 of a site's 72 override
+  // findings). A part's own styles are its own file and the stylesheet rules in its package aimed at its part classes.
+  // It leaves the colour to its context when those set `color` only to `inherit` or `currentColor`, or set no colour
+  // and paint no background. A part whose styles were never seen keeps it owned.
+  const ownStyles = new Map<ComponentIdentity, boolean>();
+  const passesColour = /^(?:inherit|currentcolor|unset|initial|revert)$/i;
+  let paintByFile: Map<string, Declaration[]> | undefined, paintByPart: Map<string, Declaration[]> | undefined;
+  const decidesTextColour = (component: ComponentIdentity): boolean => {
+    let known = ownStyles.get(component);
+    if (known === undefined) {
+      if (!paintByFile || !paintByPart) {
+        paintByFile = new Map(); paintByPart = new Map();
+        for (const declaration of declarations) {
+          if (ownershipFamily(declaration.prop) !== 'paint') continue;
+          const list = paintByFile.get(declaration.site.file) ?? []; list.push(declaration); paintByFile.set(declaration.site.file, list);
+          if (!['stylesheet', 'apply'].includes(declaration.origin)) continue;
+          for (const condition of declaration.when) if (condition.kind === 'selector') for (const match of condition.text.matchAll(/\.([\w-]+)/g)) {
+            const parts = paintByPart.get(match[1]!) ?? []; parts.push(declaration); paintByPart.set(match[1]!, parts);
+          }
+        }
+      }
+      const home = packageOf(component.source.file);
+      const own = [...paintByFile.get(component.source.file) ?? [],
+        ...component.roots.classes.flatMap(name => paintByPart!.get(name) ?? []).filter(declaration => (declaration.site.file + sep).startsWith(home + sep))];
+      const value = (declaration: Declaration) => String(declaration.resolved ?? declaration.value).trim();
+      const colours = own.filter(declaration => declaration.prop === 'color');
+      const passes = colours.length > 0 && colours.every(declaration => passesColour.test(value(declaration)));
+      // a part that paints its own background pairs its text with it (contrast), so it decides the text colour even
+      // when it doesn't set one; only a part that says it passes the colour on, or paints no background, leaves it
+      const background = own.some(declaration => /^background(?:-color|-image)?$/.test(declaration.prop) && !/^(?:transparent|none|inherit)$/i.test(value(declaration)));
+      known = !own.length || !passes && (colours.length > 0 || background);
+      ownStyles.set(component, known);
+    }
+    return known;
+  };
+  const ownedHere = (prop: string, family: string, component: ComponentIdentity) => owned(prop, family, component, config) && (prop !== 'color' || decidesTextColour(component));
   const composers = new Map<string, Set<string>>();
   const sources = graph.designSources ?? graph.components.map(component => component.source.file);
   // A package built for other apps declares React as a peer dependency (the app brings its own React): every file in
@@ -274,7 +311,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
       // A component that owns 'variants' owns every property its selected recipe sets: a conflicting call-site class is drift.
       const byVariants = ownsVariants(component, config) ? selectedRecipe(component, graph.selection(original) ?? {}, graph.fingerprintClasses.get(component)) : undefined;
       for (const declaration of properties(original)) {
-        const family = ownershipFamily(declaration.prop), fails = owned(declaration.prop, family, component, config);
+        const family = ownershipFamily(declaration.prop), fails = ownedHere(declaration.prop, family, component);
         const counts = coverage.byFamily[family] ??= { total: 0, allowed: 0, findings: 0 };
         coverage.callerDeclarations++; counts.total++;
         if (fails) { coverage.findings++; counts.findings++; finding(declaration, component, family, false); continue; }
@@ -313,7 +350,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
         }
         for (const declaration of properties(original)) {
           const family = ownershipFamily(declaration.prop);
-          const fails = owned(declaration.prop, family, identity, config);
+          const fails = ownedHere(declaration.prop, family, identity);
           if (heuristic) { if (fails) { coverage.heuristicFindings++; finding(declaration, identity, family, true); } }
           else {
             const counts = coverage.byFamily[family] ??= { total: 0, allowed: 0, findings: 0 };

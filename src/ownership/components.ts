@@ -358,14 +358,40 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
     }
     for (const star of value.stars) { const path = target(value.file, star); if (path) { const found = implementation(module(path), name, seen); if (found) return found; } }
   }
+  /** The `.d.ts` that types a compiled file: beside it, or where its package keeps its types (`"types"`, `"typings"`, or
+   * the `types` condition of `exports["."]`), at the same place under that folder as the file under its code folder
+   * (`dist/button.js` → `types/button.d.ts`). Without this an installed component read from a package whose types sit
+   * in their own folder had no props, so no variants ("Button has no variant for this" for a Button with three). */
+  function declarationFor(file: string): string | undefined {
+    const beside = file.replace(/\.[cm]?jsx?$/, '.d.ts');
+    if (beside !== file && exists(beside)) return beside;
+    if (beside === file) return undefined;
+    for (let home = dirname(file); dirname(home) !== home; home = dirname(home)) {
+      if (!existsSync(join(home, 'package.json'))) continue;
+      let manifest: { types?: string; typings?: string; main?: string; module?: string; exports?: unknown };
+      try { manifest = JSON.parse(readFileSync(join(home, 'package.json'), 'utf8')); } catch { return undefined; }
+      const dot = (manifest.exports as Record<string, unknown> | undefined)?.['.'];
+      const condition = (key: string) => dot && typeof dot === 'object' ? (dot as Record<string, unknown>)[key] : undefined;
+      const types = [condition('types'), manifest.types, manifest.typings].find((entry): entry is string => typeof entry === 'string');
+      const main = [condition('import'), condition('default'), condition('require'), manifest.module, manifest.main].find((entry): entry is string => typeof entry === 'string');
+      if (!types) return undefined;
+      const typesFile = resolve(home, types);
+      if (main && resolve(home, main) === file) return exists(typesFile) ? typesFile : undefined;
+      const codeFolder = main ? dirname(resolve(home, main)) : home;
+      if (!(file + sep).startsWith(codeFolder + sep) && file !== codeFolder) return undefined;
+      const mapped = join(dirname(typesFile), file.slice(codeFolder.length + 1)).replace(/\.[cm]?jsx?$/, '.d.ts');
+      return exists(mapped) ? mapped : undefined;
+    }
+    return undefined;
+  }
   function metadata(value: Module, name: string, node: Node): ComponentIdentity {
     const variants: Record<string, string[]> = {}, elements = new Set<string>(), classes = new Set<string>();
     // Props attached to this component only; unrelated components' axes do not leak.
     const propNames = new Set<string>();
     walk(node, item => { if (item.type === 'TSTypeReference' && item.typeName.type === 'Identifier') propNames.add(item.typeName.name); }, true);
     propNames.add(`${name.split('.')[0]}Props`);
-    const declarationFile = value.file.replace(/\.[cm]?jsx?$/, '.d.ts');
-    const propSource = !value.types.size && declarationFile !== value.file && exists(declarationFile) ? module(declarationFile) : value;
+    const declarationFile = declarationFor(value.file);
+    const propSource = !value.types.size && declarationFile !== undefined ? module(declarationFile) : value;
     for (const propName of propNames) {
       const type = typeNode(propSource, propName); if (!type) continue;
       walk(type, item => {

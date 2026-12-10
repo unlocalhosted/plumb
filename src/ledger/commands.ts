@@ -93,7 +93,12 @@ export async function ledgerCommand(command: string, report: Report, options: Co
   });
   if (command === 'baseline') {
     const old = new Map(entries.map(entry => [entry.key, entry]));
-    const debt = [...current.values()].filter(entry => old.get(entry.key)?.kind !== 'exception');
+    // a place inside a linked package with its own React Plumber config is that package's debt, recorded in its own
+    // ledger: recording it here too counted the library's debt in the app's (429 lines on one site, taken out again
+    // only by --migrate)
+    const elsewhere = await judgedElsewhereFolders(report.root);
+    const ours = (entry: LedgerEntry) => !entry.path || !elsewhere.some(folder => containsPath(folder, resolve(report.root, entry.path!)));
+    const debt = [...current.values()].filter(entry => old.get(entry.key)?.kind !== 'exception' && ours(entry));
     const growth = debt.filter(entry => old.get(entry.key)?.kind !== 'debt' || entryCount(entry) > entryCount(old.get(entry.key)!));
     if (ledger.exists && growth.length && !options.force) throw new UsageError(`Baseline refuses debt growth (${count(growth.length, 'key')}); fix new findings or use plumber ledger --record --force after review.`);
     entries = [...entries.filter(entry => entry.kind !== 'debt'), ...debt.map(entry => ({ ...entry, ...(old.get(entry.key)?.kind === 'debt' ? old.get(entry.key)! : attribution), count: entry.count!, resolved: entry.resolved! }))];
