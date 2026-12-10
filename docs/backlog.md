@@ -88,6 +88,11 @@ reserved.)
 
 ## Doesn't do yet
 
+- **Ten test files red before 0.11.0, all older than it (found 2026-12-10).** The same 22 tests fail at the commit
+  before 2026-12-10's work and at the release: finding a component's line in a running Vite app (`owner-locate`,
+  `isolation`, `served-root`; the overlay never arrives within 30 seconds in the test) and seven CLI wording and
+  grouping tests (`classes`, `edits`, `ownership`, `presets`, `surfaces`, two in `messages`, the frozen report).
+  Read the locate tests first: if the overlay truly doesn't load there, it is a product bug. Journey entry 264.
 - **Project shape: design systems and their consumers are misjudged (found 2026-12-10).** On MetalUI plumber judges
   the library's generated token files as consumers (1,738 wrong provenance findings), its public part names and test
   hooks as dead classes (857), its published tokens as unused (590), and the docs site's ledger holds 3,855 of the

@@ -9860,6 +9860,40 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 264. Getting 0.11.0 ready to install (2026-12-10)
+
+**The itch.** The owner: "tell when you are confident that you have made a shippable version and then get ready to
+ship i'll install the new version and test the plumber again".
+
+**How we found what was in the way.** One full run on vm-agent: 85 of 209 files failed. Sorted by kind, most were
+the machine. The browser Playwright now asks for was not installed there (40 or so files, plus 24 where the
+background report could not start), and npm's cached list of `@unlocalhosted/sm` versions was too old to know 0.14.1
+(five build tests). Installing the browser and refreshing npm's list fixed both. The rest were assertions. To tell
+today's from older ones, the 22 files that failed on assertions ran again at the commit before today's work.
+
+**What today's work broke, and the fix.** Ten files, three of them real bugs:
+- Shadcn's theme test: a raw colour used two steps below a token stopped being reported. Today's change counted every
+  variable under a token as the token. Only the variable the token names directly is the token now; a local alias
+  (`--raise: var(--mu-raise)`) still counts, checked on a page made for it.
+- The spacing test: a variable defined in CSS but not worked out (a loop, a value set only under `.dark`) was counted
+  as not judged. Only a variable no stylesheet sets is counted apart now; the rest are judged as before.
+- The long-running session (`plumber serve`): every habit said it applied to 0 places. The session merges habit
+  results file by file and kept only the breaks; it now sums the places too, matching a one-off check.
+The other seven held today's decisions in older words: one finding per shadow, "1 break", the Not judged line,
+and runtime values recorded in the ledger but not counted as debt.
+
+**What was already failing before today,** and still is, at the same counts on both commits: ten files, 22 tests.
+Three are about finding a component's source line in a running Vite app (`owner-locate`, `isolation`,
+`served-root`: the test waits 30 seconds for the overlay and it doesn't arrive); seven are CLI wording and grouping
+tests (`classes`, `edits`, `ownership`, `presets`, `surfaces`, two in `messages`, the frozen report). They are
+logged in the backlog as release debt. The keyboard walk on MetalUI's Vite docs loaded the overlay and worked, so
+the locate tests' setup is the first suspect, not the overlay; that is a guess until one is read.
+
+**Proof.** Full suite at the release candidate: 209 files, 992 tests passed, 31 failed (14 files); the five files
+rerun at both commits match the sorting above; the two fixes after it pass on their own files.
+
+**Media hooks.** The sorted failure list beside the baseline's.
+
 ## Open gaps
 
 - **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
@@ -13627,6 +13661,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- React Plumber 0.11.0: everything above in one release, with three of today's own regressions fixed before it went out (a raw colour hidden under a token, variables set in CSS counted as not judged, and the session's habit counts). [Entry 264](#264-getting-0110-ready-to-install-2026-12-10)
 - `plumber check --page` walks each page with the Tab key and reports any place where focus shows nothing,
   offering the ring the page's other controls use. Where a field or card draws the ring for what it holds, it
   says so, which is the reason to accept the code check's outline finding there. On four MetalUI pages, 51 places

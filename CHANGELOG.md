@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.11.0 · 2026-12-10
+
+- **Plumber learns how your project is laid out.** `init` finds components kept outside `src/components` (from how
+  the folders are imported, not their names), and a design system installed from npm as compiled JavaScript. It
+  turns on the CSS habits your team already wrote down (in `AGENTS.md`, a CSS guide, cursor rules or a lint script,
+  with the line it read) and the ones your code already keeps almost everywhere.
+- **"Your project's shape".** `check` says where the code and the config disagree, with the line that shows it:
+  component folders the config doesn't name, a design system installed from npm, a prefix most unstyled class names
+  share, findings in generated files, findings piled in one file of variables, and an exception accepted three times
+  or more. It only warns. `check --agent` hands these to the coding agent as questions for you.
+- **What couldn't be judged is said apart.** Values and class names built at runtime, and variables with no value in
+  your CSS, are counted on their own line instead of as debt or as raw values. Runtime values stay in the ledger.
+- **Fewer wrong findings on design systems.** A local name for a token (`--raise: var(--mu-raise)`) counts as the
+  token in every colourway. Rings drawn with `box-shadow` are one finding that says how many widths are in use. A
+  shadow is one finding, not one more for its colour. A Tailwind name your theme sets itself is yours, not Tailwind's
+  default. Recorded debt follows a finding to its new rule.
+- **The page check presses Tab.** `check --page` walks each page with the keyboard and reports any place where focus
+  shows nothing, and offers the ring your other controls already use. Where a field or card draws the ring for what it
+  holds, it says so and prints the `plumber ledger accept` command for the code check's outline finding there.
 - **A retry that comes late is waited for.** When a request fails and your page says nothing and nothing is busy,
   the bar watches 6 seconds more for a second try ("No message yet. Watching 6 s more…", with Judge now) before
   it says nobody was told. A page that showed an error is still judged as soon as it is quiet.
