@@ -26,7 +26,7 @@ export interface ShapeNote {
 const banner = /\b(?:auto-?generated|generated (?:by|from|with)|do not edit|@generated)\b/i;
 
 /** The first lines of a file that say it is generated, or a `*.generated.*` name. */
-function generatedBy(file: string): { line: number; text: string } | undefined {
+export function generatedBy(file: string): { line: number; text: string } | undefined {
   if (/\.generated\.|\.gen\./.test(basename(file))) return { line: 1, text: basename(file) };
   let head: string;
   try { head = readFileSync(file, 'utf8').slice(0, 600); } catch { return undefined; }

@@ -10,6 +10,7 @@ import { readSource, writeSource, staleFile } from './write/source-file.js';
 import { editChoices } from './surfaces/edits.js';
 import { newSites } from './surfaces/sites.js';
 import type { Finding, Report } from './report.js';
+import { generatedBy } from './shape/check.js';
 
 /**
  * `plumber fix <key>`: an agent takes a problem group the way a person takes a fix in the fix bar. The edits are
@@ -263,13 +264,27 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
     const said = (edit: { was?: string; becomes?: string; token: string }) => edit.was === undefined || edit.becomes === undefined ? edit.token
       : edit.was === edit.becomes ? `${edit.was} → ${edit.token} (the same value)` : `${edit.was} → ${edit.token}, which is ${edit.becomes}`;
     let applied = 0;
+    // A file that says it is generated is never written: the next generation would undo the fix, and the place to make
+    // it is what generates the file. Every file is planned before any is written, and a write that fails puts back the
+    // ones already written, so a fix that ends in an error leaves the project as it found it.
+    const generated: string[] = []; const notEditable: string[] = [];
+    const planned: { path: string; name: string; before: Awaited<ReturnType<typeof readSource>>; ids: string[]; written: string[] }[] = [];
     for (const [path, at] of byFile) {
       const name = relative(root, path).replaceAll('\\', '/');
+      const by = generatedBy(path);
+      if (by) { generated.push(`  ${name}:${by.line}  ${by.text}`); continue; }
       const before = await readSource(root, path);
       const ids = new Map<string, { start: number; end: number }>();
       const written: string[] = [];
+      let refused = '';
       for (const line of at) {
-        const found = await session.edits(path, line);
+        // a file the writer never edits (config, a stylesheet that defines the theme, a file outside the project) is
+        // said and passed over; the other files of the group are still written
+        const found = await session.edits(path, line).catch((error: Error) => {
+          if (/^Apply (cannot edit|requires a tracked)/.test(error.message ?? '')) { refused = error.message.replace(/^Apply /, ''); return undefined; }
+          throw error;
+        });
+        if (!found) break;
         if (found.hash !== before.hash) throw new UsageError(staleFile);
         // the session may group copies of a value under one key: an edit is this finding's when it is at one of its places
         const here = (edit: { rule: string; line: number; column: number }) => edit.rule === finding.rule && sites.some(site => { const at = site.defined ?? site; return at.file === path && at.line === edit.line && at.column === edit.column; });
@@ -285,21 +300,45 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
           for (const edit of open) asks.set(`${name}:${line}\0${edit.token}`, `  ${name}:${line}  ${said(edit)}${same.length > 1 && same.includes(edit) ? ': one of several tokens with this value' : ''}`);
         }
       }
+      if (refused) { notEditable.push(`  ${name}  ${refused.replace(/\.$/, '')}`); continue; }
       if (!ids.size) { if (token !== undefined) skipped.push(name); continue; }
-      const result = await session.apply({ file: path, hash: before.hash, edits: [...ids.keys()].map(id => ({ id })) });
-      kept.files.push({ file: name, before: before.text, hashAfter: result.hash });
-      applied += ids.size;
-      lines.push(...written);
+      planned.push({ path, name, before, ids: [...ids.keys()], written });
     }
+    const touched: typeof planned = [];
+    try {
+      for (const plan of planned) {
+        touched.push(plan);
+        const result = await session.apply({ file: plan.path, hash: plan.before.hash, edits: plan.ids.map(id => ({ id })) });
+        kept.files.push({ file: plan.name, before: plan.before.text, hashAfter: result.hash });
+        applied += plan.ids.length;
+        lines.push(...plan.written);
+      }
+    } catch (error) {
+      const back: string[] = [], left: string[] = [];
+      for (const plan of touched.toReversed()) {
+        try {
+          const now = await readSource(root, plan.path);
+          if (now.text === plan.before.text) continue;
+          await writeSource(root, plan.path, { expectHash: now.hash, expectIdentity: now.identity, next: plan.before.text });
+          back.push(plan.name);
+        } catch { left.push(plan.name); }
+      }
+      const said = [back.length ? `Put back as it was: ${back.join(', ')}.` : '', left.length ? `Could not put back, check by hand: ${left.join(', ')}.` : ''].filter(Boolean).join(' ');
+      const message = `${String((error as Error).message ?? error).replace(/[.\s]*$/, '.')}${said ? `\n${said}` : ''}`;
+      throw error instanceof UsageError ? new UsageError(message, (error as UsageError & { code?: string }).code) : new Error(message, { cause: error });
+    }
+    const refusedFiles = notEditable.length ? ['Not written: React Plumber does not edit these files. Change them by hand if they need it:', ...notEditable] : [];
+    const fromGenerator = generated.length ? ['Not written: generated files. Fix these in what generates them; an edit here is lost the next time they are made:', ...generated] : [];
     // written by itself only when the page keeps its look: one token holds the value in every theme, or a class was misspelt
     const asking = asks.size ? [`Not written: each of these changes the page or needs a choice between tokens. Pick with --token=<name> only if a person chose it:`, ...asks.values()] : [];
     const hand = byHand.size ? ['Not written, and not offered:', ...byHand] : [];
-    if (!applied && asks.size) throw new UsageError([...asking, ...hand].join('\n') + `\n  → plumber fix ${quote(key)}${command.debt ? ' --debt' : ''} --token=${choices[0]}`);
+    if (!applied && (generated.length || notEditable.length) && !asks.size && !byHand.size) throw new UsageError([...fromGenerator, ...refusedFiles].join('\n'));
+    if (!applied && asks.size) throw new UsageError([...asking, ...hand, ...fromGenerator, ...refusedFiles].join('\n') + `\n  → plumber fix ${quote(key)}${command.debt ? ' --debt' : ''} --token=${choices[0]}`);
     if (!applied && byHand.size) throw new UsageError(hand.join('\n'));
     if (!applied) throw new UsageError(`None of the places of ${key} can be rewritten automatically. Change them by hand (plumber check --agent shows each one).`);
     await keep(root, [...await history(root), kept]);
     return [`Applied ${token ?? (finding.rule.startsWith('existence/') ? 'the class that was meant' : 'the token that holds each value')} for “${finding.title || key}” in ${applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
-      ...asking, ...hand,
+      ...asking, ...hand, ...fromGenerator, ...refusedFiles,
       ...skipped.length ? [`Not written (change these by hand): ${skipped.join(', ')}`] : [],
       `Undo: plumber fix --undo ${kept.id}`, 'Next: plumber check --changed --agent', ''].join('\n');
   } finally { await session.close(); }
