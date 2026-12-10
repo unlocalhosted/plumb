@@ -9517,6 +9517,30 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the two answers side by side, "No hook feedback arrived" and the quoted report; the agent report
   for 30 new tokens before (1,103 lines) and after (140).
 
+### 253. MetalUI showed plumber assumes one shape of project (2026-12-10)
+
+- **The itch:** MetalUI adopted plumber 0.10.0 and wrote down everything it got wrong
+  (`metalui/docs/research/plumber-accuracy.md`). Almost every finding in the design-system library was wrong: 1,738
+  of 1,738 "raw value" findings, 906 of 962 "dead class" findings, 327 tokens called unused that ship in a class. The
+  owner, after three weeks of promoting plumber: "it breaks apart so bad … classify where we are assuming rigid
+  structure of project and setup".
+- **How we found it:** MetalUI's own judging of every finding against the code, then tracing each wrong finding to
+  the plumber code that produced it. Two traces were checked by running them: the CSS class reader finds classes
+  nested in ordinary rules but not inside Tailwind `@utility` blocks (MetalUI has 724), and `mu-accordion-item` is
+  looked up only in a test at the repository root, outside the folder plumber searches for hooks.
+- **The system behind it:** every rule takes the same picture of a project as given: one app that owns every file
+  it can reach, where a class exists to be styled, a token exists to be used in the same package, and a name tells
+  where a value came from. A design system with its own docs site in one repository breaks every part of that
+  picture. Eight assumptions in all (ownership, file role, class purpose, CSS dialect, token audience, origin by
+  name, component location, the dev page). Counted by cause, about 95% of MetalUI's wrong findings come from these,
+  not from the rules' logic. Some fixes already exist in the config (`markers`, `exported`,
+  `components.from: "package:…"`) but `plumber init` never fills them, and nothing checks the picture before the
+  rules run.
+- **What we chose and why:** an independent design from neon (Gemini 4 Neon, given the evidence and the code, not my conclusions) and my own draft written before reading it, merged. Both reached the same shape on their own: extend the project facts plumber already keeps with what each package and file is *for*, read the design system to resolve its tokens and components but judge only this package's hand-written files, and have every rule say "I can't place this" in its own report section instead of guessing. A shape check runs before the rules, with a fingerprint so it costs nothing when nothing changed. Neon found causes I had missed (dark mode only as `.dark`, Vite RegExp aliases dropped, the workspace looked for only at the app's own folder; five of its claims checked at the cited lines). I kept one thing neon's design lacked: the check also watches the findings themselves, so a project shape nobody predicted shows up as a pile-up (30% of a family in one file, 50 dead names with one prefix) and is held out of debt instead of reaching the ledger. An LLM comes last: opt-in at init, a small evidence packet, a fixed answer shape, every cited line checked, written to the config only once the person accepts. Eight layers, plain bugs first, each with its MetalUI proof. The design is in `docs/research/project-shape/` (local working notes).
+- **The fix and the proof:** none yet; this entry is the design. The build order has a MetalUI proof for each layer.
+- **Media hooks:** a before/after of the library's provenance count (1,738 → 0) with one real raw colour still
+  caught; the docs site's ledger split into "yours" and "the design system's".
+
 ## Open gaps
 
 - **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
@@ -13185,6 +13209,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
+- **Project shape** (2026-12-10, [entry 253](#253-metalui-showed-plumber-assumes-one-shape-of-project-2026-12-10)): designed, not built. Plumber judges a design system's generated token files, its public part names and its published tokens as debt, and a consumer app's ledger holds the design system's debt. Eight layers are planned, each proven on MetalUI.
 - **Breaking requests, after the third Twenty run's fixes** (2026-12-07, [entry 250](#250-what-a-third-twenty-run-found-the-wrong-component-a-kind-word-for-silence-and-a-setup-asked-for-once-2026-12-07)):
   not yet run on Twenty itself; that Twenty skips `ObjectMetadataItems` on a reload is read from request counts in
   the log, not seen; a side bar is known by its tag, by `main`, or by its shape, and a top bar of plain divs with

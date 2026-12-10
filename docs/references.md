@@ -768,3 +768,12 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   could not be read on mint), clearing an armed fault when the route changes, a second state machine for recording.
 - Used in: `overlay/src/faults.js`, `fault-rank.js`, `fault-oracle.js`, `fault-pieces.js`, `overlay/early.js`,
   `web/design/parts/faults.js`, [journey entry 248](journey.md#248-faults-are-suggested-beside-the-control-aimed-at-one-request-and-judged-2026-12-07).
+
+## 2026-12-10 · MetalUI's accuracy report on plumber (shared by the owner)
+- What: `metalui/docs/research/plumber-accuracy.md`, MetalUI's judging of every plumber 0.10.0 finding against its
+  code: 21 wrong-finding entries and five ways plumber misreads a design system and its consumer in one repository.
+- Why: "the plumber is fucking full of bugs … classify where we are assuming rigid structure of project and setup".
+  The owner has promoted plumber for three weeks and this was the first design-system adopter.
+- What it changed: the project-shape design (what each package and file is for, read vs judged, a shape check, the
+  LLM last), with an independent LLD from neon (`docs/research/project-shape/neon-lld-2.md`, found by us).
+- Used in: `docs/research/project-shape/`, [journey entry 253](journey.md#253-metalui-showed-plumber-assumes-one-shape-of-project-2026-12-10).
