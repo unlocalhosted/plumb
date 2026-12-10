@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## 0.11.1 · 2026-12-11
+
+- **Upgrading keeps your recorded debt.** When a new version renames, splits or merges a check, debt recorded under
+  the old name for the same line still counts as known, so CI doesn't fail with no code change. `ledger --record`
+  rewrites the line under the new name. Exceptions keep the check they were written about.
+- **`fix` never leaves a job half done.** It doesn't write a file marked as generated ("do not edit",
+  `*.generated.*`), and names it instead. A file it may not edit, such as a stylesheet that defines the theme, is
+  named and passed over while the rest of the group is written. If a write fails, the files already written are put
+  back.
+- **`fix` writes what `check --agent` says it can.** A stylesheet line the agent list called "keeps every value as it
+  is" was refused by `fix`. Both now judge the whole line.
+- **`check --json` keeps only what `--family`, `--rule`, `--file`, `--new`, `--debt` and `--broken` name,** on every
+  run. A second run used to return everything from the cache.
+- **Installed components keep their variants** when the package keeps its types in a folder of their own (`types`,
+  `typings`, or a `types` condition in `exports`).
+- **A part that takes its text colour from where it sits can be given one.** Setting `color` on a part whose own
+  styles set it only to `inherit` or `currentColor`, or that paints no background, isn't an override. A part that
+  paints a background still owns the text on it.
+- **A component's private tokens are found from its stylesheets too,** so a token one component reads in its own CSS
+  is never suggested for another component's line.
+- **A rules file for one package stays with that package.** A CSS guide at the top of a repository that names another
+  package, and never this app, isn't turned on for this app by `init`.
+- **`ledger --record` leaves out lines that belong to a linked package with its own config,** as `--migrate` does.
+- **An override of a component from a linked package names it by its package** (`@acme/ui/src/Button.tsx`), not by a
+  path climbing out of the project.
+
 ## 0.11.0 · 2026-12-10
 
 - **Plumber learns how your project is laid out.** `init` finds components kept outside `src/components` (from how
