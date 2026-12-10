@@ -150,6 +150,9 @@ export function structuredEdits(report: Report, sources: ReadonlyMap<string, str
       for (const decision of siteChoices(finding, site)) {
         let change = replacement(finding, site, decision, report, decisionNames);
         if (!change) continue;
+        // whether it keeps the page is asked of the whole declaration, as the agent list asks it (`check --agent`): a
+        // stylesheet's edit below replaces only the value, and the bare value is not a `prop: value` to judge
+        const whole = change.from;
         let start = line + at.column - 1;
         if (atSite(finding, site).origin === 'stylesheet') {
           // Replace only the authored value; keep property spelling, comments and importance.
@@ -166,7 +169,7 @@ export function structuredEdits(report: Report, sources: ReadonlyMap<string, str
         const id = sourceHash(JSON.stringify([at.file, start, end, change.from, change.to]));
         // A utility can compile to several declarations at the same authored site.
         if (!edits.has(id)) edits.set(id, { id, findingKey: finding.key, rule: finding.rule, family: finding.family,
-          file: at.file, line: at.line, column: at.column, start, end, ...change, keeps: keepsPage(finding, site, decision, change.from), ...(expressionAt(finding, site, change.from) ? { expression: true as const } : {}), ...valueChange(finding, site, decision) });
+          file: at.file, line: at.line, column: at.column, start, end, ...change, keeps: keepsPage(finding, site, decision, whole), ...(expressionAt(finding, site, whole) ? { expression: true as const } : {}), ...valueChange(finding, site, decision) });
       }
     }
   }

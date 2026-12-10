@@ -52,3 +52,28 @@ test('a fix whose second write fails puts back the first and fails as a whole', 
   assert.equal(await read(directory, 'src/App.tsx'), appFile);
   assert.match(await read(directory, 'src/locked/Box.tsx'), /gap-10/);
 });
+
+test('a stylesheet copy of a token that the agent list says keeps every value is written by fix with no pick', { timeout: 120_000 }, async t => {
+  const directory = await app(t);
+  const styles = join(directory, 'src/styles.css'), config = join(directory, 'plumber.config.ts');
+  await writeFile(styles, (await read(directory, 'src/styles.css')).replace('@import "tailwindcss";', '@import "tailwindcss";\n@import "./card.css";').replace('  --spacing-step-large: 12px;\n', '  --spacing-step-large: 12px;\n  /* why: the one action colour */\n  --color-brand: #2563eb;\n'));
+  await writeFile(config, (await read(directory, 'plumber.config.ts')).replace("spacing: { from: 'theme:--spacing-step-*' } }", "spacing: { from: 'theme:--spacing-step-*' }, color: { from: 'theme:--color-*' } }"));
+  await writeFile(join(directory, 'src/card.css'), '.card { background-color: #2563eb; }\n');
+  const report = JSON.parse(plumber(directory, ['check', '--json', '--verbose']).stdout);
+  const copy = report.findings.find(f => f.rule === 'provenance/color/by-value');
+  assert.ok(copy, 'the copy of --color-brand is found');
+  const key = copy.key.slice(0, 12);
+  assert.match(plumber(directory, ['check', '--agent', '--verbose']).stdout, new RegExp(`fix ${key}\\s+\\(keeps every value as it is`));
+  const result = plumber(directory, ['fix', key]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(await read(directory, 'src/card.css'), '.card { background-color: var(--color-brand); }\n');
+});
+
+test('check --json keeps only what --family, --rule and --file name', { timeout: 120_000 }, async t => {
+  const directory = await app(t);
+  const rules = args => [...new Set(JSON.parse(plumber(directory, ['check', '--json', ...args]).stdout).findings.map(f => f.rule))].sort();
+  assert.ok(rules([]).includes('existence/dead-class'));
+  assert.deepEqual(rules(['--family', 'spacing']).filter(rule => !rule.includes('spacing')), []);
+  assert.deepEqual(rules(['--rule', 'existence/dead-class']), ['existence/dead-class']);
+  assert.ok(!rules(['--file', 'src/styles.css']).includes('existence/dead-class'));
+});

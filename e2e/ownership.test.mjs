@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -194,4 +194,21 @@ test('warm component discovery revalidates external source, barrels and tsconfig
  assert.ok(ownership(remapped)[0].component.source.file.endsWith('/Alternate.tsx'));
  assert.deepEqual(ownership(remapped)[0].component.variants.size, ['wide', 'narrow']);
  assert.deepEqual(run(dir).findings, remapped.findings);
+});
+
+test('a component from a design system linked from outside the project is named by its package, not a climb out', async t => {
+ const outside = await mkdtemp(join(root, 'fixtures/.ownership-outside-'));
+ t.after(() => rm(outside, { recursive: true, force: true }));
+ await mkdir(join(outside, 'published'));
+ await writeFile(join(outside, 'published/package.json'), '{"name":"@acme/published","type":"module","exports":"./index.js"}');
+ await writeFile(join(outside, 'published/index.js'), `import {jsx as _jsx} from 'react/jsx-runtime';
+   const cva=(x,y)=>y; const looks=cva('',{variants:{tone:{quiet:'',loud:''}}});
+   export function Button(props) { return _jsx('button',{className:looks(props)}); }`);
+ const dir=await project(t, `import {Button} from '@acme/published'; <Button className="bg-brand"/>;`, {components:{from:'package:@acme/published'}});
+ await mkdir(join(dir, 'node_modules/@acme'), { recursive: true });
+ await symlink(join(outside, 'published'), join(dir, 'node_modules/@acme/published'));
+ const button=ownership(run(dir)).find(f=>f.rule==='ownership/Button');
+ assert.ok(button, 'the override on the linked Button is found');
+ assert.match(button.action, /Defined in @acme\/published\/index\.js:\d+\./);
+ assert.doesNotMatch(button.action, /\.\.\//);
 });

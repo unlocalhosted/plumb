@@ -182,6 +182,17 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     }
     return known;
   };
+  // A component from a package outside the project (linked from elsewhere on disk) is named by its package and its
+  // path inside it (`@acme/ui/src/Button.tsx`), not by a climb out of the project (`../../../acme/…`), which said
+  // nothing and was cut down the middle when shown.
+  const shownAt = (file: string): string => {
+    const path = relative(graph.root, file).replaceAll('\\', '/');
+    if (!path.startsWith('../')) return path;
+    const home = packageOf(file);
+    let name: string | undefined;
+    try { name = (JSON.parse(readFileSync(join(home, 'package.json'), 'utf8')) as { name?: string }).name; } catch { /* no name */ }
+    return name ? `${name}/${relative(home, file).replaceAll('\\', '/')}` : file;
+  };
   const composers = new Map<string, Set<string>>();
   const sources = graph.designSources ?? graph.components.map(component => component.source.file);
   // A package built for other apps declares React as a peer dependency (the app brings its own React): every file in
@@ -230,7 +241,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     }
     locations.set(key, new Set([siteKey(declaration.site)]));
     const variants = Object.entries(component.variants).map(([axis, values]) => `${axis} = ${values.join(' | ')}`).join('; ');
-    const source = `${relative(graph.root, component.source.file)}:${component.source.line}`;
+    const source = `${shownAt(component.source.file)}:${component.source.line}`;
     const stylesheet = ['stylesheet', 'apply', 'custom-property'].includes(declaration.origin);
     const subject = stylesheet ? declaration.owner.name : ['class', 'arbitrary'].includes(declaration.origin) ? declaration.site.text : declaration.prop;
     if (conflict) {

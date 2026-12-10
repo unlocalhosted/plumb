@@ -695,7 +695,10 @@ async function main(): Promise<void> {
     process.stdout.write(args.values.json ? `${JSON.stringify(result, null, 2)}\n` : result.status ? `${result.status}: ${result.message}\n` : text + other);
     return;
   }
-  if (command === 'check' && args.values.json && !args.values.agent && !args.values.sarif && !args.values.format && !args.values.watch && args.values.base === undefined && !args.values.changed && !args.values['strict-ledger']) {
+  // the streamed whole report, read from the cache; a filter (`--family`, `--file`, `--rule`, `--new`, `--debt`,
+  // `--broken`) takes the path below, which keeps only what the filter names
+  const filtering = familyArgs.length > 0 || ['file', 'rule', 'new', 'debt', 'broken'].some(flag => args.values[flag as keyof typeof args.values] !== undefined);
+  if (command === 'check' && args.values.json && !filtering && !args.values.agent && !args.values.sarif && !args.values.format && !args.values.watch && args.values.base === undefined && !args.values.changed && !args.values['strict-ledger']) {
     await prepare();
     const started = performance.now(), cache = await CheckCache.create(options);
     if (cache && await cache.hit()) {
