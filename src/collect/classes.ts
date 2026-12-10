@@ -75,8 +75,14 @@ function literalMap(node: Node | null | undefined): boolean {
   if (!node) return false;
   node = unwrap(node);
   if (node.type === 'Literal') return typeof node.value === 'string';
-  if (node.type === 'TemplateLiteral') return node.expressions.length === 0;
+  // A class string built from other constants is followed like a literal: holes and branches that name constants,
+  // records looked up by a prop (`ROLES[variant]`), `a ?? b`. A name that is not a constant resolves to nothing and
+  // stays opaque when it is read. (MetalUI's Label: `${ENGRAVED} …`, `ACCENT[variant] ?? …`, `${role}${tail}`.)
+  if (node.type === 'TemplateLiteral') return node.expressions.every(expression => literalMap(expression));
   if (node.type === 'ConditionalExpression') return literalMap(node.consequent) && literalMap(node.alternate);
+  if (node.type === 'LogicalExpression') return literalMap(node.left) && literalMap(node.right);
+  if (node.type === 'Identifier') return true;
+  if (node.type === 'MemberExpression') return unwrap(node.object).type === 'Identifier';
   if (node.type === 'ArrayExpression') return node.elements.every(item => item === null || literalMap(item));
   if (node.type === 'ObjectExpression') return node.properties.every(item => item.type === 'Property' && !item.computed && literalMap(item.value));
   return false;
@@ -236,6 +242,7 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
     }
   }
 
+  let hops = 0;
   function evaluate(node: Node | null | undefined, src: Source, scopes: Scope[], owner: Declaration['owner'], conditions: Condition[] = [], usage?: Site, follow = true, mode: 'classes' | 'values' | 'config' = 'classes', shape?: ClassHelper): void {
     if (!node) return;
     node = unwrap(node);
@@ -262,8 +269,12 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
           expression,
         }));
         let masked = raw;
-        for (const hole of holes.toReversed()) {
-          const boundary = (startsBoundary(hole.expression) || hole.start === 0 || /\s$/.test(raw.slice(0, hole.start))) && (hole.end === raw.length || /^\s/.test(raw.slice(hole.end)));
+        for (const [index, hole] of [...holes.entries()].toReversed()) {
+          // a hole ends at a boundary when text after it starts with a space, or the next hole touches it and always
+          // starts with one (`${SURFACES[s]}${className ? ` ${className}` : ''}`): MetalUI's records were lost this way
+          const next = holes[index + 1];
+          const endsBoundary = hole.end === raw.length || /^\s/.test(raw.slice(hole.end)) || next !== undefined && next.start === hole.end && startsBoundary(next.expression);
+          const boundary = (startsBoundary(hole.expression) || hole.start === 0 || /\s$/.test(raw.slice(0, hole.start))) && endsBoundary;
           masked = masked.slice(0, hole.start) + (boundary ? ' ' : '\u0000').repeat(hole.end - hole.start) + masked.slice(hole.end);
           const before = opaque;
           if (boundary) recur(hole.expression);
@@ -343,7 +354,7 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
         const param = stateAdapter && mode === 'classes' ? stateParam(node, stateAdapter) : null;
         if (!param) { opaque++; return; }
         const shadow: Scope = new Map();
-        for (const item of node.params) { const block = (value: Node | null | undefined): void => { if (!value) return; if (value.type === 'Identifier') shadow.set(value.name, null); else for (const child of children(value)) block(child); }; block(item); }
+        for (const item of node.params) { const block = (value: Node | null | undefined): void => { if (!value || value.type.startsWith('TS')) return; if (value.type === 'Identifier') shadow.set(value.name, null); else for (const child of children(value)) block(child); }; block(item); }
         const outer = stateScope;
         stateScope = param;
         for (const item of returns(node, src.text)) {
@@ -381,7 +392,13 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
             value = item;
           }
         }
-        evaluate(value, binding.source, [], owner, conditions, usage ?? site(src, node.start, text(node)), false, 'values'); return;
+        // a constant in this file that names another (`role` → `ROLES[variant]` → the record) is followed a few hops in
+        // the scopes it was read from; from another file, or past the hops, one step as before
+        const near = binding.source === src && hops < 4;
+        if (near) hops++;
+        try { evaluate(value, binding.source, near ? scopes : [], owner, conditions, usage ?? site(src, node.start, text(node)), near, 'values'); }
+        finally { if (near) hops--; }
+        return;
       }
       default: opaque++;
     }
@@ -451,8 +468,9 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
         if (!canContainClasses(src.text.slice(node.start, node.end))) return;
         if (node.id) owner = { kind: 'component', name: node.id.name };
         const scope: Scope = new Map();
+        // a parameter's type annotation (`keyof typeof SURFACES`) is skipped by block: it binds no name
         for (const param of node.params) {
-          function block(value: Node | null | undefined): void { if (!value) return; if (value.type === 'Identifier') scope.set(value.name, null); else for (const child of children(value)) block(child); }
+          function block(value: Node | null | undefined): void { if (!value || value.type.startsWith('TS')) return; if (value.type === 'Identifier') scope.set(value.name, null); else for (const child of children(value)) block(child); }
           block(param);
         }
         next = [...next, scope];
@@ -491,6 +509,10 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
         }
         return;
       }
+      // `className` passed in an object, not an attribute: Base UI's `useRender({ props: { className } })`,
+      // `cloneElement(child, { className })`, `mergeProps(…, { className })`. Classes set this way were never collected,
+      // so their tokens read as unused (MetalUI: every class of the Card). A helper call (cva, cn) returned above.
+      if (node.type === 'Property' && !node.computed && name(node.key) === 'className') { classContext = `${file}:${node.start}`; evaluate(node.value, src, next, owner); classContext = undefined; return; }
       if (node.type === 'CallExpression' && helpers.has(name(node.callee))) { classContext = `${file}:${node.start}`; evaluate(node, src, next, owner); classContext = undefined; return; }
       // Walk directly: avoid a temporary children array at every AST node.
       const record = node as unknown as Record<string, unknown>;

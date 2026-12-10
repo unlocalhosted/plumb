@@ -225,6 +225,17 @@ export async function lowerTailwind(root: string, entry: string | null, version:
               const companion = parsed.root === 'text' && /^(?:line-height|letter-spacing|font-weight)$/.test(prop) ? `--text-${parsed.value.value}--${prop}` : undefined;
               const name = companion && theme!.some(item => item.name === companion) ? companion : namespace && `${namespace}${parsed.value.value}`;
               if (name && theme!.some(item => item.name === name)) declaration.decisionRefs = [name];
+              // Every other utility built from a namespace (w-, h-, size-, max-w-, translate-, ring-, shadow-<colour>, …):
+              // trace it back through what Tailwind compiled. A token counts when its name is the utility's value in one
+              // of Tailwind's namespaces and the compiled declaration holds that token's value (with `@theme inline` the
+              // value is all that is left of it). Only one token may fit, or none is claimed.
+              else if (!declaration.decisionRefs?.length) {
+                const compiled = declaration.value.replace(/\s+/g, '').toLowerCase(), named = parsed.value.value;
+                const names = new Set(['spacing', 'color', 'radius', 'shadow', 'inset-shadow', 'drop-shadow', 'text-shadow', 'container', 'blur', 'perspective', 'aspect', 'ease', 'animate', 'text', 'leading', 'tracking', 'font-weight', 'font'].map(ns => `--${ns}-${named}`));
+                const fits = theme!.filter(item => names.has(item.name) &&
+                  (compiled.includes(`var(${item.name})`) || item.value.trim() !== '' && compiled.includes(item.value.replace(/\s+/g, '').toLowerCase())));
+                if (fits.length === 1) declaration.decisionRefs = [fits[0]!.name];
+              }
             }
           }
           cached[candidate] = { ...result, authoredValue }; cachedCount++;

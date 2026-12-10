@@ -179,11 +179,14 @@ export function lowerCss(css: string | null): CandidateCss {
   return { css, declarations, notes: [...notes] };
 }
 
+const UTILITY_PLACEHOLDER = '__plumb-utility';
 export function declaredClasses(css: string, filename: string): { classes: Set<string>; warnings: string[] } {
   const classes = new Set<string>();
   // Imports declare no selectors. Removing them permits Tailwind's valid
   // preprocessor ordering (e.g. imports following @theme).
-  const selectorsOnly = maskImports(css);
+  // A Tailwind v4 `@utility name { … }` is an at-rule the CSS parser skips whole, nested rules and all. Read as a rule
+  // of its own (a placeholder class, dropped after), the classes styled inside it (`& > .cue-md`) are seen as declared.
+  const selectorsOnly = maskImports(css).replace(/@utility\s+[\w-]+(?:-\*)?\s*\{/g, match => `.${UTILITY_PLACEHOLDER}${' '.repeat(Math.max(0, match.length - UTILITY_PLACEHOLDER.length - 3))} {`);
   const result = transform({ filename, code: Buffer.from(selectorsOnly), errorRecovery: true, visitor: {
     Rule: { style(rule) {
       function visit(value: unknown): void {
@@ -197,5 +200,6 @@ export function declaredClasses(css: string, filename: string): { classes: Set<s
       visit(rule.value.selectors);
     } },
   } });
+  classes.delete(UTILITY_PLACEHOLDER);
   return { classes, warnings: [...new Set(result.warnings.map(warning => warning.message).filter(message => !/^Unknown at rule: @(theme|utility|apply|reference|source|custom-variant|variant|config|plugin|tailwind)$/.test(message)))] };
 }

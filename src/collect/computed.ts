@@ -171,6 +171,9 @@ export class ComputedClasses {
       if (object?.node.type === 'ObjectExpression') {
         const properties = object.node.properties.filter(p => p.type === 'Property' && !p.computed && (key === undefined || nodeName(p.key) === String(key)));
         if (properties.length === 1 && properties[0]?.type === 'Property') return this.resolve({ ...object, node: properties[0].value }, depth + 1);
+        // `POPUP[side]` with a side not known here is one of the record's values, never the record: read as an object,
+        // its keys (`right`, `bottom`) were taken for class names (MetalUI's sheet)
+        if (key === undefined) return { ...object, node: { type: 'ArrayExpression', elements: properties.flatMap(p => p.type === 'Property' ? [p.value] : []), start: object.node.start, end: object.node.end } as unknown as typeof object.node };
         return { ...object, node: { ...object.node, properties } };
       }
       return;
