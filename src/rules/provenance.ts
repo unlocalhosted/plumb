@@ -2,7 +2,7 @@ import { utilityValue } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration, profileProgress } from '../profile.js';
 import { createHash } from 'node:crypto';
-import { matchesGlob } from 'node:path';
+import { basename, dirname, matchesGlob } from 'node:path';
 import { makeFinding, familyReasons, familyNames, scales, noFit, choiceText, sourceEdit, count } from '../messages.js';
 import type { PlumbConfig } from '../config.js';
 import type { Declaration, Decision, Finding, FamilyCoverage } from '../report.js';
@@ -101,7 +101,34 @@ export function resolutionContext(declarations: Declaration[], record: DecisionR
   // One verdict per distinct input, per family, for this run (docs/briefs/analysis-memory.md, judge each input once).
   const tables = new Map<JudgedFamily, Map<string, unknown>>();
   const ids = new WeakMap<object, number>(); let nextId = 0;
+  // A component's private token: read by code in one file only, and named after that file (`--mu-r-mark-chip-z` in
+  // mark.tsx, `--color-link-ink` in link.tsx). The name says whose it is and the code confirms it, so neither alone
+  // decides: a brand colour only the header reads today is still everyone's. Offered only in its own file.
+  let homes: Map<string, string> | undefined, homeFiles: Set<string> | undefined;
+  const privateHomes = (): Map<string, string> => {
+    if (homes) return homes;
+    const readers = new Map<string, Set<string>>();
+    for (const declaration of declarations) {
+      if (declaration.origin !== 'class' && declaration.origin !== 'arbitrary' && declaration.origin !== 'inline') continue;
+      for (const name of [...declaration.refs, ...declaration.decisionRefs ?? []]) {
+        const files = readers.get(name) ?? new Set<string>(); files.add(declaration.site.file); readers.set(name, files);
+      }
+    }
+    homes = new Map();
+    for (const [name, files] of readers) {
+      if (files.size !== 1) continue;
+      const file = [...files][0]!;
+      const stem = basename(file).replace(/\.[^.]+$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+      const base = stem === 'index' ? basename(dirname(file)).toLowerCase() : stem;
+      if (base.length >= 3 && `-${name.slice(2).toLowerCase()}-`.includes(`-${base}-`)) homes.set(name, file);
+    }
+    return homes;
+  };
   return {
+    /** Whether a token may be offered at a place in this file: never another component's private token. */
+    offeredIn(name: string, file: string): boolean { const home = privateHomes().get(name); return home === undefined || home === file; },
+    /** The file, when it is some private token's home (its verdicts differ from other files'); empty otherwise. */
+    homeKey(file: string): string { homeFiles ??= new Set(privateHomes().values()); return homeFiles.has(file) ? file : ''; },
     verdicts(family: JudgedFamily): Map<string, unknown> { let table = tables.get(family); if (!table) tables.set(family, table = new Map()); return table; },
     /** a number for an object (a variable scope, a definition), the same each time it is asked in this run */
     idOf(item: object): number { let id = ids.get(item); if (id === undefined) { id = ++nextId; ids.set(item, id); } return id; },
@@ -336,7 +363,10 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // merely because it mentions --spacing somewhere.
         const numericMultiple = family === 'spacing' && length !== undefined && numericExpression(part);
         if (numeric && numericMultiple) continue;
-        const match = value === undefined ? undefined : matching(value, declaration.prop);
+        let match = value === undefined ? undefined : matching(value, declaration.prop);
+        // another component's private token is right by value and wrong by meaning: a public token of the same value
+        // takes its place, or there is no match
+        if (match && !resolution.offeredIn(match.name, declaration.site.file)) match = project.find(d => fits(d, declaration.prop) && equal(value!, d.resolved!, declaration.prop) && resolution.offeredIn(d.name, declaration.site.file));
         // Tailwind folds step zero to a literal. Reuse the actionable utility
         // mapping to distinguish that use from an equal raw CSS/inline value.
         if (match && numericUse(match) && callers.allows(match) && identityFor(declaration.prop) === 'value') {
@@ -354,7 +384,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
           if (!callers.allows(match)) { rule = `provenance/${family}/tier`; title = `\`${match.name}\` is a raw ${familyNames[family]} token; use a named one`; because = "A named token says what a value is for, so it changes with the design; a raw one doesn't."; nearest = source?.callers === undefined ? callers.semanticsFor(match).filter(suggestible) : project.filter(decision => fits(decision, declaration.prop) && callers.allows(decision) && equal(decision.resolved!, match.resolved!, declaration.prop)); break; }
           if (identityFor(declaration.prop) === 'reference') { rule = `provenance/${family}/by-value`; severity = 'warn'; because = 'If the token changes, this copy stays behind.';
             // every token that holds this value is a choice: which one is meant is the person's call, never the first found
-            const same = [match, ...project.filter(d => d !== match && fits(d, declaration.prop) && callers.allows(d) && equal(value!, d.resolved!, declaration.prop))];
+            const same = [match, ...project.filter(d => d !== match && fits(d, declaration.prop) && callers.allows(d) && equal(value!, d.resolved!, declaration.prop) && resolution.offeredIn(d.name, declaration.site.file))];
             title = same.length === 1 ? `${value} matches \`${match.name}\` but doesn't use it` : `${value} matches ${same.length} tokens (${same.map(d => `\`${d.name}\``).join(', ')}) but uses none`;
             nearest = same; break; }
           continue;
@@ -382,20 +412,20 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     const fixProp = definition?.prop ?? declaration.prop;
     // tokens of one amount are folded to one suggestion, except where the place holds that amount: then each is a
     // different meaning of the same value, and which one is meant is the person's pick
-    const alternatives = partOfValue ? [] : (rule.endsWith('/by-value') ? (pool: Decision[]) => pool : (pool: Decision[]) => distinctAmounts(pool, fixProp))(nearest.filter(d => origins.includes(d.origin) && callers.allows(d) && suggestible(d) &&
+    const alternatives = partOfValue ? [] : (rule.endsWith('/by-value') ? (pool: Decision[]) => pool : (pool: Decision[]) => distinctAmounts(pool, fixProp))(nearest.filter(d => origins.includes(d.origin) && callers.allows(d) && suggestible(d) && resolution.offeredIn(d.name, declaration.site.file) &&
       (!fixProp.startsWith('--') || [d.name, ...references(useFor(d, fixProp, record.theme).css)].every(name => name !== fixProp && !definitions.themeSources.sources(name).has(fixProp)))));
     const newToken = !alternatives.length && !definition && (rule === 'provenance/arbitrary' || rule === `provenance/${family}`) ? newTokenFor(family, declaration, amount) : undefined;
     const message = { ...(rule === 'provenance/opaque-inline' ? { action: `Pass the number through a CSS variable and set ${declaration.prop} from a class or stylesheet.` } : partOfValue ? { action: `The colour is part of this ${declaration.prop}. Use a shadow token for the whole value, or change the colour by hand.` } : alternatives.length ? { choices: alternatives.map(decision => ({ ...decision, use: useFor(decision, fixProp, record.theme) })) } : { action: family === 'elevation' && !project.some(d => d.tier === 'semantic')
           ? 'No tokens fit: your theme has no named shadow tokens. Pick one with the design owner, or add one to the theme.' : noFit(amount) }),
       ...(rule.endsWith('/framework') && adopt ? { adopt } : {}), ...(newToken ? { newToken } : {}) };
-    return { resolved, numericSpacing, entry: { resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message, holds: holding(declaration) } };
+    return { resolved, numericSpacing, entry: { resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message, holds: holding(declaration).filter(name => resolution.offeredIn(name, declaration.site.file)) } };
   };
   for (const [i, { declaration, parts, definition, uses }] of [...consumers, ...owners.definitions].entries()) {
     if (i % 2048 === 2047) yield;
     if (!isJudged(declaration, family)) continue;
     coverage.total++;
     const variables = variablesFor(declaration);
-    const verdictKey = `${declaration.prop}\u0001${declaration.value}\u0001${declaration.origin}\u0001${declaration.opaque ? `${declaration.opaque}\u0001${declaration.site.file}` : ''}\u0001${declaration.dynamic ? JSON.stringify(declaration.dynamic) : ''}\u0001${declaration.site.text}\u0001${resolution.idOf(variables)}\u0001${definition ? resolution.idOf(definition) : 0}\u0001${parts.join('\u0002')}`;
+    const verdictKey = `${declaration.prop}\u0001${declaration.value}\u0001${declaration.origin}\u0001${declaration.opaque ? `${declaration.opaque}\u0001${declaration.site.file}` : ''}\u0001${declaration.dynamic ? JSON.stringify(declaration.dynamic) : ''}\u0001${declaration.site.text}\u0001${resolution.idOf(variables)}\u0001${definition ? resolution.idOf(definition) : 0}\u0001${parts.join('\u0002')}\u0001${resolution.homeKey(declaration.site.file)}`;
     let verdict = verdicts.get(verdictKey);
     if (!verdict) { verdict = judge(declaration, parts, definition, variables); verdicts.set(verdictKey, verdict); }
     if (verdict.resolved !== undefined) declaration.resolved = verdict.resolved;
