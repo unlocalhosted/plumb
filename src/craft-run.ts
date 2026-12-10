@@ -728,7 +728,12 @@ export function formatCraft(pages: CraftPage[], findings: Finding[], root: strin
   for (const page of pages) if (page.focus?.walked) {
     const { walked, unseen, elsewhere } = page.focus;
     lines.push(`  ${page.route}: Tab reached ${walked} ${walked === 1 ? 'place' : 'places'}; ${unseen ? `${unseen} showed nothing` : 'each showed where focus is'}.`);
-    for (const place of elsewhere) lines.push(`    ${relative(root, resolve(root, place.file))}:${place.line}  ${place.tag}${place.name ? ` “${place.name}”` : ''} has no ring of its own; the ${place.by.tag}${place.by.file ? ` at ${relative(root, resolve(root, place.by.file))}:${place.by.line}` : ''} around it draws one when it has focus.`);
+    for (const place of elsewhere) {
+      // drawn inside the same component (its own wrapper, mapped to the line that uses it): named by the component
+      const inside = place.by.file === place.file && place.by.line === place.line;
+      const drawer = inside ? `the ${place.by.component ?? 'component'} it is part of` : `the ${place.by.tag}${place.by.file ? ` at ${relative(root, resolve(root, place.by.file))}:${place.by.line}` : ''} around it`;
+      lines.push(`    ${relative(root, resolve(root, place.file))}:${place.line}  ${place.tag}${place.name ? ` “${place.name}”` : ''} has no ring of its own; ${drawer} draws one when it has focus.`);
+    }
   }
   // the laws each rule measures, as its records carry them
   const laws = new Map(pages.flatMap(page => page.findings.map(record => [record.rule, record.laws ?? []] as const)));

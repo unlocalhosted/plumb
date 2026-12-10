@@ -14,7 +14,7 @@ const SETTLE = 250; // a focus ring's transition, ms
 
 interface Paint { node: string; key: string; changed: string[] }
 interface Step { key: string; tag: string; name: string; clip: { x: number; y: number; width: number; height: number } | null; outlineNone: boolean }
-export interface FocusPlace { file: string; line: number; column: number; tag: string; name: string; by: { tag: string; cls: string; file?: string; line?: number; props: string[] } }
+export interface FocusPlace { file: string; line: number; column: number; tag: string; name: string; by: { tag: string; cls: string; file?: string; line?: number; component?: string; props: string[] } }
 export interface FocusWalk { walked: number; seen: number; unseen: number; elsewhere: FocusPlace[] }
 
 // read in the page: what the focused element and everything near it paint, as one string per node
@@ -120,7 +120,7 @@ export async function walkFocus(page: Page): Promise<{ records: CraftRecord[]; w
       if (by && step.outlineNone) {
         const site = await where(by.key);
         walk.elsewhere.push({ file: at.file, line: at.line, column: at.column, tag: step.tag, name: step.name,
-          by: { tag: by.tag, cls: by.cls, ...(site?.file ? { file: site.file, line: site.line } : {}), props: by.changed } });
+          by: { tag: by.tag, cls: by.cls, ...(site?.file ? { file: site.file, line: site.line } : {}), ...(site?.component ?? at.component ? { component: (site?.component ?? at.component)! } : {}), props: by.changed } });
       }
     }
   } finally {
