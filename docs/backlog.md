@@ -117,8 +117,8 @@ reserved.)
   learned from imports, part-name prefixes, generated files, pile-ups, repeated exceptions), handed to the agent as
   NEEDS-DECISION; token aliases followed through every colourway; rings as one finding; one finding per shadow;
   debt carried across a rule that a finer one replaced; `init` habits from written rules and follow rates. Still
-  open: components of a library installed from npm (compiled JS, no JSX); focus drawn by another component (needs
-  `check --page`); an alias of a per-colourway raw value that reaches no token is counted as not judged, not yet
+  open: focus drawn by another component (needs `check --page`); an installed npm design system is proposed by
+  `init` (entry 262) but not yet by the shape check at `check` time; an alias of a per-colourway raw value that reaches no token is counted as not judged, not yet
   compared colourway by colourway.
 - **The docs site has no form an agent reads cheaply (found 2026-12-08).** `/llms.txt` and `/docs.md` are 404, and a
   docs page is about 3.5 KB of words inside 80 KB of script. Plan: a step in `web/scripts/export.mjs` that turns each

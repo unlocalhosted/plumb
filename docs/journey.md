@@ -9794,6 +9794,31 @@ into its own browser. Your app isn't changed.", then the findings.
   now opens its NEEDS-DECISION section with its component folders. Neither MetalUI project has a pile-up.
 - **Media hooks:** the agent report's NEEDS-DECISION block.
 
+### 262. A design system installed from npm (2026-12-10)
+
+- **The itch:** an app that installs its design system from npm gets compiled JavaScript, with no JSX and no
+  `.tsx` files. `init` wrote "Components: 0 found", so `<Button className="px-0! bg-transparent">` went
+  unreported (MetalUI's report, the case left open after entry 255).
+- **How we found it:** a small app that installs MetalUI 0.5.1 from its published files the way npm would, with
+  one Button restyled from outside and one left alone.
+- **The system behind it:** plumber already reads compiled components (`jsx("span", { className })` calls) once a
+  package is named in the config. Nothing proposed the name, and a published package looks like any other
+  dependency.
+- **What we chose and why:** `init` tries each package the app imports capitalised names from, when it is
+  installed rather than linked, builds on React and ships a stylesheet. It keeps the package when three of its
+  components have a host element. A compiled component's classes sit in variables, so its element is what shows
+  it draws. The stylesheet keeps headless libraries out: Base UI and Radix draw nothing a caller could restyle.
+  Naming a package turns off finding workspace links by themselves, so `init` names the linked ones too. Many
+  component folders are now named by the folder two levels down that holds them, never by `src` itself.
+- **The fix and the proof:** on the small app, `init` says "0 found, 135 more from @unlocalhosted/metalui" and
+  writes `package:@unlocalhosted/metalui`. `check` then reports `px-0!` (both sides) and `bg-transparent` on the
+  restyled Button and nothing on the other. With Base UI imported too, it stays out. MetalUI's docs site still gets
+  `src/ui`, `src/app` and `src/blocks`. Twenty gets `src/modules`, `src/pages` and `src/loading/components`, where
+  its common parent would have given all of `src`.
+- **Still open:** the shape check at `check` time doesn't yet propose an installed package. That needs a
+  component pass per candidate on every run, so only `init` does it.
+- **Media hooks:** the small app's `init` line, then the Button finding beside the code.
+
 ## Open gaps
 
 - **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
@@ -13561,6 +13586,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- `plumber init` finds a design system installed from npm (compiled JavaScript, no JSX) and names it, so an app
+  that restyles its Button from outside hears about it. Headless libraries stay out. [Entry 262](#262-a-design-system-installed-from-npm-2026-12-10)
 - The summary says what plumber read and couldn't judge, on its own line, apart from debt: values and class names
   built at runtime, variables with no value in the CSS, places another package judges. Runtime values stay in
   the ledger but no longer count as debt. A "Your project's shape" section says where the code and the config
