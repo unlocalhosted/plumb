@@ -81,10 +81,20 @@
       "properties": {
         "exists": { "type": "boolean" }, "path": { "type": "string" }, "message": { "type": "string" },
         "entries": { "$ref": "#/$defs/count" }, "new": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" },
-        "exceptions": { "$ref": "#/$defs/count" }, "outOfScope": { "$ref": "#/$defs/count" }, "stale": { "$ref": "#/$defs/count" }, "growth": { "$ref": "#/$defs/count" }
+        "exceptions": { "$ref": "#/$defs/count" }, "outOfScope": { "$ref": "#/$defs/count" }, "stale": { "$ref": "#/$defs/count" }, "growth": { "$ref": "#/$defs/count" }, "unjudged": { "$ref": "#/$defs/count" }
       }
     },
     "notes": { "$ref": "#/$defs/strings" },
+    "shape": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "title", "loses", "fix", "evidence"],
+        "properties": {
+          "id": { "enum": ["components", "markers", "generated"] }, "title": { "type": "string" }, "loses": { "type": "string" }, "fix": { "type": "string" },
+          "evidence": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["file", "line", "text"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "text": { "type": "string" } } } }
+        }
+      }
+    },
     "declarations": { "type": "array", "items": { "$ref": "#/$defs/declaration" } },
     "moduleGraph": {
       "type": "object", "additionalProperties": false,
@@ -113,6 +123,7 @@
       "type": "object", "additionalProperties": false, "required": ["existence", "declarations", "stylesheets", "inline", "spacing", "color", "radius", "type", "motion", "elevation", "z"],
       "properties": {
         "ownership": { "$ref": "#/$defs/ownershipCoverage" },
+        "unjudged": { "type": "object", "additionalProperties": false, "required": ["runtime", "dynamicClasses", "runtimeVariables", "elsewhere"], "properties": { "runtime": { "$ref": "#/$defs/count" }, "dynamicClasses": { "$ref": "#/$defs/count" }, "runtimeVariables": { "$ref": "#/$defs/count" }, "elsewhere": { "$ref": "#/$defs/count" } } },
         "spacing": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
           "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }

@@ -143,6 +143,17 @@ export interface FamilyCoverage {
 }
 
 export type JudgedFamily = Exclude<Family, 'size' | 'opacity'>;
+/** Places React Plumber read and could not judge. Kept apart from debt: never a finding to fix, never hidden either. */
+export interface Unjudged {
+  /** inline style values computed at runtime (provenance/opaque-inline places) */
+  runtime: number;
+  /** class names built at runtime, so they can't be looked up */
+  dynamicClasses: number;
+  /** declarations that read a variable only code sets (`style={{ '--c': x }}`) */
+  runtimeVariables: number;
+  /** places in a package with its own React Plumber config, judged there */
+  elsewhere: number;
+}
 export type ProvenanceCoverage = Record<JudgedFamily, Pick<FamilyCoverage, 'fromDecisions' | 'total' | 'findings'>>;
 
 export interface Report {
@@ -165,6 +176,8 @@ export interface Report {
   /** A `--spacing` multiplier the numeric scale above declined (defined twice, or read through another variable): for the element editors only. */
   spacingBase?: import('./decisions/spacing.js').SpacingBase;
   notes: string[];
+  /** Where the project is shaped differently from what its config says, with the lines that show it (src/shape/check.ts). Warn only. */
+  shape?: import('./shape/check.js').ShapeNote[];
   /** Project theme decisions, including keys outside configured judging ladders. */
   decisionInventory?: Decision[];
   /** Whole-project reference reachability, grouped for summary consumers. */
@@ -174,7 +187,7 @@ export interface Report {
   declarations: Declaration[];
   stylesheets: { file: string; sourceOrigin: 'project' | 'framework'; package?: string; reached: { kind: 'entry' | 'import' | 'reference' | 'side-effect' | 'module' | 'source' | 'jsx-style'; from?: string; specifier?: string }[] }[];
   moduleGraph: { modules: number; followed: number; cssFiles: number; cacheHits: number; cacheMisses: number; parseMs: number; totalMs: number };
-  coverage: ProvenanceCoverage & { ownership?: import('./ownership/judge.js').OwnershipCoverage; existence: { total: number; dead: number; deadVars: number }; declarations: Record<Declaration['origin'], number>; stylesheets: Record<'entry' | 'import' | 'reference' | 'side-effect' | 'module' | 'source' | 'jsx-style', number>; inline: { sites: number; literalSites: number; opaque: number; fullyOpaque: number; spreads: number } };
+  coverage: ProvenanceCoverage & { unjudged?: Unjudged; ownership?: import('./ownership/judge.js').OwnershipCoverage; existence: { total: number; dead: number; deadVars: number }; declarations: Record<Declaration['origin'], number>; stylesheets: Record<'entry' | 'import' | 'reference' | 'side-effect' | 'module' | 'source' | 'jsx-style', number>; inline: { sites: number; literalSites: number; opaque: number; fullyOpaque: number; spreads: number } };
   classes: { unique: number; opaque: number };
   timing: { totalMs: number; phases: { discover: number; parse: number; collect: number; load: number; compile: number; stylesheets: number; inline: number; decisions: number; provenance: number; habits?: number; ownership?: number }; cacheHits: number; cacheMisses: number };
 }
@@ -227,6 +240,8 @@ export function formatText(report: Report, verbose = false): string {
     ...(unused.length && !verbose ? [`unused      ${unused.map(f => count(f.sites.length, `${f.family === 'color' ? 'colour' : f.family === 'elevation' ? 'shadow' : f.family} token`)).join(', ')} ${plural(unusedTokens, 'is', 'are')} never used in your source; if other apps use them, set decisions.<family>.exported`] : []),
     ...(recorded.length && !verbose ? [`known       ${count(recorded.length, 'finding')} at ${count(recorded.reduce((n, f) => n + f.sites.length, 0), 'site')} ${plural(recorded.length, 'is', 'are')} recorded in the ledger (--verbose lists ${plural(recorded.length, 'it', 'them')})`] : []),
     ...(runtime.length && !verbose ? [`runtime     ${count(runtimeStyles, 'style')} in ${count(runtime.length, 'file')} ${plural(runtimeStyles, 'is', 'are')} computed at runtime and can't be checked (--verbose lists ${plural(runtimeStyles, 'it', 'them')})`] : []),
+    ...(report.coverage.unjudged && (report.coverage.unjudged.dynamicClasses || report.coverage.unjudged.runtimeVariables || report.coverage.unjudged.elsewhere) ? [`not judged  ${[report.coverage.unjudged.dynamicClasses && count(report.coverage.unjudged.dynamicClasses, 'class name') + ' built at runtime', report.coverage.unjudged.runtimeVariables && count(report.coverage.unjudged.runtimeVariables, 'place') + ' reading a variable only your code sets', report.coverage.unjudged.elsewhere && count(report.coverage.unjudged.elsewhere, 'place') + " judged by another package's config"].filter(Boolean).join(', ')}`] : []),
+    ...(report.shape ?? []).map(note => `shape       ${note.title} ${note.fix}`),
   ];
   const kinds: [string, (rule: string) => boolean][] = [
     ['values off your tokens', rule => rule.startsWith('provenance/') && rule !== 'provenance/opaque-inline'],

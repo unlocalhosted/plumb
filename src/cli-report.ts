@@ -1,4 +1,5 @@
 import { basename, isAbsolute, relative } from 'node:path';
+import { shapeLines, unjudgedLine } from './shape/check.js';
 import { PACK_DATA } from '../overlay/src/pack-list.js';
 import picomatch from 'picomatch';
 import { count } from './messages.js';
@@ -194,6 +195,9 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
     const example = acceptExample(report, shown);
     if (example) lines.push(example);
   }
+  const notJudged = unjudgedLine(report);
+  if (notJudged) lines.push('', notJudged);
+  lines.push(...shapeLines(report));
   if (verbose) {
     lines.push('', `files ${Object.entries(report.files).map(([kind, n]) => `${n} ${kind}`).join(', ')}`);
     lines.push(formatVerboseDetails(report).trimEnd(), formatDeadSummary(report.deadDecisions).trimEnd());

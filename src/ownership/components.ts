@@ -171,7 +171,9 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
   // With no `components.from`, a package the app imports by name that resolves to source outside the app and outside
   // node_modules (a workspace design system, through its link or a tsconfig path) is a component source too: its
   // components are the ones an app restyles from outside (MetalUI's docs site and `<Button className="px-0!">`).
-  const linkedPackages = configured === undefined;
+  // Folders named in the config don't turn this off; naming a package or an import prefix does, since that config
+  // already says where the components come from.
+  const linkedPackages = configured === undefined || [configured].flat().every(item => !item.startsWith('package:') && !item.startsWith('import:') && (item.startsWith('directory:') || exists(resolve(root, item))));
   const discoveryDirectories = [...directories];
   const resolutions = memory?.batch?.resolutions ?? new Map<string, string | undefined>();
   function selectedFile(file: string): boolean { return selected.has(file) || directories.some(directory => inDirectory(file, directory)); }

@@ -17,6 +17,7 @@ import { collectModules } from './collect/modules.js';
 import { namedStylesheets } from './collect/named-css.js';
 import { lowerStylesheets } from './lower/stylesheets.js';
 import { references } from './collect/source.js';
+import { shapeNotes } from './shape/check.js';
 import { selectorStates } from './collect/states.js';
 import { adapterOf, projectFacts } from './project-facts/index.js';
 import type { SourceProgram } from './collect/source.js';
@@ -383,6 +384,7 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   // components resolve as before); only its places leave this report. A package with no config (a Turbo
   // `packages/ui`) has no other judge, so its places stay.
   const elsewhere = await judgedElsewhereFolders(root);
+  let elsewhereDropped = 0;
   if (elsewhere.length) {
     const theirs = (file: string) => elsewhere.some(folder => containsPath(folder, file));
     let dropped = 0;
@@ -392,7 +394,20 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
       return sites.length === finding.sites.length ? [finding] : sites.length ? [{ ...finding, sites }] : [];
     });
     if (dropped) report.notes.push(...elsewhere.map(folder => `${relative(root, folder) || '.'} has its own React Plumber config, so its places are judged there, not here (${dropped} left out).`));
+    elsewhereDropped = dropped;
   }
+  // What wasn't judged, counted apart from debt and never as findings to fix: values computed at runtime, class names
+  // built at runtime, variables only code sets, and places another config judges (12a, 17; layer 3).
+  const setByCode = new Set<string>(), setInCss = new Set<string>();
+  for (const declaration of declarations) if (declaration.prop.startsWith('--')) (declaration.origin === 'inline' ? setByCode : setInCss).add(declaration.prop);
+  for (const name of setInCss) setByCode.delete(name);
+  report.coverage.unjudged = {
+    runtime: report.findings.filter(finding => finding.rule === 'provenance/opaque-inline').reduce((n, finding) => n + finding.sites.length, 0),
+    dynamicClasses: collected.opaque,
+    runtimeVariables: setByCode.size ? declarations.filter(declaration => declaration.origin !== 'inline' && references(declaration.value).some(name => setByCode.has(name))).length : 0,
+    elsewhere: elsewhereDropped,
+  };
+  if (!input) report.shape = shapeNotes(report, config.value, files);
   report.timing.totalMs = performance.now() - start;
   for (const [phase, duration] of Object.entries(report.timing.phases)) profileDuration(`phase:${phase}`, duration);
   const messagesStart = performance.now();

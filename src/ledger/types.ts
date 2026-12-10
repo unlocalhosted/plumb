@@ -29,6 +29,8 @@ export interface LedgerSummary {
   entries: number;
   new: number;
   debt: number;
+  /** recorded places whose value is computed at runtime: kept in the ledger, counted apart from debt (12a) */
+  unjudged?: number;
   exceptions: number;
   outOfScope: number;
   stale: number;

@@ -389,6 +389,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
             nearest = same; break; }
           continue;
         }
+        // a variable with no value anywhere React Plumber reads (set from code at runtime, or never set) is not a raw
+        // value: existence/dead-var reports the one never set, and the report counts both as not judged (entry 17)
+        if (value === undefined && /^var\(\s*--[\w-]+\s*(?:,\s*var\([\s\S]*\))?\s*\)$/.test(part.trim())) continue;
         rule = `provenance/${family}`; judgedValue = value ?? part;
         const fit = ['spacing', 'radius', 'type'].includes(family) ? "isn't on your" : "isn't one of your";
         if (declaration.dynamic?.kind === 'step') { title = `${declaration.prop} steps by ${judgedValue} × ${declaration.dynamic.by}, and ${judgedValue} ${fit} ${scales[family]}`; because = 'The step is the decision; the multiplier is runtime. A multiple of a token stays on the scale.'; }

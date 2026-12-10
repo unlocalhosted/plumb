@@ -1,3 +1,4 @@
+import type { LedgerSummary } from './types.js';
 import { makeFinding, count, plural } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
@@ -32,7 +33,7 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   const path = ledgerPath(report.root);
   const accepted = new Map(ledger.entries.map(entry => [entry.key, entry]));
   const changed = options.base === undefined && !options.changed ? undefined : changedFiles(report.root, options.base ?? 'HEAD');
-  const summary = { exists: ledger.exists, path, entries: ledger.entries.length, new: 0, debt: 0, exceptions: 0, outOfScope: 0, stale: 0, growth: 0, message: '' };
+  const summary: LedgerSummary = { exists: ledger.exists, path, entries: ledger.entries.length, new: 0, debt: 0, exceptions: 0, outOfScope: 0, stale: 0, growth: 0, message: '' };
   const diagnostics: Finding[] = [];
   const siteFor = (entry: LedgerEntry): Site => ({ file: path, line: ledger.entries.indexOf(entry) + 1, column: 1, text: JSON.stringify(entry) });
   // Lines for a linked package that has its own React Plumber config belong to that package's ledger: its places are
@@ -76,7 +77,9 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
     group.sites.forEach((site, index) => {
       const status = index < allowance ? entry!.kind === 'exception' ? 'exception' : 'debt' : 'new';
       sites.set(siteLocation(site), { key: group.entry.key, status, ...(index < allowance && entry?.why !== undefined ? { why: entry.why } : {}) });
-      if (status === 'debt') summary.debt++;
+      // a value computed at runtime stays in the ledger (wrapping a raw value in a variable must not hide it) but is
+      // counted on its own line: nobody has judged it, so it isn't proven debt (12a)
+      if (status === 'debt') { if (group.finding.rule === 'provenance/opaque-inline') summary.unjudged = (summary.unjudged ?? 0) + 1; else summary.debt++; }
       else if (status === 'exception') summary.exceptions++;
       else if (changed && !changed.has(site.file)) summary.outOfScope++;
       // A family with no tokens is a setup step, not a new finding to count.
@@ -98,7 +101,7 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
         const identity = `${counted?.key ?? site.ledger.key}:${siteLocation(site)}`;
         if (!unclassified.has(identity)) {
           unclassified.add(identity);
-          if (counted?.status === 'debt') summary.debt--;
+          if (counted?.status === 'debt') { if (finding.rule === 'provenance/opaque-inline') summary.unjudged = (summary.unjudged ?? 1) - 1; else summary.debt--; }
           if (counted?.status === 'exception') summary.exceptions--;
           if (counted?.status !== 'new') {
             if (changed && !changed.has(site.file)) summary.outOfScope++;
@@ -149,7 +152,7 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   }
   for (const finding of diagnostics) if (finding.rule === 'ledger/grew') finding.title = `This change adds ${count(summary.growth, 'ledger entry', 'ledger entries')}`;
   report.findings.push(...diagnostics);
-  summary.message = ledger.exists ? `${summary.new} new, ${summary.debt} debt, ${count(summary.exceptions, 'exception site')}; ${summary.stale} stale, ${summary.growth} ledger/config growth.` : 'No ledger. Run plumber ledger --record to record current debt and accept the current decisions.';
+  summary.message = ledger.exists ? `${summary.new} new, ${summary.debt} debt, ${summary.unjudged ? `${summary.unjudged} recorded but computed at runtime, ` : ''}${count(summary.exceptions, 'exception site')}; ${summary.stale} stale, ${summary.growth} ledger/config growth.` : 'No ledger. Run plumber ledger --record to record current debt and accept the current decisions.';
   // lines this build could not read are skipped and kept as they are: a newer build's entries, a merge conflict's markers
   if (ledger.skipped) { summary.message += ` ${count(ledger.skipped, 'ledger line')} could not be read and ${plural(ledger.skipped, 'is', 'are')} kept as ${plural(ledger.skipped, 'it is', 'they are')}.`; report.notes.push(...ledger.notes); }
   report.ledger = summary;

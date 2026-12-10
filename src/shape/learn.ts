@@ -1,0 +1,65 @@
+import { readFileSync } from 'node:fs';
+import { dirname, relative, sep } from 'node:path';
+import { tracked } from '../collect/resolved.js';
+import type { Report } from '../report.js';
+
+/**
+ * Where a project keeps its components, read from how its files are used instead of from folder names. A folder is
+ * a component folder when at least three of its files export a component (a capitalised name) and those components
+ * are imported from at least three files outside it. Pages fail the second test: a router is their one importer.
+ * (MetalUI's docs site keeps its components in `src/ui` and `src/blocks`; `init` looked only in `src/components`
+ * and wrote "Components: 0 found", entry 11.)
+ */
+export interface ComponentFolder { folder: string; components: number; importers: number }
+
+const exportsComponent = /export\s+(?:default\s+)?(?:function|const|class|let)\s+[A-Z]|export\s+default\s+[A-Z]\w*\s*;|export\s*\{[^}]*\b[A-Z]\w*/;
+const specifiers = /(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+export function componentFolders(root: string, files: readonly string[]): ComponentFolder[] {
+  const sources = files.filter(file => /\.[jt]sx?$/.test(file) && !file.split(sep).includes('node_modules') && !/\.(?:test|spec|stories)\.[jt]sx?$/.test(file));
+  const texts = new Map<string, string>();
+  const read = (file: string) => { if (!texts.has(file)) { try { texts.set(file, readFileSync(file, 'utf8')); } catch { texts.set(file, ''); } } return texts.get(file)!; };
+  const folders = new Map<string, Set<string>>();
+  for (const file of sources) if (/\.[jt]sx$/.test(file) && exportsComponent.test(read(file))) {
+    const folder = dirname(file);
+    folders.set(folder, (folders.get(folder) ?? new Set()).add(file));
+  }
+  const candidates = [...folders].filter(([, members]) => members.size >= 3);
+  if (!candidates.length) return [];
+  const resolver = tracked({ tsconfig: 'auto', extensions: ['.tsx', '.ts', '.jsx', '.js'], extensionAlias: { '.js': ['.ts', '.tsx', '.js'] } });
+  const importers = new Map<string, Set<string>>(candidates.map(([folder]) => [folder, new Set()]));
+  for (const file of sources) {
+    const text = read(file);
+    for (const match of text.matchAll(specifiers)) {
+      const specifier = match[1] ?? match[2]!;
+      // only the project's own modules: relative paths and aliases, never a package by name from node_modules
+      let path: string | undefined;
+      try { path = resolver.resolveFileSync(file, specifier).path; } catch { path = undefined; }
+      if (!path || path.split(sep).includes('node_modules')) continue;
+      const folder = dirname(path);
+      if (folder !== dirname(file) && importers.has(folder) && folders.get(folder)!.has(path)) importers.get(folder)!.add(file);
+    }
+  }
+  return candidates.map(([folder, members]) => ({ folder: relative(root, folder) || '.', components: members.size, importers: importers.get(folder)!.size }))
+    .filter(item => item.importers >= 3 && !item.folder.startsWith('..'))
+    .sort((a, b) => b.importers - a.importers || a.folder.localeCompare(b.folder));
+}
+
+const utilityRoots = new Set(['bg', 'text', 'border', 'p', 'px', 'py', 'pt', 'pb', 'pl', 'pr', 'm', 'mx', 'my', 'mt', 'mb', 'ml', 'mr', 'w', 'h', 'min', 'max', 'flex', 'grid', 'gap', 'rounded', 'shadow', 'ring', 'font', 'leading', 'tracking', 'top', 'left', 'right', 'bottom', 'inset', 'z', 'opacity', 'space', 'divide', 'outline', 'fill', 'stroke', 'size', 'col', 'row', 'items', 'justify', 'self', 'place', 'overflow', 'translate', 'rotate', 'scale', 'transition', 'duration', 'ease', 'animate', 'data', 'aria', 'group', 'peer', 'hover', 'focus', 'sm', 'md', 'lg', 'xl', 'dark', 'not', 'has', 'in', 'from', 'to', 'via', 'line', 'decoration', 'underline', 'cursor', 'select', 'pointer', 'scroll', 'snap', 'touch', 'will', 'content', 'list', 'object', 'aspect', 'columns', 'break', 'box', 'float', 'clear', 'isolation', 'mix', 'backdrop', 'blur', 'drop', 'filter', 'table', 'caption', 'accent', 'caret', 'appearance', 'resize', 'sr']);
+/** A naming convention for parts, read from the classes nothing styles: when most of them share one prefix
+ * (`mu-card`, `mu-card-media`, `mu-sheet`), they are names a design system puts on its parts for code, tests and
+ * consumers to find, not styles that went missing. Proposed as a marker with its count, for a person to confirm;
+ * never applied at check time on its own (one finding's status must not depend on the others). */
+export function inferredMarkers(report: Report): { pattern: string; said: string } | undefined {
+  const names = new Set(report.findings.filter(finding => finding.rule === 'existence/dead-class').flatMap(finding => finding.sites.map(site => site.text)));
+  const prefixes = new Map<string, number>();
+  for (const name of names) {
+    const prefix = /^([a-z][a-z0-9]*)-[a-z0-9]/.exec(name)?.[1];
+    if (prefix && !utilityRoots.has(prefix)) prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
+  }
+  const [prefix, count] = [...prefixes].sort((a, b) => b[1] - a[1])[0] ?? [];
+  // 20 names and most of what is unstyled: a habit across the code, not a handful of leftovers
+  if (!prefix || count! < 20 || count! < names.size * 0.6) return undefined;
+  return { pattern: `${prefix}-*`, said: `${count} of the ${names.size} class names nothing styles start with ${prefix}-: names for parts, not missing styles. A misspelt ${prefix}- name is no longer reported` };
+}
+
