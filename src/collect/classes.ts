@@ -243,6 +243,9 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
   }
 
   let hops = 0;
+  // the objects React reads as props (see the walk), and their `className` properties
+  const propsObjects = new WeakSet<Node>(), classProps = new WeakSet<Node>();
+  const propsCall = /^(?:cloneElement|createElement|mergeProps|useRender|jsxs?|jsxDEV)$|Props$/;
   function evaluate(node: Node | null | undefined, src: Source, scopes: Scope[], owner: Declaration['owner'], conditions: Condition[] = [], usage?: Site, follow = true, mode: 'classes' | 'values' | 'config' = 'classes', shape?: ClassHelper): void {
     if (!node) return;
     node = unwrap(node);
@@ -510,9 +513,19 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
         return;
       }
       // `className` passed in an object, not an attribute: Base UI's `useRender({ props: { className } })`,
-      // `cloneElement(child, { className })`, `mergeProps(…, { className })`. Classes set this way were never collected,
-      // so their tokens read as unused (MetalUI: every class of the Card). A helper call (cva, cn) returned above.
-      if (node.type === 'Property' && !node.computed && name(node.key) === 'className') { classContext = `${file}:${node.start}`; evaluate(node.value, src, next, owner); classContext = undefined; return; }
+      // `cloneElement(child, { className })`, `mergeProps(…, { className })`. Classes set this way
+      // were never collected, so their tokens read as unused (MetalUI: every class of the Card). Only objects handed to
+      // React that way: a data record's `className` (`{ className: 'AccessCode', signature: … }`, a story's
+      // `argTypes.className`) names a code class or a control, not CSS (algorecall, Twenty).
+      if (node.type === 'CallExpression' && propsCall.test(name(node.callee).split('.').pop() ?? '')) for (const arg of node.arguments) {
+        if (arg.type !== 'ObjectExpression') continue;
+        propsObjects.add(arg);
+        for (const item of arg.properties) if (item.type === 'Property' && !item.computed && name(item.key) === 'props' && item.value.type === 'ObjectExpression') propsObjects.add(item.value);
+      }
+      if (node.type === 'ObjectExpression' && propsObjects.has(node)) for (const item of node.properties) {
+        if (item.type === 'Property' && !item.computed && name(item.key) === 'className' && item.value.type !== 'ObjectExpression' && item.value.type !== 'ArrayExpression') classProps.add(item);
+      }
+      if (node.type === 'Property' && classProps.has(node)) { classContext = `${file}:${node.start}`; evaluate(node.value, src, next, owner); classContext = undefined; return; }
       if (node.type === 'CallExpression' && helpers.has(name(node.callee))) { classContext = `${file}:${node.start}`; evaluate(node, src, next, owner); classContext = undefined; return; }
       // Walk directly: avoid a temporary children array at every AST node.
       const record = node as unknown as Record<string, unknown>;
