@@ -257,6 +257,24 @@ test('ratchet shrinks identical counts and drops fixes; prune removes stale exce
   assert.ok(!(await ledger(directory)).some(e => e.kind === 'exception'));
 });
 
+test('an upgrade that renames a check keeps the debt recorded at the same place; --record rewrites it under the new name', async t => {
+  const directory = await copy(t);
+  run(directory, ['baseline']);
+  const before = await ledger(directory);
+  const debt = before.filter(entry => entry.kind === 'debt');
+  assert.ok(debt.length >= 2);
+  // the ledger an older build wrote: same places, under check names this build no longer has
+  const old = before.map(entry => entry.kind === 'debt' ? { ...entry, key: entry.key.replace(entry.rule, `retired/${entry.rule.replaceAll('/', '-')}`), rule: `retired/${entry.rule.replaceAll('/', '-')}` } : entry);
+  await save(directory, old);
+  const report = run(directory);
+  assert.equal(report.ledger.new, 0, report.ledger.message);
+  assert.equal(errors(report).length, 0, errors(report).map(f => f.title).join('\n'));
+  assert.ok(!report.findings.some(f => f.rule === 'ledger/stale'));
+  // recording again writes today's names and does not call it growth
+  run(directory, ['baseline']);
+  assert.deepEqual((await ledger(directory)).filter(e => e.kind === 'debt').map(e => e.key).sort(), debt.map(e => e.key).sort());
+});
+
 test('rebase moves renamed file/function entries and prints every move; ambiguous moves retained', async t => {
   const directory = await copy(t);
   run(directory, ['baseline']);

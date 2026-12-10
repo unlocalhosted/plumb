@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
 import type { Declaration, Finding, Report, Site } from '../report.js';
 import { changedFiles, configGrowth, ledgerAt, plumberAt } from './git.js';
-import { currentDecisions, decisionEntry, decisionKey, findingGroups, formerKeys, siteLocation } from './keys.js';
+import { currentDecisions, decisionEntry, decisionKey, findingGroups, followedDebt, siteLocation } from './keys.js';
 import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
 import { judgedElsewhereFolders } from '../project.js';
@@ -33,9 +33,8 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   const ledger = snapshot ?? await readLedger(report.root);
   const path = ledgerPath(report.root);
   const accepted = new Map(ledger.entries.map(entry => [entry.key, entry]));
-  // debt recorded under a rule that a finer one replaced still counts for the same place (formerRules)
-  const carried = new Map<string, string>();
-  for (const key of groups.keys()) if (!accepted.has(key)) for (const former of formerKeys(key)) if (accepted.has(former) && !carried.has(former)) { carried.set(former, key); break; }
+  // debt recorded at the same place under a check that no longer fires there still counts (followedDebt)
+  const carried = followedDebt(ledger.entries, groups.keys());
   const formerOf = new Map([...carried].map(([former, key]) => [key, former]));
   const changed = options.base === undefined && !options.changed ? undefined : changedFiles(report.root, options.base ?? 'HEAD');
   const summary: LedgerSummary = { exists: ledger.exists, path, entries: ledger.entries.length, new: 0, debt: 0, exceptions: 0, outOfScope: 0, stale: 0, growth: 0, message: '' };

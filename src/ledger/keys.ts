@@ -18,6 +18,29 @@ export function formerKeys(key: string): string[] {
   const rule = key.slice(0, key.indexOf(':'));
   return (formerRules[rule] ?? []).map(former => former + key.slice(rule.length));
 }
+/**
+ * Recorded debt follows its place: for each finding key the ledger does not hold, the debt line recorded at the same
+ * place (`owner:prop:authored@path#anchor`, everything after the rule) under a check that no longer fires there. That
+ * is a check an upgrade renamed, split or folded into another: the code is the same, only Plumber's name for what is
+ * wrong with it changed. Before, a hand-kept list of renames (formerRules) missed most of them, and an upgrade with no
+ * code change failed CI with old debt reported as new. Exceptions follow only that list: their reason was written
+ * about one check. A changed line is a different place, judged afresh. Returns former key → current key, one to one.
+ */
+export function followedDebt(entries: readonly LedgerEntry[], current: Iterable<string>): Map<string, string> {
+  const keys = new Set(current);
+  const accepted = new Map(entries.map(entry => [entry.key, entry]));
+  const placeOf = (key: string) => key.slice(key.indexOf(':') + 1);
+  const debtAt = new Map<string, string[]>();
+  for (const entry of entries) if (entry.kind === 'debt') { const at = placeOf(entry.key); (debtAt.get(at) ?? debtAt.set(at, []).get(at)!).push(entry.key); }
+  const carried = new Map<string, string>();
+  for (const key of keys) {
+    if (accepted.has(key)) continue;
+    for (const former of [...formerKeys(key), ...(debtAt.get(placeOf(key)) ?? [])]) {
+      if (former !== key && accepted.has(former) && !keys.has(former) && !carried.has(former)) { carried.set(former, key); break; }
+    }
+  }
+  return carried;
+}
 export const decisionKey = (decision: Pick<Decision, 'family' | 'name'>) => `decision:${decision.family}:${decision.name}`;
 export function currentDecisions(report: Report): Decision[] {
   // Framework defaults are remembered for diagnostics, never implicitly accepted.

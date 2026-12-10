@@ -11,7 +11,7 @@ import { familiesFor } from '../rules/families.js';
 import type { Report } from '../report.js';
 import { initProject } from '../adoption/init.js';
 import { author } from './git.js';
-import { currentDecisions, decisionEntry, decisionKey, findingGroups } from './keys.js';
+import { currentDecisions, decisionEntry, decisionKey, findingGroups, followedDebt } from './keys.js';
 import { entryCount, ledgerPath, readLedger, updateLedger } from './store.js';
 import type { LedgerEntry } from './types.js';
 import { judgedElsewhereFolders } from '../project.js';
@@ -82,6 +82,15 @@ export async function ledgerCommand(command: string, report: Report, options: Co
   // one read-modify-write under the ledger's lock (store.ts): the overlay's accept and a terminal's never lose each other's entry
   const entries = await updateLedger(report.root, async ledger => {
   let entries = [...ledger.entries];
+  // debt recorded under a check an upgrade renamed is rewritten under today's name (followedDebt): --record does not
+  // call it growth, and --ratchet does not drop it as gone
+  const followed = followedDebt(entries, current.keys());
+  if (followed.size) entries = entries.map(entry => {
+    const to = followed.get(entry.key), now = to ? current.get(to) : undefined;
+    if (!to || !now) return entry;
+    moves.push({ from: entry.key, to });
+    return { ...entry, key: to, ...(now.rule === undefined ? {} : { rule: now.rule }), ...(now.family === undefined ? {} : { family: now.family }) };
+  });
   if (command === 'baseline') {
     const old = new Map(entries.map(entry => [entry.key, entry]));
     const debt = [...current.values()].filter(entry => old.get(entry.key)?.kind !== 'exception');
@@ -89,7 +98,8 @@ export async function ledgerCommand(command: string, report: Report, options: Co
     if (ledger.exists && growth.length && !options.force) throw new UsageError(`Baseline refuses debt growth (${count(growth.length, 'key')}); fix new findings or use plumber ledger --record --force after review.`);
     entries = [...entries.filter(entry => entry.kind !== 'debt'), ...debt.map(entry => ({ ...entry, ...(old.get(entry.key)?.kind === 'debt' ? old.get(entry.key)! : attribution), count: entry.count!, resolved: entry.resolved! }))];
     if (!ledger.exists) entries = acceptSet(report, entries, undefined, true);
-    message = `Baseline recorded ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} as known debt.`;
+    message = `Baseline recorded ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} as known debt.`
+      + (followed.size ? ` ${count(followed.size, 'line')} recorded under a check that was renamed now ${followed.size === 1 ? 'carries' : 'carry'} its new name.` : '');
   } else if (command === 'accept-decisions') {
     entries = acceptSet(report, entries, options.why);
     message = `Accepted ${count(currentDecisions(report).length, 'current decision')}.`;
