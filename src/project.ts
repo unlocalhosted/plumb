@@ -1,8 +1,9 @@
 import { importSpecifiers } from './collect/import-lexer.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { projectModules } from './session/modules.js';
-import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { allConfigNames } from './paths.js';
 import { appTailwindEntry } from './collect/entries.js';
 import { unreadable } from './diagnostics.js';
 import type { Finding } from './report.js';
@@ -27,6 +28,25 @@ export async function defaultSourceSelectors(root: string): Promise<string[]> {
   const boundary = sourceBoundary(root);
   const linked = (await linkedSourceFolders(root)).filter(folder => containsPath(boundary, folder));
   return [...defaultSource, ...linked.map(folder => `${relative(root, folder).replaceAll('\\', '/')}/**/*.{tsx,jsx,ts,js,css}`)];
+}
+/** The linked packages this app reads but does not judge: each has a React Plumber config of its own. Their package folders. */
+export async function judgedElsewhereFolders(root: string): Promise<string[]> {
+  const boundary = sourceBoundary(root);
+  const folders = new Set<string>();
+  for (const folder of await linkedSourceFolders(root)) {
+    if (!containsPath(boundary, folder)) continue;
+    const owner = judgedElsewhere(folder, boundary);
+    if (owner) folders.add(owner);
+  }
+  return [...folders];
+}
+/** The package folder a linked source folder belongs to, when that package has its own React Plumber config. */
+export function judgedElsewhere(folder: string, boundary: string): string | undefined {
+  for (let at = resolve(folder); containsPath(boundary, at); at = dirname(at)) {
+    if (existsSync(join(at, 'package.json'))) return allConfigNames.some(name => existsSync(join(at, name))) ? at : undefined;
+    if (dirname(at) === at) break;
+  }
+  return undefined;
 }
 const tailwindImport = /@import\s+(?:url\(\s*)?["']tailwindcss(?:\/[^"']*)?["']/;
 

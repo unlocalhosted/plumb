@@ -470,7 +470,7 @@ export function findingsForFamily(family: JudgedFamily, entries: ProvenanceEntry
     if (finding.rule === 'provenance/opaque-inline' && props.length > 1)
       finding.title = `These values are computed at runtime (${props.slice(0, 3).join(', ')}${props.length > 3 ? ', …' : ''}), so they can't be checked`;
     const texts = new Set(finding.sites.map(site => site.text)), first = finding.sites[0]?.text;
-    if (texts.size > 1 && first && finding.title.includes(`\`${first}\``)) finding.title = finding.title.replace(`\`${first}\``, `${texts.size} places`);
+    if (texts.size > 1 && first && finding.title.includes(`\`${first}\``)) finding.title = finding.title.replace(`\`${first}\``, `${texts.size} places`).replace(/^(\d+ places) (uses|matches|sets|is|has)\b/, (_, n: string, verb: string) => `${n} ${({ uses: 'use', matches: 'match', sets: 'set', is: 'are', has: 'have' } as Record<string, string>)[verb]}`);
   }
   if (!projectDecision(record, family, entries.some(entry => !entry.rule.endsWith('/framework')))) {
     const unchecked = findings.filter(f => f.rule !== 'provenance/opaque-inline');

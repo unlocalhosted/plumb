@@ -20,7 +20,8 @@ import { references } from './collect/source.js';
 import { selectorStates } from './collect/states.js';
 import { adapterOf, projectFacts } from './project-facts/index.js';
 import type { SourceProgram } from './collect/source.js';
-import { discoverProject, projectSourceFiles } from './project.js';
+import { containsPath } from './source-boundary.js';
+import { discoverProject, judgedElsewhereFolders, projectSourceFiles } from './project.js';
 import { readDecisions } from './decisions/index.js';
 import { provenance } from './rules/provenance.js';
 import { cachedComponents, discoverComponents } from './ownership/components.js';
@@ -342,6 +343,21 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
     timing: { totalMs: performance.now() - start, phases: { discover, parse: collected.parseMs, collect: collected.collectMs, load: lowered.loadMs, compile: lowered.compileMs, stylesheets: stylesheetsMs, inline: collected.inlineMs, decisions: decisionsMs, provenance: provenanceMs, habits: habitsMs, ownership: ownershipMs }, cacheHits: lowered.cacheHits, cacheMisses: lowered.cacheMisses },
   };
   if (options.suggestImitation) report.imitationSuggestions = await suggestImitation(components, collected.sites, report, config.value);
+  // Read everything, judge only what is yours: a linked package with a React Plumber config of its own (a design system
+  // beside its docs site) is judged there, with its own ledger. It is still read in full above (its tokens, classes and
+  // components resolve as before); only its places leave this report. A package with no config (a Turbo
+  // `packages/ui`) has no other judge, so its places stay.
+  const elsewhere = await judgedElsewhereFolders(root);
+  if (elsewhere.length) {
+    const theirs = (file: string) => elsewhere.some(folder => containsPath(folder, file));
+    let dropped = 0;
+    report.findings = report.findings.flatMap(finding => {
+      const sites = finding.sites.filter(site => !theirs(site.file));
+      dropped += finding.sites.length - sites.length;
+      return sites.length === finding.sites.length ? [finding] : sites.length ? [{ ...finding, sites }] : [];
+    });
+    if (dropped) report.notes.push(...elsewhere.map(folder => `${relative(root, folder) || '.'} has its own React Plumber config, so its places are judged there, not here (${dropped} left out).`));
+  }
   report.timing.totalMs = performance.now() - start;
   for (const [phase, duration] of Object.entries(report.timing.phases)) profileDuration(`phase:${phase}`, duration);
   const messagesStart = performance.now();

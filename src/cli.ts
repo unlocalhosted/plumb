@@ -79,7 +79,7 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
        plumber system --url <dev server> [--routes ...] [--max <n>]
                                      Your text styles, read from every page of the running site
 
-       plumber ledger [--ratchet] [--prune] [--rebase]
+       plumber ledger [--ratchet] [--prune] [--rebase] [--migrate]
        plumber ledger --record [--force]
        plumber ledger accept <key> --why "…" | accept --rule <rule> --site <file:line> --why "…" | accept --decisions
                                      What is recorded as known: today's state, exceptions with their reasons
@@ -120,7 +120,7 @@ async function main(): Promise<void> {
     try {
       const options = {
           yes: { type: 'boolean' }, json: { type: 'boolean' }, verbose: { type: 'boolean' }, root: { type: 'string' }, config: { type: 'string' },
-          base: { type: 'string' }, top: { type: 'string' }, 'strict-ledger': { type: 'boolean' }, force: { type: 'boolean' }, why: { type: 'string' }, rule: { type: 'string' }, site: { type: 'string' }, ratchet: { type: 'boolean' }, prune: { type: 'boolean' }, rebase: { type: 'boolean' },
+          base: { type: 'string' }, top: { type: 'string' }, 'strict-ledger': { type: 'boolean' }, force: { type: 'boolean' }, why: { type: 'string' }, rule: { type: 'string' }, site: { type: 'string' }, ratchet: { type: 'boolean' }, prune: { type: 'boolean' }, rebase: { type: 'boolean' }, migrate: { type: 'boolean' },
           changed: { type: 'boolean' }, agent: { type: 'boolean' }, sarif: { type: 'boolean' }, format: { type: 'string' }, hook: { type: 'string' }, hooks: { type: 'boolean' }, ci: { type: 'boolean' },
           family: { type: 'string', multiple: true }, preset: { type: 'string' }, decline: { type: 'string', multiple: true }, suggest: { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' },
           all: { type: 'boolean' }, broken: { type: 'boolean' }, file: { type: 'string' }, new: { type: 'boolean' }, debt: { type: 'boolean' },
@@ -740,6 +740,7 @@ async function main(): Promise<void> {
       ...(args.values.site === undefined ? {} : { site: args.values.site }),
       ...(args.values.ratchet === undefined ? {} : { ratchet: args.values.ratchet }),
       ...(args.values.prune === undefined ? {} : { prune: args.values.prune }),
+      ...(args.values.migrate === undefined ? {} : { migrate: args.values.migrate }),
       ...(args.values.rebase === undefined ? {} : { rebase: args.values.rebase }),
     });
     process.stdout.write(args.values.json ? `${JSON.stringify(result, null, 2)}\n` : command === 'ledger' ?

@@ -162,6 +162,13 @@ folders, and folders named `build` or `out` inside `src`. Installed packages, th
 `source` in the config overrides it. Not yet covered by a test: Yarn Plug'n'Play end to end, git submodules end to end,
 Bazel and Buck.
 
+A linked package with a React Plumber config of its own (a design system beside its docs site) is read but not judged
+from the app. Its tokens, classes and components still resolve, and its places are judged where its config is, against
+its own ledger. A note in the report says how many places were left out. Lines in the app's ledger for that package's
+files are reported once as `ledger/elsewhere`, and `plumber ledger --migrate` removes them while keeping the app's own
+debt. A linked package with no config, such as a Turbo `packages/ui`, is judged by the app, because no other
+config covers it.
+
 ### Elements a library drew
 
 An icon's `<svg>` and every `<path>` in it, a dialog's inner `<div>` in a portal, `next/link`'s `<a>`: these answer

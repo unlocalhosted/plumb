@@ -6,6 +6,9 @@ import { changedFiles, configGrowth, ledgerAt, plumberAt } from './git.js';
 import { currentDecisions, decisionEntry, decisionKey, findingGroups, siteLocation } from './keys.js';
 import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
+import { judgedElsewhereFolders } from '../project.js';
+import { containsPath } from '../source-boundary.js';
+import { relative, resolve } from 'node:path';
 
 export function diagnostic(rule: string, severity: Finding['severity'], site: Site, why: string, fix: string, key = `${rule}:${site.text}`): Finding {
   // a ledger line is shown by the entry it names (`decision:color:--color-accent`), not as its whole JSON; the site keeps
@@ -32,7 +35,18 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   const summary = { exists: ledger.exists, path, entries: ledger.entries.length, new: 0, debt: 0, exceptions: 0, outOfScope: 0, stale: 0, growth: 0, message: '' };
   const diagnostics: Finding[] = [];
   const siteFor = (entry: LedgerEntry): Site => ({ file: path, line: ledger.entries.indexOf(entry) + 1, column: 1, text: JSON.stringify(entry) });
+  // Lines for a linked package that has its own React Plumber config belong to that package's ledger: its places are
+  // judged there and leave this report, so they are not stale here. One line says so and how to move them out.
+  const elsewhere = await judgedElsewhereFolders(report.root);
+  const theirs = (entry: LedgerEntry) => !!entry.path && elsewhere.some(folder => containsPath(folder, resolve(report.root, entry.path!)));
+  const moved = elsewhere.length ? ledger.entries.filter(entry => entry.kind !== 'decision' && entry.kind !== 'declined' && theirs(entry)) : [];
+  if (moved.length) {
+    const folders = elsewhere.filter(folder => moved.some(entry => containsPath(folder, resolve(report.root, entry.path!)))).map(folder => relative(report.root, folder) || '.');
+    diagnostics.push(diagnostic('ledger/elsewhere', 'info', siteFor(moved[0]!), `${count(moved.length, 'ledger line')} ${plural(moved.length, 'records', 'record')} places in ${folders.join(', ')}, which ${plural(folders.length, 'has its', 'have their')} own React Plumber config and ${plural(folders.length, 'is', 'are')} judged there.`,
+      'Run plumber ledger --migrate to move them out; your own debt stays.', 'ledger/elsewhere'));
+  }
   for (const entry of ledger.entries) {
+    if (moved.includes(entry)) continue;
     if (entry.kind === 'exception' && !entry.why?.trim()) diagnostics.push(diagnostic('ledger/no-why', 'error', siteFor(entry), `Exception ${entry.key} has no why.`, 'Record a reason with plumber ledger accept --why "…".', entry.key));
     if (entry.kind === 'debt') {
       const current = groups.get(entry.key)?.sites.length ?? 0;

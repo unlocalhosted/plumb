@@ -19,7 +19,7 @@ export const commandFlags: Record<string, readonly string[]> = {
   baseline: [...report, 'force'],
   accept: [...report, 'why', 'rule', 'site'],
   'accept-decisions': [...report, 'why'],
-  ledger: [...report, 'ratchet', 'prune', 'rebase'],
+  ledger: [...report, 'ratchet', 'prune', 'rebase', 'migrate'],
   show: report,
   why: report,
   'agent-docs': report,

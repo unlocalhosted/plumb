@@ -14,8 +14,10 @@ import { author } from './git.js';
 import { currentDecisions, decisionEntry, decisionKey, findingGroups } from './keys.js';
 import { entryCount, ledgerPath, readLedger, updateLedger } from './store.js';
 import type { LedgerEntry } from './types.js';
+import { judgedElsewhereFolders } from '../project.js';
+import { containsPath } from '../source-boundary.js';
 
-export interface CommandOptions { force?: boolean; why?: string; key?: string; rule?: string; site?: string; ratchet?: boolean; prune?: boolean; rebase?: boolean }
+export interface CommandOptions { force?: boolean; why?: string; key?: string; rule?: string; site?: string; ratchet?: boolean; prune?: boolean; rebase?: boolean; migrate?: boolean }
 function stamp(root: string): Pick<LedgerEntry, 'on' | 'by'> {
   const by = author(root);
   return { on: new Date().toISOString().slice(0, 10), ...(by ? { by } : {}) };
@@ -135,7 +137,16 @@ export async function ledgerCommand(command: string, report: Report, options: Co
       return count ? [{ ...entry, count: Math.min(entryCount(entry), count) }] : [];
     });
     if (options.prune) entries = entries.filter(entry => entry.kind === 'declined' || (entry.kind === 'decision' ? decisionKeys.has(entry.key) : current.has(entry.key)));
-    message = moves.map(move => `Moved ${move.from} -> ${move.to}`).join('\n') || `Ledger has ${count(entries.length, 'entry', 'entries')}.`;
+    // --migrate: lines for a linked package with its own React Plumber config leave this ledger; that package's own
+    // ledger is their record. Only those lines: this app's debt, exceptions and decisions are never touched.
+    let migrated = 0;
+    if (options.migrate) {
+      const elsewhere = await judgedElsewhereFolders(report.root);
+      const before = entries.length;
+      entries = entries.filter(entry => entry.kind === 'decision' || entry.kind === 'declined' || !entry.path || !elsewhere.some(folder => containsPath(folder, resolve(report.root, entry.path!))));
+      migrated = before - entries.length;
+    }
+    message = [...moves.map(move => `Moved ${move.from} -> ${move.to}`), ...options.migrate ? [migrated ? `Moved out ${count(migrated, 'line')} for packages judged by their own React Plumber config.` : 'No lines belong to another package.'] : []].join('\n') || `Ledger has ${count(entries.length, 'entry', 'entries')}.`;
   } else throw new UsageError(`Unknown ledger command: ${command}.`);
   return entries;
   });
