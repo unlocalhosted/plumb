@@ -7,6 +7,8 @@ import type { Browser, Page } from './craft-page.js';
 import { hasAnswers, judge } from './craft-judge.js';
 import type { Grey } from './craft-judge.js';
 import { takeProbes } from './craft-probe.js';
+import { FOCUS_RULE, walkFocus } from './craft-focus.js';
+import type { FocusWalk } from './craft-focus.js';
 import { docsUrl } from '../overlay/src/rule-docs.js';
 import { BOUND_RULES, boundInSource } from '../overlay/src/pack-tells.js';
 import { readFileSync } from 'node:fs';
@@ -41,7 +43,9 @@ export interface CraftPage { route: string; url: string; read: number; complete:
   /** false when the page was still loading or changing at the time limit and was read as it stood */
   settled?: boolean;
   /** a proof run only: the errors checks threw on this page (the engine hides them, so a broken check looks like a quiet one) */
-  thrown?: { rule: string; error: string }[] }
+  thrown?: { rule: string; error: string }[];
+  /** the keyboard walk: places walked, how many showed focus, and each whose ring an element around it draws */
+  focus?: FocusWalk }
 export interface CraftRunOptions { url: string; routes: string[]; root: string; timeout: number; viewport?: { width: number; height: number }; pairs?: boolean; probe?: boolean; probeBudget?: number; probeDrag?: boolean; judge?: boolean; scope?: string; recordProbe?: string; proof?: { without: string[] };
   /** a narrow run: only these checks, with only the readings and gestures they ask for */
   only?: string[] }
@@ -507,10 +511,16 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           }
           for (const record of first.values()) result.findings.push({ ...record, title: record.title + when(record) });
         }
+        // the keyboard walk: what shows when each place has focus, and who draws it (src/craft-focus.ts)
+        let focus: FocusWalk | undefined;
+        if (options.probe !== false && !options.scope && (!options.only?.length || options.only.includes(FOCUS_RULE))) {
+          const walked = await timed(page, 'focus', () => walkFocus(page)).catch(quiet('focus'));
+          if (walked) { focus = walked.walk; result.findings.push(...walked.records); }
+        }
         const thrown = options.proof ? await page.evaluate(() => (globalThis as unknown as { __plumbProof?: { thrown: { rule: string; error: string }[] } }).__plumbProof?.thrown ?? []).catch(() => []) : undefined;
         // a row drawn by a map over a set whose length is written in the code is not a list that grows (read in source)
         result.findings = result.findings.filter((r) => !(FIXED_SET_RULES.has(r.rule) && r.file && mapsFixedSet(sourceOf(resolve(options.root, r.file)), r.line ?? 1, r.column ?? 1)));
-        pages.push({ ...result, route, url, settled, ...(thrown ? { thrown } : {}) });
+        pages.push({ ...result, route, url, settled, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) });
       } finally { await page.close(); }
     }
     return pages;
@@ -713,6 +723,13 @@ export function formatCraft(pages: CraftPage[], findings: Finding[], root: strin
   const lines = [`React Plumber craft: ${pages.length} ${pages.length === 1 ? 'route' : 'routes'}, ${read} elements read, ${findings.length} ${findings.length === 1 ? 'finding' : 'findings'} from the craft, accessibility and generated-look checks. For your tokens, run plumber check.`]; // says what it counts (U35)
   for (const page of pages) if (!page.complete) lines.push(`  ${page.route}: stopped before every element was read (raise --timeout)`);
   for (const page of pages) if (page.settled === false) lines.push(`  ${page.route}: still loading or changing after 30 s, so it was read as it stood (load it once in a browser, then run again)`);
+  // the keyboard walk: how many places were walked and showed focus, and each ring an element around it draws, so the
+  // code check's "removes the focus outline" there can be accepted with this as the reason (entry 263)
+  for (const page of pages) if (page.focus?.walked) {
+    const { walked, unseen, elsewhere } = page.focus;
+    lines.push(`  ${page.route}: Tab reached ${walked} ${walked === 1 ? 'place' : 'places'}; ${unseen ? `${unseen} showed nothing` : 'each showed where focus is'}.`);
+    for (const place of elsewhere) lines.push(`    ${relative(root, resolve(root, place.file))}:${place.line}  ${place.tag}${place.name ? ` “${place.name}”` : ''} has no ring of its own; the ${place.by.tag}${place.by.file ? ` at ${relative(root, resolve(root, place.by.file))}:${place.by.line}` : ''} around it draws one when it has focus.`);
+  }
   // the laws each rule measures, as its records carry them
   const laws = new Map(pages.flatMap(page => page.findings.map(record => [record.rule, record.laws ?? []] as const)));
   for (const finding of findings) {

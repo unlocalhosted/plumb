@@ -81,6 +81,7 @@ const RULE_LAWS = {
   'craft/type-viewport': [],
   'craft/br-spacing': [],
   'craft/tooltip-cut': [],
+  'craft/focus-unseen': [],
   'craft/text-fixed': [],
   'craft/text-clips': [],
   'craft/columns-jump': [],

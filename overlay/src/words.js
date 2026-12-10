@@ -151,6 +151,11 @@ export const CRAFT = {
     line: `With ${to} rows, ${px(cut)} of the table falls past this box’s edge. It clips and does not scroll, so those rows can’t be reached.`,
     reason: 'Every row can be reached.',
   }),
+  'focus-unseen': ({ tag, name }) => ({
+    label: 'Focus doesn’t show',
+    line: `Tabbing to this ${tag === 'a' ? 'link' : tag === 'input' || tag === 'textarea' || tag === 'select' ? 'field' : tag === 'button' ? 'button' : 'control'}${name ? ` (“${name}”)` : ''} changes nothing on the screen.`,
+    reason: 'Someone using the keyboard has to see where they are, or they can’t use the page.',
+  }),
   'tooltip-cut': ({ cut, side }) => ({
     label: 'Tooltip cut off',
     line: `This tooltip opens ${side}, where ${px(cut)} of it is off the screen.`,

@@ -13,7 +13,7 @@ import type { PlumbConfig } from '../config.js';
 
 export const builtins = [
   { id: 'hover-gate', severity: 'error', reason: 'Touch can leave a hover style stuck after a tap.', fix: 'Wrap only the hover branch in @media (hover: hover) and (pointer: fine).' },
-  { id: 'focus-outline', severity: 'error', reason: 'Keyboard users lose track of focus, and forced-colors mode shows nothing.', fix: 'Restore a visible outline on :focus-visible (or :focus-within for a field shell), including forced colors.' },
+  { id: 'focus-outline', severity: 'error', reason: 'Keyboard users lose track of focus, and forced-colors mode shows nothing.', fix: 'Restore a visible outline on :focus-visible (or :focus-within for a field shell), including forced colors. If an element around it draws the ring, plumber check --page names it, and this place can be accepted with that as the reason.' },
   { id: 'transition-named', severity: 'error', reason: 'Name the properties that transition so an unrelated change does not start animating.', fix: 'Replace all with the specific properties that should transition.' },
   { id: 'no-ease-in', severity: 'error', reason: 'Feedback to a person’s hand should begin immediately, without a slow start.', fix: 'Use the project’s responsive easing decision instead of ease-in.' },
   { id: 'logical-inline', severity: 'error', reason: "It doesn't mirror in right-to-left layouts.", fix: 'Use the corresponding inline-start/inline-end property, start/end alignment, or logical corner.' },

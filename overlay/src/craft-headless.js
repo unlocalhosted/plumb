@@ -966,7 +966,15 @@ export const labelPushes = {
   },
 };
 
-export const RUN_RULES = [tooltipCut, textFixed, textClips, columnsJump, figureBreaks, rowsCut, footDrifts, trailSqueezed, labelPushes, darkElevation, darkWeight, skeletonMatch, scrollCueSeen, spinnerTiming, exitFasterProbe, interruptibleProbe, pressFeedbackProbe, menuPointerdown, tooltipDelay, paletteMotion, submenuPath, overdrag, touchManipulation];
+// Focus that shows nothing (WCAG 2.4.7; docs/research/focus-walk-batch.md). Found by the runner, not here: it walks the
+// page with the Tab key and photographs each place focused and unfocused (src/craft-focus.ts), which no read of a still
+// page can do. Defined here so the check is listed, tuned and named like the others; it never speaks from a still read.
+export const focusUnseen = {
+  id: 'craft/focus-unseen', family: 'craft', number: [], owns: ['focus-indicator'], reads: ['walk:keyboard'],
+  check() { return []; },
+};
+
+export const RUN_RULES = [tooltipCut, focusUnseen, textFixed, textClips, columnsJump, figureBreaks, rowsCut, footDrifts, trailSqueezed, labelPushes, darkElevation, darkWeight, skeletonMatch, scrollCueSeen, spinnerTiming, exitFasterProbe, interruptibleProbe, pressFeedbackProbe, menuPointerdown, tooltipDelay, paletteMotion, submenuPath, overdrag, touchManipulation];
 
 // the pairs the loaded rules ask for
 export const PAIRS = [...new Set(RUN_RULES.flatMap((r) => r.pairs ?? []))];

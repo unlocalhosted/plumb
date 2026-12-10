@@ -129,6 +129,15 @@ export const ACCESS = {
       return { ...marked(s, [s.querySelector('.a'), x], ['run together', 'apart'], { pad: 2 }), at: (p) => { x.style.top = p ? '52px' : '30px'; } };
     },
   },
+  'craft/focus-unseen': {
+    code: ['outline-none', 'outline-none focus-visible:ring-2 ring-offset-2'],
+    note: ['The button has keyboard focus, and nothing on the screen says so.', 'A ring shows where focus is, as the page’s other controls do.'],
+    scene: (s) => {
+      scene(s, `<div style="display:flex;gap:12px;align-items:center"><button class="x" style="border:0;border-radius:8px;background:#4f46e5;color:#fff;font:600 13px system-ui;padding:9px 16px;outline:none;transition:box-shadow .15s">Save changes</button><button style="border:0;border-radius:8px;background:#f1f5f9;color:#0f172a;font:600 13px system-ui;padding:9px 16px">Cancel</button></div>`);
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['focused, nothing shows', 'ring'], { pad: 6 }), at: (p) => { x.style.boxShadow = p ? '0 0 0 2px #fff, 0 0 0 4px #4f46e5' : 'none'; } };
+    },
+  },
   'craft/touch-manipulation': {
     code: ['(default tap highlight)', '-webkit-tap-highlight-color: transparent'],
     note: ['Tapped on a phone, a grey box flashes over the custom control.', 'No flash: the control’s own pressed state answers.'],

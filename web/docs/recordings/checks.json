@@ -1074,6 +1074,15 @@
    "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
   },
   {
+   "id": "craft/focus-unseen",
+   "concern": "access",
+   "name": "Focus doesn’t show",
+   "why": "Someone using the keyboard has to see where they are, or they can’t use the page.",
+   "where": "page",
+   "tile": null,
+   "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
+  },
+  {
    "id": "craft/text-fixed",
    "concern": "access",
    "name": "Text ignores your text size",

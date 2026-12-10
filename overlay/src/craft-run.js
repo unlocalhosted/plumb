@@ -77,6 +77,8 @@ async function operate(options) {
     return { cx: r.x + r.width / 2, cy: r.y + r.height / 2, x: r.x, y: r.y, w: r.width, h: r.height };
   }
   if (op === 'rect') { const r = fromKey(options.key)?.getBoundingClientRect(); return r ? { cx: r.x + r.width / 2, cy: r.y + r.height / 2, x: r.x, y: r.y, w: r.width, h: r.height } : null; }
+  // a finding made by the runner (the keyboard walk, src/craft-focus.ts) in the page's own words
+  if (op === 'say') return { ...say(options.rule, options.n ?? {}), laws: lawsOf(options.rule) };
   if (op === 'now') return performance.now();
   if (op === 'sample') return rec.sample(options.key, options.props, options.ms);
   if (op === 'taken') return { frames: await rec.samples.get(options.id), events: JSON.parse(JSON.stringify(rec.events)) };
