@@ -61,14 +61,19 @@ export function common(folders: string[]): string | undefined {
   return shared.length && shared.join('/') !== '.' ? shared.join('/') : undefined;
 }
 
-/** The component folders as `components.from` entries: their common parent when there are more than three. */
+/** The component folders as `components.from` entries, grouped two levels down when there are more than three. */
 export function componentSources(root: string, files: readonly string[]): string[] {
   const folders = componentFolders(root, files).map(folder => folder.folder);
-  // many folders under one parent (Twenty's `src/modules/*/components`) are said as the parent, unless the parent is
-  // the source root itself: `src` would take the app's pages for components
-  const shared = folders.length > 3 ? common(folders) : undefined;
-  const parent = shared && shared.split('/').filter(Boolean).length >= 2 ? shared : undefined;
-  return (parent ? [parent] : folders).map(folder => `directory:${folder}`);
+  if (folders.length <= 3) return folders.map(folder => `directory:${folder}`);
+  // many folders are said by the folder two levels down that holds them (Twenty's 121 `src/modules/*/components`
+  // are `src/modules`; MetalUI's docs `src/ui` and `src/ui/xray` are `src/ui`), never by the source root itself,
+  // which would take the app's pages for components
+  const said = new Set<string>();
+  for (const folder of folders) {
+    const top = folder.split('/').slice(0, 2).join('/');
+    said.add(folders.filter(other => other === top || other.startsWith(top + '/')).length > 1 || folders.includes(top) ? top : folder);
+  }
+  return [...said].map(folder => `directory:${folder}`);
 }
 
 const utilityRoots = new Set(['bg', 'text', 'border', 'p', 'px', 'py', 'pt', 'pb', 'pl', 'pr', 'm', 'mx', 'my', 'mt', 'mb', 'ml', 'mr', 'w', 'h', 'min', 'max', 'flex', 'grid', 'gap', 'rounded', 'shadow', 'ring', 'font', 'leading', 'tracking', 'top', 'left', 'right', 'bottom', 'inset', 'z', 'opacity', 'space', 'divide', 'outline', 'fill', 'stroke', 'size', 'col', 'row', 'items', 'justify', 'self', 'place', 'overflow', 'translate', 'rotate', 'scale', 'transition', 'duration', 'ease', 'animate', 'data', 'aria', 'group', 'peer', 'hover', 'focus', 'sm', 'md', 'lg', 'xl', 'dark', 'not', 'has', 'in', 'from', 'to', 'via', 'line', 'decoration', 'underline', 'cursor', 'select', 'pointer', 'scroll', 'snap', 'touch', 'will', 'content', 'list', 'object', 'aspect', 'columns', 'break', 'box', 'float', 'clear', 'isolation', 'mix', 'backdrop', 'blur', 'drop', 'filter', 'table', 'caption', 'accent', 'caret', 'appearance', 'resize', 'sr']);
