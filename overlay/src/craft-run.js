@@ -77,6 +77,12 @@ async function operate(options) {
     return { cx: r.x + r.width / 2, cy: r.y + r.height / 2, x: r.x, y: r.y, w: r.width, h: r.height };
   }
   if (op === 'rect') { const r = fromKey(options.key)?.getBoundingClientRect(); return r ? { cx: r.x + r.width / 2, cy: r.y + r.height / 2, x: r.x, y: r.y, w: r.width, h: r.height } : null; }
+  // every line an element passes through, its own first (the keyboard walk: where a library writes the input)
+  if (op === 'chain') {
+    const el = fromKey(options.key);
+    const at = el && await locate(el, { chain: true }).catch(() => null);
+    return (at?.chain ?? []).filter((link) => link?.file).slice(0, 8).map(({ file, line, column, component }) => ({ file, line, column, component: component ?? null }));
+  }
   // a finding made by the runner (the keyboard walk, src/craft-focus.ts) in the page's own words
   if (op === 'say') return { ...say(options.rule, options.n ?? {}), laws: lawsOf(options.rule) };
   if (op === 'now') return performance.now();

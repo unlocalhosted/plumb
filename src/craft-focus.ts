@@ -14,7 +14,9 @@ const SETTLE = 250; // a focus ring's transition, ms
 
 interface Paint { node: string; key: string; changed: string[] }
 interface Step { key: string; tag: string; name: string; clip: { x: number; y: number; width: number; height: number } | null; outlineNone: boolean }
-export interface FocusPlace { file: string; line: number; column: number; tag: string; name: string; by: { tag: string; cls: string; file?: string; line?: number; component?: string; props: string[] } }
+export interface FocusPlace { file: string; line: number; column: number; tag: string; name: string;
+  /** where the element is written, when that is another file than where it is used (a library's input) */
+  written?: { file: string; line: number }; by: { tag: string; cls: string; file?: string; line?: number; component?: string; props: string[] } }
 export interface FocusWalk { walked: number; seen: number; unseen: number; elsewhere: FocusPlace[] }
 
 // read in the page: what the focused element and everything near it paint, as one string per node
@@ -119,7 +121,9 @@ export async function walkFocus(page: Page): Promise<{ records: CraftRecord[]; w
       const by = changes.find(change => change.node.startsWith('around')) ?? changes.find(change => change.node === 'sibling');
       if (by && step.outlineNone) {
         const site = await where(by.key);
-        walk.elsewhere.push({ file: at.file, line: at.line, column: at.column, tag: step.tag, name: step.name,
+        const chain = await ask<{ file: string; line: number }[]>(page, { op: 'chain', key: step.key }).catch(() => []);
+        const written = chain.find(link => link.file !== at.file);
+        walk.elsewhere.push({ file: at.file, line: at.line, column: at.column, tag: step.tag, name: step.name, ...(written ? { written: { file: written.file, line: written.line } } : {}),
           by: { tag: by.tag, cls: by.cls, ...(site?.file ? { file: site.file, line: site.line } : {}), ...(site?.component ?? at.component ? { component: (site?.component ?? at.component)! } : {}), props: by.changed } });
       }
     }

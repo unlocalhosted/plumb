@@ -1,4 +1,4 @@
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { cacheDirectory, environment, ignoreCache } from './paths.js';
 import { UsageError } from './errors.js';
@@ -11,7 +11,7 @@ import { FOCUS_RULE, walkFocus } from './craft-focus.js';
 import type { FocusWalk } from './craft-focus.js';
 import { docsUrl } from '../overlay/src/rule-docs.js';
 import { BOUND_RULES, boundInSource } from '../overlay/src/pack-tells.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { makeFinding } from './messages.js';
 import { isComponentJSX, jsxLocation } from './session/source-location.js';
@@ -733,6 +733,15 @@ export function formatCraft(pages: CraftPage[], findings: Finding[], root: strin
       const inside = place.by.file === place.file && place.by.line === place.line;
       const drawer = inside ? `the ${place.by.component ?? 'component'} it is part of` : `the ${place.by.tag}${place.by.file ? ` at ${relative(root, resolve(root, place.by.file))}:${place.by.line}` : ''} around it`;
       lines.push(`    ${relative(root, resolve(root, place.file))}:${place.line}  ${place.tag}${place.name ? ` “${place.name}”` : ''} has no ring of its own; ${drawer} draws one when it has focus.`);
+      // the code check reports the outline taken away where the element is written: the command that accepts it there,
+      // run from the package that owns that file, with what the page showed as the reason
+      if (place.written) {
+        const file = resolve(root, place.written.file);
+        let home = dirname(file);
+        while (home !== dirname(home) && !existsSync(join(home, 'package.json'))) home = dirname(home);
+        const from = relative(root, home), who = inside ? place.by.component ?? 'the component' : `the ${place.by.tag} around it`;
+        lines.push(`      ${from ? `in ${from}: ` : ''}plumber ledger accept --rule habits/focus-outline --site ${relative(home, file)}:${place.written.line} --why "${who} draws the focus ring (seen by check --page)"`);
+      }
     }
   }
   // the laws each rule measures, as its records carry them
