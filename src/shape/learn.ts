@@ -24,6 +24,14 @@ export function componentFolders(root: string, files: readonly string[]): Compon
     const folder = dirname(file);
     folders.set(folder, (folders.get(folder) ?? new Set()).add(file));
   }
+  // one component per folder (`components/button/Button.tsx`, `components/card/Card.tsx`): the folder above them is
+  // the component folder, when three or more of its subfolders hold one or two components each
+  const nested = new Map<string, Set<string>>();
+  for (const [folder, members] of folders) if (members.size < 3) {
+    const parent = dirname(folder);
+    nested.set(parent, new Set([...nested.get(parent) ?? [], ...members]));
+  }
+  for (const [parent, members] of nested) if (!folders.has(parent) && new Set([...members].map(dirname)).size >= 3) folders.set(parent, members);
   const candidates = [...folders].filter(([, members]) => members.size >= 3);
   if (!candidates.length) return [];
   const resolver = tracked({ tsconfig: 'auto', extensions: ['.tsx', '.ts', '.jsx', '.js'], extensionAlias: { '.js': ['.ts', '.tsx', '.js'] } });
@@ -37,7 +45,7 @@ export function componentFolders(root: string, files: readonly string[]): Compon
       try { path = resolver.resolveFileSync(file, specifier).path; } catch { path = undefined; }
       if (!path || path.split(sep).includes('node_modules')) continue;
       const folder = dirname(path);
-      if (folder !== dirname(file) && importers.has(folder) && folders.get(folder)!.has(path)) importers.get(folder)!.add(file);
+      for (const owner of [folder, dirname(folder)]) if (importers.has(owner) && folders.get(owner)!.has(path) && !(file + sep).startsWith(owner + sep)) importers.get(owner)!.add(file);
     }
   }
   return candidates.map(([folder, members]) => ({ folder: relative(root, folder) || '.', components: members.size, importers: importers.get(folder)!.size }))
