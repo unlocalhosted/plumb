@@ -101,34 +101,38 @@ export function resolutionContext(declarations: Declaration[], record: DecisionR
   // One verdict per distinct input, per family, for this run (docs/briefs/analysis-memory.md, judge each input once).
   const tables = new Map<JudgedFamily, Map<string, unknown>>();
   const ids = new WeakMap<object, number>(); let nextId = 0;
-  // A component's private token: read by code in one file only, and named after that file (`--mu-r-mark-chip-z` in
-  // mark.tsx, `--color-link-ink` in link.tsx). The name says whose it is and the code confirms it, so neither alone
-  // decides: a brand colour only the header reads today is still everyone's. Offered only in its own file.
+  // A component's private token: read only by one component's files, and named after it (`--mu-r-mark-chip-z` read in
+  // mark.tsx, `--mu-r-tooltip-z` read in tooltip.tsx and tooltip.css, `--color-link-ink` in link.tsx). The name says
+  // whose it is and the code confirms it, so neither alone decides: a brand colour only the header reads today is still
+  // everyone's. Offered only in that component's files. Stylesheet reads count: a design system that styles its parts
+  // in CSS had no homes at all, and its x-ray overlay was told to take the tooltip's stacking order.
+  const stemOf = (file: string) => {
+    const stem = basename(file).replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+    return stem === 'index' || stem === 'styles' || stem === 'style' ? basename(dirname(file)).toLowerCase() : stem;
+  };
   let homes: Map<string, string> | undefined, homeFiles: Set<string> | undefined;
   const privateHomes = (): Map<string, string> => {
     if (homes) return homes;
     const readers = new Map<string, Set<string>>();
     for (const declaration of declarations) {
-      if (declaration.origin !== 'class' && declaration.origin !== 'arbitrary' && declaration.origin !== 'inline') continue;
+      if (!['class', 'arbitrary', 'inline', 'stylesheet', 'apply'].includes(declaration.origin)) continue;
       for (const name of [...declaration.refs, ...declaration.decisionRefs ?? []]) {
-        const files = readers.get(name) ?? new Set<string>(); files.add(declaration.site.file); readers.set(name, files);
+        const stems = readers.get(name) ?? new Set<string>(); stems.add(stemOf(declaration.site.file)); readers.set(name, stems);
       }
     }
     homes = new Map();
-    for (const [name, files] of readers) {
-      if (files.size !== 1) continue;
-      const file = [...files][0]!;
-      const stem = basename(file).replace(/\.[^.]+$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-      const base = stem === 'index' ? basename(dirname(file)).toLowerCase() : stem;
-      if (base.length >= 3 && `-${name.slice(2).toLowerCase()}-`.includes(`-${base}-`)) homes.set(name, file);
+    for (const [name, stems] of readers) {
+      if (stems.size !== 1) continue;
+      const base = [...stems][0]!;
+      if (base.length >= 3 && `-${name.slice(2).toLowerCase()}-`.includes(`-${base}-`)) homes.set(name, base);
     }
     return homes;
   };
   return {
     /** Whether a token may be offered at a place in this file: never another component's private token. */
-    offeredIn(name: string, file: string): boolean { const home = privateHomes().get(name); return home === undefined || home === file; },
+    offeredIn(name: string, file: string): boolean { const home = privateHomes().get(name); return home === undefined || home === stemOf(file); },
     /** The file, when it is some private token's home (its verdicts differ from other files'); empty otherwise. */
-    homeKey(file: string): string { homeFiles ??= new Set(privateHomes().values()); return homeFiles.has(file) ? file : ''; },
+    homeKey(file: string): string { homeFiles ??= new Set(privateHomes().values()); return homeFiles.has(stemOf(file)) ? stemOf(file) : ''; },
     verdicts(family: JudgedFamily): Map<string, unknown> { let table = tables.get(family); if (!table) tables.set(family, table = new Map()); return table; },
     /** a number for an object (a variable scope, a definition), the same each time it is asked in this run */
     idOf(item: object): number { let id = ids.get(item); if (id === undefined) { id = ++nextId; ids.set(item, id); } return id; },
