@@ -116,10 +116,13 @@ reserved.)
   runtime values kept in the ledger but not counted as debt; a shape check that only warns (component folders
   learned from imports, part-name prefixes, generated files, pile-ups, repeated exceptions), handed to the agent as
   NEEDS-DECISION; token aliases followed through every colourway; rings as one finding; one finding per shadow;
-  debt carried across a rule that a finer one replaced; `init` habits from written rules and follow rates. Still
-  open: focus drawn by another component (needs `check --page`); an installed npm design system is proposed by
-  `init` (entry 262) but not yet by the shape check at `check` time; an alias of a per-colourway raw value that reaches no token is counted as not judged, not yet
-  compared colourway by colourway.
+  debt carried across a rule that a finer one replaced; `init` habits from written rules and follow rates.
+  **Closed 2026-12-10 (entries 262, 263):** npm design systems at `init` and in the shape check; focus drawn by
+  another component, by a keyboard walk in `check --page`. The per-colourway alias gap was a guess: no unread
+  variable on MetalUI or algorecall is a raw value set per colourway. Still open: the walk's evidence doesn't settle
+  the code check's outline finding by itself (a person accepts it with the reason); the walk reaches only what Tab
+  reaches on each route as it loads, not popups that open on demand; values computed from a variable
+  (`oklch(from var(--face) …)`, 25 on algorecall) are counted as not judged.
 - **The docs site has no form an agent reads cheaply (found 2026-12-08).** `/llms.txt` and `/docs.md` are 404, and a
   docs page is about 3.5 KB of words inside 80 KB of script. Plan: a step in `web/scripts/export.mjs` that turns each
   `out/docs/<page>.html` into `<page>.md` (the article only), and an `llms.txt` listing every page from

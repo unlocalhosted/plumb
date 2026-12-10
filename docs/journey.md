@@ -9819,6 +9819,47 @@ into its own browser. Your app isn't changed.", then the findings.
   component pass per candidate on every run, so only `init` does it.
 - **Media hooks:** the small app's `init` line, then the Button finding beside the code.
 
+### 263. The keyboard walk and installed design systems (2026-12-10)
+
+- **The itch:** three gaps were left from the project-shape work. A ring drawn by the field or card around an
+  element, written in another component, was reported as a missing focus outline, and only the page can say
+  otherwise (entry 257). An app that installs its design system from npm heard about it only at `init`. And an
+  alias of a per-colourway raw value was said to be "not yet compared colourway by colourway".
+- **How we found it:** the list at the end of entry 262, then a debug line on every variable plumber couldn't read,
+  on MetalUI's library and docs site and on algorecall.
+- **The system behind it:** the code check reads one component at a time, and keyboard focus is decided on the
+  page. Which ring shows depends on the element around it, whoever wrote it.
+- **What we chose and why:**
+  - **The per-colourway gap isn't real.** Of the variables plumber couldn't read, none was a raw value set per
+    colourway, on any of the three projects: 25 on algorecall are set at runtime, 20 are never defined, and 25 are
+    computed from another variable (`oklch(from var(--face) …)`, a `calc()` on a token). MetalUI's two projects show
+    the same kinds, 15 and 12 of them. I had listed this gap from a guess; it is dropped.
+  - **The shape check names an installed design system** on every `check`. It reads only the imports and the
+    package's manifest, so it costs nothing: three components or more taken from a styled React package that the
+    config doesn't name.
+  - **`check --page` walks the page with Tab.** Each place that takes focus is photographed with the three elements
+    around it, focused and then unfocused. Identical pictures mean nothing showed (WCAG 2.4.7, "each item receiving
+    focus has a visible indicator", in any form). The text caret is hidden for the walk, and an outline change with
+    no outline style doesn't count, since `outline-none` still lets the browser change its colour. The paint that
+    changed says who drew the ring. When a field or card draws it for an element with no ring of its own, the
+    summary names both lines, so the code check's finding there can be accepted with that as the reason. The fix
+    offered is the ring the page's other controls already show, with where it is written, because the ring is the
+    design system's choice. At most 30 presses a page; rows of a list share a place and are judged once.
+- **The fix and the proof:** on a test page with two faults and six other right ways to show focus (a ring on
+  `:focus-visible`, an underline, a fill, the browser's own outline, a ring on the field around an input, a ring on
+  a card through `has-[a:focus-visible]`), the walk reported both faults and nothing else. It named the field and
+  the card, at their lines, as what draws the ring for the input and the link. Before the two fixes above, it had
+  missed the card's ring (the picture covered only 10px around the link) and counted invisible outline changes as
+  a ring.
+  On MetalUI's docs site, the Card, Field, Calendar and Combobox pages, Tab reached 51 places and each showed
+  focus, including the Field places MetalUI's report called mixed. The walk named the three
+  Combobox inputs whose ring the Combobox's own shell draws. Their shell maps to the same line as the input, so
+  the summary names the component rather than a line.
+- **Still open:** the code check's finding is not settled by the walk on its own; the summary gives the reason to
+  accept it. The walk reaches only what Tab reaches on the first screen of each route: popups that open on demand
+  are not walked.
+- **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
+
 ## Open gaps
 
 - **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
@@ -13586,6 +13627,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- `plumber check --page` walks each page with the Tab key and reports any place where focus shows nothing,
+  offering the ring the page's other controls use. Where a field or card draws the ring for what it holds, it
+  says so, which is the reason to accept the code check's outline finding there. On four MetalUI pages, 51 places
+  all showed focus. [Entry 263](#263-the-keyboard-walk-and-installed-design-systems-2026-12-10)
+- The shape check names a design system installed from npm on every `check`, not only at `init`. [Entry 263](#263-the-keyboard-walk-and-installed-design-systems-2026-12-10)
 - `plumber init` finds a design system installed from npm (compiled JavaScript, no JSX) and names it, so an app
   that restyles its Button from outside hears about it. Headless libraries stay out. [Entry 262](#262-a-design-system-installed-from-npm-2026-12-10)
 - The summary says what plumber read and couldn't judge, on its own line, apart from debt: values and class names
