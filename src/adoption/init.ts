@@ -2,10 +2,10 @@ import { reasons, stems } from '../decisions/stems.js';
 import type { Decision } from '../report.js';
 import { statePath } from '../paths.js';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { hasShadcnConfig } from '../project-facts/index.js';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { loadConfig } from '../config.js';
 import type { PlumbConfig, DecisionSource } from '../config.js';
 import { check } from '../index.js';
@@ -17,6 +17,7 @@ import { author } from '../ledger/git.js';
 import { entryCount, readLedger, writeLedger } from '../ledger/store.js';
 import { projectSourceFiles } from '../project.js';
 import { componentSources, inferredMarkers } from '../shape/learn.js';
+import { writtenHabits } from '../shape/written.js';
 export { inferredMarkers };
 import { discoverComponents } from '../ownership/components.js';
 import type { Family, Report } from '../report.js';
@@ -83,6 +84,14 @@ const labels: Record<string, string> = { color: 'colour', z: 'z-index' };
 
 /** Utility roots a dead class may start with because a utility is misspelt or its token is missing: never a naming
  * convention. */
+/** The name in the nearest package.json above a file, or its folder. */
+function packageNameOf(file: string): string {
+  for (let folder = dirname(file); dirname(folder) !== folder; folder = dirname(folder)) {
+    try { const name = (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: string }).name; if (name) return name; } catch { /* keep going up */ }
+  }
+  return dirname(file);
+}
+
 export async function initProject(root: string, options: InitOptions, print: (text: string) => void): Promise<{ message: string; entries: import('../ledger/types.js').LedgerEntry[]; moves: never[] }> {
   const loaded = await loadConfig(root, options.config);
   // said as it is: --force replaces the file and prints what changed after writing; there is no look before it (it said
@@ -147,6 +156,11 @@ export async function initProject(root: string, options: InitOptions, print: (te
     }
     const sources = options.decisions ?? decisionSources(report);
     const components = componentList;
+    // the app's own and the ones it imports from a linked design system, said apart (entry 11: "0 found" hid both)
+    const linked = components.filter(component => relative(root, component.source.file).startsWith('..'));
+    const own = components.length - linked.length;
+    const componentsSaid = [`${own} found${from && useShadcn ? ` in ${[from].flat().map(item => folderOf(root, item)).join(', ')}` : ''}`,
+      ...(linked.length ? [`${linked.length} more from ${[...new Set(linked.map(component => packageNameOf(component.source.file)))].join(', ')}`] : [])].join(', ');
     // no `source`: your code is what the rule says (src/source-identity.ts), with its installed, generated and
     // git-ignored filters; a `source` written here would replace that rule with a glob
     const config: PlumbConfig = { ...(report.tailwind.entry ? { css: pathFrom(root, report.tailwind.entry) } : {}),
@@ -158,7 +172,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
     let text = '// Inferred by React Plumber. Review token sources and habits with the design owner.\n' +
       (written ? `// Tokens proposed from your code were written to ${written.split(' to ')[1]?.split(' (')[0] ?? 'your theme'}; each has a drafted reason to confirm.\n` : '') +
       // one line: a list of every component found pushed the rules a person chose below the fold (39 lines on crafting-ui)
-      `// Components: ${components.length} found${from && useShadcn ? ` in ${[from].flat().map(item => folderOf(root, item)).join(', ')}` : ''}.\n` +
+      `// Components: ${componentsSaid}.\n` +
       `export default ${serialized};\n`;
     // each token source says how its tokens were read, so a wrong reading is seen here and fixed by moving the line
     const readings = new Map<string, string[]>();
@@ -173,8 +187,18 @@ export async function initProject(root: string, options: InitOptions, print: (te
     text = text.replace(/^(\s+)("(?:css|theme):[^"\n]+")(,?)$/gm, (line, indent: string, pattern: string, comma: string) => readings.has(pattern) ? `${indent}${pattern}${comma} // ${readings.get(pattern)!.join('; ')}` : line);
     if (parts) text = text.replace(`"markers": [\n    ${JSON.stringify(parts.pattern)}\n  ]`, `"markers": [\n    ${JSON.stringify(parts.pattern)} // ${parts.said}\n  ]`);
     const habits = report.habits ?? [];
+    // a habit is proposed when the team already wrote it down (its line is the source), when the code keeps it almost
+    // everywhere it applies, or when it is one of the four that hold for every project (layer 8)
+    const writtenRules = new Map(writtenHabits(root).map(rule => [rule.id, rule]));
+    const keptHabit = (habit: typeof habits[number]) => habit.applies != null && habit.breaks != null && habit.applies >= 20 && habit.breaks <= habit.applies * 0.05;
+    const on = (habit: typeof habits[number]) => defaults.includes(habit.id) || writtenRules.has(habit.id) || keptHabit(habit);
+    const why = (habit: typeof habits[number]) => {
+      const rule = writtenRules.get(habit.id), breaks = habit.breaks ?? 0;
+      const counted = habit.applies ? `${breaks} ${breaks === 1 ? 'break' : 'breaks'} in ${habit.applies} ${habit.applies === 1 ? 'place' : 'places'}` : `${breaks} ${breaks === 1 ? 'break' : 'breaks'}`;
+      return rule ? `${counted}; ${rule.file}:${rule.line} says it: ${rule.text}` : !defaults.includes(habit.id) && keptHabit(habit) ? `${counted}; your code already keeps it` : counted;
+    };
     text = text.replace(/"habits": \[[\s\S]*?\n  \]/, '"habits": [\n' + habits.map(habit =>
-      `    ${defaults.includes(habit.id) ? '' : '// '}${JSON.stringify(habit.id)}, // ${habit.breaks ?? 0} breaks`).join('\n') + '\n  ]');
+      `    ${on(habit) ? '' : '// '}${JSON.stringify(habit.id)}, // ${why(habit)}`).join('\n') + '\n  ]');
     // Validate and judge the proposed config before touching the destination.
     const proposedPath = join(scratch, 'proposed.mjs');
     await writeFile(proposedPath, text);
@@ -205,7 +229,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const left = !skippedFamilies.length ? '' : options.unattended && !options.families?.size
       ? `\nLeft your theme as it is (no terminal to ask): ${skippedFamilies.join(', ')}. To add them: ${skippedIds.map(id => `plumber system --propose --family ${id} --write`).join(' · ')}.`
       : `\nLeft for later: ${skippedFamilies.join(', ')}. plumber system --propose --family <name> shows what would be written.`;
-    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${written ? `${written}\n` : ''}Components: ${components.length} found${from && useShadcn ? ` in ${[from].flat().map(item => folderOf(root, item)).join(', ')}` : ''}.\nBaseline: ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}.\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
+    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${written ? `${written}\n` : ''}Components: ${componentsSaid}.\nBaseline: ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}.\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
   } catch (error) { throw withRollback(error, (await undoTheme?.())?.failed ?? []); }
   finally { await rm(scratch, { recursive: true, force: true }); }
 }

@@ -37,7 +37,9 @@ export function habitOverrides(config: Pick<PlumbConfig, 'craft' | 'craftLayers'
   for (const rule of specRules(resolveSpec(config.craft, config.craftLayers ?? []))) if (rule.habit && (!rule.enabled || rule.from.severity)) out.set(rule.short, { enabled: rule.enabled, severity: rule.severity as HabitSeverity | null });
   return out;
 }
-export interface HabitSummary { id: string; reason: string; severity: HabitSeverity; enabled: boolean; breaks: number | null }
+/** `applies`: the places the habit is about, kept or broken (null for habits judged once for the whole project), so a
+ * follow rate is (applies - breaks) / applies. */
+export interface HabitSummary { id: string; reason: string; severity: HabitSeverity; enabled: boolean; breaks: number | null; applies?: number | null }
 
 export function validateHabits(entries: unknown[]): void {
   const ids = new Set<string>();
@@ -154,7 +156,7 @@ export function judgeHabits(declarations: Declaration[], entries: (string | Cust
     }
   }
   const compiled = (list ? [] : entries).filter((entry): entry is CustomHabit => typeof entry !== 'string').map(habit => ({ habit, test: compilePredicate(habit.when) }));
-  const findings = new Map<string, Finding>(), counts = new Map<string, Set<string>>();
+  const findings = new Map<string, Finding>(), counts = new Map<string, Set<string>>(), domains = new Map<string, Set<string>>();
   const ruleTimes = new Map<string, number>();
   function add(id: string, d: Declaration, reason: string, graded0: HabitSeverity, fix: string): void {
     const severity = graded(id, graded0);
@@ -180,6 +182,8 @@ export function judgeHabits(declarations: Declaration[], entries: (string | Cust
     for (const habit of builtins) {
       if (!active.has(habit.id)) continue;
       const start = profiling ? performance.now() : 0;
+      // the places this habit is about, kept or broken: what a follow rate is measured against (layer 8)
+      if (appliesTo(habit.id, d, s, v, p, positive, scroller)) { const seen = domains.get(habit.id) ?? new Set<string>(); seen.add(JSON.stringify([d.site, d.prop, d.value, d.when])); domains.set(habit.id, seen); }
       let broken = false, fix: string = habit.fix;
       switch (habit.id) {
         case 'hover-gate':
@@ -269,10 +273,29 @@ export function judgeHabits(declarations: Declaration[], entries: (string | Cust
     if (darkened) add(habit.id, darkened, habit.reason, habit.severity, habit.fix);
   }
   for (const d of declarations) if (!d.opaque) for (const { habit, test } of compiled) if (test(d)) add(habit.id, d, habit.message, habit.severity ?? 'error', habit.message);
-  const summaries: HabitSummary[] = builtins.map(habit => ({ id: habit.id, reason: habit.reason, severity: graded(habit.id, habit.severity), enabled: selected.has(habit.id) && overrides.get(habit.id)?.enabled !== false, breaks: active.has(habit.id) ? counts.get(habit.id)?.size ?? 0 : null }));
+  const summaries: HabitSummary[] = builtins.map(habit => ({ id: habit.id, reason: habit.reason, severity: graded(habit.id, habit.severity), enabled: selected.has(habit.id) && overrides.get(habit.id)?.enabled !== false, breaks: active.has(habit.id) ? counts.get(habit.id)?.size ?? 0 : null,
+    applies: active.has(habit.id) && measured.has(habit.id) ? Math.max(domains.get(habit.id)?.size ?? 0, counts.get(habit.id)?.size ?? 0) : null }));
   for (const { habit } of compiled) summaries.push({ id: habit.id, reason: habit.message, severity: habit.severity ?? 'error', enabled: true, breaks: counts.get(habit.id)?.size ?? 0 });
   for (const [id, duration] of ruleTimes) profileDuration(`rule:habits/${id}`, duration);
   return { findings: [...findings.values()], summaries };
+}
+
+const measured = new Set(['hover-gate', 'focus-outline', 'transition-named', 'no-ease-in', 'logical-inline', 'composited-motion', 'reduced-motion-fade', 'tracking-em', 'viewport-dynamic', 'safe-area-fallback', 'overflow-clip', 'overscroll-contain']);
+function appliesTo(id: string, d: Declaration, s: string, v: string, p: string, positive: (s: string, name: string) => boolean, scroller: (d: Declaration) => boolean): boolean {
+  switch (id) {
+    case 'hover-gate': return positive(s, 'hover');
+    case 'focus-outline': return outline(d) && none(d);
+    case 'transition-named': case 'composited-motion': return /^transition(?:-property)?$/.test(p);
+    case 'no-ease-in': return /^(?:transition|animation)(?:-timing-function)?$/.test(p);
+    case 'logical-inline': return /^(?:left|right|inset-inline(?:-start|-end)?|(?:margin|padding|scroll-margin|scroll-padding)-(?:left|right|inline(?:-start|-end)?)|border-(?:left|right|inline-start|inline-end)(?:-(?:width|style|color))?|text-align|float|clear)$/.test(p);
+    case 'reduced-motion-fade': return /^(?:animation|transition)/.test(p) && d.when.some(c => c.kind === 'media' && /prefers-reduced-motion\s*:\s*reduce/i.test(c.text));
+    case 'tracking-em': return p === 'letter-spacing' && !/^(?:0(?:px|em|rem)?|normal|inherit|initial|unset)$/.test(v.trim());
+    case 'viewport-dynamic': return /(?<![\w.])[-+]?(?:\d*\.)?\d+[dsl]?v[hw]\b/i.test(v);
+    case 'safe-area-fallback': return /env\(\s*safe-area-inset/i.test(v);
+    case 'overflow-clip': return /^overflow(?:-[xy])?$/.test(p) && /(^|\s)(?:hidden|clip)(\s|$)/i.test(v);
+    case 'overscroll-contain': return scroller(d);
+    default: return false;
+  }
 }
 
 export function logicalProperty(prop: string, value: string): string {
