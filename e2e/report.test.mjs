@@ -120,7 +120,9 @@ test('ledger default shows only new sites, caps groups, and keeps debt available
   assert.match(output, /\+7 more: npx -p @unlocalhosted\/react-plumber plumber check --new/);
   assert.match(output, /Known debt: [\d,]+ places?, unchanged \(npx -p @unlocalhosted\/react-plumber plumber check --debt\)/);
   assert.doesNotMatch(output, /src\/pages\/Page1.tsx:/);
-  assert.doesNotMatch(output, /computed at runtime|never used in your source|provenance\/opaque-inline/);
+  // a runtime value is never a finding; the count of what couldn't be judged has its own line (entry 258)
+  assert.doesNotMatch(output.split('\n').filter(line => !line.startsWith('Not judged:')).join('\n'), /computed at runtime|never used in your source|provenance\/opaque-inline/);
+  assert.match(output, /^Not judged: .*computed at runtime/m);
   assert.match(run(root, ['--rule', 'provenance/opaque-inline']).stdout, /computed at runtime/);
   assert.equal((output.match(/Intended\?/g) ?? []).length, 1);
   // read as the shell reads it: a long command continues on the next line after a backslash

@@ -363,13 +363,9 @@ test('a colour inside an arbitrary shadow is never offered a colour token in pla
   await writeFile(join(dir, 'src/Shadow.tsx'), `export const S = () => <><div className="shadow-[0_10px_30px_-18px_#123466]" /><i className="ring-[#123466]" /><b className="drop-shadow-[0_1px_2px_#123466]" /></>;`);
   const report = cli(dir, ['--file', 'src/Shadow.tsx']);
   const colours = checks(report).filter(f => f.family === 'color');
-  const shadow = colours.filter(f => f.sites.some(s => s.text.startsWith('shadow-[')));
-  assert.ok(shadow.length, 'the raw colour in the shadow is still reported');
-  for (const f of shadow) {
-    assert.deepEqual(f.choices ?? [], [], f.title);
-    assert.deepEqual((f.edits ?? []).filter(e => e.site.text.startsWith('shadow-[')), []);
-    assert.match(f.action, /^The colour is part of this box-shadow\. Use a shadow token for the whole value, or change the colour by hand\.$/);
-  }
+  // a shadow is one finding, judged by the shadow check with its colour (entry 259), never a colour finding as well
+  assert.deepEqual(colours.filter(f => f.sites.some(s => s.text.startsWith('shadow-['))).map(f => f.title), []);
+  assert.ok(checks(report).some(f => f.family === 'elevation' && f.sites.some(s => s.text.startsWith('shadow-['))), 'the shadow is still reported, whole');
   // a ring's arbitrary colour is the colour itself: the colour token replaces it
   const ring = colours.find(f => f.sites.some(s => s.text === 'ring-[#123466]'));
   assert.ok(ring, JSON.stringify(colours.map(f => f.title)));

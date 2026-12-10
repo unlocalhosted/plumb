@@ -21,7 +21,8 @@ function run(dir) {
 test('nondecision literals belong to one source definition per family with distinct transitive consumer counts', async t => {
   const dir = await fixture(t), report = run(dir);
   const well = report.findings.filter(f => f.variable?.name === '--well');
-  assert.deepEqual(well.map(f => f.family).sort(), ['color', 'elevation']);
+  // a shadow variable is one finding, its colour judged with it (entry 259)
+  assert.deepEqual(well.map(f => f.family).sort(), ['elevation']);
   for (const f of well) {
     assert.deepEqual(f.variable, { name: '--well', useCount: 3 });
     assert.deepEqual(f.sites.map(({ ledger, ...site }) => site), [{ file: join(dir, 'src/styles.css'), line: 5, column: 3, text: '--well: 0 2px 4px rgba(60,55,40,.11)' }]);
@@ -96,7 +97,7 @@ test('definition attribution covers every judged family, compiled classes, inlin
   assert.ok(report.decisions.some(d => d.name === '--time' && d.family === 'motion' && d.origin === 'project'));
   assert.ok(!report.findings.some(f => f.family === 'motion' && f.rule.startsWith('provenance/')));
   assert.deepEqual(report.coverage.motion, { fromDecisions: 2, total: 2, findings: 0 });
-  for (const family of ['color', 'elevation']) {
+  for (const family of ['elevation']) {
     const f = report.findings.find(f => f.variable?.name === '--local-shadow' && f.family === family);
     assert.ok(f, family); assert.equal(f.variable.useCount, 2); assert.equal(f.sites.length, 1);
   }

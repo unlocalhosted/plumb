@@ -84,7 +84,8 @@ test('runtime style values are read symbolically, and only what source cannot de
   assert.deepEqual(report.findings.find(f => f.sites.some(s => s.line === 18)).declaration.when, [{ kind: 'branch', text: "!(size === 'sm')" }]);
   // A hole inside a variable name is read through its finite domain, so each name is checked for existence.
   assert.deepEqual(row(19), [['var(--spacing-sm)', 'literal', 'size === "sm"'], ['var(--spacing-lg)', 'literal', 'size === "lg"']]);
-  assert.deepEqual(findingsAt(19).map(f => f[0]).sort(), ['existence/dead-var', 'existence/dead-var', 'provenance/spacing', 'provenance/spacing']);
+  // a variable with no value is reported as never defined, not judged again as a raw value (entry 258)
+  assert.deepEqual(findingsAt(19).map(f => f[0]).sort(), ['existence/dead-var', 'existence/dead-var']);
   // A bare step takes React's px rule.
   assert.deepEqual(row(20), [['13px', 'step', '']]);
   assert.deepEqual(findingsAt(20), [['provenance/spacing', "gap steps by 13px × k, and 13px isn't on your spacing scale"]]);

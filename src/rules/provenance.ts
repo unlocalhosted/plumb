@@ -201,16 +201,13 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   // project's value, so it is not Tailwind's default (entry 15)
   const ownedFramework = new Set(record.definitions.filter(item => item.theme && item.origin === 'project').map(item => item.name));
   // A local name for a token is the token (entry 13): `--raise: var(--mu-raise)` used as `var(--raise)` reaches the same
-  // variable as the theme's `--shadow-raise: var(--mu-raise)`. Followed through every definition of each name, in every
-  // theme and colourway: it is the token only when every branch reaches one of this family's tokens.
+  // variable as the theme's `--shadow-raise: var(--mu-raise)`. Only the variable the token names directly is the token;
+  // one further down (`--color-x: var(--alias)`, `--alias: var(--ink)`) is a raw value the token happens to read, and
+  // using it skips the token. aliasOf walks up from a used name, through every definition in every colourway.
   const backing = new Map<string, Decision>();
   for (const decision of refIndex.values()) {
-    let name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(decision.value.trim())?.[1];
-    for (let hop = 0; name && hop < 4 && !backing.has(name); hop++) {
-      backing.set(name, decision);
-      const defined = [...definitions.definitions.get(name)?.values() ?? []].map(d => /^var\(\s*(--[\w-]+)\s*\)$/.exec(d.value.trim())?.[1]);
-      name = defined.length && defined.every(next => next === defined[0]) ? defined[0] : undefined;
-    }
+    const name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(decision.value.trim())?.[1];
+    if (name && !backing.has(name)) backing.set(name, decision);
   }
   // every layer a spread-only shadow, none of them a token: { ink: false } when every ring is transparent
   const ringOf = (parts: string[], variables: ReadonlyMap<string, Variable>): { ink: boolean } | undefined => {
@@ -453,7 +450,10 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         }
         // a variable with no value anywhere React Plumber reads (set from code at runtime, or never set) is not a raw
         // value: existence/dead-var reports the one never set, and the report counts both as not judged (entry 17)
-        if (value === undefined && /^var\(\s*--[\w-]+\s*(?:,\s*var\([\s\S]*\))?\s*\)$/.test(part.trim())) { unread = true; continue; }
+        // Only a variable no stylesheet gives a value: one defined in CSS that can't be worked out (a loop, a value set
+        // only under .dark, an alias deeper than the bound) is still judged, since a loop is a bug of its own
+        const unset = (name: string) => [...definitions.definitions.get(name)?.values() ?? []].every(d => d.opaque !== undefined);
+        if (value === undefined && /^var\(\s*--[\w-]+\s*(?:,\s*var\([\s\S]*\))?\s*\)$/.test(part.trim()) && unset(/--[\w-]+/.exec(part)![0])) { unread = true; continue; }
         rule = `provenance/${family}`; judgedValue = value ?? part;
         const fit = ['spacing', 'radius', 'type'].includes(family) ? "isn't on your" : "isn't one of your";
         if (declaration.dynamic?.kind === 'step') { title = `${declaration.prop} steps by ${judgedValue} × ${declaration.dynamic.by}, and ${judgedValue} ${fit} ${scales[family]}`; because = 'The step is the decision; the multiplier is runtime. A multiple of a token stays on the scale.'; }

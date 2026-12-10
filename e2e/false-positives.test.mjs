@@ -49,10 +49,11 @@ test('project shadow decisions own their literals while call-site raw colours st
   const colors = findings.filter(f => f.family === 'color' && f.rule.startsWith('provenance/'));
   assert.ok(!colors.some(f => f.sites.some(s => s.text === 'shadow-lift' || s.text.includes('box-shadow: var(--shadow-lift);'))));
   assert.ok(!colors.some(f => f.title.includes('rgb(28 33 48 / 0.05)')));
-  for (const token of ['shadow-[0_1px_1px_rgb(1_2_3)]', 'text-[#123456]']) {
-    assert.ok(colors.some(f => f.sites.some(s => s.text === token)), token);
-  }
-  assert.ok(colors.some(f => f.title.includes('rgb(4 5 6)')), 'raw colour alongside a token still fails');
+  assert.ok(colors.some(f => f.sites.some(s => s.text === 'text-[#123456]')), 'text-[#123456]');
+  // a raw shadow still fails, as one finding for the whole shadow, its colour with it (entry 259)
+  assert.ok(findings.some(f => f.family === 'elevation' && f.sites.some(s => s.text === 'shadow-[0_1px_1px_rgb(1_2_3)]')), 'shadow-[0_1px_1px_rgb(1_2_3)]');
+  assert.ok(!colors.some(f => f.sites.some(s => s.text === 'shadow-[0_1px_1px_rgb(1_2_3)]')), 'not a colour finding as well');
+  assert.ok(findings.some(f => f.family === 'elevation' && f.sites.some(s => s.text.includes('rgb(4 5 6)'))), 'a raw shadow layer alongside a token still fails, as the shadow');
 });
 
 test('Tailwind rings are colour indicators, while adjacent shadows remain elevation', async t => {
