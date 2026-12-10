@@ -88,6 +88,20 @@ reserved.)
 
 ## Doesn't do yet
 
+### From MetalUI's and neon's run of 0.11 (2026-12-11, journey 265)
+
+- Spacing still counts every token as the scale, so a value one component's token holds passes (15px). The
+  private-token fix may cover it; MetalUI's rerun decides. Waiting on: MetalUI's result.
+- The type scale `init` infers has no sizes, and the motion check calls the system's named springs raw. Neither
+  could be rebuilt from the report (named springs, composite tokens, `clamp()` sizes and `font` shorthands all read
+  as tokens in a small app). Waiting on: the lines where MetalUI declares one type size and one spring, and a line
+  that uses each.
+- Re-recording put 429 library lines in the site's ledger. Recording now leaves out places in a linked package with
+  its own config, but no small monorepo brought those places into a site's report, so the guard is unproven.
+- `check --agent` and `check --sarif` ignore `--family`, `--rule` and `--file`; only text and JSON filter.
+- Part-name detection (`markers`) needs 20 or more unstyled classes with one prefix, and the focus-ring fix misses
+  a ring drawn by another component (neon: partly fixed).
+
 - **Project shape: design systems and their consumers are misjudged (found 2026-12-10).** On MetalUI plumber judges
   the library's generated token files as consumers (1,738 wrong provenance findings), its public part names and test
   hooks as dead classes (857), its published tokens as unused (590), and the docs site's ledger holds 3,855 of the

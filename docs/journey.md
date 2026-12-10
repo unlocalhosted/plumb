@@ -9860,6 +9860,61 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 265. Fourteen faults MetalUI and neon found in 0.11 (2026-12-11)
+
+**The itch.** MetalUI's agent installed 0.11, ran it over the same commit as 0.10 on its two apps, and reported
+back. Its rating went from 4 to 6 out of 10, with ten faults left. Neon checked the same evidence on its own and found
+four more. The worst: upgrading failed CI with no code change, and `fix --debt` rewrote a file marked "do not edit"
+while it printed an error. The owner pasted both reports, and also said: "you are not supposed to see metal ui code".
+MetalUI is plumber's blind test, so every case below was rebuilt as a small app inside plumb, from the report alone.
+
+**What was behind them, and the fixes.**
+- *Upgrading failed CI.* An upgrade that renames a check keeps the debt recorded under the old name only if the
+  rename is on a hand-kept list, and almost none were. Recorded debt now follows its place (the same line in the
+  same component and file) when the check that recorded it no longer fires there. `--record` rewrites the line
+  under the new name. Exceptions still follow only the list, because their reason was written about one check.
+- *`fix` wrote a generated file and then failed.* `fix` wrote each file as it went. When a later file was refused
+  (a stylesheet that defines the theme) or failed to write, the earlier ones stayed changed and no undo was kept.
+  Now every file is planned before any is written. A generated file, or a file the writer won't edit, is named and
+  passed over. A write that fails puts back the files already written.
+- *The agent list said "keeps every value", then `fix` refused.* For a stylesheet line, `fix` asked whether the bare
+  value (`280ms`) keeps the page. A bare value is never a `prop: value`, so the answer was always no. It now asks
+  about the whole line, as the agent list does.
+- *Filtered JSON gave everything.* `check --json` with no other flags streams the cached report and skipped the
+  filters, so after the first run `--family color --json` gave all eight families. Any filter now takes the normal
+  path.
+- *A garbled path.* An override of a component from a design system linked from elsewhere on disk said
+  `Defined in ../../../…`. That is now `@acme/ui/src/Button.tsx`.
+- *Parts that take their text colour from where they sit were flagged.* Setting the text colour of such a part is
+  how the part is meant to be used. A part now leaves text colour to its context when its own styles set `color`
+  only to `inherit` or `currentColor`, or set no colour and paint no background. A part that paints a background
+  still owns the text on it, because the two have to contrast. The fixture's Button showed that the first, looser
+  version was wrong.
+- *An installed Button lost its three variants.* Types were looked for only beside the compiled file. A package
+  whose types live in their own folder (`types`, `typings`, or `exports` with a `types` condition) had no props.
+- *Setup turned the library's CSS habits on for the docs site.* A rules file above an app's own folder that names
+  another package of the repository, and never this app, is now read as about that package.
+- *Suggestions borrowed another component's private token* (the x-ray overlay's stacking order following the
+  tooltip's). Private tokens were learned only from class names and inline styles. Stylesheet reads count now, and
+  a token's home is its component: `tooltip.tsx` and `tooltip.css` both count.
+- *Recording put the library's lines back into the site's ledger.* Recording now leaves out places inside a linked
+  package that has its own config, as `--migrate` does. The help now says what each ledger option does.
+
+**The proof.** Each fault has a test that copies it, and each test fails on the old code where it could be run
+(renamed debt, fix and generated files, the stylesheet keep, filtered JSON, the outside path, text colour, the
+private token, the rules file scope). The files a fix touched pass: the ledger, ownership, messages, families and
+spacing, fix-group and help tests. The full suite was not run.
+
+**Not shown.** The 429 library lines could not be made to reach a site's report in a small monorepo, so that guard
+is unproven. Three complaints could not be rebuilt from the report: spacing still counts every token, the type scale
+has no sizes, and the named springs are called raw. Named springs, composite tokens, `clamp()` sizes and `font`
+shorthands are all read as tokens in a small app. The spacing one may shrink with the private-token fix, since a value that only one
+component's token holds now counts as off the scale everywhere else. MetalUI has to run the new build to
+tell.
+
+**Media hooks.** One before and after: the agent list saying "keeps every value as it is", then `fix` saying "Not
+written: … changes the page" for the same line, and the new build writing it.
+
 ### 264. Getting 0.11.0 ready to install (2026-12-10)
 
 **The itch.** The owner: "tell when you are confident that you have made a shippable version and then get ready to
@@ -13675,6 +13730,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- MetalUI's and neon's faults in 0.11, fixed from their reports alone: an upgrade keeps its recorded debt when a check is renamed; `fix` never writes a generated file and leaves nothing half done on an error; `fix` writes what the agent list says it can; filtered JSON filters; installed components keep their variants; a library's rules file and its components' private tokens stay with the library; parts that take their text colour from where they sit may be given one. [Entry 265](#265-fourteen-faults-metalui-and-neon-found-in-011-2026-12-11)
 - React Plumber 0.11.0: everything above in one release, with today's own regressions and five older bugs the red tests were guarding fixed before it went out, the overlay not starting in Vite apps among them. [Entry 264](#264-getting-0110-ready-to-install-2026-12-10)
 - `plumber check --page` walks each page with the Tab key and reports any place where focus shows nothing,
   offering the ring the page's other controls use. Where a field or card draws the ring for what it holds, it
