@@ -100,24 +100,31 @@ export function inferredMarkers(report: Report): { pattern: string; said: string
  * many files import them. A workspace link is left out: it is found as source by the components graph itself. A
  * package that ships no stylesheet is left out too: a headless library (Base UI, Radix) draws nothing a caller could
  * restyle from outside. */
-export function installedComponentPackages(root: string, files: readonly string[]): string[] {
-  const importers = new Map<string, Set<string>>();
+export interface InstalledPackage { name: string; importers: number; names: string[]; first: { file: string; line: number; text: string } }
+export function installedComponentPackages(root: string, files: readonly string[]): string[] { return installedPackages(root, files).map(item => item.name); }
+export function installedPackages(root: string, files: readonly string[]): InstalledPackage[] {
+  const found = new Map<string, { importers: Set<string>; names: Set<string>; first?: InstalledPackage['first'] }>();
   const named = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]((?:@[\w.-]+\/)?[\w.-]+)(?:\/[^'"]*)?['"]/g;
   for (const file of files) {
     if (!/\.[jt]sx$/.test(file)) continue;
     let text = ''; try { text = readFileSync(file, 'utf8'); } catch { continue; }
     for (const match of text.matchAll(named)) {
-      const [, names = '', name = ''] = match;
-      if (['react', 'react-dom'].includes(name) || !/(?:^|[\s,])[A-Z]\w*/.test(names.replace(/\btype\s+\w+/g, ''))) continue;
-      importers.set(name, new Set([...importers.get(name) ?? [], file]));
+      const [whole, names = '', name = ''] = match;
+      const components = names.replace(/\btype\s+\w+/g, '').split(',').map(part => part.trim().split(/\s+as\s+/)[0]!.trim()).filter(part => /^[A-Z]\w*$/.test(part));
+      if (['react', 'react-dom'].includes(name) || !components.length) continue;
+      const entry = found.get(name) ?? { importers: new Set<string>(), names: new Set<string>() };
+      entry.importers.add(file); for (const part of components) entry.names.add(part);
+      entry.first ??= { file, line: text.slice(0, match.index).split('\n').length, text: whole.replace(/\s+/g, ' ').slice(0, 100) };
+      found.set(name, entry);
     }
   }
-  return [...importers].filter(([name]) => {
+  return [...found].filter(([name]) => {
     try {
       const folder = realpathSync(join(root, 'node_modules', name));
       if (!folder.split(sep).includes('node_modules')) return false;
       const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
       return ['peerDependencies', 'dependencies'].some(field => manifest[field]?.react) && /\.css\b/.test(JSON.stringify({ exports: manifest.exports, style: manifest.style, files: manifest.files }));
     } catch { return false; }
-  }).sort((a, b) => b[1].size - a[1].size).map(([name]) => name);
+  }).sort((a, b) => b[1].importers.size - a[1].importers.size)
+    .map(([name, entry]) => ({ name, importers: entry.importers.size, names: [...entry.names], first: entry.first! }));
 }

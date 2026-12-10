@@ -3,7 +3,7 @@ import { basename, join, relative } from 'node:path';
 import type { PlumbConfig } from '../config.js';
 import type { Report } from '../report.js';
 import type { LedgerEntry } from '../ledger/types.js';
-import { common, componentFolders, inferredMarkers } from './learn.js';
+import { componentFolders, componentSources, inferredMarkers, installedPackages } from './learn.js';
 import { count } from '../messages.js';
 
 /**
@@ -44,15 +44,32 @@ export function shapeNotes(report: Report, config: PlumbConfig, files: readonly 
   // Components kept somewhere other than src/components (entry 11): found from how the folders are imported.
   if (config.components?.from === undefined && !existsSync(join(root, 'components.json')) && !existsSync(join(root, 'src/components'))) {
     const folders = componentFolders(root, files);
-    const parent = folders.length > 3 ? common(folders.map(folder => folder.folder)) : undefined;
+    const sources = componentSources(root, files).map(source => source.slice('directory:'.length));
+    const parent = folders.length > 3 && sources.length < folders.length ? sources.join(', ') : undefined;
     if (folders.length) notes.push({
       id: 'components',
       title: parent
-        ? `Your components live in ${folders.length} folders under ${parent} (the most used: ${folders.slice(0, 2).map(folder => `${folder.folder.slice(parent.length + 1)}, used from ${count(folder.importers, 'file')}`).join('; ')}), and React Plumber looks for them in src/components.`
+        ? `Your components live in ${folders.length} folders, in ${parent} (the most used: ${folders.slice(0, 2).map(folder => `${folder.folder}, used from ${count(folder.importers, 'file')}`).join('; ')}), and React Plumber looks for them in src/components.`
         : `Your components live in ${folders.map(folder => `${folder.folder} (${folder.components}, used from ${count(folder.importers, 'file')})`).join(', ')}, and React Plumber looks for them in src/components.`,
       loses: 'Classes passed to them from outside are not judged as overrides, and their own styles are judged as page styles.',
-      fix: `Add components: { from: [${(parent ? [parent] : folders.map(folder => folder.folder)).map(folder => `'directory:${folder}'`).join(', ')}] } to ${configFile}.`,
+      fix: `Add components: { from: [${sources.map(folder => `'directory:${folder}'`).join(', ')}] } to ${configFile}.`,
       evidence: folders.slice(0, 3).map(folder => ({ file: folder.folder, line: 1, text: `${folder.components} components, imported from ${count(folder.importers, 'file')}` })),
+    });
+  }
+
+  // A design system installed from npm: compiled JS, found only when the config names the package (entry 262). Three
+  // components or more taken from a styled React package the config doesn't name; init checks the components
+  // themselves, this only reads the imports, so it can run on every check.
+  const configured = [config.components?.from ?? []].flat();
+  const named = new Set(configured.filter(item => item.startsWith('package:')).map(item => item.slice(8)));
+  for (const item of installedPackages(root, files)) {
+    if (named.has(item.name) || item.names.length < 3) continue;
+    notes.push({
+      id: 'components',
+      title: `Your app takes ${item.names.length} components from ${item.name} (${item.names.slice(0, 3).join(', ')}${item.names.length > 3 ? ', …' : ''}), installed from npm, in ${count(item.importers, 'file')}, and the config doesn't name it.`,
+      loses: 'Classes passed to them from outside are not judged as overrides.',
+      fix: `Add 'package:${item.name}' to components.from in ${configFile}; naming a package turns off finding linked workspace packages by themselves, so name those too.`,
+      evidence: [{ file: rel(item.first.file), line: item.first.line, text: item.first.text }],
     });
   }
 
