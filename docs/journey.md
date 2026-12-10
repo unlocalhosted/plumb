@@ -9882,15 +9882,29 @@ today's from older ones, the 22 files that failed on assertions ran again at the
 The other seven held today's decisions in older words: one finding per shadow, "1 break", the Not judged line,
 and runtime values recorded in the ledger but not counted as debt.
 
-**What was already failing before today,** and still is, at the same counts on both commits: ten files, 22 tests.
-Three are about finding a component's source line in a running Vite app (`owner-locate`, `isolation`,
-`served-root`: the test waits 30 seconds for the overlay and it doesn't arrive); seven are CLI wording and grouping
-tests (`classes`, `edits`, `ownership`, `presets`, `surfaces`, two in `messages`, the frozen report). They are
-logged in the backlog as release debt. The keyboard walk on MetalUI's Vite docs loaded the overlay and worked, so
-the locate tests' setup is the first suspect, not the overlay; that is a guess until one is read.
+**The older red tests were guarding real bugs.** Ten files, 22 tests, failed the same way at the commit before
+today's work. The owner asked: "do we remove the test or fix the test". Each one was read before deciding; none was
+removed. Five real bugs were under them:
+- The overlay never started in any Vite app. Vite pastes the early script into the page with a string replace, and
+  `'__reactFiber$'` in it (added 2026-12-07) is a replacement pattern there (`$'`, "the rest of the page"): the
+  script was cut in two. The dollar is now written `\u0024`, and the build stops on any such pattern in that file.
+  The three locate tests (`owner-locate`, `isolation`, `served-root`) had been saying so since 2026-12-07.
+- A project with its own config and a tsconfig alias into its own `src` lost every finding, counted as "judged by
+  another package's config". Only folders outside the project can belong to another config now (`classes`,
+  `ownership`).
+- A design system turned off (`presets: { '@acme/ui': false }`) still had its components judged, reached through
+  its own index file (`presets`).
+- A class with a variant (`hover:gap-10!`) was read as a property named `hover`, so it was never written without a
+  pick, and the agent was given the wrong reason (`surfaces`).
+- A file's runtime values were titled from the first family's properties only (`messages`).
+The rest held decisions made since they were written: plumber offers every token that holds a value and doesn't
+pick, edits carry what they change, `--json` keeps what the text filters show. They now check the meaning, not the
+words. `docs/reference.md` still said `--json` ignores filters and was corrected.
 
-**Proof.** Full suite at the release candidate: 209 files, 992 tests passed, 31 failed (14 files); the five files
-rerun at both commits match the sorting above; the two fixes after it pass on their own files.
+**Proof.** Full suite at the first release candidate: 209 files, 992 tests passed, 31 failed (14 files). Every
+file named here passes on its own after its fix (CLI files on the laptop, browser files on vm-agent). The overlay
+bug was reproduced first: a Vite page with the plugin showed "Invalid or unexpected token" and no `window.__plumb`;
+after the fix, no error and the overlay is there.
 
 **Media hooks.** The sorted failure list beside the baseline's.
 
@@ -13661,7 +13675,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
-- React Plumber 0.11.0: everything above in one release, with three of today's own regressions fixed before it went out (a raw colour hidden under a token, variables set in CSS counted as not judged, and the session's habit counts). [Entry 264](#264-getting-0110-ready-to-install-2026-12-10)
+- React Plumber 0.11.0: everything above in one release, with today's own regressions and five older bugs the red tests were guarding fixed before it went out, the overlay not starting in Vite apps among them. [Entry 264](#264-getting-0110-ready-to-install-2026-12-10)
 - `plumber check --page` walks each page with the Tab key and reports any place where focus shows nothing,
   offering the ring the page's other controls use. Where a field or card draws the ring for what it holds, it
   says so, which is the reason to accept the code check's outline finding there. On four MetalUI pages, 51 places
