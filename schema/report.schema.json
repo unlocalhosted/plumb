@@ -192,7 +192,7 @@
     "ownershipCoverage": {
       "type": "object", "additionalProperties": false, "required": ["callerDeclarations", "findings", "heuristicFindings", "byFamily"],
       "properties": {
-        "callerDeclarations": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "heuristicFindings": { "$ref": "#/$defs/count" },
+        "callerDeclarations": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "heuristicFindings": { "$ref": "#/$defs/count" }, "openSlots": { "$ref": "#/$defs/count" },
         "byFamily": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["total", "allowed", "findings"], "properties": { "total": { "$ref": "#/$defs/count" }, "allowed": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" } } } }
       }
     },

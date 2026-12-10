@@ -165,6 +165,10 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
       } catch (error) { throw new UsageError(`Read components.json: ${String(error)}`); }
     } else directories.push(join(root, exists(join(root, 'src/components/ui')) ? 'src/components/ui' : 'src/components'));
   }
+  // With no `components.from`, a package the app imports by name that resolves to source outside the app and outside
+  // node_modules (a workspace design system, through its link or a tsconfig path) is a component source too: its
+  // components are the ones an app restyles from outside (MetalUI's docs site and `<Button className="px-0!">`).
+  const linkedPackages = configured === undefined;
   const discoveryDirectories = [...directories];
   const resolutions = memory?.batch?.resolutions ?? new Map<string, string | undefined>();
   function selectedFile(file: string): boolean { return selected.has(file) || directories.some(directory => inDirectory(file, directory)); }
@@ -175,6 +179,7 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
     if (!path || !/\.[cm]?[jt]sx?$/.test(path)) return;
     const chosen = prefixes.some(prefix => specifier === prefix || specifier.startsWith(prefix.endsWith('/') ? prefix : prefix + '/'));
     if (chosen) selected.add(path);
+    if (linkedPackages && /^(?:@[\w.-]+\/)?[\w.-]+(?:\/|$)/.test(specifier) && !inDirectory(path, root) && !path.split(sep).includes('node_modules')) selected.add(path);
     if (packages.some(name => specifier === name || specifier.startsWith(name + '/'))) {
       // Resolve with the consumer's paths first: monorepos often publish compiled
       // JS but point local consumers at TS source. Otherwise keep actual exports.

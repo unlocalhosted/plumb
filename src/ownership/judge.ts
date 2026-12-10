@@ -2,7 +2,8 @@ import { componentConfigs } from '../presets/index.js';
 import { profileProgress } from '../profile.js';
 import { createHash } from 'node:crypto';
 import { makeFinding } from '../messages.js';
-import { relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
+import { existsSync } from 'node:fs';
 import type { PlumbConfig } from '../config.js';
 import type { Declaration, Finding } from '../report.js';
 import { familiesFor, isSpacing } from '../rules/families.js';
@@ -47,6 +48,8 @@ export interface OwnershipCoverage {
   callerDeclarations: number;
   findings: number;
   heuristicFindings: number;
+  /** overrides left alone because the design system's own components set that slot from three or more files */
+  openSlots?: number;
   byFamily: Record<string, { total: number; allowed: number; findings: number }>;
 }
 const defaults = ['paint', 'type', 'radius', 'elevation', 'padding'];
@@ -135,6 +138,18 @@ function selectorMatcher(selector: string): SelectorMatcher {
   } };
 }
 
+/** Which part of a component a property sets, sides and corners folded together: `padding-inline-end` and
+ * `padding-top` are both its padding, a corner radius its corners. */
+function slotOf(prop: string): string {
+  const base = physical(prop).replace(/^(padding|margin|inset|border)-(?:top|right|bottom|left)(?=$|-)/, '$1').replace(/^border-(?:top|bottom)-(?:left|right)-radius$/, 'border-radius');
+  return /^(?:min-|max-)?(?:width|height|inline-size|block-size)$/.test(base) ? 'size' : base;
+}
+/** Separate composers that set one slot of a component before that slot reads as the design system's own habit, not a
+ * slip. One composer may be an exception; three that do it the same way are how the part is meant to be used. */
+const OPEN_SLOT = 3;
+/** A visually-hidden utility hides the element for sight and keeps it for screen readers; it styles nothing a design owns. */
+const hiddenForSight = /^(?:[\w-]+:)*!?(?:not-)?sr-only!?$/;
+
 export function judgeOwnership(declarations: Declaration[], graph: ComponentGraph, config: PlumbConfig, propsOf: LoweredProps = () => []): { findings: Finding[]; coverage: OwnershipCoverage } {
   const groups = new Map<string, Finding>();
   const selectorOwners = new Map<string, { identity: ComponentIdentity; heuristic: boolean }[]>();
@@ -149,7 +164,37 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
   const locations = new Map<string, Set<string>>();
   const siteKey = (s: Declaration['site']) => JSON.stringify([s.file, s.line, s.column, s.text]);
   const coverage: OwnershipCoverage = { callerDeclarations: 0, findings: 0, heuristicFindings: 0, byFamily: {} };
-  function finding(declaration: Declaration, component: ComponentIdentity, family: string, heuristic: boolean, conflict?: { token: string; axis: string | null; selection: Record<string, string>; recipe: ClassRecipe }): void {
+  // Learn which slots a component leaves open from its own package: when the design system's own components set a
+  // component's padding from three separate files, that padding is the composer's to set (MetalUI's Surface and Well,
+  // "a look but no job", sized by whoever composes them). A slot only the component itself sets stays owned, inside
+  // the package and out (Button's colour). Findings wait until every declaration has been seen.
+  const packages = new Map<string, string>();
+  const packageOf = (file: string): string => {
+    const folder = dirname(file);
+    let known = packages.get(folder);
+    if (known === undefined) {
+      known = folder;
+      for (let at = folder; ; at = dirname(at)) {
+        if (existsSync(join(at, 'package.json'))) { known = at; break; }
+        if (dirname(at) === at) break;
+      }
+      packages.set(folder, known);
+    }
+    return known;
+  };
+  const composers = new Map<string, Set<string>>();
+  const slotKey = (component: ComponentIdentity, prop: string) => `${component.source.file}\0${component.name}\0${slotOf(prop)}`;
+  const pending: [Declaration, ComponentIdentity, string, boolean, Parameters<typeof report>[4]?][] = [];
+  function finding(...args: Parameters<typeof report>): void {
+    const [declaration, component] = args;
+    const file = declaration.site.file;
+    if (file !== component.source.file && (file + sep).startsWith(packageOf(component.source.file) + sep)) {
+      const key = slotKey(component, declaration.prop);
+      const files = composers.get(key) ?? new Set<string>(); files.add(file); composers.set(key, files);
+    }
+    pending.push(args);
+  }
+  function report(declaration: Declaration, component: ComponentIdentity, family: string, heuristic: boolean, conflict?: { token: string; axis: string | null; selection: Record<string, string>; recipe: ClassRecipe }): void {
     const key = `ownership:${component.name}:${createHash('sha256').update(JSON.stringify([relative(graph.root, component.source.file), declaration.prop, declaration.value, heuristic])).digest('hex').slice(0, 16)}`;
     const previous = groups.get(key);
     if (previous) {
@@ -180,7 +225,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
   }
   for (const [index, original] of declarations.entries()) {
     if (index % 256 === 0) profileProgress('rule:ownership', { current: index, total: declarations.length });
-    if (original.origin === 'keyframes' || original.sourceOrigin === 'framework') continue;
+    if (original.origin === 'keyframes' || original.sourceOrigin === 'framework' || hiddenForSight.test(original.site.text)) continue;
     const component = graph.caller(original);
     if (component) {
       // A component that owns 'variants' owns every property its selected recipe sets: a conflicting call-site class is drift.
@@ -230,6 +275,17 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
       }
     }
   }
+  let open = 0;
+  for (const args of pending) {
+    if ((composers.get(slotKey(args[1], args[0].prop))?.size ?? 0) >= OPEN_SLOT) {
+      open++;
+      if (args[3]) coverage.heuristicFindings--;
+      else { coverage.findings--; const counts = coverage.byFamily[args[2]]; if (counts) { counts.findings--; counts.allowed++; } }
+      continue;
+    }
+    report(...args);
+  }
+  if (open) coverage.openSlots = open;
   profileProgress('rule:ownership', { current: declarations.length, total: declarations.length });
   return { findings: [...groups.values()].sort((a, b) => a.rule.localeCompare(b.rule) || a.key.localeCompare(b.key)), coverage };
 }
