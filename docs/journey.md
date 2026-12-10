@@ -9904,7 +9904,7 @@ words. `docs/reference.md` still said `--json` ignores filters and was corrected
 **Proof.** Full suite at the first release candidate: 209 files, 992 tests passed, 31 failed (14 files). Every
 file named here passes on its own after its fix (CLI files on the laptop, browser files on vm-agent). The overlay
 bug was reproduced first: a Vite page with the plugin showed "Invalid or unexpected token" and no `window.__plumb`;
-after the fix, no error and the overlay is there. The full suite at the release commit (010bc8f5, tagged v0.11.0): 209 files, 1,023 tests passed, 0 failed, 31 skipped, in 18.3 minutes on vm-agent.
+after the fix, no error and the overlay is there. The full suite at the release commit (010bc8f5, tagged v0.11.0): 209 files, 1,023 tests passed, 0 failed, 31 skipped, in 18.3 minutes on vm-agent. Published to npm the same day from that tested file (npm's checksum 40bec1c2…, the one the publish printed), and installed from npm into an empty folder, where `plumber --version` says 0.11.0.
 
 **Media hooks.** The sorted failure list beside the baseline's.
 
