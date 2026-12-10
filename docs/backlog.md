@@ -91,8 +91,11 @@ reserved.)
 - **Project shape: design systems and their consumers are misjudged (found 2026-12-10).** On MetalUI plumber judges
   the library's generated token files as consumers (1,738 wrong provenance findings), its public part names and test
   hooks as dead classes (857), its published tokens as unused (590), and the docs site's ledger holds 3,855 of the
-  library's entries. Cause: every rule assumes one app that owns every file it reaches. Planned in eight layers,
-  plain bugs first (journey entry 253; design in `docs/research/project-shape/lld.md`, local).
+  library's entries. Cause: every rule assumes one app that owns every file it reaches. MetalUI's second pass
+  (2026-12-10) rated plumber 4/10 and found worse: `plumber fix` silently writes a token with a different value
+  (13px became a 15px token, `cli-apply.ts:244-275`) and can't pay down recorded debt. Planned in eleven layers,
+  the fixer first, then the two parser bugs, then package boundaries (journey entry 253; design in
+  `docs/research/project-shape/lld.md`, local).
 - **The docs site has no form an agent reads cheaply (found 2026-12-08).** `/llms.txt` and `/docs.md` are 404, and a
   docs page is about 3.5 KB of words inside 80 KB of script. Plan: a step in `web/scripts/export.mjs` that turns each
   `out/docs/<page>.html` into `<page>.md` (the article only), and an `llms.txt` listing every page from
