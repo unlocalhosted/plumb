@@ -26,7 +26,7 @@ export const commandFlags: Record<string, readonly string[]> = {
   install: [...text, 'agent', 'list', 'hooks', 'ci', 'overlay', 'write'],
   doctor: text,
   fix: [...common, 'yes'],
-  apply: [...common, 'token'],
+  apply: [...common, 'token', 'debt'],
   undo: common,
   notes: [...common, 'done'],
   report: [...report, 'markdown', 'since'],

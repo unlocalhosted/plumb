@@ -9542,6 +9542,49 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** a before/after of the library's provenance count (1,738 → 0) with one real raw colour still
   caught; the docs site's ledger split into "yours" and "the design system's".
 
+### 254. The fixer stops changing values without saying so (2026-12-10)
+
+- **The itch:** MetalUI's second pass found that `plumber fix` wrote `padding: var(--spacing-card-icon-nudge)` over
+  `padding: 13px`. That token is 15px and was made for one component's icon. The output said only "Applied". The
+  same happened with a colour: an unrelated green got the link Button's private ink. MetalUI rated the fixer 2 out
+  of 10. It also refused all 81 recorded findings it was given, `check --agent`'s keys didn't work in `fix` or
+  `why`, and its own hint printed a `--token <…>` form that failed.
+- **How we found it:** MetalUI's report, entries 20, 22, 23, 26 and 27, each reproduced on a small Vite and
+  Tailwind 4 app in a scratch folder with one case of each kind. The cases: a 13px padding near a 15px token, a
+  colour that equals one token, a colour that two tokens hold, a white that `.dark` changes, a misspelt class, a
+  padding read out of a ternary. Then the new agent output on MetalUI's docs site, read group by group.
+- **The system behind it:** the fixer treated "the only token offered" as "the right token". A token was offered
+  because it was the nearest, never because it held the same value, and nothing between the suggestion and the
+  write asked whether the page would look the same. The session already built edits for recorded debt (Fable had
+  said so; my search by name missed it), but the command threw them away.
+- **What we chose and why:** a fix is written without a person only when the page keeps its look. For a token,
+  that means it is the one token that holds the place's whole value in every theme. A token that `.dark`, a theme
+  selector or a media query sets to another value doesn't count. Neither does a value of several parts or a
+  computed one. For a dead class, the one offered class has to be a one-letter slip of the misspelt one. Everything
+  else waits for `--token`, and every write says old and new (`13px → --spacing-card-icon-nudge, which is 15px`).
+  When two tokens hold the same value, plumber lists both and won't pick, because which one is meant is a design
+  call. Recorded debt is written with `--debt`, through the same gate, and `check --debt --agent` lists it with
+  keys.
+- **Reading MetalUI's output found three holes in my first gate:** a gradient counted as holding one of its own
+  colours, a token's own definition (`--mu-lip: rgba(0,0,0,.35)`) was going to point at an app token, and
+  `zIndex: held ? 30 : 20` was going to be replaced whole. All three now wait for a person. An expression is never
+  written, even with `--token`, since a token would drop its other branch.
+- **The smaller tool bugs from the same report (layer 0b):** `--family` now filters `--json`. `why <key>` takes the
+  keys `check` prints. `--token --name` reads the dashed name. Hints print `--token=`. A group whose places set
+  different properties gets a title that fits all of them. The overlay's spoken line no longer has `role="status"`,
+  and `PLUMBER=off` keeps the overlay out of a test server. The fix bar says it is still reading the project while
+  the server warms up (not seen on a real page: a small app is ready in a second).
+- **The fix and the proof:** on the scratch app, `fix` on the 13px place refuses and prints both values with the
+  command to take it. The exact match is written alone. The two-token colour and the white that changes in dark
+  both ask. A debt key without `--debt` says to add it, and with it writes the exact match only. On MetalUI's docs
+  site, `check --debt --agent` lists 5,588 recorded places in 2,613 groups. Before the holes were closed, 30 groups
+  would have been written by themselves; now 5 are, each an exact value. The others ask, each place saying why.
+- **Still open:** among the exact matches, `z-index: 30` would become `--mu-r-mark-chip-z`, a component's private
+  token with the same number. That is right by value and wrong by meaning. Layer 4 (token layers) is where plumber
+  learns which tokens are private.
+- **Media hooks:** the terminal before and after for the 13px case: "Applied" alone, then the message that asks,
+  with both values.
+
 ## Open gaps
 
 - **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
@@ -13210,7 +13253,7 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
-- **Project shape** (2026-12-10, [entry 253](#253-metalui-showed-plumber-assumes-one-shape-of-project-2026-12-10)): designed, not built. Plumber's fixer can silently write a different value; it judges a design system's token files, public part names and published tokens as debt; and a consumer app's ledger holds the design system's debt. Eleven layers are planned, the fixer first.
+- **Project shape** (2026-12-10, [entry 253](#253-metalui-showed-plumber-assumes-one-shape-of-project-2026-12-10)): designed, not built. Plumber's fixer can silently write a different value; it judges a design system's token files, public part names and published tokens as debt; and a consumer app's ledger holds the design system's debt. Eleven layers are planned, the fixer first. The fixer and the small tool bugs shipped ([entry 254](#254-the-fixer-stops-changing-values-without-saying-so-2026-12-10)); next are the two parser bugs.
 - **Breaking requests, after the third Twenty run's fixes** (2026-12-07, [entry 250](#250-what-a-third-twenty-run-found-the-wrong-component-a-kind-word-for-silence-and-a-setup-asked-for-once-2026-12-07)):
   not yet run on Twenty itself; that Twenty skips `ObjectMetadataItems` on a reload is read from request counts in
   the log, not seen; a side bar is known by its tag, by `main`, or by its shape, and a top bar of plain divs with
@@ -13309,6 +13352,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- `plumber fix` no longer changes a value without saying so. It writes a token by itself only when that token
+  holds the same value in every theme, and says old → new for anything a person picks. It can now pay down recorded
+  debt with `--debt`, and `check --debt --agent` lists that debt with the keys to fix it. It matters because a
+  fixer that quietly turns 13px into 15px can't be trusted with a whole ledger. [Entry 254](#254-the-fixer-stops-changing-values-without-saying-so-2026-12-10)
 - The check plumber runs after each edit now reaches the coding agent. Before, Claude Code showed its report to
   the person and never to the agent, and a hook written into an app's subfolder was never read at all. The hooks
   now go in the repository's root and answer in the form each agent reads back. A change that adds many tokens is

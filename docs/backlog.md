@@ -93,9 +93,12 @@ reserved.)
   hooks as dead classes (857), its published tokens as unused (590), and the docs site's ledger holds 3,855 of the
   library's entries. Cause: every rule assumes one app that owns every file it reaches. MetalUI's second pass
   (2026-12-10) rated plumber 4/10 and found worse: `plumber fix` silently writes a token with a different value
-  (13px became a 15px token, `cli-apply.ts:244-275`) and can't pay down recorded debt. Planned in eleven layers,
-  the fixer first, then the two parser bugs, then package boundaries (journey entry 253; design in
-  `docs/research/project-shape/lld.md`, local).
+  (13px became a 15px token) and can't pay down recorded debt. Planned in eleven layers, the fixer first, then the
+  two parser bugs, then package boundaries (journey entry 253; design in `docs/research/project-shape/lld.md`,
+  local). **Layers 0 and 0b shipped 2026-12-10 (entry 254):** the fixer writes by itself only a token that holds
+  the value in every theme, takes debt with `--debt`, and says old → new; `check --agent` and `why` share keys;
+  `--family` filters JSON; `PLUMBER=off` for test servers. Still open in this item: a component's private token
+  can be the one exact match (`z-index: 30` → `--mu-r-mark-chip-z`), which layer 4 (token layers) settles.
 - **The docs site has no form an agent reads cheaply (found 2026-12-08).** `/llms.txt` and `/docs.md` are 404, and a
   docs page is about 3.5 KB of words inside 80 KB of script. Plan: a step in `web/scripts/export.mjs` that turns each
   `out/docs/<page>.html` into `<page>.md` (the article only), and an `llms.txt` listing every page from

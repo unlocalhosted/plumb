@@ -176,6 +176,9 @@ export async function readDecisions(root: string, config: PlumbConfig, graph: St
     if (variable && (item.dynamic || item.value !== variable.value)) variable.dynamic = true;
   }
   const refIndex = new Map([...decisions.values()].flatMap(record => record.refs.map(ref => [ref, record] as const)));
+  // definitions outside :root and @theme: the same name given another value under a selector or condition
+  const scoped = new Map<string, typeof raw>();
+  for (const item of raw) if (!item.theme && !item.root) scoped.set(item.name, [...scoped.get(item.name) ?? [], item]);
   function resolveRecord(record: Decision): void {
     const inline = metadata.get(record.name)?.inline;
     const values = inline ? lightVariables : variables;
@@ -186,6 +189,21 @@ export async function readDecisions(root: string, config: PlumbConfig, graph: St
       const dark = resolveValue(cssValue(record.value), darkVariables, new Set([record.name]));
       if (dark !== undefined && dark !== resolved && !darkVariables.get(record.name)?.dynamic) record.resolvedModes = { dark };
     }
+    // a token whose value, or any variable it reads, is defined again under another selector (`.dark`, a data-theme,
+    // a media query) holds more than one value: equal to a literal in one theme is not equal in the page
+    if (record.resolved !== undefined && !record.resolvedModes && variesOutsideRoot(record.value, new Set([record.name]))) record.varies = true;
+    else delete record.varies;
+  }
+  function variesOutsideRoot(value: string, seen: Set<string>): boolean {
+    for (const name of [...seen].filter(name => scoped.has(name))) if (scoped.get(name)!.some(item => cssValue(item.value) !== variables.get(name)?.value)) return true;
+    for (const name of references(cssValue(value))) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      if (scoped.get(name)?.some(item => cssValue(item.value) !== variables.get(name)?.value)) return true;
+      const next = variables.get(name);
+      if (next && variesOutsideRoot(next.value, seen)) return true;
+    }
+    return false;
   }
   for (const record of decisions.values()) {
     if (!overrides.has(`${record.family}:${record.name}`)) {

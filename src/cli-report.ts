@@ -44,7 +44,8 @@ function ordered(findings: Finding[]): Finding[] {
   return [...findings].sort((a, b) => priority(a) - priority(b) || b.sites.length - a.sites.length || a.rule.localeCompare(b.rule) || a.key.localeCompare(b.key));
 }
 
-function select(report: Report, filters: DetailFilters): Finding[] {
+/** The findings `check`'s filters keep (`--family`, `--file`, `--rule`, `--new`, `--debt`, `--broken`), each with only its matching places. */
+export function select(report: Report, filters: DetailFilters): Finding[] {
   const file = filters.file === undefined ? undefined : isAbsolute(filters.file) ? relative(report.root, filters.file) : filters.file;
   const matchFile = file === undefined ? undefined : picomatch(file.replaceAll('\\', '/'), { dot: true });
   return ordered(report.findings.flatMap(finding => {

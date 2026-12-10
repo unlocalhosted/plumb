@@ -144,8 +144,11 @@ export async function ledgerCommand(command: string, report: Report, options: Co
 export async function inspectLedger(command: 'show' | 'why', input: string, report: Report) {
   const ledger = await readLedger(report.root);
   const groups = findingGroups(report);
+  // `show` (and `why <key>`) takes a ledger key, a rule, or a finding's key as `check` prints it: a hashed key shortened
+  // to 8+ characters names it too
+  const named = (key: string) => key === input || /^[0-9a-f]{64}$/.test(key) && input.length >= 8 && key.startsWith(input);
   const site = command === 'why' ? parseSite(report.root, input) : undefined;
-  const findings = [...groups.values()].filter(group => command === 'show' ? group.entry.key === input || group.finding.rule === input : group.sites.some(s => s.file === site!.file && s.line === site!.line));
+  const findings = [...groups.values()].filter(group => command === 'show' ? group.entry.key === input || group.finding.rule === input || named(group.finding.key) : group.sites.some(s => s.file === site!.file && s.line === site!.line));
   const keys = new Set(findings.map(group => group.entry.key));
   const entries = ledger.entries.filter(entry => keys.has(entry.key) || command === 'show' && (entry.key === input || entry.rule === input));
   const declarations = command === 'why' ? report.declarations.filter(d => d.site.file === site!.file && d.site.line === site!.line) : findings.flatMap(group => group.declarations);

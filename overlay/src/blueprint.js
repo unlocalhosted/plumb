@@ -133,6 +133,7 @@ export class Blueprint {
     // other place as its group; the panel reads the plan, picks, takes, and applies through Changes' guarded writes
     this.#fix = new FixPanel(root, {
       claim: (kind) => this.#host.claim?.(kind),
+      health: () => this.#host.health, // 'starting' while the project is read for the first time: the bar says so
       writing: () => this.#changes.render(), // a clean-up step started or landed: Apply waits, or is free again
       changesApplying: () => this.#changes.applying, // Apply in Changes is out: a clean-up step waits for it
       hold: (g, lead) => { this.#holding = true; this.#host.claim?.('task'); this.#host.xrayAside?.(); // the fix is the one job: the X-ray's card goes now, not on the next move
@@ -296,6 +297,9 @@ export class Blueprint {
 
   healthChanged(status) {
     if (this.active) this.#reader.healthChanged(status);
+    // the bar's waiting words follow the server: "reading your project" turns into "checking this page" (after the
+    // widget has stored the new status, hence the microtask)
+    if (this.active) queueMicrotask(() => this.#fix?.render());
   }
 
   #invalidate = () => { this.#marks.invalidate(); this.#selection.draw(); this.#focus(); };

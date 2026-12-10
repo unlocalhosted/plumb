@@ -228,7 +228,7 @@
       "required": ["file", "line", "column", "text"],
       "properties": {
         "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 },
-        "column": { "type": "integer", "minimum": 1 }, "text": { "type": "string" }, "anchor": { "type": "string" }, "inScope": { "type": "boolean" },
+        "column": { "type": "integer", "minimum": 1 }, "text": { "type": "string" }, "anchor": { "type": "string" }, "inScope": { "type": "boolean" }, "holds": { "type": "array", "items": { "type": "string" } },
         "ledger": {
           "type": "object", "additionalProperties": false, "required": ["key", "status"],
           "properties": {
@@ -269,6 +269,7 @@
       "required": ["family", "name", "value", "refs", "origin", "tier", "why", "source"],
       "properties": {
         "exported": { "type": "boolean" },
+        "varies": { "type": "boolean" },
         "family": { "$ref": "#/$defs/family" }, "name": { "type": "string" }, "value": { "type": "string" }, "resolved": { "type": "string" },
         "refs": { "$ref": "#/$defs/strings" }, "origin": { "enum": ["project", "framework", "inferred"] },
         "tier": { "enum": ["primitive", "semantic"] }, "why": { "type": "string" }, "reading": { "type": "string" }, "groupWhy": { "type": "string" }, "use": { "type": "object", "additionalProperties": false, "required": ["css"], "properties": { "class": { "type": "string" }, "css": { "type": "string" } } }, "source": { "type": "object", "additionalProperties": false, "required": ["file", "line"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 } } }

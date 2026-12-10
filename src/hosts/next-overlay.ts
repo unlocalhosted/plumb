@@ -60,7 +60,7 @@ function rendering(): Renderer {
 
 /** Render the script's process token without importing any server implementation. */
 export function PlumbOverlay(): ReactElement | null {
-  if (process.env.NODE_ENV === 'production') return null;
+  if (process.env.NODE_ENV === 'production' || process.env.PLUMBER === 'off') return null;
   const { createElement, Fragment } = rendering();
   return createElement(Fragment, null,
     // first, and not a module, so it runs as the page is read, before the app's own scripts: it notes each request with

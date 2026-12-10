@@ -47,7 +47,7 @@ function stamping(nextConfig: NextConfig): Partial<NextConfig> {
 /** The mark on a config withPlumb returned: a second call (a plugin chain wrapping it again) gets it back unchanged. */
 const wired = Symbol.for('@unlocalhosted/plumb/withPlumb');
 export function withPlumb(nextConfig: NextConfig = {}): NextConfig {
-  if (process.env.NODE_ENV !== 'development') return nextConfig;
+  if (process.env.NODE_ENV !== 'development' || process.env.PLUMBER === 'off') return nextConfig; // PLUMBER=off: a test run, see hosts/vite.ts
   if ((nextConfig as NextConfig & { [wired]?: true })[wired]) return nextConfig;
   // The overlay asks Next to trace browser frames the way Next's own overlay does, by their file in this directory.
   const distDir = resolve(nextConfig.distDir ?? '.next', 'dev'), serverModule = new URL('./next-dev.js', import.meta.url).href;

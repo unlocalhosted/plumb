@@ -1,6 +1,6 @@
-import type { Report, Site } from '../report.js';
-import { atSite, newSites, pathFor } from './sites.js';
-import { editChoices, replacement } from './edits.js';
+import type { Decision, Report, Site } from '../report.js';
+import { atSite, debtSites, newSites, pathFor } from './sites.js';
+import { askReason, editChoices, keepsPage, replacement } from './edits.js';
 import { classEdit } from '../messages.js';
 import { quote } from '../cli-apply.js';
 
@@ -25,18 +25,24 @@ const groupTitle = (rule: string, n: number): string | undefined => ({
   'decisions/vanished': `${n} accepted tokens are gone from your theme`,
   'ledger/no-why': `${n} exceptions have no reason`,
 } as Record<string, string>)[rule];
-export function formatAgent(report: Report, top: number = AGENT_TOP): string {
+export function formatAgent(report: Report, top: number = AGENT_TOP, debt = false): string {
+  // `--debt` lists the places recorded as debt instead of new ones, each with the key that pays it down
+  const placesOf = debt ? debtSites : newSites, paying = debt ? ' --debt' : '';
+  // one step only when plumber can write every place without changing what the page shows
+  // what is written is what keeps the page: the token holds the value and the replaced text is the plain value
+  const keeps = (f: Report['findings'][number], site: Site, d: Decision) => keepsPage(f, site, d, replacement(f, site, d, report)?.from);
+  const keepsAll = (f: Report['findings'][number]) => placesOf(f).every(site => editChoices(f).some(d => keeps(f, site, d)));
   const urgency = (f: Report['findings'][number]) => f.rule.startsWith('existence/') ? 0
-    : ['ledger', 'decisions'].includes(f.family) ? 3 : editChoices(f).length === 1 ? 1 : editChoices(f).length ? 2 : 3;
+    : ['ledger', 'decisions'].includes(f.family) ? 3 : editChoices(f).length && keepsAll(f) ? 1 : editChoices(f).length ? 2 : 3;
   // a ledger or theme finding is one per entry in the report (a reviewer's tools point at each line), but to an agent
   // each rule is one question: this change grew the ledger, these tokens aren't accepted. 164 new token decisions read
   // as one group, with the count and the entries, never as 164 groups saying the same thing
-  const merged = report.findings.filter(f => !governedRule(f) || !newSites(f).length);
-  for (const rule of new Set(report.findings.filter(f => governedRule(f) && newSites(f).length).map(f => f.rule))) {
-    const group = report.findings.filter(f => f.rule === rule && newSites(f).length), sites = group.flatMap(newSites);
+  const merged = report.findings.filter(f => !governedRule(f) || !placesOf(f).length);
+  for (const rule of new Set(report.findings.filter(f => governedRule(f) && placesOf(f).length).map(f => f.rule))) {
+    const group = report.findings.filter(f => f.rule === rule && placesOf(f).length), sites = group.flatMap(placesOf);
     merged.push(group.length === 1 ? group[0]! : { ...group[0]!, sites, title: groupTitle(rule, sites.length) ?? group[0]!.title });
   }
-  const all = merged.map(finding => ({ finding, sites: newSites(finding), urgency: urgency(finding) })).filter(f => f.sites.length)
+  const all = merged.map(finding => ({ finding, sites: placesOf(finding), urgency: urgency(finding) })).filter(f => f.sites.length)
     // what fails the check comes before what only informs: an edit hook may show only the first few groups
     .sort((a, b) => Number(a.finding.severity !== 'error') - Number(b.finding.severity !== 'error') || a.urgency - b.urgency || b.sites.length - a.sites.length);
   const findings = all.slice(0, top);
@@ -62,15 +68,20 @@ export function formatAgent(report: Report, top: number = AGENT_TOP): string {
     lines.push(`Sites: ${sites.map(where).join(', ')}`);
     // the whole group in one command, written by the fix bar's writer, when plumber can write at least one place
     const writable = candidates.some(decision => sites.some(site => replacement(finding, site, decision, report)));
-    if (writable) lines.push(candidates.length === 1 ? `Apply: plumber fix ${quote(finding.key)}  (writes every place below; plumber fix --undo takes it back)`
-      : `Apply: plumber fix ${quote(finding.key)} --token <${candidates.map(d => d.name).join('|')}>  (after you choose)`);
+    const keeping = sites.filter(site => candidates.some(decision => keeps(finding, site, decision))).length;
+    const kept = finding.rule.startsWith('existence/') ? 'a one-letter slip of a real class' : 'keeps every value as it is';
+    if (writable && keeping === sites.length) lines.push(`Apply: plumber fix ${quote(finding.key)}${paying}  (${kept}; plumber fix --undo takes it back)`);
+    else if (writable && keeping) lines.push(`Apply: plumber fix ${quote(finding.key)}${paying}  (writes the ${keeping} of ${sites.length} places it can without changing their value; the others are below)`);
+    else if (writable) lines.push(`Choose: plumber fix ${quote(finding.key)}${paying} --token=<${candidates.map(d => d.name).join('|')}>  (plumber won't pick: each place says why; take one only if a person chose it, otherwise report NEEDS-DECISION)`);
     for (const site of sites) {
       const d = atSite(finding, site);
       lines.push(`- ${where(site)}  \`${site.text}\`${site.defined ? `  (a variable defined at ${where({ ...site, ...site.defined })})` : ''}`, `  Compiles to: ${d.prop}: ${d.resolved ?? d.value} (via ${d.origin})`);
       const place = site.defined ? { ...site, ...site.defined } : site;
       const edits = candidates.map(decision => {
         const change = replacement(finding, site, decision, report);
-        return { decision, edit: change ? `replace \`${change.from}\` with \`${change.to}\`` : undefined };
+        const reason = askReason(finding, site, decision, change?.from);
+        const shift = reason ? ` (not written by itself: ${reason})` : '';
+        return { decision, edit: change ? `replace \`${change.from}\` with \`${change.to}\`${shift}` : undefined };
       });
       if (candidates.length === 1 && edits[0]!.edit) lines.push(`  Edit: ${edits[0]!.edit} at ${where(place)}.`);
       else if (candidates.length > 1 && edits.every(e => e.edit)) {
@@ -86,5 +97,7 @@ export function formatAgent(report: Report, top: number = AGENT_TOP): string {
   const drift = report.ledger?.new ?? all.filter(f => !['ledger', 'decisions'].includes(f.finding.family)).reduce((n, f) => n + f.sites.length, 0);
   const left = all.length - findings.length;
   const more = left ? `## ${left} more\n\nThese are the first ${findings.length} of ${all.length}, the most urgent first. Fix them and run the same command again: the next ones come up. \`--top all\` lists every one.\n\n` : '';
+  if (debt) return `${all.reduce((n, f) => n + f.sites.length, 0)} recorded as debt\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${renderLoop()}` +
+    '- Each fix here pays down recorded debt. After fixing, run `plumber ledger --ratchet` so the ledger drops what is paid.\n';
   return `${drift + diagnostics} new\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${renderLoop()}`;
 }

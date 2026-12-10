@@ -35,6 +35,9 @@ export interface PlumbViteOptions extends SessionOptions {
 }
 
 export function plumb({ demo, ...options }: PlumbViteOptions = {}): Plugin {
+  // PLUMBER=off keeps the overlay and its server out of this dev server, for a browser test run: the overlay's dock is a
+  // toolbar of its own, and a test that asks the page for its toolbar would find two
+  if (process.env.PLUMBER === 'off') return { name: 'plumb' };
   // Stamping is what the plugin does; there is no public switch. The static demo and the owner-stack regression tests
   // run without stamps on purpose, through this internal one: the host then tells the overlay stamps are off by choice.
   const { stamp = true } = options as { stamp?: boolean };

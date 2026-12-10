@@ -26,7 +26,7 @@ import { formatParity, parity } from './parity.js';
 import { check, explain, trySnippet } from './index.js';
 import { formatUserError, UsageError } from './errors.js';
 import { formatText, tool } from './report.js';
-import { formatCheck } from './cli-report.js';
+import { formatCheck, select as selectFindings } from './cli-report.js';
 import { table, wrap } from './cli-table.js';
 import { inspectLedger, ledgerCommand } from './ledger/commands.js';
 import { initProject } from './adoption/init.js';
@@ -132,7 +132,9 @@ async function main(): Promise<void> {
       // Probe command with all value-taking flags known; --agent is an install
       // target only for install, and remains a boolean report flag elsewhere.
       // the commands a person writes now, turned into the ones that do the job (cli-commands.ts)
-      const argv = route(process.argv.slice(2), flag => flag === 'compare' || (flag === 'agent' ? process.argv.includes('install') : (options as Record<string, { type: string }>)[flag]?.type === 'string'));
+      // a token's name starts with dashes: `--token --color-ink` means the name, as `--token=--color-ink` does
+      const raw = process.argv.slice(2).flatMap((arg, i, all) => arg === '--token' && all[i + 1]?.startsWith('--') ? [] : all[i - 1] === '--token' && arg.startsWith('--') ? [`--token=${arg}`] : [arg]);
+      const argv = route(raw, flag => flag === 'compare' || (flag === 'agent' ? process.argv.includes('install') : (options as Record<string, { type: string }>)[flag]?.type === 'string'));
       const probe = parseArgs({ args: argv, options: { ...options, agent: { type: 'string', multiple: true } }, strict: false, allowPositionals: true });
       return parseArgs({ args: argv,
         options: { ...options, agent: probe.positionals[0] === 'install' ? { type: 'string', multiple: true } : { type: 'boolean' },
@@ -223,7 +225,8 @@ async function main(): Promise<void> {
   if (project.notice) process.stderr.write(project.notice);
   const options = {
     // Agent edits need a single matching value, not a family's token inventory.
-    verbose: args.values.verbose === true || args.values.agent === true,
+    // `why <key>` (run as `show`) names a finding as `check --agent` prints it, one per copied value
+    verbose: args.values.verbose === true || args.values.agent === true || command === 'show',
     root: project.root,
     ...(args.values.config === undefined ? {} : { config: args.values.config }),
   };
@@ -550,7 +553,7 @@ async function main(): Promise<void> {
   if (command === 'apply' || command === 'undo') {
     const { applyGroup, undoApplied } = await import('./cli-apply.js');
     const said = command === 'apply'
-      ? await applyGroup({ root: options.root, ...(options.config === undefined ? {} : { config: options.config }), key: args.positionals[1]!, ...(args.values.token === undefined ? {} : { token: args.values.token }) })
+      ? await applyGroup({ root: options.root, ...(options.config === undefined ? {} : { config: options.config }), key: args.positionals[1]!, ...(args.values.token === undefined ? {} : { token: args.values.token }), ...(args.values.debt ? { debt: true } : {}) })
       : await undoApplied(options.root, args.positionals[1]);
     // the answer is out: end now. A connection to the running plumber stays open about 4 s after its last request
     // (fetch keeps it alive), 4 of the 6.9 s a fix took on cal.com (2026-12-02)
@@ -623,7 +626,7 @@ async function main(): Promise<void> {
       if (text.length > HOOK_LIMIT) text = `${text.slice(0, HOOK_LIMIT)}\n…\nThe report is longer than an agent is shown; run plumber check --changed --agent for all of it.\n`;
       process.stdout.write(hookOutput(hook, text, failing, edited && relative(options.root, edited)));
       return;
-    } else if (args.values.agent) process.stdout.write(runnable(await withNotes(formatAgent(report, agentTop()), options.root), runnerOf(options.root)));
+    } else if (args.values.agent) process.stdout.write(runnable(await withNotes(formatAgent(report, agentTop(), args.values.debt === true), options.root), runnerOf(options.root)));
     else if (args.values.format === 'github') {
       const base = args.values.base === undefined ? undefined : await baseReport(report.root, args.values.base, options);
       const scope = args.values.base !== undefined || args.values.changed ? await changedLines(report.root, args.values.base ?? 'HEAD') : undefined;
@@ -631,10 +634,13 @@ async function main(): Promise<void> {
       const commands = githubCommands(report, scope);
       process.stdout.write(`${commands}${commands ? '\n' : ''}${summary}`);
       if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
-    } else process.stdout.write(args.values.json ? `${JSON.stringify(report)}\n` : formatCheck(report, {
-      ...Object.fromEntries(['all', 'broken', 'family', 'file', 'rule', 'new', 'debt'].filter(flag => flag === 'family' ? family !== undefined : args.values[flag as keyof typeof args.values] !== undefined)
-        .map(flag => [flag, flag === 'family' ? family : args.values[flag as keyof typeof args.values]])),
-    }, args.values.verbose, await stateSentence(report, options.config)));
+    } else {
+      const filters = Object.fromEntries(['all', 'broken', 'family', 'file', 'rule', 'new', 'debt'].filter(flag => flag === 'family' ? family !== undefined : args.values[flag as keyof typeof args.values] !== undefined)
+        .map(flag => [flag, flag === 'family' ? family : args.values[flag as keyof typeof args.values]]));
+      // the JSON keeps what the same filters show as text: `--family color --json` is the colour findings only
+      const filtered = Object.keys(filters).some(flag => flag !== 'all') ? { ...report, findings: selectFindings(report, filters) } : report;
+      process.stdout.write(args.values.json ? `${JSON.stringify(filtered)}\n` : formatCheck(report, filters, args.values.verbose, await stateSentence(report, options.config)));
+    }
     process.exitCode = !report.config.path && !report.ledger?.exists ? 0 : report.findings.some(finding => finding.severity === 'error') ? 1 : 0;
   };
   if (args.values.watch) {

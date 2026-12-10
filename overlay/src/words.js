@@ -664,6 +664,8 @@ export const FIX = {
   unchecked: (n) => `${count(n, 'element', 'elements')} can’t be checked`,
   uncheckedTitle: 'Not in your code: drawn by a library, or added to the page at runtime.',
   checking: 'Checking this page…',
+  // the server answers 503 until it has read the project once (a large app takes a minute): the page waits for that
+  reading: 'Reading your project first. The page is checked when that’s done…',
   checkingElement: 'Checking this element…',
   // the text editor (docs/design/text-editor.md): Alt+click on words opens their own values, problem or not
   text: {

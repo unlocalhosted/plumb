@@ -20,6 +20,84 @@ export interface StructuredEdit {
   from: string;
   to: string;
   token: string;
+  /** Written without a person's pick: it keeps what the page shows (see `keepsPage`). */
+  keeps: boolean;
+  /** The place's value before, and the token's value after (with "changes by theme" when it does). */
+  was?: string;
+  becomes?: string;
+  /** The replaced text is an expression the value was read out of (a ternary, a template): a token would replace all
+   * of it, so it is never written, picked or not. */
+  expression?: true;
+}
+
+// One letter added, dropped, changed or two swapped: a slip of the hand, not a different name.
+function oneSlip(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const rest = (x: string, y: string) => x.slice(i + 1) === y.slice(i + 1);
+  if (a.length === b.length) return rest(a, b) || a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+/**
+ * May plumber write this choice at this place without a person picking it? Only when the page keeps showing what was
+ * meant. A token: it is the one token that holds the place's whole value in every theme (provenance records these on
+ * the site as `holds`). A dead class: the choice is the only one offered and a one-letter slip of the class, so it
+ * restores the style that was meant. Anything else changes the page, so a person picks it and sees old and new.
+ */
+export function keepsPage(finding: Finding, site: Site, decision: Decision, from?: string): boolean {
+  if (from !== undefined && !plainValue(finding, site, from)) return false;
+  if (finding.rule.startsWith('existence/')) {
+    const choices = editChoices(finding);
+    const base = (name: string) => name.slice(name.lastIndexOf(':') + 1).replace(/^!|!$/g, '');
+    return choices.length === 1 && choices[0]!.name === decision.name && oneSlip(base(site.text), base(decision.name));
+  }
+  return site.holds?.length === 1 && site.holds[0] === decision.name;
+}
+
+/** Why a choice can't be written without a person: it is one of several tokens that hold the value, its value changes
+ * under another theme, or it holds another value. Undefined when it keeps the page. */
+export function askReason(finding: Finding, site: Site, decision: Decision, from?: string): string | undefined {
+  if (keepsPage(finding, site, decision, from)) return undefined;
+  if (from !== undefined && /^\s*--[\w-]+\s*:/.test(from)) return 'it is a custom property\'s own definition: pointing it at another token is a design call';
+  if (from !== undefined && !plainValue(finding, site, from)) return `the value is read out of \`${from.trim()}\`, and a token would replace all of it`;
+  if (finding.rule.startsWith('existence/')) return 'a different class, not a slip of this one: renaming it changes the page';
+  const { was } = valueChange(finding, site, decision);
+  const others = (site.holds ?? []).filter(name => name !== decision.name);
+  if (site.holds?.includes(decision.name) && others.length) return `${others.join(', ')} ${others.length === 1 ? 'holds' : 'hold'} ${was ?? 'this value'} too: pick the one meant for this place`;
+  const token = decision.resolved ?? decision.value;
+  if (decision.resolvedModes?.dark) return `${decision.name} is ${token} in light and ${decision.resolvedModes.dark} in dark, so the dark page changes`;
+  if (decision.varies) return `${decision.name} is ${token} here but has another value under another theme, so that theme's page changes`;
+  return was === undefined ? 'it changes the value' : `${was} becomes ${token}`;
+}
+
+/**
+ * Is the text a fix replaces the plain value itself? A class written as it is, or `prop: value` with the place's value.
+ * Not a ternary or a template the value was read out of (`zIndex: held ? 30 : 20`), and not a custom property's own
+ * definition: pointing a token at another token is a design call, even when the two are equal today.
+ */
+function plainValue(finding: Finding, site: Site, from: string): boolean {
+  const match = /^\s*([\w-]+)\s*:\s*([\s\S]*?)\s*;?\s*$/.exec(from);
+  if (!match) return from === site.text; // a class, written as it is
+  if (match[1]!.startsWith('--')) return false;
+  // the declared value, not the place's text: `zIndex: held ? 30 : 20` declares 30 and 20 and holds neither alone
+  const value = match[2]!.replace(/^(['"`])([\s\S]*)\1$/, '$2').trim();
+  return value === atSite(finding, site).value.trim();
+}
+
+function expressionAt(finding: Finding, site: Site, from: string): boolean {
+  return !/^\s*--[\w-]+\s*:/.test(from) && /^\s*[\w-]+\s*:/.test(from) && !plainValue(finding, site, from);
+}
+
+/** The value a place holds and the value the token would give it, said plainly. */
+export function valueChange(finding: Finding, site: Site, decision: Decision): { was?: string; becomes?: string } {
+  if (finding.rule.startsWith('existence/')) return {};
+  const d = atSite(finding, site);
+  const was = d.resolved ?? d.value;
+  const token = decision.resolved ?? decision.value;
+  const becomes = decision.resolvedModes?.dark ? `${token}, ${decision.resolvedModes.dark} in dark` : decision.varies ? `${token}, and another value under another theme` : token;
+  return { ...(was === undefined ? {} : { was }), ...(becomes === undefined ? {} : { becomes }) };
 }
 
 /** Exact replacement spelling shared by the agent and source-edit transports. */
@@ -86,7 +164,7 @@ export function structuredEdits(report: Report, sources: ReadonlyMap<string, str
         const id = sourceHash(JSON.stringify([at.file, start, end, change.from, change.to]));
         // A utility can compile to several declarations at the same authored site.
         if (!edits.has(id)) edits.set(id, { id, findingKey: finding.key, rule: finding.rule, family: finding.family,
-          file: at.file, line: at.line, column: at.column, start, end, ...change });
+          file: at.file, line: at.line, column: at.column, start, end, ...change, keeps: keepsPage(finding, site, decision, change.from), ...(expressionAt(finding, site, change.from) ? { expression: true as const } : {}), ...valueChange(finding, site, decision) });
       }
     }
   }

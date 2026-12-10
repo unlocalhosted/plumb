@@ -130,6 +130,8 @@ When the host serves a subdirectory, add `--served-root apps/web` (relative to t
 
 The second command prints one script tag with the running server's port and token. Paste it into development pages only; rerun after restarting React Plumber, because the token changes. Without a running overlay server, install prints a startup command and a script template. CORS permits only the configured origin, including preflight for `x-plumb-token` and JSON requests. API routes still require the process token; the public client module contains no token. Existing `plumber serve` and stdio behavior are unchanged.
 
+For a browser test run, start the dev server with `PLUMBER=off` (for example `PLUMBER=off npm run dev`). The Vite plugin, `withPlumb` and `<PlumbOverlay />` then leave the page alone, so a test that asks for the page's toolbar finds only yours. The overlay's spoken line uses `aria-live` without a `status` role, so it never matches a test looking for the page's own status message.
+
 ## Compatibility and performance
 
 What finds the line an element came from, where, and how fast, as measured. Every number below comes from the locate

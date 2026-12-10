@@ -222,6 +222,15 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     return result;
   }
   const matches = new Map<string, Decision | undefined>();
+  // Every token that holds this place's whole value, in every theme: what a fix may write without changing the page.
+  // A computed value, a value of several parts, or a token that changes under another selector holds nothing.
+  function holding(declaration: Declaration): string[] {
+    const whole = declaration.resolved ?? declaration.value;
+    if (declaration.dynamic || typeof whole !== 'string' || tokens(whole).length !== 1) return [];
+    // a gradient, a var(), a calc(): the value is built from parts, and a token for one part is not the whole value
+    if ([...whole.matchAll(/([a-z-]+)\(/gi)].some(match => !/^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)$/i.test(match[1]!))) return [];
+    return project.filter(d => !d.varies && !d.resolvedModes && fits(d, declaration.prop) && equal(whole, d.resolved!, declaration.prop)).map(d => d.name);
+  }
   function matching(value: string, prop: string): Decision | undefined {
     const key = JSON.stringify([value, prop]);
     if (!matches.has(key)) matches.set(key, distinctAmounts(project.filter(decision => fits(decision, prop) && equal(value, decision.resolved!, prop)), prop)[0]);
@@ -343,7 +352,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         if (frameworkTime && !origins.includes('framework')) { rule = 'provenance/motion/framework'; adopt = adoptable(frameworkTime.name); title = `\`${declaration.site.text}\` uses Tailwind's default timing (\`${frameworkTime.name}\`), not your theme`; because = `Your theme defines its own ${scales[family]}; Tailwind's defaults sit outside it.`; nearest = closest(value!, declaration.prop); break; }
         if (match) {
           if (!callers.allows(match)) { rule = `provenance/${family}/tier`; title = `\`${match.name}\` is a raw ${familyNames[family]} token; use a named one`; because = "A named token says what a value is for, so it changes with the design; a raw one doesn't."; nearest = source?.callers === undefined ? callers.semanticsFor(match).filter(suggestible) : project.filter(decision => fits(decision, declaration.prop) && callers.allows(decision) && equal(decision.resolved!, match.resolved!, declaration.prop)); break; }
-          if (identityFor(declaration.prop) === 'reference') { rule = `provenance/${family}/by-value`; severity = 'warn'; title = `${value} matches \`${match.name}\` but doesn't use it`; because = 'If the token changes, this copy stays behind.'; nearest = [match]; break; }
+          if (identityFor(declaration.prop) === 'reference') { rule = `provenance/${family}/by-value`; severity = 'warn'; because = 'If the token changes, this copy stays behind.';
+            // every token that holds this value is a choice: which one is meant is the person's call, never the first found
+            const same = [match, ...project.filter(d => d !== match && fits(d, declaration.prop) && callers.allows(d) && equal(value!, d.resolved!, declaration.prop))];
+            title = same.length === 1 ? `${value} matches \`${match.name}\` but doesn't use it` : `${value} matches ${same.length} tokens (${same.map(d => `\`${d.name}\``).join(', ')}) but uses none`;
+            nearest = same; break; }
           continue;
         }
         rule = `provenance/${family}`; judgedValue = value ?? part;
@@ -367,13 +380,15 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     const partOfValue = family === 'color' && !definition && tokens(declaration.value).length > 1;
     const key = createHash('sha256').update(JSON.stringify([rule, family, amount, ...(partOfValue ? ['part-of-value'] : []), ...(declaration.dynamic?.kind === 'step' ? ['step', declaration.dynamic.by] : []), ...(rule === `provenance/${family}` && !['spacing', 'color'].includes(family) ? [declaration.prop] : []), ...(rule === 'provenance/opaque-inline' ? [declaration.site.file] : []), ...(definition ? [definition.prop, definition.site.file, definition.site.line, definition.site.column] : [])])).digest('hex');
     const fixProp = definition?.prop ?? declaration.prop;
-    const alternatives = partOfValue ? [] : distinctAmounts(nearest.filter(d => origins.includes(d.origin) && callers.allows(d) && suggestible(d) &&
-      (!fixProp.startsWith('--') || [d.name, ...references(useFor(d, fixProp, record.theme).css)].every(name => name !== fixProp && !definitions.themeSources.sources(name).has(fixProp)))), fixProp);
+    // tokens of one amount are folded to one suggestion, except where the place holds that amount: then each is a
+    // different meaning of the same value, and which one is meant is the person's pick
+    const alternatives = partOfValue ? [] : (rule.endsWith('/by-value') ? (pool: Decision[]) => pool : (pool: Decision[]) => distinctAmounts(pool, fixProp))(nearest.filter(d => origins.includes(d.origin) && callers.allows(d) && suggestible(d) &&
+      (!fixProp.startsWith('--') || [d.name, ...references(useFor(d, fixProp, record.theme).css)].every(name => name !== fixProp && !definitions.themeSources.sources(name).has(fixProp)))));
     const newToken = !alternatives.length && !definition && (rule === 'provenance/arbitrary' || rule === `provenance/${family}`) ? newTokenFor(family, declaration, amount) : undefined;
     const message = { ...(rule === 'provenance/opaque-inline' ? { action: `Pass the number through a CSS variable and set ${declaration.prop} from a class or stylesheet.` } : partOfValue ? { action: `The colour is part of this ${declaration.prop}. Use a shadow token for the whole value, or change the colour by hand.` } : alternatives.length ? { choices: alternatives.map(decision => ({ ...decision, use: useFor(decision, fixProp, record.theme) })) } : { action: family === 'elevation' && !project.some(d => d.tier === 'semantic')
           ? 'No tokens fit: your theme has no named shadow tokens. Pick one with the design owner, or add one to the theme.' : noFit(amount) }),
       ...(rule.endsWith('/framework') && adopt ? { adopt } : {}), ...(newToken ? { newToken } : {}) };
-    return { resolved, numericSpacing, entry: { resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message } };
+    return { resolved, numericSpacing, entry: { resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message, holds: holding(declaration) } };
   };
   for (const [i, { declaration, parts, definition, uses }] of [...consumers, ...owners.definitions].entries()) {
     if (i % 2048 === 2047) yield;
@@ -400,6 +415,8 @@ export interface ProvenanceEntry {
   resolved: string | undefined;
   amount: string;
   key: string;
+  /** The tokens that hold this place's whole value in every theme (Site.holds). */
+  holds?: string[];
   fixProp: string;
   alternatives: Decision[];
   rule: string;
@@ -414,7 +431,7 @@ export function findingsForFamily(family: JudgedFamily, entries: ProvenanceEntry
   const grouped = new Map<string, Finding>(), locations = new Map<string, Set<string>>();
   const fixProperties = new Map<string, Set<string>>();
   const editLocations = new Map<string, Set<string>>();
-  for (const { declaration, definition, uses, resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message } of entries) {
+  for (const { declaration, definition, uses, resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message, holds } of entries) {
     let finding = grouped.get(key);
     if (!finding) {
       finding = makeFinding({ key, rule, family, severity, sites: [], occurrences: [], declaration: definition ? { ...definition, ...(resolved === undefined ? {} : { resolved }) } : declaration,
@@ -443,9 +460,18 @@ export function findingsForFamily(family: JudgedFamily, entries: ProvenanceEntry
     }
     if (rule === 'provenance/spacing' && properties.size > 1 && pixels(amount) !== undefined && declaration.dynamic?.kind !== 'step') finding.title = `${amount} isn't on your spacing scale`;
     const location = JSON.stringify([declaration.site.file, declaration.site.line, declaration.site.column, declaration.site.text]);
-    if (!locations.get(key)!.has(location)) { finding.sites.push(declaration.site); locations.get(key)!.add(location); }
+    if (!locations.get(key)!.has(location)) { finding.sites.push(holds?.length ? { ...declaration.site, holds } : declaration.site); locations.get(key)!.add(location); }
   }
   const findings = [...grouped.values()];
+  // a group's title is written from its first place; when its places differ, the title says what they share, so no
+  // place reads under another's property or text (MetalUI: `border: R` under "This padding is computed at runtime")
+  for (const finding of findings) {
+    const props = [...new Set((finding.occurrences ?? []).map(d => d.prop))];
+    if (finding.rule === 'provenance/opaque-inline' && props.length > 1)
+      finding.title = `These values are computed at runtime (${props.slice(0, 3).join(', ')}${props.length > 3 ? ', …' : ''}), so they can't be checked`;
+    const texts = new Set(finding.sites.map(site => site.text)), first = finding.sites[0]?.text;
+    if (texts.size > 1 && first && finding.title.includes(`\`${first}\``)) finding.title = finding.title.replace(`\`${first}\``, `${texts.size} places`);
+  }
   if (!projectDecision(record, family, entries.some(entry => !entry.rule.endsWith('/framework')))) {
     const unchecked = findings.filter(f => f.rule !== 'provenance/opaque-inline');
     if (unchecked.length) {

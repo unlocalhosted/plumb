@@ -371,7 +371,7 @@ class PlumbOverlay extends HTMLElement {
       <i class="tick" data-c="tl" hidden></i><i class="tick" data-c="tr" hidden></i><i class="tick" data-c="bl" hidden></i><i class="tick" data-c="br" hidden></i>
       <div class="tag" hidden aria-hidden="true"></div>
       <div class="dock" role="toolbar" aria-label="React Plumber" data-state="starting" data-enter>
-        <span class="bob">${ICON.bob}</span><span class="say" role="status" aria-live="polite"></span>
+        <span class="bob">${ICON.bob}</span><span class="say" aria-live="polite"></span>
         <button class="act retry" type="button" hidden title="${DOCK.retryTitle}">${DOCK.retryNow}</button>
         <button class="faults" type="button" aria-pressed="false" aria-label="${FAULTS_WORDS.button}" title="${FAULTS_WORDS.buttonTitle}">${FAULTS_ICON}</button>
         <button class="history" type="button" aria-pressed="false" aria-label="${DOCK.history}" title="${DOCK.historyTitle}">${HISTORY_ICON}</button>

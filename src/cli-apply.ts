@@ -32,7 +32,7 @@ async function keep(root: string, entries: Kept[]): Promise<void> {
   await rename(temp, file);
 }
 
-export interface ApplyCommand { root: string; config?: string; key: string; token?: string }
+export interface ApplyCommand { root: string; config?: string; key: string; token?: string; /** also write places recorded as debt */ debt?: boolean }
 
 /**
  * A page check's fixes (`plumber check --url`), kept so `plumber fix p…` can take one without reading the page
@@ -236,42 +236,70 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
   try { pages = Object.values(JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>).flatMap(f => f.url ? [f.url] : []); } catch { /* no page check yet */ }
   const session = await fixSession(root, config, pages);
   try {
-    const report = await session.report({}) as Report;
     // a long key (a hash) is printed short; any unique start of one names it
-    const matches = report.findings.filter(f => f.key === key || /^[0-9a-f]{64}$/.test(f.key) && key.length >= 8 && f.key.startsWith(key));
+    const named = (report: Report) => report.findings.filter(f => f.key === key || /^[0-9a-f]{64}$/.test(f.key) && key.length >= 8 && f.key.startsWith(key));
+    // `check --agent` lists each copied value on its own key, `check` folds them into one group: either names a fix
+    let report = await session.report({ verbose: true }) as Report;
+    if (!named(report).length) report = await session.report({}) as Report;
+    const matches = named(report);
     if (matches.length > 1) throw new UsageError(`More than one problem group starts with ${key}; use more of its key.`);
     const finding = matches[0];
     if (!finding) throw new UsageError(`No problem group is called ${JSON.stringify(key)} now. It may be fixed already.\n  → plumber check --agent`, 'not-found');
-    const choices = editChoices(finding).map(d => d.name);
+    const decided = (site: Finding['sites'][number]) => site.inScope !== false && (!site.ledger || site.ledger.status === 'new' || site.ledger.status === 'debt');
+    const sites = command.debt ? finding.sites.filter(decided) : newSites(finding);
+    if (!sites.length) throw new UsageError(finding.sites.some(decided)
+      ? `Every place of ${key} is recorded debt. Add --debt to pay it down: plumber fix ${quote(key)} --debt`
+      : `${key} has no places left to write.`);
+    // a token group offers its choices; a "matches a token" group carries each place's own token on its edits
+    const choices = [...new Set([...editChoices(finding).map(d => d.name), ...(finding.edits ?? []).map(edit => edit.token)])];
     if (!choices.length) throw new UsageError(`${key} has no token close enough to write. A person has to decide it; tell them the places and the value you wanted.`);
-    if (token !== undefined && !choices.includes(token)) throw new UsageError(`${token} isn't one of the choices for ${key}: ${choices.join(', ')}.\n  → plumber fix ${quote(key)} --token ${choices[0]}`);
-    if (token === undefined && choices.length > 1) throw new UsageError(`${key} can take any of ${choices.join(', ')}. Pick one by its reason and what the element is for.\n  → plumber fix ${quote(key)} --token ${choices[0]}`);
-    const chosen = token ?? choices[0]!;
-    const sites = newSites(finding);
+    if (token !== undefined && !choices.includes(token)) throw new UsageError(`${token} isn't one of the choices for ${key}: ${choices.join(', ')}.\n  → plumber fix ${quote(key)} --token=${choices[0]}`);
     // the file and lines each place is written at: the literal, when the class is read through a variable
     const byFile = new Map<string, Set<number>>();
     for (const site of sites) { const at = site.defined ?? site; byFile.set(at.file, (byFile.get(at.file) ?? new Set()).add(at.line)); }
-    const kept: Kept = { id: randomBytes(4).toString('hex'), at: new Date().toISOString(), label: `${chosen} for “${finding.title || key}”`, files: [] };
-    const lines: string[] = [], skipped: string[] = [];
+    const label = token ?? 'the token that keeps each value';
+    const kept: Kept = { id: randomBytes(4).toString('hex'), at: new Date().toISOString(), label: `${label} for “${finding.title || key}”`, files: [] };
+    const lines: string[] = [], skipped: string[] = [], asks = new Map<string, string>(), byHand = new Set<string>();
+    const said = (edit: { was?: string; becomes?: string; token: string }) => edit.was === undefined || edit.becomes === undefined ? edit.token
+      : edit.was === edit.becomes ? `${edit.was} → ${edit.token} (the same value)` : `${edit.was} → ${edit.token}, which is ${edit.becomes}`;
     let applied = 0;
     for (const [path, at] of byFile) {
       const name = relative(root, path).replaceAll('\\', '/');
       const before = await readSource(root, path);
       const ids = new Map<string, { start: number; end: number }>();
+      const written: string[] = [];
       for (const line of at) {
         const found = await session.edits(path, line);
         if (found.hash !== before.hash) throw new UsageError(staleFile);
-        for (const edit of found.edits) if (edit.findingKey === finding.key && edit.token === chosen && ![...ids.values()].some(e => e.start < edit.end && edit.start < e.end)) ids.set(edit.id, edit);
+        // the session may group copies of a value under one key: an edit is this finding's when it is at one of its places
+        const here = (edit: { rule: string; line: number; column: number }) => edit.rule === finding.rule && sites.some(site => { const at = site.defined ?? site; return at.file === path && at.line === edit.line && at.column === edit.column; });
+        const all = found.edits.filter(edit => edit.findingKey === finding.key || here(edit));
+        // an expression the value was read out of is edited by hand: a token would replace every branch of it
+        for (const edit of all.filter(edit => edit.expression)) byHand.add(`  ${name}:${line}  ${edit.was ?? ''} is read out of an expression; edit it by hand`);
+        const mine = all.filter(edit => !edit.expression);
+        // a person's pick is written as picked; with no pick, only what keeps the page as it is
+        const take = token !== undefined ? mine.filter(edit => edit.token === token) : mine.filter(edit => edit.keeps);
+        for (const edit of take) if (![...ids.values()].some(e => e.start < edit.end && edit.start < e.end)) { ids.set(edit.id, edit); written.push(`  ${name}:${line}  ${said(edit)}`); }
+        if (token === undefined && !take.length) {
+          const open = mine.filter(edit => !edit.keeps), same = open.filter(edit => edit.was !== undefined && edit.was === edit.becomes);
+          for (const edit of open) asks.set(`${name}:${line}\0${edit.token}`, `  ${name}:${line}  ${said(edit)}${same.length > 1 && same.includes(edit) ? ': one of several tokens with this value' : ''}`);
+        }
       }
-      if (!ids.size) { skipped.push(name); continue; }
+      if (!ids.size) { if (token !== undefined) skipped.push(name); continue; }
       const result = await session.apply({ file: path, hash: before.hash, edits: [...ids.keys()].map(id => ({ id })) });
       kept.files.push({ file: name, before: before.text, hashAfter: result.hash });
       applied += ids.size;
-      lines.push(`- ${name}: ${ids.size === 1 ? '1 place' : `${ids.size} places`}`);
+      lines.push(...written);
     }
+    // written by itself only when the page keeps its look: one token holds the value in every theme, or a class was misspelt
+    const asking = asks.size ? [`Not written: each of these changes the page or needs a choice between tokens. Pick with --token=<name> only if a person chose it:`, ...asks.values()] : [];
+    const hand = byHand.size ? ['Not written, and not offered:', ...byHand] : [];
+    if (!applied && asks.size) throw new UsageError([...asking, ...hand].join('\n') + `\n  → plumber fix ${quote(key)}${command.debt ? ' --debt' : ''} --token=${choices[0]}`);
+    if (!applied && byHand.size) throw new UsageError(hand.join('\n'));
     if (!applied) throw new UsageError(`None of the places of ${key} can be rewritten automatically. Change them by hand (plumber check --agent shows each one).`);
     await keep(root, [...await history(root), kept]);
-    return [`Applied ${chosen} for “${finding.title || key}” in ${applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
+    return [`Applied ${token ?? (finding.rule.startsWith('existence/') ? 'the class that was meant' : 'the token that holds each value')} for “${finding.title || key}” in ${applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
+      ...asking, ...hand,
       ...skipped.length ? [`Not written (change these by hand): ${skipped.join(', ')}`] : [],
       `Undo: plumber fix --undo ${kept.id}`, 'Next: plumber check --changed --agent', ''].join('\n');
   } finally { await session.close(); }

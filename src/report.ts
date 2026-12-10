@@ -26,6 +26,8 @@ export interface Site {
   ledger?: { key: string; status: 'new' | 'debt' | 'exception'; why?: string };
   /** A class read through a variable: where its literal is written, which is where it can be edited. */
   defined?: { file: string; line: number; column: number };
+  /** The tokens that hold this place's whole value in every theme: the only ones a fix may write without asking. */
+  holds?: string[];
 }
 
 export interface Condition {
@@ -64,6 +66,8 @@ export interface Decision {
   exported?: boolean;
   /** Inline theme aliases resolve against :root; retain known mode values too. */
   resolvedModes?: { dark?: string };
+  /** Defined again under another selector or condition (a theme, `.dark`, a media query) with another value. */
+  varies?: boolean;
   resolved?: string;
   family: Family;
   name: string;
