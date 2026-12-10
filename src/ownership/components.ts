@@ -175,6 +175,13 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
   // already says where the components come from.
   const linkedPackages = configured === undefined || [configured].flat().every(item => !item.startsWith('package:') && !item.startsWith('import:') && (item.startsWith('directory:') || exists(resolve(root, item))));
   const discoveryDirectories = [...directories];
+  // a design system the config turns off (`presets: { '@acme/ui': false }`) is not judged here, its components included
+  const presetsOff = new Set<string>();
+  const selection = config.presets;
+  if (Array.isArray(selection)) { for (const item of selection) if (item && typeof item === 'object' && !('name' in item)) for (const [name, on] of Object.entries(item)) if (on === false) presetsOff.add(name); }
+  else if (selection) for (const [name, on] of Object.entries(selection)) if (on === false) presetsOff.add(name);
+  const offFolders = new Set<string>();
+  const packageOf = (specifier: string) => /^(?:@[\w.-]+\/)?[\w.-]+/.exec(specifier)?.[0] ?? '';
   const resolutions = memory?.batch?.resolutions ?? new Map<string, string | undefined>();
   function selectedFile(file: string): boolean { return selected.has(file) || directories.some(directory => inDirectory(file, directory)); }
   function target(file: string, specifier: string): string | undefined {
@@ -184,7 +191,11 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
     if (!path || !/\.[cm]?[jt]sx?$/.test(path)) return;
     const chosen = prefixes.some(prefix => specifier === prefix || specifier.startsWith(prefix.endsWith('/') ? prefix : prefix + '/'));
     if (chosen) selected.add(path);
-    if (linkedPackages && /^(?:@[\w.-]+\/)?[\w.-]+(?:\/|$)/.test(specifier) && !inDirectory(path, root) && !path.split(sep).includes('node_modules')) selected.add(path);
+    if (linkedPackages && /^(?:@[\w.-]+\/)?[\w.-]+(?:\/|$)/.test(specifier) && !inDirectory(path, root) && !path.split(sep).includes('node_modules')) {
+      // the package's own folder, once it is turned off: what it imports inside itself (`./button`) stays out too
+      if (presetsOff.has(packageOf(specifier))) { let at = dirname(path); while (at !== dirname(at) && !exists(join(at, 'package.json'))) at = dirname(at); offFolders.add(at); }
+      else if (![...offFolders].some(folder => inDirectory(path, folder))) selected.add(path);
+    }
     if (packages.some(name => specifier === name || specifier.startsWith(name + '/'))) {
       // Resolve with the consumer's paths first: monorepos often publish compiled
       // JS but point local consumers at TS source. Otherwise keep actual exports.

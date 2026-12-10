@@ -620,6 +620,12 @@ export function presentProvenance(findings: Finding[]): Finding[] {
     }
     return false;
   });
+  // one title for the whole file's group, named from every property in it (colour and corners included), not from
+  // the family whose finding came first
+  for (const finding of opaque.values()) {
+    const props = [...new Set((finding.occurrences ?? []).map(d => d.prop))];
+    if (props.length > 1) finding.title = `These values are computed at runtime (${props.slice(0, 3).join(', ')}${props.length > 3 ? ', …' : ''}), so they can't be checked`;
+  }
   return [...grouped, ...opaque.values()];
 }
 

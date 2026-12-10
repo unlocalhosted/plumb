@@ -78,8 +78,10 @@ export function askReason(finding: Finding, site: Site, decision: Decision, from
  * definition: pointing a token at another token is a design call, even when the two are equal today.
  */
 function plainValue(finding: Finding, site: Site, from: string): boolean {
+  // a class, written as it is; first, since `hover:gap-10!` would otherwise read as a property `hover`
+  if (from === site.text && !/;|\s/.test(from.trim())) return true;
   const match = /^\s*([\w-]+)\s*:\s*([\s\S]*?)\s*;?\s*$/.exec(from);
-  if (!match) return from === site.text; // a class, written as it is
+  if (!match) return from === site.text;
   if (match[1]!.startsWith('--')) return false;
   // the declared value, not the place's text: `zIndex: held ? 30 : 20` declares 30 and 20 and holds neither alone
   const value = match[2]!.replace(/^(['"`])([\s\S]*)\1$/, '$2').trim();

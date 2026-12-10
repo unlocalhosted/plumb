@@ -70,7 +70,10 @@ for (const mode of ['Session', 'HTTP']) {
     assert.deepEqual(await api.edits(file, 2), result, 'ids remain stable for unchanged sites and choices');
     assert.equal(new Set(result.edits.map(edit => edit.id)).size, result.edits.length, 'one edit per site and choice');
     for (const edit of result.edits) {
-      assert.deepEqual(Object.keys(edit).sort(), ['id', 'findingKey', 'rule', 'family', 'file', 'line', 'column', 'start', 'end', 'from', 'to', 'token'].sort());
+      // every field a caller relies on, plus only the ones that say what the edit changes (keeps, was, becomes; entry 254)
+      const required = ['id', 'findingKey', 'rule', 'family', 'file', 'line', 'column', 'start', 'end', 'from', 'to', 'token'];
+      assert.deepEqual(required.filter(key => !(key in edit)), []);
+      assert.deepEqual(Object.keys(edit).filter(key => !required.includes(key) && !['keeps', 'was', 'becomes', 'expression'].includes(key)), []);
       assert.equal(code.slice(edit.start, edit.end), edit.from);
       assert.equal(edit.start, code.indexOf('\n') + edit.column);
       assert.equal(edit.id, hash(JSON.stringify([edit.file, edit.start, edit.end, edit.from, edit.to])));

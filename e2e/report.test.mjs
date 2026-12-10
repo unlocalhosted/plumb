@@ -156,9 +156,13 @@ test('frozen analyzer report changes human drawing and preserves every machine o
     // the data formats are frozen to the byte; the agent's text grows with what agents are told (its Apply lines), so
     // it is held only to the rule below
     if (format !== 'agent') assert.equal(createHash('sha256').update(output).digest('hex'), expected[format], format);
-    // Detail flags are human-only; they must never alter machine output or exit status.
+    // Detail flags never change the exit status. SARIF, GitHub and the agent's text ignore them; JSON keeps the
+    // findings the same filters show as text (`--family color --json` is the colour findings only; entry 254).
     const filtered = run(root, [...args, '--broken', '--family', 'color', '--new'], { replay: true });
-    assert.equal(filtered.stdout, output, format);
     assert.equal(filtered.status, run(root, args, { replay: true }).status);
+    if (format !== 'json') { assert.equal(filtered.stdout, output, format); continue; }
+    const whole = JSON.parse(output), only = JSON.parse(filtered.stdout);
+    assert.deepEqual({ ...only, findings: [] }, { ...whole, findings: [] }, 'only the findings are filtered');
+    assert.ok(only.findings.every(f => f.family === 'color' && whole.findings.some(w => w.key === f.key)));
   }
 });

@@ -131,7 +131,8 @@ test('opaque inline values group once per file, across properties and families, 
   await writeFile(join(dir,'src/Other.tsx'),source('Other'));
   const opaque=cli(dir).findings.filter(f=>f.rule==='provenance/opaque-inline');
   assert.equal(opaque.length,2); assert.ok(opaque.every(f=>f.severity==='info'&&f.sites.length===5));
-  assert.ok(opaque.every(f=>f.title==="This padding is computed at runtime, so it can't be checked"));
+  // the title says the values are computed at runtime and names what they are (it was one property's name before)
+  assert.ok(opaque.every(f=>/computed at runtime/.test(f.title)&&/padding/.test(f.title)), JSON.stringify(opaque.map(f=>f.title)));
   assert.ok(opaque.every(f=>f.because==='React Plumber reads source, not running values.'));
 });
 
@@ -214,9 +215,11 @@ test('choices deduplicate resolved amounts before limiting suggestions and prefe
   for (const [family, ns, prop, lower, upper,, low, high] of tokens) {
     const copy = at(r, `${prop}: ${lower}`).find(f => f.rule === `provenance/${family}/by-value`);
     assert.ok(copy, family);
-    assert.equal(copy.choices.length, 1, family);
+    // every token that holds this exact value is offered and plumber doesn't pick among them (entry 254); the one
+    // with a usable utility comes first, and no two offers are the same token
     assert.equal(copy.choices[0].name, `--${ns}-${low}`, family);
     assert.ok(copy.choices[0].use.class, family);
+    assert.equal(new Set(copy.choices.map(d => d.name)).size, copy.choices.length, family);
     if (['elevation', 'z'].includes(family)) continue;
     const off = r.findings.find(f => f.rule === `provenance/${family}`);
     assert.ok(off, family);

@@ -111,7 +111,8 @@ test('scripted agent applies exact new gap-10 edit, reaches 0 new and preserves 
   assert.match(output, /1 new/); assert.match(output, /Sites: src\/App.tsx:1:/); assert.match(output, /Compiles to: gap: 10px/);
   assert.match(output, /- 8px: use gap-step-small or gap: var\(--spacing-step-small\); why: related parts/);
   assert.match(output, /NEEDS-DECISION/); assert.match(output, /Do not edit plumber.config.ts/); assert.match(output, /Never add a token/);
-  const edit = output.match(/Edit: replace `([^`]+)` with `([^`]+)` at src\/App.tsx:1:(\d+)\./);
+  // the edit is offered with why plumber didn't write it itself (10px becomes 8px); the agent's loop applies it
+  const edit = output.match(/Edit: replace `([^`]+)` with `([^`]+)`[^\n]* at src\/App.tsx:1:(\d+)\./);
   assert.ok(edit, output);
   const source = await readFile(file, 'utf8');
   const offset = Number(edit[3]) - 1; assert.equal(source.slice(offset, offset + edit[1].length), edit[1]);
@@ -131,8 +132,8 @@ test('agent excludes debt, preserves variants, and does not choose among multipl
   output = run(directory, ['--agent'], 1).stdout;
   // Two close decisions: both edits are offered as options and React Plumber does not pick one.
   assert.match(output, /Choose a token using its reason/);
-  assert.match(output, /replace `hover:gap-10!` with `hover:gap-step-small!`  \(8px\)/);
-  assert.match(output, /replace `hover:gap-10!` with `hover:gap-step-large!`  \(12px\)/);
+  assert.match(output, /replace `hover:gap-10!` with `hover:gap-step-small!`[^\n]*\(8px\)/);
+  assert.match(output, /replace `hover:gap-10!` with `hover:gap-step-large!`[^\n]*\(12px\)/);
   assert.doesNotMatch(output, /Edit: replace `hover:gap-10!`/);
 });
 

@@ -34,9 +34,10 @@ export async function judgedElsewhereFolders(root: string): Promise<string[]> {
   const boundary = sourceBoundary(root);
   const folders = new Set<string>();
   for (const folder of await linkedSourceFolders(root)) {
-    if (!containsPath(boundary, folder)) continue;
+    // a folder inside the project (a tsconfig path like `@styles/* -> src/*`) is the project's own, judged here
+    if (!containsPath(boundary, folder) || containsPath(resolve(root), folder)) continue;
     const owner = judgedElsewhere(folder, boundary);
-    if (owner) folders.add(owner);
+    if (owner && !containsPath(owner, resolve(root))) folders.add(owner);
   }
   return [...folders];
 }
