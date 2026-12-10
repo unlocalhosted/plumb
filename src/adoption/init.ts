@@ -79,6 +79,26 @@ export interface InitOptions {
 }
 const labels: Record<string, string> = { color: 'colour', z: 'z-index' };
 
+/** Utility roots a dead class may start with because a utility is misspelt or its token is missing: never a naming
+ * convention. */
+const utilityRoots = new Set(['bg', 'text', 'border', 'p', 'px', 'py', 'pt', 'pb', 'pl', 'pr', 'm', 'mx', 'my', 'mt', 'mb', 'ml', 'mr', 'w', 'h', 'min', 'max', 'flex', 'grid', 'gap', 'rounded', 'shadow', 'ring', 'font', 'leading', 'tracking', 'top', 'left', 'right', 'bottom', 'inset', 'z', 'opacity', 'space', 'divide', 'outline', 'fill', 'stroke', 'size', 'col', 'row', 'items', 'justify', 'self', 'place', 'overflow', 'translate', 'rotate', 'scale', 'transition', 'duration', 'ease', 'animate', 'data', 'aria', 'group', 'peer', 'hover', 'focus', 'sm', 'md', 'lg', 'xl', 'dark', 'not', 'has', 'in', 'from', 'to', 'via', 'line', 'decoration', 'underline', 'cursor', 'select', 'pointer', 'scroll', 'snap', 'touch', 'will', 'content', 'list', 'object', 'aspect', 'columns', 'break', 'box', 'float', 'clear', 'isolation', 'mix', 'backdrop', 'blur', 'drop', 'filter', 'table', 'caption', 'accent', 'caret', 'appearance', 'resize', 'sr']);
+/** A naming convention for parts, read from the classes nothing styles: when most of them share one prefix
+ * (`mu-card`, `mu-card-media`, `mu-sheet`), they are names a design system puts on its parts for code, tests and
+ * consumers to find, not styles that went missing. Proposed as a marker with its count, for a person to confirm;
+ * never applied at check time on its own (one finding's status must not depend on the others). */
+export function inferredMarkers(report: Report): { pattern: string; said: string } | undefined {
+  const names = new Set(report.findings.filter(finding => finding.rule === 'existence/dead-class').flatMap(finding => finding.sites.map(site => site.text)));
+  const prefixes = new Map<string, number>();
+  for (const name of names) {
+    const prefix = /^([a-z][a-z0-9]*)-[a-z0-9]/.exec(name)?.[1];
+    if (prefix && !utilityRoots.has(prefix)) prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
+  }
+  const [prefix, count] = [...prefixes].sort((a, b) => b[1] - a[1])[0] ?? [];
+  // 20 names and most of what is unstyled: a habit across the code, not a handful of leftovers
+  if (!prefix || count! < 20 || count! < names.size * 0.6) return undefined;
+  return { pattern: `${prefix}-*`, said: `${count} of the ${names.size} class names nothing styles start with ${prefix}-: names for parts, not missing styles. A misspelt ${prefix}- name is no longer reported` };
+}
+
 export async function initProject(root: string, options: InitOptions, print: (text: string) => void): Promise<{ message: string; entries: import('../ledger/types.js').LedgerEntry[]; moves: never[] }> {
   const loaded = await loadConfig(root, options.config);
   // said as it is: --force replaces the file and prints what changed after writing; there is no look before it (it said
@@ -145,6 +165,8 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const config: PlumbConfig = { ...(report.tailwind.entry ? { css: pathFrom(root, report.tailwind.entry) } : {}),
       ...(!useShadcn ? { presets: [{ shadcn: false }] } : {}),
       decisions: sources, ...(from && useShadcn ? { components: { from } } : {}), habits: defaults };
+    const parts = inferredMarkers(report);
+    if (parts) config.markers = [parts.pattern];
     const serialized = JSON.stringify(config, null, 2);
     let text = '// Inferred by React Plumber. Review token sources and habits with the design owner.\n' +
       (written ? `// Tokens proposed from your code were written to ${written.split(' to ')[1]?.split(' (')[0] ?? 'your theme'}; each has a drafted reason to confirm.\n` : '') +
@@ -162,6 +184,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
       if (said.length) readings.set(JSON.stringify(pattern), [`${members.length} ${members.length === 1 ? 'token' : 'tokens'}`, ...said.slice(0, 2), ...(said.length > 2 ? [`${said.length - 2} more reasons`] : [])]);
     }
     text = text.replace(/^(\s+)("(?:css|theme):[^"\n]+")(,?)$/gm, (line, indent: string, pattern: string, comma: string) => readings.has(pattern) ? `${indent}${pattern}${comma} // ${readings.get(pattern)!.join('; ')}` : line);
+    if (parts) text = text.replace(`"markers": [\n    ${JSON.stringify(parts.pattern)}\n  ]`, `"markers": [\n    ${JSON.stringify(parts.pattern)} // ${parts.said}\n  ]`);
     const habits = report.habits ?? [];
     text = text.replace(/"habits": \[[\s\S]*?\n  \]/, '"habits": [\n' + habits.map(habit =>
       `    ${defaults.includes(habit.id) ? '' : '// '}${JSON.stringify(habit.id)}, // ${habit.breaks ?? 0} breaks`).join('\n') + '\n  ]');
