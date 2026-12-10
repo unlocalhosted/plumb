@@ -99,6 +99,19 @@ reserved.)
   the value in every theme, takes debt with `--debt`, and says old → new; `check --agent` and `why` share keys;
   `--family` filters JSON; `PLUMBER=off` for test servers. Still open in this item: a component's private token
   can be the one exact match (`z-index: 30` → `--mu-r-mark-chip-z`), which layer 4 (token layers) settles.
+  **Layers 1 and 2 shipped 2026-12-10 (entry 255):** `@utility` bodies, namespaced utilities traced through
+  Tailwind's compiled value, `className` in props objects, records looked up by a prop, constants built from
+  constants; a linked package with its own config is read and not judged, `ledger --migrate`; an app's overrides of
+  its workspace design system are judged, with the slots the library itself fills from three or more files left
+  open. Still open here: components of a library installed from npm (compiled JS, no JSX), and a component's private
+  tokens set from an app's stylesheet (layer 4).
+  **Also shipped 2026-12-10 (entries 255 to 257):** a component's own variables set from an app's stylesheet are
+  overrides; private tokens (read in one file and named after it) are offered only there; `init` proposes a
+  part-name marker from what nothing styles; an outline removal is covered when a ring is drawn for it from around
+  it. Still open: layer 3 (an "unjudged" count and the shape check), layer 6 (aliases under every theme, rings,
+  one finding per shadow), layer 8 (habits the project already follows: each habit has to count the places it
+  applies to, not only its breaks, before `init` can propose by follow rate), layer 9 (pile-ups and
+  NEEDS-DECISION), npm-installed libraries (compiled JS), and focus drawn from another component (needs the page).
 - **The docs site has no form an agent reads cheaply (found 2026-12-08).** `/llms.txt` and `/docs.md` are 404, and a
   docs page is about 3.5 KB of words inside 80 KB of script. Plan: a step in `web/scripts/export.mjs` that turns each
   `out/docs/<page>.html` into `<page>.md` (the article only), and an `llms.txt` listing every page from

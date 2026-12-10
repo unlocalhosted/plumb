@@ -9585,6 +9585,125 @@ into its own browser. Your app isn't changed.", then the findings.
 - **Media hooks:** the terminal before and after for the 13px case: "Applied" alone, then the message that asks,
   with both values.
 
+### 255. A design system read as written; overrides judged by its own habits (2026-12-10)
+
+- **The itch:** MetalUI found plumber reading its library wrong in six ways and its docs site in two. Classes
+  styled inside a Tailwind `@utility` block were called dead. Tokens used through `w-`, `size-`, `translate-`,
+  `ring-` and coloured `shadow-` utilities were called unused. Classes handed to `useRender` or `cloneElement` were
+  never read. Keys of a record looked up by a prop (`POPUP[side]`) were read as classes, and records built from
+  other constants were lost. The docs site judged the whole library a second time (4,000 of its 5,588 places), and
+  an app restyling the library's `Button` from outside got no finding at all. Meanwhile the owner asked that these
+  bugs not shrink the ambition: "find novel ways to shapeshift as per the project shape yourself and then go for even
+  more ambitious checks".
+- **How we found it:** each reading gap was rebuilt first in a small Vite and Tailwind 4 app with one case of each
+  kind, then measured on MetalUI's library before and after. Every change was also run on two real projects,
+  algorecall and Twenty's front end, on vm-agent. Every rule's count was compared with the commit before it.
+- **The system behind it:** plumber assumed one shape of project. Tokens are used by name through a fixed list of
+  utility prefixes, classes live in JSX attributes, and the app is one package. A design system breaks each of
+  these, so the tool kept judging things it had not read properly.
+- **What we chose and why:**
+  - **Reading (layer 1).** Tailwind's own compiled value now says which token a namespaced utility uses: one token
+    or none, never a guess. `@utility` bodies are read for the classes they style. `className` is read from objects
+    React takes as props. Constants built from constants are followed a few steps inside one file.
+  - **Judging (layer 2).** A linked package with a plumber config of its own is read in full but judged only where
+    its config is. The app's ledger lines for it are reported once, and `plumber ledger --migrate` removes them. A
+    package with no config (a Turbo `packages/ui`) is still judged by the app, since nothing else judges it. That
+    is the hole Fable found in the first design.
+  - **The new check.** An app's overrides of its design system's components are found without config: an import
+    that resolves to workspace source outside the app makes that package a component source. Which overrides
+    matter is learned from the library itself. When the library's own components set a part's padding from three
+    or more files, that padding is the composer's to fill (MetalUI calls these parts "a look but no job"), so
+    nobody is told off for it. A slot only the component itself sets, like the Button's colour, stays the
+    component's. Only the design system's own files teach this: every file of a package that declares React as a
+    peer dependency (a library made for other apps), or an app's component folders. A variable counts as part of a
+    component's look when the component's own file reads it, so a rule aimed at the Button that sets one of the
+    Button's variables is an override too. Nothing in this names MetalUI; it reads how any design system uses its
+    own parts.
+- **A dead end:** the first version read `className` from every object. On algorecall that called a code generator's
+  records (`{ className: 'AccessCode', signature: … }`) dead classes, and on Twenty a story's `argTypes`. Dead
+  classes went from 105 to 155 and from 32 to 58. Reading only objects passed to `cloneElement`, `createElement`,
+  `mergeProps`, `useRender` or a `…Props` helper brought them to 102 (3 false ones fewer than before) and 32. The
+  first open-slot version let any file in the component's package teach, and in a one-package app that made the
+  app's own pages the teachers: algorecall's Button findings fell from 98 to 13, `bg-success/10` set on a Button
+  from three pages among them. A habit of overriding across pages is the drift this rule exists for, so pages no
+  longer count.
+- **The fix and the proof:** on MetalUI's library, tokens called unused went from 917 to 771 (the Label's and Kbd's
+  colour tokens among them). On the docs site, 0 places left in the library's files, with a note saying how many
+  were left out; `--migrate` on a copy of its ledger removed exactly the 3,854 library lines (7,087 → 3,233), and
+  the site's own 1,586 recorded places stayed recorded. `<Button className="px-0! bg-transparent shadow-none">`
+  checked from the docs site went from 0 findings to 3, each naming the Button's own variants and its source line.
+  Across the site, overrides went from 0 to 151, and to 72 once open slots were learned. The 72 are mostly forced
+  `!important` classes, pressed-state recipes applied to Button from outside, and `.landing-cta`, which changes the
+  Button's font weight and sets five of its `--mu-r-button-*` variables. Those five used to read as raw colours.
+  The library's own ownership findings fell to 62, Surface's padding among those gone.
+  On the two real projects, after the narrowing, the only changes were 3 false dead classes gone and 12 false
+  ownership findings on `sr-only` gone on algorecall; Twenty's counts were unchanged.
+- **Still open:** an app that installs the library from npm gets compiled JavaScript with no JSX, so its
+  components are still unknown there. A few remaining findings are judgement calls (a text colour on a Surface).
+- **Media hooks:** the docs-site terminal for the Button snippet, before (nothing) and after (three findings with
+  variants); a bar chart of Surface's padding set from the library's own files beside the Button's colour set only by
+  the Button.
+
+### 256. Plumber learns a project's private tokens and part names from its code (2026-12-10)
+
+- **The itch:** two of MetalUI's entries come from conventions plumber couldn't see. Its fixer would have written
+  `z-index: 30` as `--mu-r-mark-chip-z`, a value made for one component's chip, and any value that equalled some
+  component's recipe value counted as on the scale (entries 21 and 25). And 913 places in the library were called
+  dead classes when 368 of the 369 names were part names (`mu-card`, `mu-card-media`) that nothing is meant to
+  style. MetalUI's own suggestion was to let a design system declare both; the owner asked plumber to find such
+  things itself.
+- **How we found it:** counting on MetalUI's reports. For each token, which files read it in code; for the
+  unstyled names, which prefixes they share. Then the same counts on algorecall and Twenty, so a rule that only
+  fits MetalUI shows up.
+- **The system behind it:** plumber treated every token as everyone's and every unstyled class as a mistake. Both
+  conventions are written in the code already, in who reads a token, in how tokens and classes are named, and in
+  what is never styled.
+- **What we chose and why:**
+  - **Private tokens.** A token is private when two signals agree: code in one file only reads it, and its name
+    carries that file's name (`--mu-r-mark-chip-z` and `mark.tsx`, `--color-link-ink` and `link.tsx`). Either signal
+    alone would be wrong. A brand colour that only the header reads today is still everyone's, and a token named
+    after a component that three files read is shared. Outside its file a private token is never a match, never in
+    what a fix may write, and never offered; a public token of the same value is used instead, or the value is
+    judged as off the scale.
+  - **Part names.** `init` now reads the class names nothing styles. When one prefix covers at least 20 of them
+    and most of them, and isn't a utility root like `text-` or `bg-` (where an unstyled class is a typo or a
+    missing token), it proposes that prefix in `markers` with the count and the cost: a misspelt name with that
+    prefix is no longer reported. A person confirms it; `check` never reclassifies on its own, as Fable's review
+    asked.
+- **The fix and the proof:** on MetalUI's docs site, z-index places that "matched a token" went from 32 to 1, since
+  they had been matching components' private z values. Tokens a fix could write by itself went from 177 to 95
+  places, and the ones dropped are all component-named (`--mu-r-radio-self-press`,
+  `--color-button-destructive-ink`). On the library, `init` proposes `mu-*`: "368 of the 369 class names nothing
+  styles start with mu-". On algorecall (17 unstyled names) and Twenty (19) it proposes nothing.
+  On algorecall and Twenty, every rule's count stayed the same with token privacy on.
+- **Still open:** a component split across several files (a card and its parts in two files) has no private
+  tokens by this rule, so it stays conservative there. The marker hides a real misspelling inside the prefix, and
+  the comment says so.
+- **Media hooks:** the docs-site terminal for `z-index: 30`, before ("matches `--mu-r-mark-chip-z`") and after ("isn't
+  one of your z-index layers"); the `init` config line with the `mu-*` marker and its count.
+
+### 257. Focus rings drawn from around the element (2026-12-10)
+
+- **The itch:** MetalUI's Card link has `outline-none` because the card draws the ring itself when the link has
+  keyboard focus. Its combobox input sits in a wrapper that draws the ring with `focus-within`. Plumber reported
+  both as removing the focus outline (entry 28). MetalUI's keyboard walk of 31 pages found the ring there.
+- **How we found it:** the entry, then the two shapes rebuilt in the small test app beside a link and an input with
+  nothing around them that draws a ring.
+- **The system behind it:** the focus check looked at one element at a time, and the source rarely says what is
+  around an element on the page.
+- **What we chose and why:** two cases the code can show. A rule that rings something when an element of a named
+  class has focus (`:has(.mu-card-link:focus-visible)`, or Tailwind's `has-[.mu-card-link:focus-visible]:…`) covers
+  every element with that class, whichever component puts them together. An element in the same JSX that carries a
+  `focus-within` or `has-[…:focus]` variant covers what is inside it, if that variant really draws an outline, ring,
+  shadow or border once compiled. A bare `:has(:focus-visible)` from another component needs the running page;
+  that is `check --page`'s job, so it is still reported.
+- **The fix and the proof:** in the test app, the link inside a ringed tile and the input inside a `focus-within`
+  wrapper are no longer flagged; a bare link and an input inside a wrapper with only a hover style still are. On
+  MetalUI's library, focus-outline places went from 46 to 37, the card's link among those gone. On algorecall and Twenty no count changed.
+- **Still open:** the remaining 37 include a calendar input that a Field wraps from another component, which only
+  the page can confirm.
+- **Media hooks:** the card on MetalUI's Card page with its keyboard ring, beside the finding that is gone.
+
 ## Open gaps
 
 - **The check after each edit, after entry 252** (2026-12-08, [entry 252](#252-the-check-after-each-edit-now-reaches-the-agent-2026-12-08)):
@@ -13352,6 +13471,17 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- An app that uses a design system from its own repository now hears about restyling that system's components from
+  outside: `<Button className="px-0! bg-transparent">`, or a stylesheet that sets the Button's own variables. What
+  counts as outside is learned from how the design system uses its own parts, so a part meant to be sized by its
+  composer isn't flagged. A design system with its own config is no longer judged twice from its docs site, and
+  `plumber ledger --migrate` moves its lines out. [Entry 255](#255-a-design-system-read-as-written-overrides-judged-by-its-own-habits-2026-12-10)
+- Plumber reads design systems the way they are written: Tailwind `@utility` bodies, sizing, transform, ring and
+  shadow utilities, classes passed through `useRender` or `cloneElement`, and class records built from other
+  constants. On MetalUI's library, tokens wrongly called unused fell from 917 to 771. [Entry 255](#255-a-design-system-read-as-written-overrides-judged-by-its-own-habits-2026-12-10)
+- A component's private token (read in one file and named after it) is never offered as the fix somewhere else, and
+  `init` proposes a design system's part-name prefix instead of reporting every part as a dead class. [Entry 256](#256-plumber-learns-a-projects-private-tokens-and-part-names-from-its-code-2026-12-10)
+- `outline-none` on a link or input is no longer flagged when the card or field around it draws the focus ring. [Entry 257](#257-focus-rings-drawn-from-around-the-element-2026-12-10)
 - `plumber fix` no longer changes a value without saying so. It writes a token by itself only when that token
   holds the same value in every theme, and says old → new for anything a person picks. It can now pay down recorded
   debt with `--debt`, and `check --debt --agent` lists that debt with the keys to fix it. It matters because a
