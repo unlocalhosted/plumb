@@ -43,6 +43,7 @@ function serialize(graph: ComponentGraph, lines: Map<string, ArrayLike<number>>)
     rootRanges: [...graph.rootRanges].map(([component, ranges]) => [id(component), ranges] as const),
     fingerprintClasses: [...graph.fingerprintClasses].map(([component, classes]) => [id(component), classes] as const),
     sourceTokens: [...graph.sourceTokens].map(([file, tokens]) => [file, { classes: [...tokens.classes], variables: [...tokens.variables] }] as const),
+    designSources: graph.designSources ?? [],
   };
 }
 type GraphData = ReturnType<typeof serialize>;
@@ -55,7 +56,7 @@ function hydrate(data: GraphData): ComponentGraph {
   const lines = new Map(data.lines), elementSites = new Map<string, ReturnType<ComponentGraph['element']>>(), callerSites = new Map<string, ComponentIdentity | undefined>();
   const offset = (site: Site) => (lines.get(site.file)?.[site.line - 1] ?? NaN) + site.column - 1;
   return {
-    diagnostics: data.diagnostics, root: data.root, components: data.components, used: data.used.map(component), usages,
+    diagnostics: data.diagnostics, root: data.root, components: data.components, used: data.used.map(component), usages, designSources: data.designSources,
     mounts: data.mounts.map(mount => ({ ...mount, component: component(mount.component) })), elements,
     rootRanges: new Map(data.rootRanges.map(([id, ranges]) => [component(id), ranges])),
     fingerprintClasses: new Map(data.fingerprintClasses.map(([id, classes]) => [component(id), classes])),

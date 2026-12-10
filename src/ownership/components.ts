@@ -80,6 +80,9 @@ export interface ComponentGraph {
   rootRanges: Map<ComponentIdentity, RootRange[]>;
   fingerprintClasses: Map<ComponentIdentity, string[]>;
   sourceTokens: Map<string, { classes: Set<string>; variables: Set<string> }>;
+  /** Where the design system's own components live: its directories and the module files reached through a package's
+   * exports. A file here composes the design system's parts; a page does not. */
+  designSources?: string[];
 }
 // No raw transfer: its buffers are reused and keep every page they ever touched, about 1.8 GB on Twenty (a session
 // held 3.35-3.42 GB with it, 1.57-1.60 GB without, sampled for a minute after start-up; start-up 37 s against 42 s)
@@ -649,7 +652,7 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
   // identities, their root ranges and fingerprint classes were kept once when they were made (metadata above)
   internAll([elements, [...usages.values()], mounts]);
   for (const item of sourceTokens.values()) { item.classes = new Set([...item.classes].map(intern)); item.variables = new Set([...item.variables].map(intern)); }
-  const graph: ComponentGraph = { diagnostics, root, components, used: [...used.values()], usages, mounts, elements, rootRanges, fingerprintClasses, sourceTokens,
+  const graph: ComponentGraph = { diagnostics, root, components, used: [...used.values()], usages, mounts, elements, rootRanges, fingerprintClasses, sourceTokens, designSources: [...new Set([...directories, ...selected])],
     element(site) {
       const lines = sourceLines.get(site.file); if (!lines) return;
       const offset = lines[site.line - 1]! + site.column - 1;

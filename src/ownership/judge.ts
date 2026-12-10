@@ -3,7 +3,7 @@ import { profileProgress } from '../profile.js';
 import { createHash } from 'node:crypto';
 import { makeFinding } from '../messages.js';
 import { dirname, join, relative, sep } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import type { PlumbConfig } from '../config.js';
 import type { Declaration, Finding } from '../report.js';
 import { familiesFor, isSpacing } from '../rules/families.js';
@@ -164,7 +164,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
   const locations = new Map<string, Set<string>>();
   const siteKey = (s: Declaration['site']) => JSON.stringify([s.file, s.line, s.column, s.text]);
   const coverage: OwnershipCoverage = { callerDeclarations: 0, findings: 0, heuristicFindings: 0, byFamily: {} };
-  // Learn which slots a component leaves open from its own package: when the design system's own components set a
+  // Learn which slots a component leaves open from its own design system: when its other components set a
   // component's padding from three separate files, that padding is the composer's to set (MetalUI's Surface and Well,
   // "a look but no job", sized by whoever composes them). A slot only the component itself sets stays owned, inside
   // the package and out (Button's colour). Findings wait until every declaration has been seen.
@@ -183,6 +183,21 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     return known;
   };
   const composers = new Map<string, Set<string>>();
+  const sources = graph.designSources ?? graph.components.map(component => component.source.file);
+  // A package built for other apps declares React as a peer dependency (the app brings its own React): every file in
+  // it, blocks and patterns included, is the design system composing its parts. In an app, only its component
+  // folders are; its pages are consumers.
+  const libraries = new Map<string, boolean>();
+  const library = (folder: string): boolean => {
+    let known = libraries.get(folder);
+    if (known === undefined) {
+      try { known = !!(JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { peerDependencies?: Record<string, string> }).peerDependencies?.react; }
+      catch { known = false; }
+      libraries.set(folder, known);
+    }
+    return known;
+  };
+  const designFile = (file: string, home: string) => library(home) || sources.some(source => file === source || file.startsWith(source + sep));
   // Which files read each custom property: a variable the component's own file reads (through its recipe classes or a
   // var()) is part of its look, so a rule aimed at the component that sets it is an override too (MetalUI's
   // `.landing-cta` setting five of the Button's `--mu-r-button-*`).
@@ -195,7 +210,10 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
   function finding(...args: Parameters<typeof report>): void {
     const [declaration, component] = args;
     const file = declaration.site.file;
-    if (file !== component.source.file && (file + sep).startsWith(packageOf(component.source.file) + sep)) {
+    // only the design system's own components teach it: a page that overrides the Button is a consumer, and a habit of
+    // overriding across pages is the drift this rule exists for (algorecall: `bg-success/10` on Button from 3 pages)
+    const home = packageOf(component.source.file);
+    if (file !== component.source.file && (file + sep).startsWith(home + sep) && designFile(file, home)) {
       const key = slotKey(component, declaration.prop);
       const files = composers.get(key) ?? new Set<string>(); files.add(file); composers.set(key, files);
     }
