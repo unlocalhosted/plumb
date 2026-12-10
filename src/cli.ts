@@ -83,6 +83,10 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
        plumber ledger --record [--force]
        plumber ledger accept <key> --why "…" | accept --rule <rule> --site <file:line> --why "…" | accept --decisions
                                      What is recorded as known: today's state, exceptions with their reasons
+                                     --ratchet shrinks debt to what is left · --prune drops lines nothing matches
+                                     --rebase follows moved files · --migrate moves out lines of a linked package
+                                     that has its own config. Debt under a check an upgrade renamed is kept
+                                     without any of these, and --record writes it under the new name
 
        plumber fix <key> [--token <name>]  Take a fix from check --agent, as the fix bar would
        plumber fix --undo [<id>]           Take back the last fix (or that one)
