@@ -183,6 +183,13 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     return known;
   };
   const composers = new Map<string, Set<string>>();
+  // Which files read each custom property: a variable the component's own file reads (through its recipe classes or a
+  // var()) is part of its look, so a rule aimed at the component that sets it is an override too (MetalUI's
+  // `.landing-cta` setting five of the Button's `--mu-r-button-*`).
+  const readers = new Map<string, Set<string>>();
+  for (const declaration of declarations) for (const ref of declaration.refs) {
+    const files = readers.get(ref) ?? new Set<string>(); files.add(declaration.site.file); readers.set(ref, files);
+  }
   const slotKey = (component: ComponentIdentity, prop: string) => `${component.source.file}\0${component.name}\0${slotOf(prop)}`;
   const pending: [Declaration, ComponentIdentity, string, boolean, Parameters<typeof report>[4]?][] = [];
   function finding(...args: Parameters<typeof report>): void {
@@ -206,7 +213,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     locations.set(key, new Set([siteKey(declaration.site)]));
     const variants = Object.entries(component.variants).map(([axis, values]) => `${axis} = ${values.join(' | ')}`).join('; ');
     const source = `${relative(graph.root, component.source.file)}:${component.source.line}`;
-    const stylesheet = ['stylesheet', 'apply'].includes(declaration.origin);
+    const stylesheet = ['stylesheet', 'apply', 'custom-property'].includes(declaration.origin);
     const subject = stylesheet ? declaration.owner.name : ['class', 'arbitrary'].includes(declaration.origin) ? declaration.site.text : declaration.prop;
     if (conflict) {
       // The variant's value is the decision; cn() (tailwind-merge) lets the call site's class win over it.
@@ -214,6 +221,13 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
       groups.set(key, makeFinding({ key, rule: `ownership/${component.name}`, family, severity: 'error', sites: [declaration.site], declaration, decisions: [], component,
         title: `\`${subject}\` overrides ${component.name}'s \`${conflict.token}\` (${chosen})`,
         because: `${component.name}'s ${chosen} sets ${declaration.prop} with \`${conflict.token}\`; cn() merges classes with tailwind-merge, so this call site's class wins and the variant no longer decides.`,
+        action: `${variants ? `Use a variant: ${variants}.` : `${component.name} has no variant for this. Ask for one, or wrap it in an element you style.`} Defined in ${source}.` }));
+      return;
+    }
+    if (declaration.prop.startsWith('--')) {
+      groups.set(key, makeFinding({ key, rule: `ownership/${component.name}`, family, severity: heuristic ? 'warn' : 'error', sites: [declaration.site], declaration, decisions: [], component,
+        title: `\`${subject}\` sets ${component.name}'s \`${declaration.prop}\`${heuristic ? ' (may apply)' : ''}`,
+        because: `${component.name} reads \`${declaration.prop}\` in its own file, so this changes its look from outside, and it breaks when ${component.name}'s recipe is retuned or renamed.`,
         action: `${variants ? `Use a variant: ${variants}.` : `${component.name} has no variant for this. Ask for one, or wrap it in an element you style.`} Defined in ${source}.` }));
       return;
     }
@@ -240,7 +254,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
         else counts.allowed++;
       }
     }
-    if (!component && ['stylesheet', 'apply'].includes(original.origin)) {
+    if (!component && ['stylesheet', 'apply', 'custom-property'].includes(original.origin)) {
       const selectors = original.when.filter(condition => condition.kind === 'selector').map(condition => condition.text);
       const selectorKey = JSON.stringify(selectors);
       let owners = selectorOwners.get(selectorKey);
@@ -262,6 +276,12 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
       }
       for (const { identity, heuristic } of owners) {
         if (identity.source.file === original.site.file) continue;
+        if (original.origin === 'custom-property') {
+          if (!readers.get(original.prop)?.has(identity.source.file)) continue;
+          if (heuristic) coverage.heuristicFindings++; else coverage.findings++;
+          finding(original, identity, 'token', heuristic);
+          continue;
+        }
         for (const declaration of properties(original)) {
           const family = ownershipFamily(declaration.prop);
           const fails = owned(declaration.prop, family, identity, config);
