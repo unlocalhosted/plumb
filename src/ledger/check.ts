@@ -1,4 +1,5 @@
 import type { LedgerSummary } from './types.js';
+import { repeatedExceptions } from '../shape/check.js';
 import { makeFinding, count, plural } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
@@ -160,6 +161,9 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   // lines this build could not read are skipped and kept as they are: a newer build's entries, a merge conflict's markers
   if (ledger.skipped) { summary.message += ` ${count(ledger.skipped, 'ledger line')} could not be read and ${plural(ledger.skipped, 'is', 'are')} kept as ${plural(ledger.skipped, 'it is', 'they are')}.`; report.notes.push(...ledger.notes); }
   report.ledger = summary;
+  // the same exception accepted three times or more is proposed as the rule it is (warn only, never applied)
+  const repeated = repeatedExceptions(ledger.entries, relative(report.root, path) || path);
+  if (repeated.length) report.shape = [...(report.shape ?? []).filter(note => note.id !== 'repeated-exceptions'), ...repeated];
   report.notes.push(summary.message);
   const elapsed = performance.now() - start;
   profileDuration('phase:ledger', elapsed);

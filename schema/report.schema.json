@@ -90,7 +90,7 @@
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "title", "loses", "fix", "evidence"],
         "properties": {
-          "id": { "enum": ["components", "markers", "generated"] }, "title": { "type": "string" }, "loses": { "type": "string" }, "fix": { "type": "string" },
+          "id": { "enum": ["components", "markers", "generated", "pile-up", "repeated-exceptions"] }, "title": { "type": "string" }, "loses": { "type": "string" }, "fix": { "type": "string" },
           "evidence": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["file", "line", "text"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "text": { "type": "string" } } } }
         }
       }

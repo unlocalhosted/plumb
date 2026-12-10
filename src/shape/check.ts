@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { PlumbConfig } from '../config.js';
 import type { Report } from '../report.js';
+import type { LedgerEntry } from '../ledger/types.js';
 import { common, componentFolders, inferredMarkers } from './learn.js';
 import { count } from '../messages.js';
 
@@ -12,7 +13,7 @@ import { count } from '../messages.js';
  * docs/research/project-shape/lld.md; Fable: pile-ups and guesses propose, they don't reclassify).
  */
 export interface ShapeNote {
-  id: 'components' | 'markers' | 'generated';
+  id: 'components' | 'markers' | 'generated' | 'pile-up' | 'repeated-exceptions';
   /** What plumber noticed, in one sentence. */
   title: string;
   /** What it costs while the config says otherwise. */
@@ -36,7 +37,8 @@ function generatedBy(file: string): { line: number; text: string } | undefined {
 
 export function shapeNotes(report: Report, config: PlumbConfig, files: readonly string[]): ShapeNote[] {
   const notes: ShapeNote[] = [];
-  const root = report.root, rel = (file: string) => relative(root, file) || '.';
+  // a file far outside the project (a linked package elsewhere on disk) reads better as its own path than as ../../../..
+  const root = report.root, rel = (file: string) => { const path = relative(root, file) || '.'; return path.startsWith('../../../') ? file : path; };
   const configFile = report.config.path ? rel(report.config.path) : 'plumber.config.ts';
 
   // Components kept somewhere other than src/components (entry 11): found from how the folders are imported.
@@ -87,7 +89,60 @@ export function shapeNotes(report: Report, config: PlumbConfig, files: readonly 
       evidence: files.slice(0, 3).map(([file, by]) => ({ file: rel(file), line: by.line, text: `${by.text} (${count(by.places, 'place')})` })),
     });
   }
+  // Pile-ups: most of a family's findings in one file that defines many variables and supplies no token. The likely
+  // fact is a token layer the config doesn't know; it is proposed, never applied (Fable: no finding's status may
+  // depend on the others). A file already said to be generated is left to that note.
+  const generatedFiles = new Set(generated.keys());
+  const registered = new Set(report.decisions.map(decision => decision.source.file));
+  const defined = new Map<string, string[]>();
+  for (const declaration of report.declarations) if (declaration.origin === 'custom-property' && declaration.prop.startsWith('--')) defined.set(declaration.site.file, [...defined.get(declaration.site.file) ?? [], declaration.prop]);
+  for (const family of ['color', 'spacing', 'radius', 'type', 'motion', 'elevation', 'z'] as const) {
+    const sites = report.findings.filter(finding => finding.family === family && finding.rule.startsWith('provenance/') && finding.rule !== 'provenance/opaque-inline').flatMap(finding => finding.sites);
+    const byFile = new Map<string, number>();
+    for (const site of sites) byFile.set(site.file, (byFile.get(site.file) ?? 0) + 1);
+    for (const [file, places] of byFile) {
+      const names = [...new Set(defined.get(file) ?? [])];
+      if (places < 20 || places <= sites.length * 0.3 || names.length < 20 || generatedFiles.has(file) || registered.has(file)) continue;
+      const prefixes = new Map<string, number>();
+      for (const name of names) { const prefix = /^(--[a-z0-9]+-(?:[a-z0-9]+-)?)/.exec(name)?.[1]; if (prefix) prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1); }
+      const [prefix] = [...prefixes].sort((a, b) => b[1] - a[1])[0] ?? [];
+      notes.push({
+        id: 'pile-up',
+        title: `${places} of the ${sites.length} ${family === 'color' ? 'colour' : family} findings are in ${rel(file)}, which defines ${names.length} variables and none of your tokens.`,
+        loses: 'If those variables are a layer of your design system, every value in it is judged as a hand-written one.',
+        fix: `If they are design decisions, add "css:${rel(file)}#${prefix ?? '--'}*" to decisions.${family}.from in ${configFile}. If not, these are real findings.`,
+        evidence: [{ file: rel(file), line: report.declarations.find(declaration => declaration.site.file === file && declaration.origin === 'custom-property')?.site.line ?? 1, text: `${names.length} variables, ${prefix ?? ''}* most of them` }],
+      });
+    }
+  }
   return notes;
+}
+
+/** The same exception accepted again and again is a rule the team hasn't written down yet (MetalUI proposal 11). */
+export function repeatedExceptions(entries: readonly LedgerEntry[], ledgerFile: string): ShapeNote[] {
+  const groups = new Map<string, { entries: LedgerEntry[]; lines: number[] }>();
+  entries.forEach((entry, index) => {
+    if (entry.kind !== 'exception' || !entry.rule) return;
+    const prefix = entry.rule === 'existence/dead-class' ? /^([a-z][a-z0-9]*)-/.exec(entry.authored ?? '')?.[1] : undefined;
+    const kind = entry.rule.startsWith('provenance/') ? `${entry.rule}\0${entry.resolved ?? ''}` : prefix ? `${entry.rule}\0${prefix}-` : entry.rule.startsWith('habits/') ? entry.rule : undefined;
+    if (!kind) return;
+    const group = groups.get(kind) ?? { entries: [], lines: [] };
+    group.entries.push(entry); group.lines.push(index + 1); groups.set(kind, group);
+  });
+  return [...groups].filter(([, group]) => group.entries.length >= 3).map(([kind, group]) => {
+    const [rule, what] = kind.split('\0') as [string, string | undefined];
+    const fix = rule.startsWith('habits/') ? `If ${rule.slice(7)} doesn't hold for this project, take it out of habits in your config; if it holds except in these places, keep the exceptions.`
+      : rule === 'existence/dead-class' ? `If ${what} names parts, add markers: ['${what}*'] to your config, and the exceptions can go.`
+      : `If ${what} is a value your design uses on purpose, make it a token in your theme: each place is then judged against it, and the exceptions can go.`;
+    const whys = [...new Set(group.entries.map(entry => entry.why?.trim()).filter(Boolean))];
+    return {
+      id: 'repeated-exceptions' as const,
+      title: `You accepted ${group.entries.length} exceptions of one kind: ${rule}${what ? ` for ${what}` : ''}${whys.length ? ` ("${whys[0]}"${whys.length > 1 ? ` and ${whys.length - 1} more reasons` : ''})` : ''}.`,
+      loses: 'Each new place needs one more exception.',
+      fix,
+      evidence: group.lines.slice(0, 3).map((line, index) => ({ file: ledgerFile, line, text: group.entries[index]!.why ?? group.entries[index]!.key })),
+    };
+  });
 }
 
 /** One line for what wasn't judged, or nothing. Every part is a count of places a person could go and look at. */

@@ -101,7 +101,10 @@ export async function doctorVerbose(root: string, configPath?: string): Promise<
   const support = detected.map((item): Cell[] => [{ text: item.support, ...(item.support === 'unsupported' ? { ink: 'amber' as const } : {}) }, `${item.label}:`, { text: [...'usage' in item && item.usage ? [count(item.usage.files, 'file')] : [], ...item.evidence[0] ? [`${item.evidence[0].file}:${item.evidence[0].line}`] : []].join(', first ') },
     { text: oneLine(item.support === 'supported' ? (item.judged ?? 'judged') : item.support === 'partial' ? `${item.judged ?? ''}; ${item.skipped ?? ''}` : `not judged yet: ${item.skipped ?? ''}. ${item.next ?? ''}`), ink: 'dim' as const }]);
   const supportTable = support.length ? '\nSupport\n' + table(support, [{ width: 11 }, { width: 18 }, { weight: 2, wrap: true }, { weight: 3, wrap: true }], { indent: 0, gap: 1 }).join('\n') + '\n' : '';
-  return { text: formatReadiness(ready) + '\nProject\n' + table(project, [{ width: 16 }, { weight: 1, wrap: true }, { weight: 3, wrap: true }], { indent: 0, gap: 1 }).join('\n') + '\n' + supportTable + '\nDiagnostics\n' + table(rows, [{ width: 3 }, { width: 10 }, { weight: 1 }, { width: 48 }], { indent: 0, gap: 1 }).join('\n') + '\n', ok };
+  // where the project is shaped differently from its config, with the line that shows it (layers 3 and 9)
+  const shape = (checked?.shape ?? []).map((note): Cell[] => [{ text: '!', ink: 'amber' as const }, { text: oneLine(`${note.title} ${note.loses}`), }, { text: oneLine(`${note.fix} (${note.evidence[0] ? `${note.evidence[0].file}${note.evidence[0].line > 1 ? `:${note.evidence[0].line}` : ''}` : ''})`), ink: 'dim' as const }]);
+  const shapeTable = shape.length ? '\nShape\n' + table(shape, [{ width: 1 }, { weight: 3, wrap: true }, { weight: 2, wrap: true }], { indent: 0, gap: 1 }).join('\n') + '\n' : '';
+  return { text: formatReadiness(ready) + '\nProject\n' + table(project, [{ width: 16 }, { weight: 1, wrap: true }, { weight: 3, wrap: true }], { indent: 0, gap: 1 }).join('\n') + '\n' + supportTable + shapeTable + '\nDiagnostics\n' + table(rows, [{ width: 3 }, { width: 10 }, { weight: 1 }, { width: 48 }], { indent: 0, gap: 1 }).join('\n') + '\n', ok };
 }
 
 const oneCommand = (item: { fix: Requirement['fix'] }): string =>

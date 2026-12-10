@@ -25,6 +25,14 @@ const groupTitle = (rule: string, n: number): string | undefined => ({
   'decisions/vanished': `${n} accepted tokens are gone from your theme`,
   'ledger/no-why': `${n} exceptions have no reason`,
 } as Record<string, string>)[rule];
+/** What only the person can settle about their project's shape, as NEEDS-DECISION: the agent asks, never edits the
+ * config to answer it (layer 9). Each question carries its evidence, so the answer can be checked against the code. */
+function decisionsForPerson(report: Report): string {
+  const notes = report.shape ?? [];
+  if (!notes.length) return '';
+  return `## NEEDS-DECISION: ask the person (${notes.length})\n\nThese are about how the project is set up, not about one place. Ask; do not change the config yourself.\n\n` +
+    notes.map(note => `- ${note.title} ${note.loses}\n  If yes: ${note.fix}\n  Evidence: ${note.evidence.map(item => `${item.file}${item.line > 1 ? `:${item.line}` : ''} (${item.text})`).join('; ')}`).join('\n') + '\n\n';
+}
 export function formatAgent(report: Report, top: number = AGENT_TOP, debt = false): string {
   // `--debt` lists the places recorded as debt instead of new ones, each with the key that pays it down
   const placesOf = debt ? debtSites : newSites, paying = debt ? ' --debt' : '';
@@ -99,5 +107,5 @@ export function formatAgent(report: Report, top: number = AGENT_TOP, debt = fals
   const more = left ? `## ${left} more\n\nThese are the first ${findings.length} of ${all.length}, the most urgent first. Fix them and run the same command again: the next ones come up. \`--top all\` lists every one.\n\n` : '';
   if (debt) return `${all.reduce((n, f) => n + f.sites.length, 0)} recorded as debt\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${renderLoop()}` +
     '- Each fix here pays down recorded debt. After fixing, run `plumber ledger --ratchet` so the ledger drops what is paid.\n';
-  return `${drift + diagnostics} new\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${renderLoop()}`;
+  return `${drift + diagnostics} new\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${decisionsForPerson(report)}${renderLoop()}`;
 }
