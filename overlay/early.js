@@ -98,7 +98,7 @@
   // React knows who made what: each element keeps the component that created it (its owner), and that one its own.
   // A wrapper's tag was made by the wrapper, which is nowhere in the control's line of makers, so it is passed over
   // for the first tag around it that one of those makers wrote. With no React to ask, the nearest stamp is used
-  const fiberOf = (el) => { for (const k in el) if (k.startsWith('__reactFiber$')) return el[k]; return null; };
+  const fiberOf = (el) => { for (const k in el) if (k.startsWith('__reactFiber\u0024')) return el[k]; return null; };
   const nameOfType = (type) => (typeof type === 'function' ? type.displayName || type.name : type?.displayName || type?.render?.displayName || type?.render?.name || type?.type?.displayName || type?.type?.name) || null;
   // React 18's dev build also keeps where each element was written (`_debugSource`: file and line). An app drawn with
   // styled components all the way up (Twenty) has no tag of the control's makers to carry a stamp, so the stamps
