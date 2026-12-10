@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { hasShadcnConfig } from '../project-facts/index.js';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { loadConfig } from '../config.js';
 import type { PlumbConfig, DecisionSource } from '../config.js';
 import { check } from '../index.js';
@@ -16,7 +16,7 @@ import { currentDecisions, decisionEntry, findingGroups } from '../ledger/keys.j
 import { author } from '../ledger/git.js';
 import { entryCount, readLedger, writeLedger } from '../ledger/store.js';
 import { projectSourceFiles } from '../project.js';
-import { componentSources, inferredMarkers } from '../shape/learn.js';
+import { componentSources, inferredMarkers, installedComponentPackages } from '../shape/learn.js';
 import { writtenHabits } from '../shape/written.js';
 export { inferredMarkers };
 import { discoverComponents } from '../ownership/components.js';
@@ -113,6 +113,17 @@ export async function initProject(root: string, options: InitOptions, print: (te
     let from: string | string[] | undefined = componentSource(root);
     // no src/components: the folders the code imports its components from (entry 11: MetalUI's docs keeps them in src/ui)
     if (from === undefined && !hasShadcnConfig(root)) { const learned = componentSources(root, sourceFiles); if (learned.length) from = learned; }
+    // a design system installed from npm ships compiled JS (`jsx("button", { className })`): each package the app takes
+    // components from is tried as a source, and kept when it gives three components with a host element (their classes
+    // sit in variables once compiled, so the element is what shows they draw)
+    const installed = hasShadcnConfig(root) ? [] : installedComponentPackages(root, sourceFiles).slice(0, 4).filter(name =>
+      discoverComponents(root, sourceFiles, { components: { from: `package:${name}` } }, new Map(), true).components.filter(component => component.roots.elements.length).length >= 3);
+    if (installed.length) {
+      // naming a package turns off finding workspace links by themselves, so the linked ones are named too
+      const linkedNames = [...new Set(discoverComponents(root, sourceFiles, from === undefined ? {} : { components: { from } }, new Map(), true).components
+        .filter(component => relative(root, component.source.file).startsWith('..')).map(component => packageNameOf(component.source.file)))];
+      from = [...[from ?? []].flat(), ...[...linkedNames, ...installed].map(name => `package:${name}`)];
+    }
     const componentList = discoverComponents(root, sourceFiles, from === undefined ? {} : { components: { from } }, new Map(), true).components;
     const shadcnFile = join(root, 'components.json');
     const hasShadcn = hasShadcnConfig(root);
@@ -157,9 +168,10 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const sources = options.decisions ?? decisionSources(report);
     const components = componentList;
     // the app's own and the ones it imports from a linked design system, said apart (entry 11: "0 found" hid both)
-    const linked = components.filter(component => relative(root, component.source.file).startsWith('..'));
+    const linked = components.filter(component => relative(root, component.source.file).startsWith('..') || component.source.file.split(sep).includes('node_modules'));
     const own = components.length - linked.length;
-    const componentsSaid = [`${own} found${from && useShadcn ? ` in ${[from].flat().map(item => folderOf(root, item)).join(', ')}` : ''}`,
+    const folders = [from ?? []].flat().filter(item => !item.startsWith('package:'));
+    const componentsSaid = [`${own} found${folders.length && useShadcn ? ` in ${folders.map(item => folderOf(root, item)).join(', ')}` : ''}`,
       ...(linked.length ? [`${linked.length} more from ${[...new Set(linked.map(component => packageNameOf(component.source.file)))].join(', ')}`] : [])].join(', ');
     // no `source`: your code is what the rule says (src/source-identity.ts), with its installed, generated and
     // git-ignored filters; a `source` written here would replace that rule with a glob

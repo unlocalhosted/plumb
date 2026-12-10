@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, relative, sep } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { tracked } from '../collect/resolved.js';
 import type { Report } from '../report.js';
 
@@ -64,7 +64,10 @@ export function common(folders: string[]): string | undefined {
 /** The component folders as `components.from` entries: their common parent when there are more than three. */
 export function componentSources(root: string, files: readonly string[]): string[] {
   const folders = componentFolders(root, files).map(folder => folder.folder);
-  const parent = folders.length > 3 ? common(folders) : undefined;
+  // many folders under one parent (Twenty's `src/modules/*/components`) are said as the parent, unless the parent is
+  // the source root itself: `src` would take the app's pages for components
+  const shared = folders.length > 3 ? common(folders) : undefined;
+  const parent = shared && shared.split('/').filter(Boolean).length >= 2 ? shared : undefined;
   return (parent ? [parent] : folders).map(folder => `directory:${folder}`);
 }
 
@@ -86,3 +89,30 @@ export function inferredMarkers(report: Report): { pattern: string; said: string
   return { pattern: `${prefix}-*`, said: `${count} of the ${names.size} class names nothing styles start with ${prefix}-: names for parts, not missing styles. A misspelt ${prefix}- name is no longer reported` };
 }
 
+
+/** Packages installed from a registry that the app takes capitalised names from (`import { Button } from
+ * '@acme/ui'`) and that build on React: the candidates for a design system shipped as compiled JS. Ordered by how
+ * many files import them. A workspace link is left out: it is found as source by the components graph itself. A
+ * package that ships no stylesheet is left out too: a headless library (Base UI, Radix) draws nothing a caller could
+ * restyle from outside. */
+export function installedComponentPackages(root: string, files: readonly string[]): string[] {
+  const importers = new Map<string, Set<string>>();
+  const named = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]((?:@[\w.-]+\/)?[\w.-]+)(?:\/[^'"]*)?['"]/g;
+  for (const file of files) {
+    if (!/\.[jt]sx$/.test(file)) continue;
+    let text = ''; try { text = readFileSync(file, 'utf8'); } catch { continue; }
+    for (const match of text.matchAll(named)) {
+      const [, names = '', name = ''] = match;
+      if (['react', 'react-dom'].includes(name) || !/(?:^|[\s,])[A-Z]\w*/.test(names.replace(/\btype\s+\w+/g, ''))) continue;
+      importers.set(name, new Set([...importers.get(name) ?? [], file]));
+    }
+  }
+  return [...importers].filter(([name]) => {
+    try {
+      const folder = realpathSync(join(root, 'node_modules', name));
+      if (!folder.split(sep).includes('node_modules')) return false;
+      const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as Record<string, Record<string, string> | undefined>;
+      return ['peerDependencies', 'dependencies'].some(field => manifest[field]?.react) && /\.css\b/.test(JSON.stringify({ exports: manifest.exports, style: manifest.style, files: manifest.files }));
+    } catch { return false; }
+  }).sort((a, b) => b[1].size - a[1].size).map(([name]) => name);
+}
