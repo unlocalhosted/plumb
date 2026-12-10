@@ -16,7 +16,7 @@ import { currentDecisions, decisionEntry, findingGroups } from '../ledger/keys.j
 import { author } from '../ledger/git.js';
 import { entryCount, readLedger, writeLedger } from '../ledger/store.js';
 import { projectSourceFiles } from '../project.js';
-import { componentFolders, inferredMarkers } from '../shape/learn.js';
+import { componentSources, inferredMarkers } from '../shape/learn.js';
 export { inferredMarkers };
 import { discoverComponents } from '../ownership/components.js';
 import type { Family, Report } from '../report.js';
@@ -103,7 +103,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const sourceFiles = await projectSourceFiles(root, {});
     let from: string | string[] | undefined = componentSource(root);
     // no src/components: the folders the code imports its components from (entry 11: MetalUI's docs keeps them in src/ui)
-    if (from === undefined && !hasShadcnConfig(root)) { const learned = componentFolders(root, sourceFiles).map(folder => `directory:${folder.folder}`); if (learned.length) from = learned; }
+    if (from === undefined && !hasShadcnConfig(root)) { const learned = componentSources(root, sourceFiles); if (learned.length) from = learned; }
     const componentList = discoverComponents(root, sourceFiles, from === undefined ? {} : { components: { from } }, new Map(), true).components;
     const shadcnFile = join(root, 'components.json');
     const hasShadcn = hasShadcnConfig(root);

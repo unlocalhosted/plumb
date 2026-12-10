@@ -123,34 +123,34 @@
       "type": "object", "additionalProperties": false, "required": ["existence", "declarations", "stylesheets", "inline", "spacing", "color", "radius", "type", "motion", "elevation", "z"],
       "properties": {
         "ownership": { "$ref": "#/$defs/ownershipCoverage" },
-        "unjudged": { "type": "object", "additionalProperties": false, "required": ["runtime", "dynamicClasses", "runtimeVariables", "elsewhere"], "properties": { "runtime": { "$ref": "#/$defs/count" }, "dynamicClasses": { "$ref": "#/$defs/count" }, "runtimeVariables": { "$ref": "#/$defs/count" }, "elsewhere": { "$ref": "#/$defs/count" } } },
+        "unjudged": { "type": "object", "additionalProperties": false, "required": ["runtime", "dynamicClasses", "unreadVariables", "elsewhere"], "properties": { "runtime": { "$ref": "#/$defs/count" }, "dynamicClasses": { "$ref": "#/$defs/count" }, "unreadVariables": { "$ref": "#/$defs/count" }, "elsewhere": { "$ref": "#/$defs/count" } } },
         "spacing": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
-          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }
+          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" }, "unread": { "$ref": "#/$defs/count" } }
         },
         "color": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
-          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }
+          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" }, "unread": { "$ref": "#/$defs/count" } }
         },
         "radius": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
-          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }
+          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" }, "unread": { "$ref": "#/$defs/count" } }
         },
         "type": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
-          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }
+          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" }, "unread": { "$ref": "#/$defs/count" } }
         },
         "motion": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
-          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }
+          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" }, "unread": { "$ref": "#/$defs/count" } }
         },
         "elevation": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
-          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }
+          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" }, "unread": { "$ref": "#/$defs/count" } }
         },
         "z": {
           "type": "object", "additionalProperties": false, "required": ["fromDecisions", "total", "findings"],
-          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" } }
+          "properties": { "fromDecisions": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" }, "findings": { "$ref": "#/$defs/count" }, "debt": { "$ref": "#/$defs/count" }, "exceptions": { "$ref": "#/$defs/count" }, "unread": { "$ref": "#/$defs/count" } }
         },
         "existence": {
           "type": "object", "additionalProperties": false, "required": ["total", "dead", "deadVars"],

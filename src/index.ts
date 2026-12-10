@@ -398,13 +398,10 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   }
   // What wasn't judged, counted apart from debt and never as findings to fix: values computed at runtime, class names
   // built at runtime, variables only code sets, and places another config judges (12a, 17; layer 3).
-  const setByCode = new Set<string>(), setInCss = new Set<string>();
-  for (const declaration of declarations) if (declaration.prop.startsWith('--')) (declaration.origin === 'inline' ? setByCode : setInCss).add(declaration.prop);
-  for (const name of setInCss) setByCode.delete(name);
   report.coverage.unjudged = {
     runtime: report.findings.filter(finding => finding.rule === 'provenance/opaque-inline').reduce((n, finding) => n + finding.sites.length, 0),
     dynamicClasses: collected.opaque,
-    runtimeVariables: setByCode.size ? declarations.filter(declaration => declaration.origin !== 'inline' && references(declaration.value).some(name => setByCode.has(name))).length : 0,
+    unreadVariables: (['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'z'] as const).reduce((n, family) => n + (report.coverage[family]?.unread ?? 0), 0),
     elsewhere: elsewhereDropped,
   };
   if (!input) report.shape = shapeNotes(report, config.value, files);

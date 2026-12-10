@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
 import type { Declaration, Finding, Report, Site } from '../report.js';
 import { changedFiles, configGrowth, ledgerAt, plumberAt } from './git.js';
-import { currentDecisions, decisionEntry, decisionKey, findingGroups, siteLocation } from './keys.js';
+import { currentDecisions, decisionEntry, decisionKey, findingGroups, formerKeys, siteLocation } from './keys.js';
 import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
 import { judgedElsewhereFolders } from '../project.js';
@@ -32,6 +32,10 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   const ledger = snapshot ?? await readLedger(report.root);
   const path = ledgerPath(report.root);
   const accepted = new Map(ledger.entries.map(entry => [entry.key, entry]));
+  // debt recorded under a rule that a finer one replaced still counts for the same place (formerRules)
+  const carried = new Map<string, string>();
+  for (const key of groups.keys()) if (!accepted.has(key)) for (const former of formerKeys(key)) if (accepted.has(former) && !carried.has(former)) { carried.set(former, key); break; }
+  const formerOf = new Map([...carried].map(([former, key]) => [key, former]));
   const changed = options.base === undefined && !options.changed ? undefined : changedFiles(report.root, options.base ?? 'HEAD');
   const summary: LedgerSummary = { exists: ledger.exists, path, entries: ledger.entries.length, new: 0, debt: 0, exceptions: 0, outOfScope: 0, stale: 0, growth: 0, message: '' };
   const diagnostics: Finding[] = [];
@@ -50,7 +54,7 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
     if (moved.includes(entry)) continue;
     if (entry.kind === 'exception' && !entry.why?.trim()) diagnostics.push(diagnostic('ledger/no-why', 'error', siteFor(entry), `Exception ${entry.key} has no why.`, 'Record a reason with plumber ledger accept --why "…".', entry.key));
     if (entry.kind === 'debt') {
-      const current = groups.get(entry.key)?.sites.length ?? 0;
+      const current = (groups.get(entry.key) ?? groups.get(carried.get(entry.key) ?? ''))?.sites.length ?? 0;
       if (current < entryCount(entry)) {
         summary.stale += entryCount(entry) - current;
         diagnostics.push(diagnostic('ledger/stale', 'warn', siteFor(entry), `Debt ${entry.key} records ${count(entryCount(entry), 'site')}; ${current} ${plural(current, 'remains', 'remain')}.`, 'Run plumber ledger --ratchet to shrink debt, or --prune to drop stale entries.', entry.key));
@@ -71,7 +75,7 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   // Ledger allowances count authored sites; they never partition fix groups.
   const statuses = new Map<string, Map<string, NonNullable<Site['ledger']>>>();
   for (const group of groups.values()) {
-    const entry = accepted.get(group.entry.key);
+    const entry = accepted.get(group.entry.key) ?? accepted.get(formerOf.get(group.entry.key) ?? '');
     const allowance = entry && (entry.kind === 'debt' || entry.kind === 'exception') ? Math.min(entryCount(entry), group.sites.length) : 0;
     const sites = new Map<string, NonNullable<Site['ledger']>>();
     group.sites.forEach((site, index) => {

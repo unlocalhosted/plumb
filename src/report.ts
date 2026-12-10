@@ -140,6 +140,8 @@ export interface FamilyCoverage {
   findings: number;
   debt: number;
   exceptions: number;
+  /** values reading a variable with no value in the CSS: out of total, counted in coverage.unjudged */
+  unread?: number;
 }
 
 export type JudgedFamily = Exclude<Family, 'size' | 'opacity'>;
@@ -149,12 +151,12 @@ export interface Unjudged {
   runtime: number;
   /** class names built at runtime, so they can't be looked up */
   dynamicClasses: number;
-  /** declarations that read a variable only code sets (`style={{ '--c': x }}`) */
-  runtimeVariables: number;
+  /** values that read a variable with no value in the CSS (set by code at runtime, or never set) */
+  unreadVariables: number;
   /** places in a package with its own React Plumber config, judged there */
   elsewhere: number;
 }
-export type ProvenanceCoverage = Record<JudgedFamily, Pick<FamilyCoverage, 'fromDecisions' | 'total' | 'findings'>>;
+export type ProvenanceCoverage = Record<JudgedFamily, Pick<FamilyCoverage, 'fromDecisions' | 'total' | 'findings' | 'unread'>>;
 
 export interface Report {
   presets?: import('./presets/index.js').PresetSummary[];
@@ -240,7 +242,7 @@ export function formatText(report: Report, verbose = false): string {
     ...(unused.length && !verbose ? [`unused      ${unused.map(f => count(f.sites.length, `${f.family === 'color' ? 'colour' : f.family === 'elevation' ? 'shadow' : f.family} token`)).join(', ')} ${plural(unusedTokens, 'is', 'are')} never used in your source; if other apps use them, set decisions.<family>.exported`] : []),
     ...(recorded.length && !verbose ? [`known       ${count(recorded.length, 'finding')} at ${count(recorded.reduce((n, f) => n + f.sites.length, 0), 'site')} ${plural(recorded.length, 'is', 'are')} recorded in the ledger (--verbose lists ${plural(recorded.length, 'it', 'them')})`] : []),
     ...(runtime.length && !verbose ? [`runtime     ${count(runtimeStyles, 'style')} in ${count(runtime.length, 'file')} ${plural(runtimeStyles, 'is', 'are')} computed at runtime and can't be checked (--verbose lists ${plural(runtimeStyles, 'it', 'them')})`] : []),
-    ...(report.coverage.unjudged && (report.coverage.unjudged.dynamicClasses || report.coverage.unjudged.runtimeVariables || report.coverage.unjudged.elsewhere) ? [`not judged  ${[report.coverage.unjudged.dynamicClasses && count(report.coverage.unjudged.dynamicClasses, 'class name') + ' built at runtime', report.coverage.unjudged.runtimeVariables && count(report.coverage.unjudged.runtimeVariables, 'place') + ' reading a variable only your code sets', report.coverage.unjudged.elsewhere && count(report.coverage.unjudged.elsewhere, 'place') + " judged by another package's config"].filter(Boolean).join(', ')}`] : []),
+    ...(report.coverage.unjudged && (report.coverage.unjudged.dynamicClasses || report.coverage.unjudged.unreadVariables || report.coverage.unjudged.elsewhere) ? [`not judged  ${[report.coverage.unjudged.dynamicClasses && count(report.coverage.unjudged.dynamicClasses, 'class name') + ' built at runtime', report.coverage.unjudged.unreadVariables && count(report.coverage.unjudged.unreadVariables, 'place') + ' reading a variable with no value in your CSS', report.coverage.unjudged.elsewhere && count(report.coverage.unjudged.elsewhere, 'place') + " judged by another package's config"].filter(Boolean).join(', ')}`] : []),
     ...(report.shape ?? []).map(note => `shape       ${note.title} ${note.fix}`),
   ];
   const kinds: [string, (rule: string) => boolean][] = [

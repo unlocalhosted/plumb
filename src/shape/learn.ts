@@ -45,6 +45,21 @@ export function componentFolders(root: string, files: readonly string[]): Compon
     .sort((a, b) => b.importers - a.importers || a.folder.localeCompare(b.folder));
 }
 
+/** The folder every one of these sits in, when it is deeper than the project itself. */
+export function common(folders: string[]): string | undefined {
+  const split = folders.map(folder => folder.split('/'));
+  const shared: string[] = [];
+  for (let i = 0; split.every(parts => parts.length > i && parts[i] === split[0]![i]); i++) shared.push(split[0]![i]!);
+  return shared.length && shared.join('/') !== '.' ? shared.join('/') : undefined;
+}
+
+/** The component folders as `components.from` entries: their common parent when there are more than three. */
+export function componentSources(root: string, files: readonly string[]): string[] {
+  const folders = componentFolders(root, files).map(folder => folder.folder);
+  const parent = folders.length > 3 ? common(folders) : undefined;
+  return (parent ? [parent] : folders).map(folder => `directory:${folder}`);
+}
+
 const utilityRoots = new Set(['bg', 'text', 'border', 'p', 'px', 'py', 'pt', 'pb', 'pl', 'pr', 'm', 'mx', 'my', 'mt', 'mb', 'ml', 'mr', 'w', 'h', 'min', 'max', 'flex', 'grid', 'gap', 'rounded', 'shadow', 'ring', 'font', 'leading', 'tracking', 'top', 'left', 'right', 'bottom', 'inset', 'z', 'opacity', 'space', 'divide', 'outline', 'fill', 'stroke', 'size', 'col', 'row', 'items', 'justify', 'self', 'place', 'overflow', 'translate', 'rotate', 'scale', 'transition', 'duration', 'ease', 'animate', 'data', 'aria', 'group', 'peer', 'hover', 'focus', 'sm', 'md', 'lg', 'xl', 'dark', 'not', 'has', 'in', 'from', 'to', 'via', 'line', 'decoration', 'underline', 'cursor', 'select', 'pointer', 'scroll', 'snap', 'touch', 'will', 'content', 'list', 'object', 'aspect', 'columns', 'break', 'box', 'float', 'clear', 'isolation', 'mix', 'backdrop', 'blur', 'drop', 'filter', 'table', 'caption', 'accent', 'caret', 'appearance', 'resize', 'sr']);
 /** A naming convention for parts, read from the classes nothing styles: when most of them share one prefix
  * (`mu-card`, `mu-card-media`, `mu-sheet`), they are names a design system puts on its parts for code, tests and

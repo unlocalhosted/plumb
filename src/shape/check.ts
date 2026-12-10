@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import type { PlumbConfig } from '../config.js';
 import type { Report } from '../report.js';
-import { componentFolders, inferredMarkers } from './learn.js';
+import { common, componentFolders, inferredMarkers } from './learn.js';
 import { count } from '../messages.js';
 
 /**
@@ -42,11 +42,14 @@ export function shapeNotes(report: Report, config: PlumbConfig, files: readonly 
   // Components kept somewhere other than src/components (entry 11): found from how the folders are imported.
   if (config.components?.from === undefined && !existsSync(join(root, 'components.json')) && !existsSync(join(root, 'src/components'))) {
     const folders = componentFolders(root, files);
+    const parent = folders.length > 3 ? common(folders.map(folder => folder.folder)) : undefined;
     if (folders.length) notes.push({
       id: 'components',
-      title: `Your components live in ${folders.slice(0, 3).map(folder => `${folder.folder} (${folder.components}, used from ${count(folder.importers, 'file')})`).join(', ')}${folders.length > 3 ? ` and ${folders.length - 3} more` : ''}, and React Plumber looks for them in src/components.`,
+      title: parent
+        ? `Your components live in ${folders.length} folders under ${parent} (the most used: ${folders.slice(0, 2).map(folder => `${folder.folder.slice(parent.length + 1)}, used from ${count(folder.importers, 'file')}`).join('; ')}), and React Plumber looks for them in src/components.`
+        : `Your components live in ${folders.map(folder => `${folder.folder} (${folder.components}, used from ${count(folder.importers, 'file')})`).join(', ')}, and React Plumber looks for them in src/components.`,
       loses: 'Classes passed to them from outside are not judged as overrides, and their own styles are judged as page styles.',
-      fix: `Add components: { from: [${folders.map(folder => `'directory:${folder.folder}'`).join(', ')}] } to ${configFile}.`,
+      fix: `Add components: { from: [${(parent ? [parent] : folders.map(folder => folder.folder)).map(folder => `'directory:${folder}'`).join(', ')}] } to ${configFile}.`,
       evidence: folders.slice(0, 3).map(folder => ({ file: folder.folder, line: 1, text: `${folder.components} components, imported from ${count(folder.importers, 'file')}` })),
     });
   }
@@ -94,7 +97,7 @@ export function unjudgedLine(report: Report): string | undefined {
   const parts = [
     unjudged.runtime && `${count(unjudged.runtime, 'value')} computed at runtime${report.ledger?.unjudged ? ` (${report.ledger.unjudged} of them recorded in the ledger)` : ''}`,
     unjudged.dynamicClasses && `${count(unjudged.dynamicClasses, 'class name')} built at runtime`,
-    unjudged.runtimeVariables && `${count(unjudged.runtimeVariables, 'place')} reading a variable only your code sets`,
+    unjudged.unreadVariables && `${count(unjudged.unreadVariables, 'value')} reading a variable with no value in your CSS`,
     unjudged.elsewhere && `${count(unjudged.elsewhere, 'place')} judged by another package's config`,
   ].filter(Boolean);
   return parts.length ? `Not judged: ${parts.join(', ')}.` : undefined;

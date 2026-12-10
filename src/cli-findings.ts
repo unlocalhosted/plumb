@@ -63,6 +63,12 @@ function phrase(group: FindingLine): string {
   if (first.rule === 'provenance/opaque-inline') return 'computed at runtime; cannot check';
   if (first.rule.startsWith('config/')) return first.rule === 'config/no-tokens' ? 'setup gap; no tokens configured' : oneLine(first.title);
   if (first.rule.startsWith('dead/')) return 'never used in your source';
+  if (first.rule === 'provenance/elevation/ring') {
+    // the decision to make is how many widths one kind of ring is drawn at, across the whole finding, not this line's
+    const widths = [...new Set(first.sites.map(site => /\b0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+([-+]?(?:\d*\.)?\d+(?:px|rem|em))/.exec(site.text)?.[1]).filter((width): width is string => !!width))]
+      .sort((a, b) => parseFloat(a) - parseFloat(b));
+    return widths.length > 1 ? `a ring; rings use ${widths.length} widths (${widths.slice(0, 5).join(', ')}${widths.length > 5 ? ', …' : ''})` : 'a ring, not a shadow';
+  }
   if (first.rule.startsWith('provenance/')) {
     const reasons = new Set(group.findings.map(finding => finding.rule.endsWith('/by-value') ? 'token copy' :
       finding.family === 'color' ? 'raw colour' : finding.rule.endsWith('/tier') ? `raw ${familyNames[finding.family] ?? finding.family}` :

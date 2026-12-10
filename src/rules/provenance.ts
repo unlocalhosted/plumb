@@ -172,7 +172,7 @@ export function resolutionContext(declarations: Declaration[], record: DecisionR
   };
 }
 
-type FamilyResult = { findings: Finding[]; entries: ProvenanceEntry[]; usedNumericSpacing: string[]; coverage: Pick<FamilyCoverage, 'fromDecisions' | 'total' | 'findings'> };
+type FamilyResult = { findings: Finding[]; entries: ProvenanceEntry[]; usedNumericSpacing: string[]; coverage: Pick<FamilyCoverage, 'fromDecisions' | 'total' | 'findings' | 'unread'> };
 export function familyProvenance(family: JudgedFamily, declarations: Declaration[], record: DecisionRecord, config: PlumbConfig,
   sourceFiles: ReadonlySet<string> = new Set(declarations.map(d => d.site.file)), definitions = indexDefinitions(declarations, record), resolution = resolutionContext(declarations, record)): FamilyResult {
   const steps = familySteps(family, declarations, record, config, sourceFiles, definitions, resolution);
@@ -197,6 +197,57 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   const identityFor = (prop: string) => source?.identity ?? (family === 'spacing' || family === 'radius' || family === 'type' && prop !== 'font-family' ? 'value' : 'reference');
   const refIndex = resolution.decisionIndex(family);
   const decisionRefs = new Set(refIndex.keys());
+  // a framework name the project sets itself in its own theme (`@theme inline { --font-sans: var(--mu-sans) }`) holds the
+  // project's value, so it is not Tailwind's default (entry 15)
+  const ownedFramework = new Set(record.definitions.filter(item => item.theme && item.origin === 'project').map(item => item.name));
+  // A local name for a token is the token (entry 13): `--raise: var(--mu-raise)` used as `var(--raise)` reaches the same
+  // variable as the theme's `--shadow-raise: var(--mu-raise)`. Followed through every definition of each name, in every
+  // theme and colourway: it is the token only when every branch reaches one of this family's tokens.
+  const backing = new Map<string, Decision>();
+  for (const decision of refIndex.values()) {
+    let name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(decision.value.trim())?.[1];
+    for (let hop = 0; name && hop < 4 && !backing.has(name); hop++) {
+      backing.set(name, decision);
+      const defined = [...definitions.definitions.get(name)?.values() ?? []].map(d => /^var\(\s*(--[\w-]+)\s*\)$/.exec(d.value.trim())?.[1]);
+      name = defined.length && defined.every(next => next === defined[0]) ? defined[0] : undefined;
+    }
+  }
+  // every layer a spread-only shadow, none of them a token: { ink: false } when every ring is transparent
+  const ringOf = (parts: string[], variables: ReadonlyMap<string, Variable>): { ink: boolean } | undefined => {
+    if (!parts.length) return undefined;
+    let ink = false;
+    for (const part of parts) {
+      const whole = /^var\(\s*(--[\w-]+)\s*\)$/.exec(part.trim())?.[1];
+      if (whole && (whole.startsWith('--tw-') || refIndex.has(`var(${whole})`) || aliasOf(whole))) return undefined;
+      const layer = (resolution.resolve(part, variables) ?? part).trim();
+      const ring = /^(?:inset\s+)?0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+[-+]?(?:\d*\.)?\d+(?:px|rem|em)\s+(\S[\s\S]*)$/.exec(layer);
+      if (!ring) return undefined;
+      if (!/^(?:transparent|#0000(?:0000)?|rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\))$/i.test(ring[1]!.trim())) ink = true;
+    }
+    return { ink };
+  };
+  // a shadow is judged whole by the elevation family, its colours with it: one finding per shadow, not one for the
+  // shadow and one more for the rgba() inside it (entry 24)
+  const ownedByShadow = (declaration: Declaration) => family === 'color' && declaration.prop === 'box-shadow';
+  const aliases = new Map<string, Decision | null>();
+  const aliasOf = (name: string, depth = 0, seen = new Set<string>()): Decision | undefined => {
+    const known = refIndex.get(`var(${name})`) ?? backing.get(name);
+    if (known) return known;
+    if (depth > 6 || seen.has(name)) return undefined;
+    if (aliases.has(name)) return aliases.get(name) ?? undefined;
+    seen.add(name);
+    const defined = [...definitions.definitions.get(name)?.values() ?? []];
+    let found: Decision | undefined;
+    for (const d of defined) {
+      const next = /^var\(\s*(--[\w-]+)\s*(?:,[\s\S]*)?\)$/.exec(d.value.trim())?.[1];
+      const reached = next === undefined ? undefined : aliasOf(next, depth + 1, new Set(seen));
+      if (!reached) { found = undefined; break; }
+      found ??= reached;
+    }
+    if (!defined.length) found = undefined;
+    if (depth === 0) aliases.set(name, found ?? null);
+    return found;
+  };
   const comparable = (value: string, prop: string): string | number | undefined => {
     // a token whose value could not be worked out (a var() to a name this pass can't resolve) compares as unknown,
     // never equal to anything; it crashed the whole-app report after a token tidy (2026-11-19)
@@ -297,14 +348,14 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   }
   const entries: ProvenanceEntry[] = [];
   const usedNumericSpacing = new Set<string>();
-  const coverage = { fromDecisions: 0, total: 0, findings: 0 };
+  const coverage: { fromDecisions: number; total: number; findings: number; unread?: number } = { fromDecisions: 0, total: 0, findings: 0 };
   const judgedDeclarations = family === 'type' ? declarations.flatMap(d => typeDeclarations(d, decisionRefs)) : declarations;
   const variablesFor = resolution.variablesFor;
   const owners = attribution(family, definitions, sourceFiles, new Set(record.decisions.filter(d => d.family === family || family === 'color' && d.family === 'elevation' && d.origin === 'project').flatMap(d => d.refs)));
   const consumers: NonNullable<ReturnType<typeof owners.consume>>[] = [];
   for (const [i, declaration] of judgedDeclarations.entries()) {
     if (i % 2048 === 2047) yield;
-    if (!isJudged(declaration, family)) continue;
+    if (!isJudged(declaration, family) || ownedByShadow(declaration)) continue;
     const item = owners.consume(declaration, variablesFor(declaration), declaration.decisionRefs?.filter(name => refIndex.has(`var(${name})`)) ?? []);
     if (item) consumers.push(item);
   }
@@ -312,12 +363,13 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   // definition, the parts it was split into, and the variables in scope (only `--tw-*` ones set on the same element
   // differ from the theme's); everything else it reads is fixed for this family in this run. Two declarations with the
   // same of those get the same verdict, so it is judged once and the sites point at it.
-  type Verdict = { resolved: string | undefined; numericSpacing: string[]; entry?: Omit<ProvenanceEntry, 'declaration' | 'definition' | 'uses'> };
+  type Verdict = { resolved: string | undefined; numericSpacing: string[]; unread?: true; entry?: Omit<ProvenanceEntry, 'declaration' | 'definition' | 'uses'> };
   const verdicts = resolution.verdicts(family) as Map<string, Verdict>;
   const judge = (declaration: Declaration, parts: string[], definition: Declaration | undefined, variables: ReadonlyMap<string, Variable>): Verdict => {
     const numericSpacing: string[] = [];
     const resolved = declaration.opaque ? undefined : resolution.resolve(declaration.value, variables);
     let rule = '', title = '', because = familyReasons[family]!, judgedValue = '', severity: Finding['severity'] = 'error', nearest: Decision[] = [];
+    let unread = false;
     // a Tailwind default the class uses: written into the theme as is, it becomes the project's own
     let adopt: Finding['adopt'];
     const adoptable = (name: string): Finding['adopt'] => {
@@ -328,13 +380,23 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     };
     if (declaration.opaque) {
       rule = 'provenance/opaque-inline'; severity = 'info'; title = `This ${declaration.prop} is computed at runtime, so it can't be checked`; because = 'React Plumber reads source, not running values.';
+    } else if (family === 'elevation' && ringOf(parts, variables) !== undefined) {
+      // a spread with no offset and no blur draws an outline, not elevation (entry 24): judged as a ring, every width in
+      // one finding, so nine widths of one guide ring read as one decision to make; a transparent resting ring is left alone
+      const ring = ringOf(parts, variables)!;
+      if (!ring.ink) return { resolved, numericSpacing };
+      rule = 'provenance/elevation/ring'; judgedValue = 'ring';
+      title = 'Rings drawn with box-shadow at a width that isn\'t a token';
+      because = 'A spread with no offset and no blur is an outline, not a shadow. Rings of one kind drawn at different widths look uneven side by side.';
     } else {
       for (const part of parts) {
         // Tailwind draws focus/stroke rings through box-shadow, not elevation.
         if (family === 'elevation' && /^var\(\s*--tw-(?:inset-ring|ring(?:-offset)?)-shadow\s*(?:,[\s\S]*)?\)$/.test(part)) continue;
+        const whole = /^var\(\s*(--[\w-]+)\s*\)$/.exec(part.trim())?.[1];
         const refs = references(part).map(name => refIndex.get(`var(${name})`)).filter((decision): decision is Decision => decision !== undefined);
+        if (!refs.length && whole && !whole.startsWith('--tw-')) { const alias = aliasOf(whole); if (alias) refs.push(alias); }
         if (refs.length && (family !== 'elevation' || /^var\(--[\w-]+\)$/.test(part))) {
-          const wrongOrigin = refs.find(decision => !origins.includes(decision.origin));
+          const wrongOrigin = refs.find(decision => !origins.includes(decision.origin) && !(decision.origin === 'framework' && ownedFramework.has(decision.name)));
           const wrongTier = refs.find(decision => decision.family === family && !callers.allows(decision));
           if (wrongOrigin) { rule = `provenance/${family}/framework`; adopt = adoptable(wrongOrigin.name); title = `\`${declaration.site.text}\` uses Tailwind's default ${frameworkThing(family, declaration.prop)} (\`${wrongOrigin.name}\`), not your theme`; because = `Your theme defines its own ${scales[family]}; Tailwind's defaults sit outside it.`; nearest = wrongOrigin.resolved === undefined ? [] : closest(wrongOrigin.resolved, declaration.prop); break; }
           if (wrongTier) {
@@ -391,7 +453,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         }
         // a variable with no value anywhere React Plumber reads (set from code at runtime, or never set) is not a raw
         // value: existence/dead-var reports the one never set, and the report counts both as not judged (entry 17)
-        if (value === undefined && /^var\(\s*--[\w-]+\s*(?:,\s*var\([\s\S]*\))?\s*\)$/.test(part.trim())) continue;
+        if (value === undefined && /^var\(\s*--[\w-]+\s*(?:,\s*var\([\s\S]*\))?\s*\)$/.test(part.trim())) { unread = true; continue; }
         rule = `provenance/${family}`; judgedValue = value ?? part;
         const fit = ['spacing', 'radius', 'type'].includes(family) ? "isn't on your" : "isn't one of your";
         if (declaration.dynamic?.kind === 'step') { title = `${declaration.prop} steps by ${judgedValue} × ${declaration.dynamic.by}, and ${judgedValue} ${fit} ${scales[family]}`; because = 'The step is the decision; the multiplier is runtime. A multiple of a token stays on the scale.'; }
@@ -399,11 +461,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         nearest = closest(judgedValue, declaration.prop);
         break;
       }
-      if (rule && declaration.origin === 'arbitrary' && !rule.endsWith('/framework') && !rule.endsWith('/tier') && !rule.endsWith('/by-value')) {
+      if (rule && declaration.origin === 'arbitrary' && !rule.endsWith('/framework') && !rule.endsWith('/tier') && !rule.endsWith('/by-value') && !rule.endsWith('/ring')) {
         rule = 'provenance/arbitrary'; title = `\`${declaration.site.text}\` hardcodes ${judgedValue || resolved || declaration.value}`; because = familyReasons[family]!;
       }
     }
-    if (!rule) return { resolved, numericSpacing };
+    if (!rule) return { resolved, numericSpacing, ...(unread ? { unread: true as const } : {}) };
     // Group syntaxes by their static authored amount, while retaining all sites
     // and the original compiler value. Decision/variable changes still rerun judgement.
     const amount = judgedValue || resolved || declaration.value.replace(/\s+/g, ' ').trim();
@@ -418,14 +480,14 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     const alternatives = partOfValue ? [] : (rule.endsWith('/by-value') ? (pool: Decision[]) => pool : (pool: Decision[]) => distinctAmounts(pool, fixProp))(nearest.filter(d => origins.includes(d.origin) && callers.allows(d) && suggestible(d) && resolution.offeredIn(d.name, declaration.site.file) &&
       (!fixProp.startsWith('--') || [d.name, ...references(useFor(d, fixProp, record.theme).css)].every(name => name !== fixProp && !definitions.themeSources.sources(name).has(fixProp)))));
     const newToken = !alternatives.length && !definition && (rule === 'provenance/arbitrary' || rule === `provenance/${family}`) ? newTokenFor(family, declaration, amount) : undefined;
-    const message = { ...(rule === 'provenance/opaque-inline' ? { action: `Pass the number through a CSS variable and set ${declaration.prop} from a class or stylesheet.` } : partOfValue ? { action: `The colour is part of this ${declaration.prop}. Use a shadow token for the whole value, or change the colour by hand.` } : alternatives.length ? { choices: alternatives.map(decision => ({ ...decision, use: useFor(decision, fixProp, record.theme) })) } : { action: family === 'elevation' && !project.some(d => d.tier === 'semantic')
+    const message = { ...(rule === 'provenance/opaque-inline' ? { action: `Pass the number through a CSS variable and set ${declaration.prop} from a class or stylesheet.` } : rule === 'provenance/elevation/ring' ? { action: 'Pick one width for each kind of ring and draw every ring of that kind with it: a ring token, or an outline or border width.' } : partOfValue ? { action: `The colour is part of this ${declaration.prop}. Use a shadow token for the whole value, or change the colour by hand.` } : alternatives.length ? { choices: alternatives.map(decision => ({ ...decision, use: useFor(decision, fixProp, record.theme) })) } : { action: family === 'elevation' && !project.some(d => d.tier === 'semantic')
           ? 'No tokens fit: your theme has no named shadow tokens. Pick one with the design owner, or add one to the theme.' : noFit(amount) }),
       ...(rule.endsWith('/framework') && adopt ? { adopt } : {}), ...(newToken ? { newToken } : {}) };
     return { resolved, numericSpacing, entry: { resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message, holds: holding(declaration).filter(name => resolution.offeredIn(name, declaration.site.file)) } };
   };
   for (const [i, { declaration, parts, definition, uses }] of [...consumers, ...owners.definitions].entries()) {
     if (i % 2048 === 2047) yield;
-    if (!isJudged(declaration, family)) continue;
+    if (!isJudged(declaration, family) || ownedByShadow(declaration)) continue;
     coverage.total++;
     const variables = variablesFor(declaration);
     const verdictKey = `${declaration.prop}\u0001${declaration.value}\u0001${declaration.origin}\u0001${declaration.opaque ? `${declaration.opaque}\u0001${declaration.site.file}` : ''}\u0001${declaration.dynamic ? JSON.stringify(declaration.dynamic) : ''}\u0001${declaration.site.text}\u0001${resolution.idOf(variables)}\u0001${definition ? resolution.idOf(definition) : 0}\u0001${parts.join('\u0002')}\u0001${resolution.homeKey(declaration.site.file)}`;
@@ -433,6 +495,8 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     if (!verdict) { verdict = judge(declaration, parts, definition, variables); verdicts.set(verdictKey, verdict); }
     if (verdict.resolved !== undefined) declaration.resolved = verdict.resolved;
     for (const name of verdict.numericSpacing) usedNumericSpacing.add(name);
+    // a value it couldn't read is neither on your tokens nor off them: out of the count (it is in coverage.unjudged)
+    if (verdict.unread && !verdict.entry) { coverage.total--; coverage.unread = (coverage.unread ?? 0) + 1; continue; }
     if (!verdict.entry) { coverage.fromDecisions++; continue; }
     coverage.findings++;
     entries.push({ declaration, definition, uses, ...verdict.entry });

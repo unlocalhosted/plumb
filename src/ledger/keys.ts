@@ -9,6 +9,15 @@ export function siteLocation(site: Declaration['site']): string {
   if (key === undefined) { key = JSON.stringify([site.file, site.line, site.column, site.text]); locationsBySite.set(site, key); }
   return key;
 }
+/** A rule that took some findings over from another keeps the debt recorded under the one it came from: the place is
+ * the same, only its kind of finding is finer. Without this, an upgrade reports recorded debt as new. */
+export const formerRules: Readonly<Record<string, readonly string[]>> = {
+  'provenance/elevation/ring': ['provenance/elevation', 'provenance/arbitrary'],
+};
+export function formerKeys(key: string): string[] {
+  const rule = key.slice(0, key.indexOf(':'));
+  return (formerRules[rule] ?? []).map(former => former + key.slice(rule.length));
+}
 export const decisionKey = (decision: Pick<Decision, 'family' | 'name'>) => `decision:${decision.family}:${decision.name}`;
 export function currentDecisions(report: Report): Decision[] {
   // Framework defaults are remembered for diagnostics, never implicitly accepted.
