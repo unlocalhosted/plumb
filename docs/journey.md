@@ -9860,6 +9860,38 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 282. Neon's review of my token-side fixes: what they hid (2026-12-11)
+
+**The itch.** The owner, on MetalUI's loop: "why do you need 5 round and still cant fix it". I had fixed each reported
+example where it showed up, and none of those fixes had an independent check before it shipped. So I sent the three
+token-side commits (journeys 279, 280) to neon with the reports and the diffs, and asked for wrong findings, hidden
+findings, and other places that make the same mistake.
+
+**What it found in my own fixes.** Eleven concrete faults, each with an input. The ones that mattered:
+- The gradient-and-shadow shortcut from 280 ran before plumber's framework and tier checks, so `box-shadow:
+  var(--shadow-lg)` and a raw gradient behind a named one went unjudged. It also rested on the wrong cause: the real
+  one was `light-dark()` (journey 280's later note).
+- The `light-dark()` fix still missed a definition that writes a colour beside a token, and it made
+  `env(safe-area-inset-top)` an off-scale spacing value at its definition.
+- The leftover test treated `rounded-card`, `font-heading`, `!bg-white` and `-mt-gutter` as leftovers, because it
+  only knew the colour and spacing roots. A class whose rule lives in a stylesheet nothing imports was also called
+  a leftover.
+- The iOS guard skipped any `min`, `max` or `clamp` holding `1em`, so `clamp(1rem, 3vw, 37px)` hid.
+- "Broken" meant three different things: in `init`, in `check`, and in the finding lines. `var(--x, #111)` counted
+  as broken although the browser draws `#111`.
+
+**What we chose.** I removed the shortcut and kept the fix in attribution. A definition owns any colour it writes, and
+`env()` is a runtime value. Transparency is read from the colour's alpha. The guard matches only `max(16px, 1em)`. A
+leftover is a lone word or a project prefix; anything shaped like a utility stays broken. One predicate decides
+"broken" for every output. "No shared scale" needs tokens that belong to one component.
+
+**The proof.** I added a case per fault to the layered test app. rc.10 gets each one wrong in the way neon said, and
+this build gets it right; `clamp(…37px)` is now found, `var(--x, #111)` is no longer broken, and the safe-area value is
+not judged. crafting-ui is identical to rc.10: the same 3,465 places, findings, broken count and design-system lines.
+
+**Left for later.** The faults neon found that predate these commits are in the backlog under "Neon's sweep of
+2026-12-11".
+
 ### 281. MetalUI's review of rc.9: an invisible radio that closed the header (2026-12-11)
 **The itch.** MetalUI's fourth blind review rated rc.9 at 9 out of 10. One of my items from round 3 still hadn't
 landed: the home header's gap, which only closes on a phone, was still pictured at 1272px with "No visible change",

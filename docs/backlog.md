@@ -88,6 +88,18 @@ reserved.)
 
 ## Doesn't do yet
 
+- **Neon's sweep of 2026-12-11: older faults on the token side** (full answer in the session notes, neon turn 11).
+  - A token read inside a function (`calc(var(--card-gap) * 2)`, `inset 0 1px 0 var(--lip)`, `rgb(var(--rgb) / .5)`)
+    is still judged at the reading line, not at its definition.
+  - Two properties reading one token (`font-size` and `line-height` both from `var(--type-custom)`) share one
+    attributed entry, so the second one's value is judged as the first property.
+  - A one-component group of three tokens (`--color-interactive-*`) counts as one component's, which hides a raw
+    primitive used directly; archetype names (Card, Button) do too.
+  - Other kinds than colour have no "can't be read" path: a spacing variable set only under `.dark` is called off-scale.
+  - Clear shadows in `ringOf` and elevation use their own transparent list; `rgb(0 0 0 / 0)` rings are still found.
+  - `plumber ledger --record` records broken styles as debt, unlike `init`.
+  - `system --family motion` still calls named springs "raw".
+
 - **A change in how plumber counts goes unannounced.** A headline share can move between releases with no change in
   the project: MetalUI's "% of motion on Tailwind's keys" went 7%, 49%, 17% across rc.6 to rc.8 because plumber
   counted 1,051, then 142, then 413 motion places. The upgrade notice covers new findings on untouched lines, but not a
