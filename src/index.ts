@@ -241,7 +241,10 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
       delete finding.choices;
       continue;
     }
-    finding.action = finding.fix = `Did you mean ${near.map(name => `\`${name}\``).join(' or ')}?`;
+    finding.action = finding.fix = near.offJob
+      // broken today: the colour meant, from a token kept for another job, beats a class that paints nothing
+      ? `No token in your theme is meant for ${near.placeJob} in this colour. \`${near[0]}\` paints the same colour from a token meant for ${near.offJob}, and puts the page back as it was. To keep the jobs apart, add a token for ${near.placeJob} to the theme.`
+      : `Did you mean ${near.map(name => `\`${name}\``).join(' or ')}?`;
     // the choices the overlay and agents take are the ones the words name, not the spelling answers they replace
     const variants = splitVariants(finding.declaration.value).variants, site = finding.sites[0]!;
     // each choice says the value it paints, so two token names can be told apart without opening the theme
