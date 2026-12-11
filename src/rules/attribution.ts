@@ -4,7 +4,7 @@ import type { Variable } from '../decisions/resolve.js';
 import type { Declaration } from '../report.js';
 import { references } from '../collect/source.js';
 import { themeSourceGraph } from '../decisions/theme-sources.js';
-import { partsFor, varUses } from './families.js';
+import { fontParts, partsFor, typeDeclarations, varUses } from './families.js';
 import type { JudgedFamily } from './families.js';
 
 export interface AttributedDeclaration {
@@ -78,7 +78,14 @@ export function attribution(family: JudgedFamily, index: ReturnType<typeof index
   }
 
   function parts(prop: string, value: string, variables: ReadonlyMap<string, Variable>): string[] {
-    return partsFor(family, prop, value.replace(/\s*!important$/, ''), variables, protectedRefs);
+    const plain = value.replace(/\s*!important$/, '');
+    // a font shorthand reached through one knob (`font: var(--mu-type-ui)` read as its size) gives that knob only:
+    // `500 12.5px/16px var(--mu-sans)` is a size of 12.5px, never a size of 500 or of -apple-system (MetalUI rc.6)
+    if (family === 'type' && /^(?:font-size|line-height|font-weight|font-family)$/.test(prop) && fontParts(plain)) {
+      const knob = typeDeclarations({ prop: 'font', value: plain, authoredCss: plain } as Declaration, protectedRefs).find(d => d.prop === prop)?.value;
+      return knob ? partsFor(family, prop, knob, variables, protectedRefs) : [];
+    }
+    return partsFor(family, prop, plain, variables, protectedRefs);
   }
   function visit(declaration: Declaration, values: string[], variables: ReadonlyMap<string, Variable>, consumer: Declaration,
     seen = new Set<string>()): string[] {

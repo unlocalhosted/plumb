@@ -21,6 +21,7 @@ import { callerPolicy } from '../decisions/callers.js';
 import { attribution, indexDefinitions } from './attribution.js';
 
 import { isJudged, judgedFamilies, oklab, colorDistance, colorNeutral, tokens, typeDeclarations, fontParts } from './families.js';
+const TYPE_ROLE = /^--(?:[a-z]{1,2}-)*(?:type|font|text)-/;
 import type { JudgedFamily } from './families.js';
 export { isSpacing } from './families.js';
 export function isJudgedSpacing(declaration: Declaration): boolean { return isJudged(declaration, 'spacing'); }
@@ -354,7 +355,22 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   const entries: ProvenanceEntry[] = [];
   const usedNumericSpacing = new Set<string>();
   const coverage: { fromDecisions: number; total: number; findings: number; unread?: number } = { fromDecisions: 0, total: 0, findings: 0 };
-  const judgedDeclarations = family === 'type' ? declarations.flatMap(d => typeDeclarations(d, decisionRefs)) : declarations;
+  // a type role kept as a whole font shorthand (`--mu-type-ui: 500 12.5px/16px var(--mu-sans)`) is a step of the type
+  // system, and a class that writes the same role out (`.mu-type-ui { font: 500 12.5px/16px var(--mu-sans) }`) is
+  // that role's definition: neither is judged against a scale it is part of (MetalUI rc.6)
+  const typeRoles = new Map([...ownVariables].filter(([name, value]) => TYPE_ROLE.test(name) && fontParts(value)).map(([name, value]) => [value.replace(/\s+/g, ' '), name]));
+  const roleClass = (d: Declaration) => {
+    if (d.origin !== 'stylesheet') return false;
+    // a class named as a type role (`.mu-type-ui`, `.type-doc-title`) is that role's definition, its tracking included
+    const selectors = (d.when ?? []).filter(w => w.kind === 'selector');
+    if (selectors.length === 1 && /^\.(?:[a-z]{1,2}-)*type-[\w-]+$/.test(selectors[0]!.text.trim())) return true;
+    if (d.prop !== 'font') return false;
+    const role = typeRoles.get(d.value.trim().replace(/\s+/g, ' '));
+    if (!role) return false;
+    const tail = role.replace(/^--(?:[a-z]{1,2}-)*/, '');
+    return d.site.file === [...definitions.definitions.get(role)?.values() ?? []][0]?.site.file || (d.when ?? []).some(w => w.kind === 'selector' && w.text.includes(tail));
+  };
+  const judgedDeclarations = family === 'type' ? declarations.filter(d => !roleClass(d)).flatMap(d => typeDeclarations(d, decisionRefs)) : declarations;
   const variablesFor = resolution.variablesFor;
   const owners = attribution(family, definitions, sourceFiles, new Set(record.decisions.filter(d => d.family === family || family === 'color' && d.family === 'elevation' && d.origin === 'project').flatMap(d => d.refs)));
   const consumers: NonNullable<ReturnType<typeof owners.consume>>[] = [];
@@ -410,7 +426,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         }
         // a type role kept as a font shorthand (`font: var(--mu-type-body)`) and the tracking that goes with it
         // (`letter-spacing: -0.022em` beside `--mu-type-display-tracking: -0.022em`) are the type system's own
-        if (family === 'type' && !refs.length && whole && ownVariables.has(whole) && /^--(?:[a-z]{1,2}-)*(?:type|font|text)-/.test(whole)) continue;
+        if (family === 'type' && !refs.length && whole && ownVariables.has(whole) && TYPE_ROLE.test(whole)) continue;
         if (family === 'type' && !refs.length && !whole && declaration.prop === 'letter-spacing'
           && [...ownVariables].some(([name, v]) => /-(?:tracking|letter-spacing)$/.test(name) && v === part.trim())) continue;
         if (refs.length && (family !== 'elevation' || /^var\(--[\w-]+\)$/.test(part))) {
@@ -525,6 +541,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     // a component's own size where it is defined (`--mu-toolbar-led-inset: 5px`) is its decision, kept off the shared
     // scale on purpose; colours stay judged, a copy of a theme colour is still worth naming
     if (family !== 'color' && [declaration, definition].some(d => d?.origin === 'custom-property' && ownedVariables.has(d.prop))) continue;
+    if (family === 'type' && [declaration, definition].some(d => d?.origin === 'custom-property' && TYPE_ROLE.test(d.prop) && fontParts(d.value))) continue;
+    // the project's own font stack (`--mu-sans: -apple-system, …, sans-serif`) is its family token, not a stray family
+    if (family === 'type' && definition?.origin === 'custom-property' && definition.sourceOrigin !== 'framework' && !fontParts(definition.value) && /,/.test(definition.value) && !/\d(?:px|r?em|%)/.test(definition.value)) continue;
     // a file that says it is generated (`icons-life.generated.css`, a "do not edit" banner) is fixed in its generator,
     // never in place: its values are not judged here (MetalUI rc.6 review, item 7)
     if (generatedFile(declaration.site.file)) continue;

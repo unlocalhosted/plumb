@@ -39,6 +39,7 @@
 @utility z-link-card-chip-z { z-index: var(--mu-r-link-card-chip-z); }
 @utility icon-button-tool { transition: var(--mu-r-icon-button-tool-transition); }
 @utility sheet-open { transition: transform var(--mu-spring-release-d) var(--mu-spring-release); }
+@utility perfect-readout { font: var(--mu-type-ui); letter-spacing: var(--mu-type-ui-tracking); }
 @utility type-stat { font: var(--mu-type-stat); letter-spacing: var(--mu-type-stat-tracking); }
 @utility type-body { font: var(--mu-type-body); letter-spacing: 0; }
 @utility type-meta { font: var(--mu-type-meta); letter-spacing: 0; }
@@ -62,3 +63,4 @@
 @utility sheet-face { background: var(--mu-r-sheet-self-background); }
 @utility tip-layer { z-index: var(--mu-tooltip-zz); font: var(--mu-type-statt); }
 @utility knob-lift { translate: 0 calc(var(--mu-r-slider-knob-rise) * -1); opacity: var(--mu-r-slider-knob-rise); }
+@utility type-doc-title { font: 600 30px/36px var(--mu-sans); letter-spacing: -0.026em; }
