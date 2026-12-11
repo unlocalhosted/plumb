@@ -33,18 +33,20 @@ const valueOf = (d: Decision) => String(d.resolved ?? d.value);
 const pairsWithin = (xs: number[], gap: number) => { const s = [...xs].sort((a, b) => a - b); let n = 0; for (let i = 1; i < s.length; i++) if (s[i]! - s[i - 1]! <= gap) n++; return n; };
 
 /** The tokens a kind is judged on: the project's own, without framework defaults, component nudges or page measures. */
-export function systemTokens(report: Report, kind: Kind): Decision[] {
+export function systemTokens(report: Report, kind: Kind, readable = true): Decision[] {
   const seen = new Set<string>();
   return [...report.decisions, ...report.decisionInventory ?? []].filter(d => {
     if (seen.has(d.name) || d.origin === 'framework' || d.family !== kind) return false;
     seen.add(d.name);
     if (d.scope || d.layer === 'component' || d.layer === 'layout') return false;
-    if (kind === 'type') return /^--text-[\w-]+$/.test(d.name) && !d.name.includes('--', 2) && pixels(valueOf(d)) !== undefined;
-    if (kind === 'radius') return /^--radius/.test(d.name) && pixels(valueOf(d)) !== undefined;
+    // `readable: false` asks for the tokens whose values plumber can't measure too (`clamp()`, `light-dark()`)
+    const read = (ok: boolean) => !readable || ok;
+    if (kind === 'type') return /^--text-[\w-]+$/.test(d.name) && !d.name.includes('--', 2) && read(pixels(valueOf(d)) !== undefined);
+    if (kind === 'radius') return /^--radius/.test(d.name) && read(pixels(valueOf(d)) !== undefined);
     // a stagger or delay is a gap between moves, and `--default-transition-duration` is Tailwind's setting, not a speed
-    if (kind === 'motion') return ms(valueOf(d)) !== undefined && !/stagger|delay|^--default-/.test(d.name);
-    if (kind === 'spacing') return pixels(valueOf(d)) !== undefined;
-    if (kind === 'color') return !!oklab(valueOf(d));
+    if (kind === 'motion') return read(ms(valueOf(d)) !== undefined) && !/stagger|delay|^--default-/.test(d.name);
+    if (kind === 'spacing') return read(pixels(valueOf(d)) !== undefined);
+    if (kind === 'color') return read(!!oklab(valueOf(d)));
     return true;
   });
 }
@@ -53,6 +55,11 @@ export function systemHealth(report: Report): KindHealth[] {
   return KINDS.map(kind => {
     const tokens = systemTokens(report, kind), c = report.coverage[kind];
     const coverage = { used: c?.fromDecisions ?? 0, total: c?.total ?? 0, share: c?.total ? Math.round((c.fromDecisions / c.total) * 100) / 100 : 0 };
+    if (!tokens.length) {
+      // tokens plumber can't measure (a fluid `clamp()` scale, `light-dark()` colours) are a system it can't judge, never a missing one
+      const unread = kind === 'z' ? [] : systemTokens(report, kind, false);
+      if (unread.length) return { kind, rating: 'coherent', tokens: unread.length, coverage, why: [`${unread.length} tokens whose values plumber can't measure (${[...new Set(unread.map(d => /^\s*([\w-]+)\(/.exec(valueOf(d))?.[1]).filter(Boolean))].slice(0, 3).join(', ') || 'computed'}), so not judged`] };
+    }
     // Tailwind's numeric spacing is a 4px scale the project uses through `p-4`: a project with no spacing tokens of
     // its own but that base in force is not missing a scale
     if (kind === 'spacing' && !tokens.length && report.numericSpacing && !report.numericSpacing.replaced)
@@ -69,8 +76,10 @@ export function systemHealth(report: Report): KindHealth[] {
 function judge(kind: Kind, tokens: Decision[]): string[] {
   const why: string[] = [];
   if (kind === 'spacing') {
-    const px = tokens.map(d => pixels(valueOf(d))!).filter(v => v > 0);
-    if (px.length >= 4) {
+    // one value under two names (`--spacing-card: var(--spacing-md)`) is an alias, not a copy
+    const px = [...new Set(tokens.map(d => pixels(valueOf(d))!).filter(v => v > 0))];
+    // a grid needs five steps to show itself (detectScale reads nothing from fewer)
+    if (px.length >= 5) {
       const found = detectScale(px.map(v => ({ v })));
       const best = Math.max(found.linear.score, found.geometric.score, found.hybrid ? Math.min(found.hybrid.lowFit, found.hybrid.highFit) : 0);
       if (found.kind === 'none' && best < 0.5) why.push(`the ${px.length} steps follow no grid or ratio`);
@@ -91,6 +100,9 @@ function judge(kind: Kind, tokens: Decision[]): string[] {
       }
       return why;
     }
+    // Tailwind's own sizes, declared again, are a scale (tailwindcss.com/docs/font-size, checked 2026-12-11)
+    const tailwindSizes = [12, 14, 16, 18, 20, 24, 30, 36, 48, 60, 72, 96, 128];
+    if (px.every(v => tailwindSizes.includes(v))) return why;
     const fit = rankFit(px), ladder = !!fit && fit.rmsePct <= 3 && fit.spread <= 0.12;
     if (px.length >= 12 && !ladder) why.push(`${px.length} text sizes, with no ratio between them`);
     const near = pairsWithin(px, 1);
@@ -98,7 +110,6 @@ function judge(kind: Kind, tokens: Decision[]): string[] {
   }
   if (kind === 'radius') {
     const px = [...new Set(tokens.map(d => pixels(valueOf(d))!).filter(v => v < 9000))].sort((a, b) => a - b);
-    if (px.length >= 7) why.push(`${px.length} corner sizes`);
     // 1px apart and under a fifth larger: a 3px and a 4px corner are a step on a sharp scale, a 12px and a 13px are a copy
     let near = 0;
     for (let i = 1; i < px.length; i++) if (px[i]! - px[i - 1]! <= 1 && px[i]! / px[i - 1]! < 1.2) near++;
@@ -106,33 +117,45 @@ function judge(kind: Kind, tokens: Decision[]): string[] {
   }
   if (kind === 'motion') {
     const times = [...new Set(tokens.map(d => ms(valueOf(d))!))];
-    if (times.length >= 7) why.push(`${times.length} durations`);
     const near = pairsWithin(times, 20);
     if (near >= 3) why.push(`${near} pairs of durations within 20ms`);
   }
   if (kind === 'z') {
     const zs = tokens.map(d => Number(valueOf(d))).filter(Number.isFinite);
-    const magic = zs.filter(v => v >= 999 || zs.includes(v - 1) && v % 10 === 1);
+    // 9999 and its kin are a guess at "on top of everything"; a ladder (Bootstrap's 1000, 1020 … 1070) is a decision.
+    // One more than a neighbour that sits on a round number (50 and 51) is a patch over a clash
+    const magic = zs.filter(v => /^9{3,}$/.test(String(Math.abs(v))) || zs.includes(v - 1) && (v - 1) % 10 === 0 && v % 10 === 1);
     if (magic.length) why.push(`magic numbers: ${[...new Set(magic)].join(', ')}`);
   }
   if (kind === 'color') {
-    const roles = new Set(tokens.map(d => d.role).filter(Boolean));
+    // each core job judged by what the tokens do, not by one naming scheme: `--color-text-secondary` is a second text
+    // level and `--color-bg-brand` a brand fill as surely as `muted` and `accent` are
+    const jobs = (d: Decision) => d.job?.jobs ?? [];
+    const lab = (d: Decision) => oklab(valueOf(d))!, chromaOf = (d: Decision) => Math.hypot(lab(d)[1], lab(d)[2]);
     const missing: string[] = [];
-    if (!roles.has('ground') && !roles.has('surface')) missing.push('a page or surface colour');
-    if (!roles.has('fg') || !(roles.has('muted') || roles.has('faint'))) missing.push('two levels of text');
-    if (!roles.has('line') && !roles.has('line-strong')) missing.push('a line colour');
-    if (!roles.has('accent') || !tokens.some(d => d.role === 'accent' && d.pair)) missing.push('an accent with its words');
+    if (!tokens.some(d => jobs(d).includes('fill') || ['ground', 'surface', 'sunken'].includes(d.role ?? ''))) missing.push('a page or surface colour');
+    // words that sit on the page (not the words of one fill): two of them a visible step apart in lightness
+    const words = tokens.filter(d => jobs(d).includes('text') && (d.role !== 'on-accent' || /muted|secondary|subtle/.test(d.name)) && !/disabled/.test(d.name));
+    const levels = [...new Set(words.map(d => Math.round(lab(d)[0] * 10)))];
+    if (levels.length < 2) missing.push('two levels of text');
+    if (!tokens.some(d => jobs(d).includes('edge') || /^line/.test(d.role ?? ''))) missing.push('a line colour');
+    const brand = tokens.filter(d => (jobs(d).includes('any') || jobs(d).includes('fill') || d.role === 'accent') && chromaOf(d) >= 0.05);
+    if (!brand.length || !brand.some(d => d.pair) && !tokens.some(d => d.role === 'on-accent' || /(?:^|-)on-|foreground/.test(d.name))) missing.push('an accent with its words');
     if (missing.length >= 2) why.push(`missing ${missing.join(', ')}`);
-    const labs = tokens.map(d => oklab(valueOf(d))!);
-    // a near copy: the same colour under two names for the same job. A page and a surface a step apart, or one value
-    // used for words and for a scrim, are two decisions, not a copy
-    const jobKey = (d: Decision) => d.role ?? d.job?.jobs.join('+') ?? '?';
-    const twin = (i: number, j: number) => colorDistance(labs[i]!, labs[j]!) + Math.abs(labs[i]![3] - labs[j]![3]) < 0.01 && (jobKey(tokens[i]!) === jobKey(tokens[j]!) || jobKey(tokens[i]!) === '?' || jobKey(tokens[j]!) === '?');
+    // a near copy: the same colour under two names for the same job. Left out: a role that names a ramp step
+    // (`--color-fg: var(--color-neutral-950)` is a layer, not a copy), the ramp steps themselves (no job of their own),
+    // and the words of each fill (shadcn's six `*-foreground` share one dark: a pair each, not six copies)
+    const judged = tokens.filter(d => !/^\s*var\(/.test(String(d.value)) && d.job?.jobs.length && d.role !== 'on-accent' && !(d.pair?.direction === 'foreground-of'));
+    const labs = judged.map(lab);
+    const jobKey = (d: Decision) => d.role ?? d.job!.jobs.join('+');
+    const twin = (i: number, j: number) => colorDistance(labs[i]!, labs[j]!) + Math.abs(labs[i]![3] - labs[j]![3]) < 0.01 && jobKey(judged[i]!) === jobKey(judged[j]!);
     let twins = 0;
     for (let i = 0; i < labs.length; i++) if (labs.some((_, j) => j !== i && twin(i, j))) twins++;
     if (labs.length >= 4 && twins / labs.length >= 0.3) why.push(`${twins} of ${labs.length} colours are near copies of another`);
-    const greys = tokens.filter(d => d.job?.jobs.includes('text') && !d.job.jobs.includes('any') && Math.hypot(oklab(valueOf(d))![1], oklab(valueOf(d))![2]) < 0.03);
-    if (greys.length > 4) why.push(`${greys.length} text greys`);
+    // greys for words on the page, one per value (a disabled grey and a fill's words are other jobs)
+    const greys = words.filter(d => !jobs(d).includes('any') && chromaOf(d) < 0.03);
+    const distinct = greys.filter((d, i) => !greys.slice(0, i).some(e => colorDistance(lab(d), lab(e)) < 0.01));
+    if (distinct.length > 4) why.push(`${distinct.length} text greys`);
   }
   return why;
 }

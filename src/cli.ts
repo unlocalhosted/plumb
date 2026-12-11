@@ -75,8 +75,9 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
                                      Your tokens: where each came from, and its reason
        plumber system --habits | --state | --presets | --spec [--rule <id>] | --imitation
        plumber system --propose [--family <name>] [--write | --roles | --decline <scale>=<value>]
-       plumber system --align [--family spacing|type|color] [--pick <n> --write]
                                      Tokens drafted from the values your code already uses
+       plumber system --align [--family spacing|type|color] [--pick <n> --write]
+                                     A design system fitted to your app, for a kind that doesn't hold together
        plumber system --compare <tokens.json> [--format dtcg] [--strict]
        plumber system --url <dev server> [--routes ...] [--max <n>]
                                      Your text styles, read from every page of the running site
@@ -310,7 +311,13 @@ async function main(): Promise<void> {
       const wrote = await writeOffer(options.root, found, family as never, pick);
       const { keepApplied } = await import('./cli-apply.js');
       const id = await keepApplied(options.root, `the ${kind!.offers[pick - 1]!.name} for ${family}`, [{ file: wrote.file, before: wrote.before }]);
-      process.stdout.write(`Wrote ${wrote.added.length} tokens to ${wrote.file}, each with its job: ${wrote.added.join(', ')}.\nYour old tokens stay; places move to the new ones one finding at a time.\nUndo: plumber fix --undo ${id}\nNext: plumber check --rule provenance --family ${family}\n`);
+      // honest about what happens next: places on the old tokens don't move by themselves, and a project that keeps a
+      // ledger sees the new tokens as decisions it hasn't accepted yet
+      const { existsSync } = await import('node:fs');
+      const ledger = existsSync(statePath(options.root, 'ledger.jsonl'));
+      process.stdout.write(`Wrote ${wrote.added.length} tokens to ${wrote.file}, each with its job: ${wrote.added.slice(0, 8).join(', ')}${wrote.added.length > 8 ? ` and ${wrote.added.length - 8} more` : ''}.\n` +
+        `${kind!.health.rating === 'incoherent' ? `Your old tokens stay, and the places that use them keep them: until those places move to the new tokens, plumber system --state still rates your ${family === 'color' ? 'colours' : family === 'type' ? 'text sizes' : 'spacing'} as not holding together. ` : ''}Hard-coded values are offered the new tokens by plumber check --rule provenance --family ${family}.\n` +
+        `${ledger ? 'Accept the new tokens as your decisions: plumber ledger accept --decisions\n' : ''}Undo: plumber fix --undo ${id}\n`);
       return;
     }
     process.stdout.write(args.values.json ? `${JSON.stringify(found, null, 2)}\n` : formatAlignment(found));

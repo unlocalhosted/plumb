@@ -45,14 +45,14 @@ const tokenSpec: Source = { title: 'React Plumber token spec §3', url: 'docs/de
 export const CATALOG: Pattern[] = [
   // ── spacing ──
   { id: 'spacing/linear-4', kind: 'spacing', name: '4px scale', approach: 'linear',
-    says: 'every step a multiple of 4px, with the small half steps (2, 6, 10, 14) kept below 16',
+    says: 'every step a multiple of 4px, with half steps (2, 6, 10, 14) below 16 when your app uses them',
     sources: [tailwind, carbon], steps: a => unique([...(a.halves ? [2, 6, 10, 14] : []), ...upTo(4, 4, 64), 72, 80, 96, 112, 128]) },
   { id: 'spacing/linear-8', kind: 'spacing', name: '8px scale', approach: 'linear-coarse',
     says: 'fewer, larger steps of 8px, with one 4px step for tight places',
     sources: [atlassian], steps: () => unique([4, ...upTo(8, 8, 64), 80, 96, 128]) },
   { id: 'spacing/hybrid', kind: 'spacing', name: '4px, then 1.5×', approach: 'hybrid',
-    says: 'tight 4px steps inside components, growing by half each step between sections',
-    sources: [carbon], steps: () => unique([2, 4, 8, 12, 16, 24, 36, 48, 72, 108]) },
+    says: 'tight 4px steps inside components, then each step half as large again between sections (16, 24, 36, 54)',
+    sources: [carbon], steps: () => unique([2, 4, 8, 12, 16, 24, 36, 54, 80, 120]) },
 
   // ── type ──
   ...([['minor third', 1.2], ['major third', 1.25], ['perfect fourth', 1.333], ['perfect fifth', 1.5], ['golden', 1.618], ['major second', 1.125]] as const).map(([name, ratio]): Pattern => ({
@@ -72,7 +72,7 @@ export const CATALOG: Pattern[] = [
 
   // ── colour ──
   { id: 'color/layers', kind: 'color', name: 'three layers', approach: 'layers',
-    says: 'ramps of raw colour, then roles named by job (surface, words, line, accent), then a dark block; components use only roles',
+    says: 'ramps of raw colour (grey, your brand, the status colours), then roles named by job that each point at a ramp step; components use only the roles. Light only: no dark values are made up',
     sources: [tokenSpec, radix] },
   { id: 'color/shadcn', kind: 'color', name: 'shadcn pairs', approach: 'pairs',
     says: 'each fill named with the words that go on it (primary and primary-foreground)',

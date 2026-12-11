@@ -28,6 +28,10 @@ export interface Offer {
   tokens: Token[];
   /** for colour: how far the brand colour moves to sit in the generated ramp */
   brandShift?: number;
+  /** names the theme already has with another value: writing would mix two systems, so the write refuses */
+  clash?: string[];
+  /** names the theme already has with this value: kept as they are, not written again */
+  present?: string[];
   sources: { title: string; url: string; checked?: string }[];
 }
 export interface KindOffers { kind: Kind; health: KindHealth; anchors: string; offers: Offer[]; left?: string }
@@ -51,7 +55,7 @@ export function anchorsOf(values: Record<string, Value[]>): Anchors {
   return { unit: onEight > onFour * 2 ? 8 : 4, halves, body, largest };
 }
 
-function costOf(values: Value[], steps: number[], unit: string) {
+function costOf(values: Value[], steps: number[], unit: string, ratio = false) {
   const at = (v: number) => steps.reduce((best, s) => Math.abs(s - v) < Math.abs(best - v) ? s : best, steps[0]!);
   let places = 0, unchanged = 0, small = 0; const files = new Set<string>();
   let largest: Offer['cost']['largest'] = null, worst = 0;
@@ -59,7 +63,8 @@ function costOf(values: Value[], steps: number[], unit: string) {
     const to = at(value.amount), d = Math.abs(to - value.amount);
     places += value.sites;
     if (d < 0.5) { unchanged += value.sites; continue; }
-    if (d <= 2) small += value.sites;
+    // a text size is felt as a ratio (11 to 13px is a jump, 48 to 50px is not); a gap as pixels
+    if (ratio ? Math.abs(Math.log(to / value.amount)) <= 0.07 : d <= 2) small += value.sites;
     value.fileList.forEach(file => files.add(file));
     if (d > worst) { worst = d; largest = { from: `${value.amount}${unit}`, to: `${to}${unit}`, places: value.sites }; }
   }
@@ -79,13 +84,13 @@ function scaleOffers(kind: 'spacing' | 'type', values: Value[], anchors: Anchors
     const steps = all.filter(s => s <= (beyond ?? top));
     if (kind === 'type') {
       // never merge two heading levels, never steps too close to tell apart
-      const headings = [...new Set(used.filter(v => v.amount > anchors.body && v.sites >= 2).map(v => v.amount))];
+      const headings = [...new Set(used.filter(v => v.amount > anchors.body).map(v => v.amount))];
       const at = (v: number) => steps.reduce((best, s) => Math.abs(s - v) < Math.abs(best - v) ? s : best, steps[0]!);
       if (new Set(headings.map(at)).size < headings.length) continue;
       if (steps.some((s, i) => i > 0 && s >= anchors.body && s / steps[i - 1]! < 1.1)) continue;
     }
     offers.push({ pattern: pattern.id, name: pattern.name, approach: pattern.approach, says: pattern.says, steps: steps.map(s => `${s}px`),
-      cost: costOf(used, steps, 'px'), sources: pattern.sources,
+      cost: costOf(used, steps, 'px', kind === 'type'), sources: pattern.sources,
       // in Tailwind a 4px scale is the numeric spacing it already has (`p-3` is 12px): nothing is added to the theme
       tokens: already(pattern.id) ? [] : tokensFor(kind, steps, anchors, tailwind),
       ...(already(pattern.id) ? { says: `${pattern.says}. ${pattern.id === 'spacing/linear-4' ? 'In Tailwind this is the numeric spacing you already have (p-3 is 12px)' : 'Tailwind already has them (text-sm is 14px)'}, so nothing is added to your theme` } : {}) });
@@ -95,13 +100,15 @@ function scaleOffers(kind: 'spacing' | 'type', values: Value[], anchors: Anchors
 
 /** The best fit, the best of a structurally different approach, and a third only when it is close. */
 function pick(offers: Offer[]): Offer[] {
-  const kept = (o: Offer) => o.cost.places ? o.cost.unchanged / o.cost.places : 0;
-  const moved = (o: Offer) => o.cost.places ? (o.cost.places - o.cost.unchanged - o.cost.small) / o.cost.places : 0;
-  const ranked = [...offers].sort((a, b) => kept(b) - kept(a) || moved(a) - moved(b) || a.steps.length - b.steps.length);
+  // what a person notices: a place kept counts whole, a place moved a little counts half, a place moved far nothing
+  const score = (o: Offer) => o.cost.places ? (o.cost.unchanged + o.cost.small / 2) / o.cost.places : 0;
+  const ranked = [...offers].sort((a, b) => score(b) - score(a) || a.steps.length - b.steps.length);
   const out: Offer[] = [];
   for (const offer of ranked) {
     if (out.some(o => o.approach === offer.approach)) continue;
-    if (out.length === 2 && kept(out[0]!) - kept(offer) > 0.1) break;
+    // a second approach is worth seeing when it is a real choice; a third only when it is close
+    if (out.length === 1 && score(out[0]!) - score(offer) > 0.3) break;
+    if (out.length === 2 && score(out[0]!) - score(offer) > 0.1) break;
     out.push(offer);
     if (out.length === 3) break;
   }
@@ -113,7 +120,11 @@ function tokensFor(kind: 'spacing' | 'type', steps: number[], anchors: Anchors, 
     // in Tailwind, a size named `sm` or `base` would restyle every place that already writes `text-sm`: name by pixels
     const centre = Math.max(0, steps.indexOf(anchors.body));
     const names = tailwind ? steps.map(s => `--text-${s}`) : ladderNames('--text', steps, centre, 'type');
-    return steps.map((s, i) => ({ name: names[i]!, value: `${s / 16}rem`, why: `${s}px` }));
+    // each size with its line height, as Tailwind's own sizes have (text-base is 1.5, text-3xl 1.2, text-6xl 1), so a
+    // heading never inherits the body's
+    const tailwindLeading: [number, number][] = [[12, 1.333], [14, 1.429], [16, 1.5], [18, 1.556], [20, 1.4], [24, 1.333], [30, 1.2], [36, 1.111], [48, 1]];
+    const leading = (s: number) => tailwindLeading.reduce((best, x) => Math.abs(x[0] - s) < Math.abs(best[0] - s) ? x : best)[1];
+    return steps.flatMap((s, i) => [{ name: names[i]!, value: `${s / 16}rem`, why: `${s}px` }, { name: `${names[i]!}--line-height`, value: String(leading(s)), why: `line height for ${s}px` }]);
   }
   // named by size, never by a number: in Tailwind 4 `--spacing-12: 12px` would turn `p-12` from 48px into 12px
   const centre = steps.reduce((best, s, i) => Math.abs(s - 16) < Math.abs(steps[best]! - 16) ? i : best, 0);
@@ -126,7 +137,10 @@ function colourOffers(values: Value[], report: Report): { offers: Offer[]; ancho
   const labs = values.map(v => ({ v, lab: oklab(v.text) })).filter((x): x is { v: Value; lab: NonNullable<ReturnType<typeof oklab>> } => !!x.lab && x.lab[3] > 0.9);
   const chroma = (l: number[]) => Math.hypot(l[1]!, l[2]!);
   const fills = labs.filter(x => chroma(x.lab) > 0.06 && x.v.props.some(p => /background|border|outline|fill/.test(p)));
-  const brand = (fills.length ? fills : labs.filter(x => chroma(x.lab) > 0.06)).sort((a, b) => b.v.sites - a.v.sites)[0];
+  // the brand: a token the theme already names as one, else the most-used colourful fill
+  const named = [...report.decisions, ...report.decisionInventory ?? []].find(d => d.origin !== 'framework' && d.family === 'color' && /^--color-(?:accent|primary|brand)$/.test(d.name) && (oklab(String(d.resolved ?? d.value))?.[3] ?? 0) > 0.9 && chroma(oklab(String(d.resolved ?? d.value))!) > 0.06);
+  const brand = named ? { v: { text: `${named.name} ${String(named.resolved ?? named.value)}`, sites: 0 } as Value, lab: oklab(String(named.resolved ?? named.value))! }
+    : (fills.length ? fills : labs.filter(x => chroma(x.lab) > 0.06)).sort((a, b) => b.v.sites - a.v.sites)[0];
   if (!brand) return { offers: [], anchors: 'no brand colour in use' };
   const lch = (l: number[]) => ({ l: l[0]!, c: chroma(l), h: ((Math.atan2(l[2]!, l[1]!) * 180) / Math.PI + 360) % 360 });
   const greys = labs.filter(x => chroma(x.lab) < 0.03 && chroma(x.lab) > 0.002);
@@ -135,12 +149,19 @@ function colourOffers(values: Value[], report: Report): { offers: Offer[]; ancho
   const system = colourSystem({ accent: lch(brand.lab), ...(tintHue !== undefined ? { neutralHue: tintHue } : {}), neutralChroma: Math.min(0.02, tint) });
   const shift = colorDistance(brand.lab, oklab(system.light.accent?.startsWith('var(') ? system.primitives['accent-500']! : system.light.accent!)!);
   const resolve = (v: string) => { const ref = /^var\(--color-([\w-]+)\)$/.exec(v)?.[1]; return ref ? system.primitives[ref] ?? v : v; };
-  const roles = Object.fromEntries(Object.entries(system.light).map(([k, v]) => [k, resolve(v)]));
+  // ramps are named grey and brand: Tailwind already ships `neutral-500` (and an app may use it), never these
+  const rampName = (step: string) => step.replace(/^neutral-/, 'grey-').replace(/^accent-/, 'brand-');
+  const pointer = (v: string) => v.replace(/var\(--color-([\w-]+)\)/g, (_, ref: string) => `var(--color-${rampName(ref)})`);
   const jobOf = (role: string) => /^(?:fg|muted|faint|fg-disabled|on-accent)$/.test(role) ? 'text' : /^line/.test(role) ? 'edge' : /^(?:ground|surface|sunken)/.test(role) ? 'fill' : 'any';
-  const roleTokens = (keep: (role: string) => boolean): Token[] => Object.entries(roles).filter(([k]) => keep(k))
-    .map(([k, v]) => ({ name: `--color-${k}`, value: v, why: `job: ${jobOf(k)}${k === 'accent' ? '; words: --color-on-accent' : ''}${k === 'on-accent' ? '; on: --color-accent' : ''}` }));
+  const roleTokens = (keep: (role: string) => boolean, layered: boolean): Token[] => Object.entries(system.light).filter(([k]) => keep(k))
+    .map(([k, v]) => ({ name: `--color-${k}`, value: layered ? pointer(v) : resolve(v), why: `job: ${jobOf(k)}${k === 'accent' ? '; words: --color-on-accent' : ''}${k === 'on-accent' ? '; on: --color-accent' : ''}` }));
+  // the ramps the roles point at: grey and the brand whole, each status colour only at the steps its roles use
+  const pointed = new Set(Object.values(system.light).flatMap(v => [...v.matchAll(/var\(--color-([\w-]+)\)/g)].map(m => m[1]!)));
+  const ramps: Token[] = Object.entries(system.primitives).filter(([k]) => /^(?:neutral|accent)-/.test(k) || pointed.has(k))
+    .map(([k, v]) => ({ name: `--color-${rampName(k)}`, value: v, why: 'ramp' }));
+  const plain = (t: Token) => ({ ...t, value: /var\(/.test(t.value) ? resolve(t.value.replace(/var\(--color-grey-/g, 'var(--color-neutral-').replace(/var\(--color-brand-/g, 'var(--color-accent-')) : t.value });
   const costFor = (tokens: Token[]) => {
-    const palette = tokens.map(t => oklab(t.value)).filter(Boolean) as number[][];
+    const palette = tokens.filter(t => t.why !== 'ramp').map(t => oklab(plain(t).value)).filter(Boolean) as number[][];
     let places = 0, unchanged = 0, small = 0, worst = 0; let largest: Offer['cost']['largest'] = null; const files = new Set<string>();
     for (const { v, lab } of labs) {
       const d = Math.min(...palette.map(p => colorDistance(lab, p as never)));
@@ -153,11 +174,24 @@ function colourOffers(values: Value[], report: Report): { offers: Offer[]; ancho
     return { places, unchanged, small, largest, files: files.size };
   };
   const flat = /^(?:ground|surface|surface-hover|sunken|fg|muted|faint|on-accent|line|line-strong|accent|accent-hover|accent-soft|success|warning|danger|info)$/;
-  const layered = roleTokens(() => true), flatTokens = roleTokens(k => flat.test(k));
+  const layered = [...ramps, ...roleTokens(() => true, true)], flatTokens = roleTokens(k => flat.test(k), false);
+  // names the theme already has: the same value is kept as it is; another value would mix two systems (an `on-accent`
+  // written white beside the app's own light-grey `accent`), so the offer says so and the write refuses
+  const existing = new Map([...report.decisions, ...report.decisionInventory ?? []].filter(d => d.origin !== 'framework' && d.family === 'color').map(d => [d.name, oklab(String(d.resolved ?? d.value))]));
+  const against = (tokens: Token[]) => {
+    const clash: string[] = [], present: string[] = [];
+    for (const t of tokens) {
+      if (!existing.has(t.name)) continue;
+      const mine = existing.get(t.name), theirs = oklab(plain(t).value);
+      (mine && theirs && colorDistance(mine, theirs) + Math.abs(mine[3] - theirs[3]) < 0.02 ? present : clash).push(t.name);
+    }
+    return { ...(clash.length ? { clash } : {}), ...(present.length ? { present } : {}) };
+  };
   const pattern = (id: string) => CATALOG.find(p => p.id === id)!;
-  const make = (p: Pattern, tokens: Token[]): Offer => ({ pattern: p.id, name: p.name, approach: p.approach, says: p.says, steps: tokens.map(t => t.name.slice(8)), cost: costFor(tokens), tokens, brandShift: Math.round(shift * 1000) / 1000, sources: p.sources });
-  const offers = [make(pattern('color/layers'), layered), make(pattern('color/flat'), flatTokens)];
-  const notes = `brand ${brand.v.text} (${brand.v.sites} places)${greys.length ? `, greys tinted ${tint.toFixed(3)}` : ', pure greys'}`;
+  const make = (p: Pattern, tokens: Token[]): Offer => ({ pattern: p.id, name: p.name, approach: p.approach, says: p.says, steps: tokens.filter(t => t.why !== 'ramp').map(t => t.name.slice(8)), cost: costFor(tokens), tokens, brandShift: Math.round(shift * 1000) / 1000, sources: p.sources, ...against(tokens) });
+  const offers = [make(pattern('color/flat'), flatTokens), make(pattern('color/layers'), layered)];
+  const hint = (system.hint as { words?: string } | null)?.words;
+  const notes = `brand ${brand.v.text}${brand.v.sites ? ` (${brand.v.sites === 1 ? '1 place' : `${brand.v.sites} places`})` : ''}${greys.length ? `, greys tinted ${tint.toFixed(3)}` : ', pure greys'}${hint ? `. ${hint}` : ''}`;
   return { offers, anchors: notes };
 }
 
@@ -173,7 +207,7 @@ export function alignment(root: string, report: Report, only?: Kind): Alignment 
       const off = h.coverage.total - h.coverage.used;
       // a coherent system is never replaced: the places off it are the fix path
       const what = h.kind === 'color' ? 'colours' : h.kind === 'type' ? 'text sizes' : 'spacing';
-      kinds.push({ kind: h.kind, health: h, anchors: '', offers: [], left: off > 0 ? `No new system: your ${what} hold together. ${off === 1 ? '1 place' : `${off} places`} could use them: plumber check --rule provenance --family ${h.kind}` : `No new system: your ${what} hold together.` });
+      kinds.push({ kind: h.kind, health: h, anchors: '', offers: [], left: off > 0 ? `No new system: your ${what} ${h.kind === 'spacing' ? 'holds' : 'hold'} together. ${off === 1 ? '1 place' : `${off} places`} could use them: plumber check --rule provenance --family ${h.kind}` : `No new system: your ${what} ${h.kind === 'spacing' ? 'holds' : 'hold'} together.` });
       continue;
     }
     if (h.kind === 'color') {
@@ -192,7 +226,7 @@ export function alignment(root: string, report: Report, only?: Kind): Alignment 
 
 function targetOf(root: string, report: Report): Alignment['target'] {
   const entry = report.tailwind.entry;
-  if (entry) return { file: relative(root, entry).replaceAll('\\', '/'), shape: /@theme\s+inline\b/.test(safeRead(entry)) ? 'shadcn' : 'theme' };
+  if (entry) return { file: relative(root, entry).replaceAll('\\', '/'), shape: /@theme\s+inline\b/.test(safeRead(entry).replace(/\/\*[\s\S]*?\*\//g, '')) ? 'shadcn' : 'theme' };
   return null;
 }
 const safeRead = (file: string) => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
@@ -202,7 +236,8 @@ export function formatAlignment(a: Alignment): string {
   const label = (k: Kind) => ({ spacing: 'Spacing', type: 'Type', color: 'Colour', radius: 'Radius', motion: 'Motion', z: 'Layers' })[k];
   for (const k of a.kinds) {
     const share = Math.round(k.health.coverage.share * 100);
-    out.push(`${label(k.kind)}: ${k.health.rating}${k.health.tokens ? ` (${k.health.tokens} tokens, ${share}% of places use them)` : ''}. ${k.health.why.join('; ')}.`);
+    const rated = { coherent: k.kind === 'spacing' ? 'holds together' : 'hold together', incoherent: k.kind === 'spacing' ? "doesn't hold together" : "don't hold together", missing: 'none yet' }[k.health.rating];
+    out.push(`${label(k.kind)}: ${rated}${k.health.tokens ? ` (${k.health.tokens} tokens, ${share}% of places use them)` : ''}. ${k.health.why.join('; ')}.`);
     if (k.left) { out.push(`  ${k.left}`, ''); continue; }
     out.push(`  Fitted to ${k.anchors}:`);
     k.offers.forEach((o, i) => {
@@ -211,8 +246,12 @@ export function formatAlignment(a: Alignment): string {
       out.push(`  ${i + 1}. ${o.name}: ${o.says}.`, `     keeps ${kept}% of places as they are, moves ${small}% by a little${largest}; ${o.cost.files === 1 ? '1 file' : `${o.cost.files} files`} touched.`);
       out.push(`     ${o.steps.slice(0, 14).join(' ')}${o.steps.length > 14 ? ' …' : ''}`);
       if (o.brandShift !== undefined) out.push(`     your brand colour moves by ΔE ${o.brandShift} to sit in the ramp${o.brandShift < 0.02 ? ' (not visible)' : ''}.`);
+      if (o.clash) out.push(`     Not writable as it is: your theme already has ${o.clash.slice(0, 4).join(', ')}${o.clash.length > 4 ? ` and ${o.clash.length - 4} more` : ''} with ${o.clash.length === 1 ? 'a different value' : 'different values'}, and writing beside ${o.clash.length === 1 ? 'it' : 'them'} would mix two systems.`);
     });
-    out.push(`  Write one: plumber system --align --family ${k.kind} --pick <1-${k.offers.length}> --write`, '');
+    const writable = k.offers.map((o, i) => o.tokens.length && !o.clash ? i + 1 : 0).filter(Boolean);
+    if (!a.target) out.push('  plumber writes a system into a Tailwind theme only, for now: copy the tokens above into your stylesheet.', '');
+    else if (writable.length) out.push(`  Write one: plumber system --align --family ${k.kind} --pick ${writable.length === 1 ? writable[0] : `<${writable.join('|')}>`} --write`, '');
+    else out.push('', '');
   }
   if (a.notes.length) out.push(...a.notes, '');
   return out.join('\n');
@@ -223,18 +262,22 @@ export async function writeOffer(root: string, a: Alignment, kind: Kind, pick: n
   const k = a.kinds.find(x => x.kind === kind);
   const offer = k?.offers[pick - 1];
   if (!k || !offer) throw new Error(`No offer ${pick} for ${kind}.`);
-  if (!a.target) throw new Error('No Tailwind theme stylesheet to write to. Add `@import "tailwindcss"` to your main stylesheet first.');
-  const file = resolve(root, a.target.file), before = safeRead(file);
-  // a token already in the theme is kept as it is: plumber never renames or replaces your tokens
-  const fresh = offer.tokens.filter(t => !new RegExp(`(^|[\\s;{])${t.name.replace(/[-]/g, '\\-')}\\s*:`).test(before));
-  if (!offer.tokens.length) throw new Error(`Nothing to add: ${offer.says}. Move the places with plumber check --rule provenance --family ${kind}.`);
+  if (!a.target) throw new Error('plumber writes a system into a Tailwind theme only, for now. Copy the tokens from plumber system --align into your stylesheet.');
+  if (offer.clash) throw new Error(`Your theme already has ${offer.clash.join(', ')} with ${offer.clash.length === 1 ? 'a different value' : 'different values'}. Writing this system beside ${offer.clash.length === 1 ? 'it' : 'them'} would mix two systems: rename yours first, or pick another offer.`);
+  const file = resolve(root, a.target.file);
+  // one read: what is written over is exactly what was read, or the write refuses
+  const current = await readSourceIfExists(root, file);
+  const before = current?.text ?? '';
+  // a token already in the theme with this value is kept as it is: plumber never renames or replaces your tokens
+  const present = new Set(offer.present ?? []);
+  const fresh = offer.tokens.filter(t => !present.has(t.name) && !new RegExp(`(^|[\\s;{])${t.name.replace(/[-]/g, '\\-')}\\s*:`).test(before.replace(/\/\*[\s\S]*?\*\//g, '')));
+  if (!offer.tokens.length) throw new Error(`Nothing to add: ${offer.says}. Move the places with plumber fix, one finding at a time.`);
   if (!fresh.length) throw new Error('Every token of this offer is already in your theme.');
   // one shared comment names the system; each line then carries its job, which layer 1 reads back as declared
-  const jobOf = (t: Token) => t.why.includes('job:') ? t.why.slice(t.why.indexOf('job:')) : 'job: scale';
+  const jobOf = (t: Token) => t.why.includes('job:') ? t.why.slice(t.why.indexOf('job:')) : t.why === 'ramp' ? 'ramp: read by the roles below' : 'job: scale';
   const { css } = addTokens(before, a.target.shape, fresh.map(t => ({ ...t, why: `React Plumber, ${offer.name} (${offer.pattern})` })));
   let after = css;
   for (const t of fresh) after = after.replace(new RegExp(`(\\n[ \\t]*${t.name.replace(/-/g, '\\-')}\\s*:[^;\\n]*;)[ \\t]*(?=\\n)`), `$1 /* ${jobOf(t)} */`);
-  const current = await readSourceIfExists(root, file);
   const tx = new Transaction(root);
   await tx.run(async () => { await tx.write(file, { expectHash: current?.hash ?? null, next: after }); });
   return { file: a.target.file, before, after, added: fresh.map(t => t.name) };

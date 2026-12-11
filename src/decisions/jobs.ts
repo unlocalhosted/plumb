@@ -95,6 +95,9 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   // config wins over both (a system plumber writes arrives with every job declared this way)
   const said = commentDeclarations(decisions);
   const declared = { jobs: { ...said.jobs, ...config.tokens?.jobs }, pairs: { ...said.pairs, ...config.tokens?.pairs }, private: { ...said.private, ...config.tokens?.private } };
+  // where a declaration came from, in the words a person reads
+  const inConfig = (table: Record<string, unknown> | undefined, name: string) => Object.keys(table ?? {}).some(pattern => matches(name, pattern));
+  const whereSaid = (table: Record<string, unknown> | undefined, name: string) => inConfig(table, name) ? 'in the config' : 'in a comment beside it in the theme';
   const declaredJobs = (name: string) => { for (const [pattern, jobs] of Object.entries(declared.jobs ?? {})) if (matches(name, pattern)) return Array.isArray(jobs) ? jobs : [jobs]; };
   const notes: JobReading['notes'] = [];
   const project = decisions.filter(d => d.origin !== 'framework');
@@ -110,7 +113,7 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
     const said = use ? `used for ${[...use.jobs].filter(([job]) => colourJob(job)).sort((a, b) => b[1] - a[1]).map(([job, n]) => `${jobWord[job]} in ${plural(n, 'place')}`).join(', ') || 'nothing it paints'}` : 'not used yet';
     const fromConfig = declaredJobs(d.name);
     let job: TokenJob | undefined;
-    if (fromConfig) job = { jobs: fromConfig, confidence: 'declared', why: 'declared in the config' };
+    if (fromConfig) job = { jobs: fromConfig, confidence: 'declared', why: `declared ${whereSaid(config.tokens?.jobs, d.name)}` };
     // shadcn's `input` is a field's border and, in dark mode, its fill (`dark:bg-input/30`)
     else if (short === 'input' && all.has('ring') && all.has('border')) job = { jobs: ['edge', 'fill'], confidence: 'strong', why: `shadcn's field colour: its border and its fill; ${said}` };
     else if (name.strength === 'strong') {
@@ -151,7 +154,7 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   };
   for (const [fillName, wordsName] of Object.entries(declared.pairs ?? {})) {
     const fill = colours.find(d => d.name === fillName), words = colours.find(d => d.name === wordsName);
-    if (fill && words) link(fill, words, 'declared', 'declared in the config');
+    if (fill && words) link(fill, words, 'declared', `declared ${config.tokens?.pairs?.[fillName] ? 'in the config' : 'in a comment beside it in the theme'}`);
   }
   for (const d of colours) {
     if (d.pair || d.job?.confidence === 'declared' && !d.job.jobs.includes('text')) continue;
@@ -182,7 +185,7 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   for (const file of files) { const parts = file.split(/[\\/]/); units.add((parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().split('-')[0]!); units.add((parts.at(-2) ?? '').toLowerCase()); }
   for (const d of project) {
     if (d.family === 'type' || d.family === 'motion') continue;
-    for (const [pattern, owner] of Object.entries(declared.private ?? {})) if (matches(d.name, pattern)) { d.scope = { owner: owner.toLowerCase(), confidence: 'declared', why: 'declared private in the config' }; break; }
+    for (const [pattern, owner] of Object.entries(declared.private ?? {})) if (matches(d.name, pattern)) { d.scope = { owner: owner.toLowerCase(), confidence: 'declared', why: `declared private ${whereSaid(config.tokens?.private, d.name)}` }; break; }
     if (d.scope) continue;
     const words = d.name.slice(2).toLowerCase().split('-').filter(Boolean);
     const use = uses.get(d.name);
@@ -222,8 +225,17 @@ export function commentDeclarations(decisions: readonly Decision[]): { jobs: Rec
   for (const d of decisions) {
     if (d.origin === 'framework' || !d.source?.file) continue;
     const line = lineOf(d.source.file, d.source.line);
-    if (!line || !line.includes(d.name)) continue;
-    const comment = /\/\*([^*]*(?:\*(?!\/)[^*]*)*)\*\//.exec(line.slice(line.indexOf(d.name)))?.[1];
+    if (!line) continue;
+    // the comment after this declaration's own `;` and before the next declaration on the line: never one inside the
+    // value, never a neighbour's, never a longer name's (`--color-accent` inside `--color-accent-hover`)
+    const at = new RegExp(`(?:^|[\\s;{])${d.name.replace(/[-]/g, '\\-')}\\s*:`).exec(line);
+    if (!at) continue;
+    let rest = line.slice(at.index + at[0].length);
+    const end = rest.indexOf(';');
+    rest = end < 0 ? '' : rest.slice(end + 1);
+    const next = rest.search(/--[\w-]+\s*:/);
+    if (next >= 0) rest = rest.slice(0, next);
+    const comment = /\/\*([^*]*(?:\*(?!\/)[^*]*)*)\*\//.exec(rest)?.[1];
     if (!comment) continue;
     for (const part of comment.split(';')) {
       const m = /^\s*(job|jobs|words|on|private)\s*:\s*(.+?)\s*$/i.exec(part);
