@@ -41,6 +41,11 @@ export function buildId(): string {
     }
   };
   walk(dirname(fileURLToPath(import.meta.url)));
+  // the engine imports some overlay source as is (the token-job gate, the craft spec): a change there changes results too
+  for (const name of ['craft-spec.js', 'token-jobs.js', 'pack-list.js', 'pack-tells.js', 'rule-docs.js']) {
+    const shared = join(dirname(fileURLToPath(import.meta.url)), '..', 'overlay', 'src', name);
+    if (existsSync(shared)) files.push(shared);
+  }
   const digest = createHash('sha256');
   for (const file of files.sort()) digest.update(file).update('\0').update(readFileSync(file)).update('\0');
   return build = digest.digest('hex');

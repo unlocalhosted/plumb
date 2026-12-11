@@ -145,8 +145,12 @@ export function compatible(decision, place) {
   if (decision.scope && place.file && !inUnit(place.file, decision.scope.owner)) return false;
   const prop = place.prop.toLowerCase();
   if (decision.family === 'color') {
+    // a keyword (`transparent`, `currentColor`) is not a colour of the theme: never an answer for a painted value
+    if (/^(?:transparent|currentcolor|inherit|initial|unset)$/i.test(String(decision.resolved ?? decision.value).trim())) return false;
     const want = propertyJob(prop), jobs = decision.job?.jobs;
     if (!want || !jobs?.length || jobs.includes('any') || jobs.includes(want)) return true;
+    // a divider is often drawn as a 1px fill: an edge colour may paint a background, never words
+    if (want === 'fill' && jobs.includes('edge') && decision.role !== 'ring') return true;
     return false;
   }
   if (decision.family === 'spacing') {

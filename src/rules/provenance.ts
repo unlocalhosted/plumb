@@ -315,7 +315,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     if (family === 'color') {
       const lab = oklab(value);
       const key = JSON.stringify([value, prop]);
-      if (!nearestColors.has(key)) nearestColors.set(key, lab ? pool.filter(d => colorLabs.get(d) && colorDistance(lab, colorLabs.get(d)!) + Math.abs(lab[3] - colorLabs.get(d)![3]) <= .15).sort((a, b) => colorDistance(lab, colorLabs.get(a)!) + Math.abs(lab[3] - colorLabs.get(a)![3]) - colorDistance(lab, colorLabs.get(b)!) - Math.abs(lab[3] - colorLabs.get(b)![3]) || a.name.localeCompare(b.name)).slice(0, 2) : []);
+      // a grey, black or white value gets neutral tokens: white words are never offered a pale blue
+      const neutral = !!lab && Math.hypot(lab[1], lab[2]) < 0.03;
+      if (!nearestColors.has(key)) nearestColors.set(key, lab ? pool.filter(d => colorLabs.get(d) && (!neutral || Math.hypot(colorLabs.get(d)![1], colorLabs.get(d)![2]) < 0.03) && colorDistance(lab, colorLabs.get(d)!) + Math.abs(lab[3] - colorLabs.get(d)![3]) <= .15).sort((a, b) => colorDistance(lab, colorLabs.get(a)!) + Math.abs(lab[3] - colorLabs.get(a)![3]) - colorDistance(lab, colorLabs.get(b)!) - Math.abs(lab[3] - colorLabs.get(b)![3]) || a.name.localeCompare(b.name)).slice(0, 2) : []);
       return nearestColors.get(key)!;
     }
     const n = comparable(value, prop);
