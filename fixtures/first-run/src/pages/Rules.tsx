@@ -10,6 +10,11 @@ export function Rules() {
     <main style={{ display: 'grid', gap: 48, padding: 24, font: '16px system-ui', color: '#111' }}>
       <h1>Rules</h1>
       <Command />
+      {/* a panel that opens and closes at one speed (exit-faster speaks), and a toggle with no motion of its own beside
+          a ticker that swaps its words on a timer (the ticker isn't the toggle's) */}
+      <Panel />
+      <Plain />
+      <Ticker />
 
       {/* a roving tab order of plain buttons: arrow keys move the one 0 */}
       <div style={{ display: 'flex', gap: 8 }} onKeyDown={e => { if (e.key === 'ArrowRight') setAt((at + 1) % 3); }}>
@@ -90,5 +95,36 @@ function Late({ name }: { name: string }) {
       <h3 style={{ margin: 0, fontSize: 15 }}>{name}</h3>
       {near && <p style={{ margin: '4px 0 0', fontSize: 13 }}>A dashed outline (3 px, 12% ink) shows where {name.toLowerCase()} lands, and the words under it say how long it takes.</p>}
     </div>
+  );
+}
+
+function Panel() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} aria-controls="panel-body" onClick={() => setOpen(!open)}>Details</button>
+      <div id="panel-body" data-state={open ? 'open' : 'closed'} style={{ opacity: open ? 1 : 0, transform: open ? 'none' : 'translateY(-6px)', transition: 'opacity 300ms ease-out, transform 300ms ease-out', pointerEvents: open ? 'auto' : 'none' }}>Panel words</div>
+    </div>
+  );
+}
+
+function Plain() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button type="button" aria-expanded={open} aria-controls="plain-body" onClick={() => setOpen(!open)}>More</button>
+      <div id="plain-body" hidden={!open}>More words</div>
+    </div>
+  );
+}
+
+function Ticker() {
+  const words = ['Reading', 'Checking', 'Done'];
+  const [i, setI] = useState(0);
+  useEffect(() => { const t = setInterval(() => setI((n) => (n + 1) % words.length), 450); return () => clearInterval(t); }, []);
+  return (
+    <p style={{ display: 'inline-grid' }}>
+      {words.map((w, k) => <span key={w} style={{ gridArea: '1 / 1', opacity: k === i ? 1 : 0, transition: 'opacity 250ms ease-out' }}>{w}</span>)}
+    </p>
   );
 }
