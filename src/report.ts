@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { count, plural } from './messages.js';
 import { findingContext, findingLines, renderFindingLines } from './cli-findings.js';
 import { table, wrap } from './cli-table.js';
+import { brokenFinding } from './ledger/keys.js';
 
 export const tool = {
   name: 'react-plumber' as const,
@@ -276,7 +277,7 @@ export function formatText(report: Report, verbose = false): string {
   const kinds: [string, (rule: string, finding: Finding) => boolean][] = [
     ['values off your tokens', rule => rule.startsWith('provenance/') && rule !== 'provenance/opaque-inline'],
     ['habit breaks', rule => rule.startsWith('habits/')],
-    ['broken styles', (rule, finding) => rule.startsWith('existence/') && !finding.leftover],
+    ['broken styles', (_rule, finding) => brokenFinding(finding)],
     ['leftover class names', (rule, finding) => !!finding.leftover],
     ['tokens on the wrong job', rule => rule.startsWith('token-job/')],
     ['component overrides', rule => rule.startsWith('ownership/')],

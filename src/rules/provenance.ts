@@ -400,12 +400,6 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
       const paired = record.frameworkVariables.get(`${name}--line-height`);
       return { name, value: variable.value, ...(paired ? { paired: { name: paired.name, value: paired.value } } : {}) };
     };
-    // a component's own token read whole is on tokens, and so is any token whose value is a gradient or a shadow list
-    // the splitter would open into stops: a named whole, its stops judged once where it is defined (MetalUI rc.9: five
-    // gradient tokens blamed at the line that reads them)
-    const readWhole = declaration.origin !== 'custom-property' ? /^var\(\s*(--[\w-]+)\s*\)$/.exec(declaration.value.trim())?.[1] : undefined;
-    const readValue = readWhole ? variables.get(readWhole)?.value : undefined;
-    if (readWhole && readValue !== undefined && (ownedVariables.has(readWhole) || /gradient\(/i.test(readValue) || family === 'elevation' && /,/.test(readValue))) return { resolved, numericSpacing };
     if (declaration.opaque) {
       rule = 'provenance/opaque-inline'; severity = 'info'; title = `This ${declaration.prop} is computed at runtime, so it can't be checked`; because = 'React Plumber reads source, not running values.';
     } else if (family === 'elevation' && ringOf(parts, variables) !== undefined) {
@@ -437,9 +431,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // a component's own token read whole (`background: var(--mu-r-status-lamp-background)`) is on tokens: its value
         // is judged where the token is defined, never at each place that reads it (MetalUI rc.8)
         if (!refs.length && whole && ownedVariables.has(whole)) continue;
-        // a size kept from falling below a floor, or above a cap, of the inherited one (`max(16px, 1em)`: the guard that
-        // stops iOS zooming into a field) is not a step of the type scale
-        if (family === 'type' && declaration.prop === 'font-size' && /^(?:max|min|clamp)\(/.test(part.trim()) && /(?:^|[(,\s])(?:1em|100%|1rem)(?=[\s,)])/.test(part)) continue;
+        // `max(16px, 1em)` keeps a field's text at 16px or more, the size below which iOS zooms into a field it focuses:
+        // a guard, not a step of the type scale. Only that guard: `clamp(1rem, 3vw, 37px)` is still judged
+        if (family === 'type' && declaration.prop === 'font-size' && /^max\(\s*(?:16px\s*,\s*(?:1em|100%|1rem|inherit)|(?:1em|100%|1rem)\s*,\s*16px)\s*\)$/.test(part.trim())) continue;
         if (family === 'type' && !refs.length && !whole && declaration.prop === 'letter-spacing'
           && [...ownVariables].some(([name, v]) => /-(?:tracking|letter-spacing)$/.test(name) && v === part.trim())) continue;
         if (refs.length && (family !== 'elevation' || /^var\(--[\w-]+\)$/.test(part))) {
@@ -460,7 +454,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         if (family !== 'spacing' && /^(?:inherit|initial|unset|revert|revert-layer)$/i.test(part)) continue;
         if (family === 'color' && colorNeutral.test(part)) continue;
         // fully transparent is no colour: the clear end of a sheen (`rgba(0,0,0,0)`, `#0000`, `oklch(0 0 0 / 0)`)
-        if (family === 'color' && /^(?:(?:rgba|hsla)\((?:[^,()]*,){3}\s*0*\.?0+%?\s*\)|\w+\([^()]*\/\s*0*\.?0+%?\s*\)|#[0-9a-f]{3}0|#[0-9a-f]{6}00)$/i.test(part.trim())) continue;
+        if (family === 'color' && [part.trim(), value].some(v => v !== undefined && oklab(v)?.[3] === 0)) continue;
         // a colour finding needs a colour: in `outline: var(--w) solid var(--c)` the width's 1.5px is not one, and a
         // variable whose value can't be read here is not judged as raw (MetalUI rc.8: "`1.5px` is a raw colour")
         if (family === 'color' && value !== undefined && !oklab(value) && !colorNeutral.test(value) && !/gradient\(|color-mix\(|light-dark\(/i.test(value)) continue;
@@ -514,7 +508,8 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // value: existence/dead-var reports the one never set, and the report counts both as not judged (entry 17)
         // Only a variable no stylesheet gives a value: one defined in CSS that can't be worked out (a loop, a value set
         // only under .dark, an alias deeper than the bound) is still judged, since a loop is a bug of its own
-        const unset = (name: string) => [...definitions.definitions.get(name)?.values() ?? []].every(d => d.opaque !== undefined);
+        // a value the device or the page gives (`--safe-top: env(safe-area-inset-top)`) is set at runtime too
+        const unset = (name: string) => [...definitions.definitions.get(name)?.values() ?? []].every(d => d.opaque !== undefined || /^\s*(?:env|attr)\(/i.test(d.value));
         if (value === undefined && /^var\(\s*--[\w-]+\s*(?:,\s*var\([\s\S]*\))?\s*\)$/.test(part.trim()) && unset(/--[\w-]+/.exec(part)![0])) { unread = true; continue; }
         rule = `provenance/${family}`; judgedValue = value ?? part;
         const fit = ['spacing', 'radius', 'type'].includes(family) ? "isn't on your" : "isn't one of your";

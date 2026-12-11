@@ -8,6 +8,7 @@ import { atSite } from './surfaces/sites.js';
 import { logicalProperty } from './habits/index.js';
 import { tokens } from './rules/families.js';
 import { printed } from './runner.js';
+import { brokenFinding } from './ledger/keys.js';
 
 const SOURCE_PACKS = new Set(PACK_DATA.filter(pack => pack.runs === 'source').map(pack => pack.id));
 export interface FindingLine { subject: string; findings: Finding[]; sites: Site[]; /** The library state the declaration applies in: `checked`, `not checked`, `open, checked`; empty when none. */ state?: string }
@@ -185,7 +186,7 @@ export function renderFindingLines(groups: FindingLine[], path: (file: string) =
     originals.add(group.subject); subjects.set(text, originals);
   }
   const details = groups.map(group => {
-    const first = group.findings[0]!, broken = first.rule.startsWith('existence/') && !first.leftover;
+    const first = group.findings[0]!, broken = brokenFinding(first);
     const location = group.sites.length === 1 ? `${names.get(group.sites[0]!.file)}:${group.sites[0]!.line}` : `${count(group.sites.length, 'site')} in ${count(new Set(group.sites.map(site => site.file)).size, 'file')}`;
     return { marker: broken ? '✗' : first.severity === 'info' ? '·' : '!', ink: broken ? 'red' as const : first.severity === 'info' ? 'dim' as const : 'amber' as const,
       reason: phrase(group) + (group.state ? ` (${group.state})` : '') + (showRules ? ` [${[...new Set(group.findings.map(f => f.rule))].join(', ')}]` : ''), location,

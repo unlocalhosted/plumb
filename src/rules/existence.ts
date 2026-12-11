@@ -2,6 +2,8 @@ import { isJudged, varUses } from './families.js';
 import { familiesFor } from './families.js';
 import { byName } from '../decisions/infer.js';
 import { prefixProperty } from '../../overlay/src/token-jobs.js';
+/** The first word of a Tailwind utility that takes a value. */
+const UTILITY_ROOT = /^(?:bg|text|border|ring|outline|fill|stroke|from|via|to|decoration|accent|caret|shadow|divide|placeholder|p[xytrblse]?|m[xytrblse]?|gap|space|w|h|size|min|max|inset|top|right|bottom|left|start|end|z|order|col|row|grid|flex|basis|grow|shrink|rounded|font|leading|tracking|duration|ease|delay|animate|transition|opacity|blur|brightness|contrast|saturate|grayscale|invert|sepia|hue|scale|rotate|translate|skew|origin|items|justify|content|self|place|overflow|aspect|cursor|select|line|backdrop|whitespace|break|object|underline|indent|columns|list|scroll|snap|touch|will|mix|drop|perspective|auto|container)$/;
 import { matchesGlob, relative } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import type { ClassSite } from '../collect/classes.js';
@@ -156,8 +158,10 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
     const choices: Decision[] = site.opaque ? [] : alternatives.map(name => ({ family: 'existence' as Decision['family'], name, value: name, refs: [], origin: 'project', tier: 'semantic', why: 'A class Tailwind generates.', source: { file: site.file, line: site.line }, use: { class: split(name).base, css: '' } }));
     // a class written as a utility (`bg-sufrace`, `p-[13px]`, `hover:…`) or a near miss of one was meant to style, and
     // is broken; a bare name nothing selects (`is-flat`, `bw-light`) is a leftover marker: tidy it, nothing is lost
-    const words = input.base.split('-');
-    const meant = site.opaque || alternatives.length > 0 || /[[\]():/]/.test(site.token) || !!prefixProperty(words[0]!) || words.length > 1 && !!prefixProperty(`${words[0]}-${words[1]}`);
+    // shaped like a utility: a Tailwind root and a value (`rounded-card`, `font-heading`, `!bg-white`, `-mt-gutter`),
+    // which Tailwind would generate if the theme had the value; a lone word or a project prefix (`is-flat`, `bw-light`)
+    const words = input.base.replace(/^!/, '').replace(/^-/, '').replace(/!$/, '').split('-');
+    const meant = site.opaque || alternatives.length > 0 || /[[\]():/!]/.test(site.token) || words.length > 1 && (UTILITY_ROOT.test(words[0]!) || !!prefixProperty(`${words[0]}-${words[1]}`));
     return makeFinding({ key, rule: site.opaque ? 'existence/dynamic-class' : 'existence/dead-class', family: 'existence', severity: meant ? 'error' : 'warn', ...(meant ? {} : { leftover: true as const }),
       sites: uniqueSites, declaration: classDeclaration(site), occurrences: [...uniqueClasses.values()].map(classDeclaration), decisions: [], ...(choices.length ? { choices } : {}),
       title: site.opaque ? `\`${site.token}\` is assembled at runtime, so Tailwind never generates it` : meant ? `\`${site.token}\` does nothing: no CSS is generated for it` : `\`${site.token}\` is a leftover class name: nothing styles or selects it`,

@@ -187,6 +187,8 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
     if (file) {
       finding.title = `\`${finding.declaration.value}\` is defined in ${file}, but nothing imports that file`;
       finding.action = `Import ${file} where \`${finding.declaration.value}\` is used, or move the rule.`;
+      // a rule was written for it: it was meant to style, and the page misses that rule today
+      if (finding.leftover) { delete finding.leftover; finding.severity = 'error'; finding.because = finding.why = 'The style it was meant to apply is missing, and nothing warns you.'; }
     }
   }
   profileDuration('rule:existence/classes', performance.now() - existenceStart);
@@ -246,6 +248,8 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
     if (finding.rule !== 'existence/dead-class' || finding.title.includes('nothing imports')) continue;
     const near = valueSuggestions(finding.declaration.value, record.decisions, record.theme);
     if (!near) continue;
+    // a value of the theme answers it: a utility meant to style, not a leftover marker
+    if (finding.leftover) { delete finding.leftover; finding.severity = 'error'; finding.because = finding.why = 'The style it was meant to apply is missing, and nothing warns you.'; finding.title = `\`${finding.declaration.value}\` does nothing: no CSS is generated for it`; }
     // nothing in the theme does this job close to this value: say so, and offer no spelling answers of another job
     if (!near.length) {
       finding.action = finding.fix = 'No token in your theme does this job at this value. Pick one with the design owner, or add one to the theme.';

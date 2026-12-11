@@ -78,3 +78,4 @@
 .mu-switcher { --mu-switcher-focus-width: 1.5px; }
 
 :root { --glass-screen: light-dark(#EEEDE8, #121317); }
+:root { --safe-top: env(safe-area-inset-top); --glass-mixed: light-dark(var(--mu-accent), #121318); }

@@ -111,5 +111,7 @@ export function findingGroups(report: Report): Map<string, FindingGroup> {
  * fallback) is broken on the page today, not drift: `init` leaves it out of the baseline, and `check` fails on it
  * until it is fixed or accepted, whatever else changed since the ledger. A bare leftover marker is a warning, and
  * debt like any other (MetalUI rc.8: 29 of 31 "broken styles" were unused markers). */
-export const brokenFinding = (finding: { rule: string; leftover?: true }): boolean =>
-  (finding.rule === 'existence/dead-class' || finding.rule === 'existence/dead-var') && !finding.leftover;
+export const brokenFinding = (finding: { rule: string; title?: string; leftover?: true }): boolean =>
+  finding.rule.startsWith('existence/') && !finding.leftover
+  // a variable never defined but read with a fallback (`var(--x, #111)`) draws its fallback: not broken
+  && !(finding.rule === 'existence/dead-var' && /always uses/.test(finding.title ?? ''));

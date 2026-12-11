@@ -9,6 +9,7 @@ import { commandLines, shorten, table, terminalWidth, visibleWidth, wrap } from 
 import type { Finding, Report, Site } from './report.js';
 import { formatDeadSummary } from './rules/dead.js';
 import { runnable, runnerOf } from './runner.js';
+import { brokenFinding } from './ledger/keys.js';
 
 export interface DetailFilters {
   all?: boolean;
@@ -21,7 +22,7 @@ export interface DetailFilters {
 }
 
 const families = ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'z'] as const;
-const broken = (finding: Finding) => finding.rule.startsWith('existence/') && !finding.leftover;
+const broken = (finding: Finding) => brokenFinding(finding);
 const setup = (finding: Finding) => finding.rule.startsWith('config/');
 const override = (finding: Finding) => finding.rule.startsWith('ownership/');
 const offToken = (finding: Finding) => finding.rule.startsWith('provenance/') && finding.rule !== 'provenance/opaque-inline';
@@ -38,7 +39,7 @@ export function formatAll(report: Report, verbose = false): string {
 }
 
 function priority(finding: Finding): number {
-  return broken(finding) ? 0 : finding.rule.startsWith('token-job/') ? 0.5 : setup(finding) ? 1 : !override(finding) && hasNew(finding) ? 2 : override(finding) ? 3 : 4;
+  return broken(finding) ? 0 : finding.rule.startsWith('token-job/') ? 0.5 : setup(finding) ? 1 : !override(finding) && hasNew(finding) ? 2 : override(finding) ? 3 : finding.leftover ? 5 : 4;
 }
 
 function ordered(findings: Finding[]): Finding[] {

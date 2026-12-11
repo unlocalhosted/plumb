@@ -63,11 +63,19 @@ export function attribution(family: JudgedFamily, index: ReturnType<typeof index
     return [...definitions.get(name)?.values() ?? []].some(entry => {
       if (entry.opaque) return false;
       const refs = references(entry.value);
-      // a value with no variable in it is the literal, even when it isn't one plain value (`light-dark(#EEEDE9, #121316)`,
-      // `env(…)`): it belongs to the definition, never to each line that reads the token (MetalUI rc.9: "`#EEEDE9` is a
-      // raw colour" at `background: var(--mu-r-link-card-screen-background)`)
-      return refs.length ? refs.some(ref => nondecisions.has(ref) && reachesLiteral(ref, new Set([...seen, name]))) : true;
+      // a colour the definition writes belongs to the definition, never to each line that reads the token, even when
+      // the value isn't one plain value (MetalUI rc.9: "`#EEEDE9` is a raw colour" at `background:
+      // var(--mu-r-link-card-screen-background)`, a `light-dark()` pair). `env(…)` and runtime chains stay at the reader
+      if (refs.some(ref => nondecisions.has(ref) && reachesLiteral(ref, new Set([...seen, name])))) return true;
+      if (refs.some(ref => nondecisions.has(ref))) return false;
+      // what is left once the tokens are taken out: a colour written in it (`light-dark(var(--surface), #121316)`)
+      return resolveValue(entry.value, new Map()) !== undefined && !refs.length || ownLiteral(entry.value);
     });
+  }
+  // a colour the definition writes itself, beside or without tokens; `env(…)` and `calc(var(--a) * 2)` write none
+  function ownLiteral(value: string): boolean {
+    const rest = value.replace(/var\((?:[^()]|\([^()]*\))*\)/g, '');
+    return /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(rest) || /\b(?:light-dark|color-mix)\(/i.test(value) && /\b[a-z]{3,}\b/i.test(rest.replace(/\b(?:light-dark|color-mix|in|srgb|oklch|oklab|hsl|lab|lch|transparent|currentcolor)\b/gi, ''));
   }
   function staticValue(part: string, variables: ReadonlyMap<string, Variable>): string | undefined {
     let cached = resolutions.get(variables);
