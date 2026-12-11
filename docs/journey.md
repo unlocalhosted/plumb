@@ -9860,6 +9860,33 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 284. MetalUI's round 5: the colourway switch's painted pill (2026-12-11)
+**The itch.** MetalUI's fifth blind review rated rc.10 at 9.5 out of 10. The desktop half of entry 281 held: the
+home header now reads 885px apart at 1280px, against 882px measured. The phone half still missed: at 390px the
+title's last letter sits about a pixel from the colourway switch, yet nothing was found there, and `fix` still
+pictured the header at 1272px.
+
+**How we found it.** The tester's zoom at 390px showed what the title meets: the switch's pill, its rim and fill. The
+words "Bone" sit inside it, behind its padding.
+
+**The system behind it.** declared-gap measures what each part draws, and it counted words, pictures, controls and
+empty boxes. A container that paints a pill around its words was not counted, so to the rule the switch started at
+its first word, 11px inside the rim. At 390px that read as 11px apart, a warning like the desktop's, so the phone
+window found nothing worse.
+
+**The fix and the proof.** A box that paints (a fill, an edge, a shadow) is drawn content, whatever it holds. The
+test app's switch is now a painted pill, and the title meets its rim at 390px. Running the rule's own source in that
+page: rc.10's measure gives 11px apart at 390px, this one gives touching there and 111px apart at 1280px. A clean
+page run finds the header at 390px only, "Seen in a window 390px wide"; the rest of the test page is the same 37
+findings as before, and neon's cases from entry 281 give the same answers.
+
+One mistake on the way: the first full run said "touching" before the fix was built, because the page check loads
+the overlay's source as it is, and I'd edited it while the run went. The rule's source run in the page, both
+versions on the same header, is the comparison that counts.
+
+**Media hooks.** The tester's 6× zoom of the title meeting the pill (round 5's evidence, `header-390-zoom.png`); the
+test header at 390px.
+
 ### 283. MetalUI's round 5: a library's public tokens called unused (2026-12-11)
 
 **The itch.** MetalUI rated rc.10 9.5 out of 10. Both of my round-4 items were confirmed fixed: wrong colour findings in
@@ -14673,6 +14700,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A gap that closes only on a phone is found where a title meets a painted control (a switch's pill, a chip), not
+  only where it meets the words inside it. [Entry 284](#284-metaluis-round-5-the-colourway-switchs-painted-pill-2026-12-11)
 - A published library's tokens count as its API: a package that ships the file defining them no longer gets "never used
   in your source" for each one. [Entry 283](#283-metaluis-round-5-a-librarys-public-tokens-called-unused-2026-12-11)
 - A phone-only gap beside a switch built on transparent radios is found on the phone, with pictures at that width:

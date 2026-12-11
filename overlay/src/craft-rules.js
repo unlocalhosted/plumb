@@ -1753,7 +1753,7 @@ export const declaredGap = {
       unseenAt.set(n, out);
       return out;
     };
-    // an empty box draws only what it paints: a fill, an edge, a shadow, a picture
+    // what a box paints: a fill, an edge, a shadow, a picture (an empty box draws only that)
     const paints = (n) => { const ns = facts.style(n); return (rgb(ns.backgroundColor)?.[3] ?? 0) > 0 || ns.backgroundImage !== 'none' || ns.boxShadow !== 'none' ||
       ['Top', 'Right', 'Bottom', 'Left'].some((side) => px(ns[`border${side}Width`]) > 0 && ns[`border${side}Style`] !== 'none'); };
     const inkOf = (k) => {
@@ -1762,7 +1762,9 @@ export const declaredGap = {
       const walker = document.createTreeWalker(k, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       for (let n = walker.currentNode, i = 0; n && i < 80; n = walker.nextNode(), i++) {
         if (n.nodeType === 3) { if (n.nodeValue.trim() && !unseen(n.parentElement, k)) { range.selectNodeContents(n); add(range.getBoundingClientRect()); } }
-        else if (/^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName) ? !unseen(n, k) : !n.firstElementChild && !n.textContent.trim() && paints(n) && !unseen(n, k)) add(n.getBoundingClientRect());
+        // a box that paints is drawn whatever it holds: a switch's pill reaches its neighbour with its rim, not its
+        // words (MetalUI 0.12.0-rc.10 review: the title met the colourway switch's rim at 390px, its words 12px further)
+        else if ((/^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName) || paints(n)) && !unseen(n, k)) add(n.getBoundingClientRect());
       }
       return l < r ? { left: l, right: r, width: r - l } : k.getBoundingClientRect();
     };
