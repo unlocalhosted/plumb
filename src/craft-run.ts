@@ -163,7 +163,10 @@ async function liveConditions(main: Page, url: string, timeout: number, needs: {
     for (const el of document.body.querySelectorAll('*')) {
       if (el.closest('plumb-overlay')) continue;
       const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-      add(`${el.tagName}${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}${s.color}${s.backgroundColor}${s.fontSize}`);
+      // sizes to the nearest 8px: a clock's or a counter's words change width as they tick, and read exactly that was
+      // "not back as it was" and a whole new load on every ticking page. A switch left on (larger text, dark) still
+      // shows in the colours and the font size
+      add(`${el.tagName}${Math.round(r.x / 8)},${Math.round(r.y / 8)},${Math.round(r.width / 8)},${Math.round(r.height / 8)}${s.color}${s.backgroundColor}${s.fontSize}`);
     }
     return `${h}:${document.body.innerText.length}`;
   });
@@ -444,8 +447,11 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
     // cal.com's event setup read 36 elements, not 88 (2026-11-30)
     stampsKnown(browser, () => !stopOwn);
     if (options.proof || options.only?.length) proofRun(browser, options.proof?.without ?? [], options.only);
+    // one line per page on stderr as it is done: a check of ten routes was fifteen silent minutes, read as a hang (first-run
+    // review, round 0). stdout stays the report alone, so --json and --agent are unchanged
+    let done = 0;
     for (const route of options.routes) {
-      const url = new URL(route, base).href;
+      const url = new URL(route, base).href, began = Date.now();
       // motion on: a page loaded with reduced motion hides every animation from every rule
       let page = await browser.newPage({ reducedMotion: 'no-preference', viewport: options.viewport ?? desktop });
       tag(page, 'main');
@@ -521,6 +527,8 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         // a row drawn by a map over a set whose length is written in the code is not a list that grows (read in source)
         result.findings = result.findings.filter((r) => !(FIXED_SET_RULES.has(r.rule) && r.file && mapsFixedSet(sourceOf(resolve(options.root, r.file)), r.line ?? 1, r.column ?? 1)));
         pages.push({ ...result, route, url, settled, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) });
+        const count = result.findings.length;
+        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${settled ? '' : ' (still loading when read)'}\n`);
       } finally { await page.close(); }
     }
     return pages;

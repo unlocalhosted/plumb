@@ -123,18 +123,25 @@ async function settling(page: Page, network: number): Promise<boolean> {
   // (Twenty: 50 s of a 167 s page, 2026-11-28). The page's own requests are counted instead, from when it was opened.
   const flight = track(page);
   let settled = false, why = '', idled = false;
+  const began = Date.now();
   while (Date.now() < end) {
     // the page's own changes for one window: elements added or removed, words changed, a placeholder still up
     const left = Math.max(0, end - Date.now());
-    const still = await page.evaluate(({ window: ms, placeholder }) => new Promise<boolean>((resolve) => {
+    // after the first 1.5 s, words that keep changing (a clock, a price ticker, a demo that cycles its text) are the
+    // page at rest: only elements coming or going still count. Read as loading, one ticking demo held every route and
+    // every width for the whole 30 s limit (a first-run review: 15 minutes for 10 routes). Words that come with data
+    // are still waited for: a request out, or answered under 0.8 s ago, keeps the page unsettled whatever it shows
+    const words = Date.now() - began < 1500;
+    const still = await page.evaluate(({ window: ms, placeholder, words }) => new Promise<boolean>((resolve) => {
       let changed = false;
       // a placeholder stands in for content, so it has some size: a pulsing status dot (8px, "Live") is the page
       // at rest, and reading it as loading held every run of that page for the full limit (ledger example, 53 s)
       const waiting = () => [...document.querySelectorAll(placeholder)].some((el) => { const box = el.getBoundingClientRect(); return box.width > 16 || box.height > 16; });
-      const watch = new MutationObserver((list) => { if (list.some((m) => m.type === 'characterData' || m.addedNodes.length || m.removedNodes.length)) changed = true; });
+      const elements = (nodes: NodeList) => [...nodes].some((n) => n.nodeType === 1);
+      const watch = new MutationObserver((list) => { if (list.some((m) => words ? m.type === 'characterData' || m.addedNodes.length || m.removedNodes.length : elements(m.addedNodes) || elements(m.removedNodes))) changed = true; });
       watch.observe(document.body, { subtree: true, childList: true, characterData: true });
       setTimeout(() => { watch.disconnect(); resolve(!changed && !waiting()); }, ms);
-    }), { window: Math.min(STILL, left), placeholder: PLACEHOLDER }).catch(() => true);
+    }), { window: Math.min(STILL, left), placeholder: PLACEHOLDER, words }).catch(() => true);
     if (still && flight.out.size === 0 && Date.now() - flight.last >= STILL) {
       // the page's first settling (a long limit): what it does when idle gets its turn, then it is looked at once more.
       // cal.com's event setup loads its editor and selects lazily; one read in ten came 0.8 s too early and read 88
