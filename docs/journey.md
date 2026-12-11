@@ -9860,6 +9860,39 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 280. MetalUI's review of rc.9: gradient tokens and leftover words (2026-12-11)
+
+**The itch.** MetalUI's fourth blind review rated rc.9 9 out of 10, the loop's target. The library's off-token
+findings fell from 58 to 33, and `init` and `check` now agree. Two items in my area were still open. Five gradient
+tokens were blamed on the line that reads them ("`rgba(255,255,255,.4)` is a raw colour" for
+`background: var(--mu-r-status-lamp-background)`), and the clear end of a skeleton sheen, `rgba(0,0,0,0)`, counted as a
+colour. Unused class names still headed the `--debt --agent` list with "The style it was meant to apply is missing",
+and no output marked them as leftovers.
+
+**How we found it.** MetalUI's report, its `why` output for theme.css:1989 and its saved JSON. The findings carried no
+variable, which means plumber judged the token's stops at the reading line.
+
+**The system behind it.** The colour check opens a gradient token into its stops before it asks whether the line read a
+token whole, so the fix from journey 279 (a component token read whole is on tokens) never saw the token. A clear stop
+passed only when it was the literal word `transparent`. And the leftover flag changed the severity but not the words
+or the agent list's order, which keyed on the rule name.
+
+**What we chose.**
+- A token whose value is a gradient or a shadow list, read whole, is a named whole: the reading line is on tokens and
+  the stops are judged where the token is defined.
+- A colour with zero alpha (`rgba(0,0,0,0)`, `#0000`, `oklch(… / 0)`) is treated like `transparent`.
+- A leftover reads "is a leftover class name: nothing styles or selects it", says "Remove it.", and sorts after
+  everything that changes the page in the agent list.
+
+**The proof.**
+- In the test app, rc.9 flags `rgba(0,0,0,0)` in a sheen whose middle stop is a component token; this build leaves it alone.
+- On a committed copy, the debt agent list now starts with `p-[13px]`, and the three leftovers say what they are.
+- On crafting-ui, the places and exit code match rc.9. A text shadow fading to `rgba(255,252,240,0)` is no longer a raw
+  colour, so its ledger entry now reads as paid off. `fr` and `gdr-step1` read as leftovers.
+- Not shown: I couldn't make the test app blame the reading line of a gradient token, even on rc.9. I tried a stylesheet
+  rule, an `@utility`, a generated token file, a dark-scheme second value, comment-prefixed recipes and a token named
+  after no component. The rule covers the shape MetalUI reported, but only their next run can prove it.
+
 ### 279. MetalUI's review of rc.8: advice that read the wrong part of a value (2026-12-11)
 
 **The itch.** MetalUI's third blind review rated rc.8 8.5 out of 10, up from 7.5. The biggest loss was mine again.
@@ -14536,6 +14569,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A token whose value is a gradient, read whole, counts as on tokens instead of having its stops blamed at every line
+  that reads it; a fully clear colour like `rgba(0,0,0,0)` is no colour; and a class nothing styles says it is a leftover
+  and comes last in an agent's list. [Entry 280](#280-metaluis-review-of-rc9-gradient-tokens-and-leftover-words-2026-12-11)
 - Plumber reads the right part of a value: an outline's width is no longer called a raw colour, a component's own
   token read whole is on tokens, and a design system's named springs aren't called raw. A class name nothing selects
   is a leftover to tidy, never a broken style that fails the first check, and `init` and `check` count broken places
