@@ -9957,6 +9957,22 @@ continuous-corners (7) and busy-card (5) stay as notes: both are on the owner's 
 
 **Media hooks.** The header at 390px before and after the gap fix; DialKit's panel with its three leftover marks gone.
 
+**Neon's review of it** found five things worth fixing first, all fixed the same day:
+- The pattern for React's own stack frames also matched `.jsx:` in a file path, so an app written in `.jsx` would
+  have been read as a package.
+- Next.js names its bundles `node_modules_dialkit_dist…` with underscores, and Vite's cache can sit outside
+  `node_modules`. Both now count as packages. A Next.js bundle that could hold anyone's code is left to the rc.8 walk.
+- A package panel mounted in a portal walked past the portal to the app's component; a portal now ends the walk.
+- The narrow re-check asks only where the element sits on the same file and line as the desktop finding (a phone
+  layout that adds a part shifts every path after it). It skips the overlay's preview copies and windows wider than
+  the desktop, and keeps the desktop's themed target.
+- A hover title explains nothing in a screenshot or to a keyboard, so the concern menu now ends with a visible line
+  saying what its counts cover.
+
+Checked by hand: nine stack lines of each kind give the expected owner; the menu photographed with its note; the
+re-check still finds the header at 390px and 412px and nothing at 1920px. Left for later: when one route pictures a
+place at 390px and another route finds it touching there, the second route reuses the first route's picture.
+
 ### 277. MetalUI's second review: what my own fixes broke (2026-12-11)
 
 **The itch.** MetalUI's blind review of 0.12.0-rc.7 rated it 7.5 out of 10, up from 6. Three of its seven faults came

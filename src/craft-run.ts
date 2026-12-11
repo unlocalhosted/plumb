@@ -301,11 +301,11 @@ async function takeStates(browser: Browser, url: string, timeout: number, root: 
         const spacing = new Set([...await ask<string[]>(page, { op: 'spacing' }), 'craft/scroll-cue']);
         const found = (await ask<{ findings: CraftRecord[] }>(page, { timeout, grey: false, scope: null })).findings.filter(record => spacing.has(record.rule));
         // the desktop's close places, asked again here on their own element: touching in this window is the finding
-        for (const record of desktopFound) {
+        for (const record of width < desktop.width ? desktopFound : []) {
           if (!AGAIN.has(record.rule) || !record.path || record.evidence?.touching === true) continue;
           if (found.some(other => other.rule === record.rule && other.path === record.path)) continue;
-          const again = await ask<{ title: string; because: string; evidence: Record<string, unknown> } | null>(page, { op: 'again', key: record.path, rule: record.rule }).catch(() => null);
-          if (again?.evidence?.touching === true) found.push({ ...record, title: again.title, because: again.because, evidence: { ...record.evidence, ...again.evidence } });
+          const again = await ask<{ title: string; because: string; evidence: Record<string, unknown> } | null>(page, { op: 'again', key: record.path, rule: record.rule, file: record.file, line: record.line }).catch(() => null);
+          if (again?.evidence?.touching === true) found.push({ ...record, title: again.title, because: again.because, evidence: { ...record.evidence, touching: true, closest: again.evidence.closest } });
         }
         if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: spacing at ${width}px ${JSON.stringify(found.map(record => `${record.rule} ${record.file}:${record.line}`))}\n`);
         note(found, false);

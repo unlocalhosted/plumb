@@ -212,6 +212,7 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   @media (prefers-reduced-motion: reduce) { .fx-pop { animation: none; } }
   .fx-pop .menu { display: flex; flex-direction: column; gap: 2px; }
   .fx-pop .sep { display: block; height: 1px; background: var(--pl-border-default); margin: 3px 8px; }
+  .fx-pop .mnote { margin: 2px 9px 4px; max-width: 260px; font: 450 12px/16px var(--pl-sans); color: var(--pl-text-secondary); }
   .fx-pop .mrow { all: unset; display: flex; align-items: center; gap: 11px; height: 38px; padding: 0 9px 0 9px; border-radius: 11px; cursor: pointer; box-sizing: border-box;
     font: 600 13.5px/1 var(--pl-round, var(--pl-sans)); color: var(--pl-text-primary); }
   .fx-pop .mrow .mi { width: 20px; height: 20px; flex: none; display: grid; place-items: center; } .fx-pop .mrow .mi svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -774,8 +775,7 @@ export class FixPanel {
     const n = this.#concernCounts(), all = [...n.values()].reduce((a, b) => a + b, 0), c = CONCERNS.find((x) => x.id === this.#concern);
     // after an Alt+click only that element is read: the count is its own, and the row says so, never "All"
     const allName = this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.all;
-    // what the number covers, against the page check's (MetalUI reviews rc.6 to rc.8: 11 here, 4 in the run)
-    return `<button class="cpick" aria-haspopup="true" aria-expanded="${this.#menu === 'concern'}" title="${esc(FIX.bar.allCovers)}"><span class="cname">${esc(c ? c.name : allName)}</span><b>${c ? n.get(c.id) ?? 0 : all}</b><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 6.2L5 3.8l2.5 2.4"/></svg></button>`;
+    return `<button class="cpick" aria-haspopup="true" aria-expanded="${this.#menu === 'concern'}"><span class="cname">${esc(c ? c.name : allName)}</span><b>${c ? n.get(c.id) ?? 0 : all}</b><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 6.2L5 3.8l2.5 2.4"/></svg></button>`;
   }
   // the list that opens above its button: toy rows (overlay/demo/concern-menu.html, A), the pick a solid pink block
   #menuHtml() {
@@ -783,7 +783,9 @@ export class FixPanel {
     if (this.#menu === 'concern') {
       const n = this.#concernCounts(), all = [...n.values()].reduce((a, b) => a + b, 0);
       return `<div class="menu" role="group" aria-label="Show notes about">${row('pick', ' data-c=""', toyOf(ALL_TOY), this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.all, `<b>${all}</b>`, !this.#concern)}<i class="sep"></i>`
-        + CONCERNS.filter((c) => n.get(c.id)).map((c) => row('pick', ` data-c="${c.id}"`, toyOf(c.toy), c.name, `<b>${n.get(c.id)}</b>`, this.#concern === c.id)).join('') + '</div>';
+        + CONCERNS.filter((c) => n.get(c.id)).map((c) => row('pick', ` data-c="${c.id}"`, toyOf(c.toy), c.name, `<b>${n.get(c.id)}</b>`, this.#concern === c.id)).join('')
+        // what the numbers cover, said where they're read (MetalUI reviews rc.6 to rc.8: 11 here, 4 in the page check)
+        + `<i class="sep"></i><p class="mnote">${esc(FIX.bar.allCovers)}</p></div>`;
     }
     if (this.#menu === 'more') {
       const B = FIX.bar, left = this.#host.setupLeft?.() ?? 0;

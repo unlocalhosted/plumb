@@ -37,12 +37,21 @@ import { STAMPED } from './stamp.js';
 
 // Where React's own record says a fiber was made: the first frame of its creation stack past the JSX runtime, in the
 // app's files or a package's (a dev build's `_debugStack`). Null when the build keeps no such record.
-const RUNTIME = /(?:createElement|jsxDEV|jsxs?|cloneElement)\b|react_jsx|jsx-(?:dev-)?runtime|\/react\.js|react-dom/;
+// React's own frames name the function that made the element (`at jsxDEV (…)`, `at exports.createElement (…)`), or sit in
+// React's files; a file of the app's ending in .jsx is not one of them (neon's review of e85e3856)
+const RUNTIME = /\bat\s+(?:[\w$]+\.)*(?:createElement|jsxDEV\w*|jsxs?|cloneElement)\b|[\\/](?:react|react-dom)(?:[\\/]|_[\w-]*\.js|\.js)|react_jsx|jsx-(?:dev-)?runtime/;
+// A package's file in a dev server's address: node_modules/ itself, Next.js's bundles named after it (node_modules_x_dist),
+// Vite's pre-bundled deps wherever its cache sits. A Next.js bundle not named after node_modules may hold anyone's code
+// (null: the walk below decides).
+const PACKAGE = /[\\/]node_modules[\\/]|(?:^|[\\/_-])node_modules_|[\\/]\.vite[\\/]deps[\\/]/;
+const OPAQUE = /[\\/]_next[\\/]static[\\/]chunks[\\/]/;
 function madeIn(fiber) {
   const stack = fiber?._debugStack?.stack;
   if (typeof stack !== 'string') return null;
   const frame = stack.split('\n').slice(1).find((line) => /https?:|file:|\//.test(line) && !RUNTIME.test(line));
-  return frame ? (/[\\/]node_modules[\\/]/.test(frame) ? 'package' : 'app') : null;
+  if (!frame) return null;
+  if (PACKAGE.test(frame)) return 'package';
+  return OPAQUE.test(frame) ? null : 'app';
 }
 
 // Whether what the page check found on an element is the app's to change. An element the app's own code made is. One a
@@ -56,7 +65,8 @@ function componentRoot(el) {
   const made = madeIn(fiber);
   if (made === 'app') return true;
   for (let f = fiber?.return, n = 0; f && n < 60; f = f.return, n++) {
-    if (typeof f.type === 'string') return false;
+    // a host element above, or a portal (tag 4): the package placed this inside its own drawing
+    if (typeof f.type === 'string' || f.tag === 4) return false;
     if (typeof f.type === 'function' || (f.type && typeof f.type === 'object')) {
       if (made === null) return true;
       if (madeIn(f) !== 'package') return true; // the component the app mounted (or one it can't place)
@@ -113,9 +123,14 @@ async function operate(options) {
   // fold it away or withdraw its trial fix (MetalUI 0.12.0-rc.8 review: a header 0px apart at 390px, never found there)
   if (op === 'again') {
     const el = fromKey(options.key), rule = RULES.find((r) => r.id === options.rule);
-    if (!el || !rule) return null;
+    if (!el || !rule || el.closest('plumb-overlay')) return null;
+    previewsAgain();
+    if (preview(el)) return null;
+    // the same place: a narrower layout that adds or drops a part moves every path after it
+    const at = await locate(el, { explain: true, batch: true }).catch(() => null);
+    if (!at?.file || at.file !== options.file || at.line !== options.line) return null;
     const facts = new Facts();
-    facts.items = [...document.body.querySelectorAll(STAMPED)].filter((x) => !x.closest('plumb-overlay'));
+    facts.items = [...document.body.querySelectorAll(STAMPED)].filter((x) => !x.closest('plumb-overlay') && !preview(x));
     let found = [];
     try { found = rule.check({ el, facts }, new Theme({})) ?? []; } catch { return null; }
     const f = found[0];
