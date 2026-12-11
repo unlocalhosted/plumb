@@ -21,12 +21,15 @@ class RunningSession implements FixSession {
     // a write says when this command stops waiting, and the server writes nothing after it: a fix reported as failed
     // never lands later. Under fetch's own 300s wait for an answer, which ended rc.11's fixes as a bare "fetch failed".
     const wait = 240_000;
-    if (post) Object.assign(headers, { 'content-type': 'application/json', 'idempotency-key': randomUUID(), 'x-plumb-deadline': String(Date.now() + wait - 5_000) });
+    // the server stops starting writes 30s before this command stops waiting: a write that began in time has room to
+    // finish and answer (a busy project's re-read after the write can take seconds)
+    if (post) Object.assign(headers, { 'content-type': 'application/json', 'idempotency-key': randomUUID(), 'x-plumb-deadline': String(Date.now() + wait - 30_000) });
     let response: Response;
     try { response = await fetch(url, { method: post ? 'POST' : 'GET', headers, ...(post ? { body: JSON.stringify(params) } : {}), signal: AbortSignal.timeout(wait) }); }
     catch (error) {
       const late = (error as Error).name === 'TimeoutError';
-      throw new UsageError(late ? `Plumber in your dev server didn't answer within ${wait / 60_000} minutes${post ? ', so nothing was written' : ''}. It may still be reading the project; run it again once the dev server is idle.`
+      // out of time here proves nothing about the file: the server says "nothing was written" itself when it refuses
+      throw new UsageError(late ? `Plumber in your dev server didn't answer within ${wait / 60_000} minutes.${post ? ` It writes nothing it hadn't started by ${(wait - 30_000) / 60_000} minutes; check your diff for a change it began before then.` : ''} Run it again once the dev server is idle.`
         : `Couldn't reach Plumber in your dev server at ${new URL(this.base).origin} (${(error as Error).message}).`, late ? 'timed-out' : 'busy');
     }
     const body = await response.json().catch(() => ({})) as { error?: string; code?: ErrorCode };

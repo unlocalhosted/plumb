@@ -90,6 +90,9 @@ function idempotent(session: Session, method: string, params: Record<string, unk
   }
   const result = run();
   keys.set(key, { body, result });
+  // a refusal for want of time or room is not an answer to keep: the same write sent again, once the server is idle,
+  // is tried again (neon's review of 6230b36d)
+  result.catch(error => { if (error instanceof BusyError || error instanceof UsageError && error.code === 'timed-out') keys!.delete(key); });
   if (keys.size > 256) keys.delete(keys.keys().next().value!);
   return result;
 }
@@ -522,9 +525,9 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
         if (!known) return refuse(404, 'Endpoint not found.', 'not-found');
         if (request.header('access-control-request-method') !== expected) { headers.Allow = expected; return refuse(405, `Use ${expected} for this endpoint.`, 'method-not-allowed'); }
         const requested = request.header('access-control-request-headers')?.split(',').map(header => header.trim().toLowerCase()) ?? [];
-        if (requested.some(header => !['content-type', tokenHeader, idempotencyHeader].includes(header))) return refuse(403, 'Request headers are not allowed.', 'forbidden');
+        if (requested.some(header => !['content-type', tokenHeader, idempotencyHeader, 'x-plumb-deadline'].includes(header))) return refuse(403, 'Request headers are not allowed.', 'forbidden');
         headers['Access-Control-Allow-Methods'] = expected;
-        headers['Access-Control-Allow-Headers'] = `Content-Type, ${tokenHeader}, Idempotency-Key`;
+        headers['Access-Control-Allow-Headers'] = `Content-Type, ${tokenHeader}, Idempotency-Key, x-plumb-deadline`;
         headers['Access-Control-Max-Age'] = '600'; // one preflight per endpoint, not one per question
         return { status: 204, headers, body: '' };
       }

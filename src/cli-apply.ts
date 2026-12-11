@@ -63,12 +63,13 @@ async function fixSession(root: string, config: string | undefined, pages: reado
   return Session.create({ root, ...(config === undefined ? {} : { config }) });
 }
 const isPageKey = (key: string) => /^p[0-9a-f]{9}$/.test(key);
-export async function keepPageFixes(root: string, findings: readonly Finding[], places: ReadonlyMap<string, { url: string; path: string; width?: number }> = new Map()): Promise<void> {
+export async function keepPageFixes(root: string, findings: readonly Finding[], places: ReadonlyMap<string, { url: string; path: string; width?: number }> = new Map(), partly: ReadonlySet<string> = new Set()): Promise<void> {
   let kept: Record<string, PageFix> = {};
   try { kept = JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>; } catch { /* none yet */ }
   // a page checked again replaces its fixes: one the new check no longer offers (fixed since, or not writable) is gone
   const checked = new Set([...places.values()].map(place => place.url));
-  for (const [key, fix] of Object.entries(kept)) if (fix.url !== undefined && checked.has(fix.url)) delete kept[key];
+  // a page read only partly (its time ran out) adds its fixes and drops none: what it didn't reach may still be there
+  for (const [key, fix] of Object.entries(kept)) if (fix.url !== undefined && checked.has(fix.url) && !partly.has(fix.url)) delete kept[key];
   for (const finding of findings) {
     const site = finding.apply?.at ?? finding.sites[0];
     if (!finding.apply || !site) continue;

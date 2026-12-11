@@ -1270,6 +1270,7 @@ export class Session extends EventEmitter {
     const keys = [...findingGroups(report).values()].filter(group => group.finding.rule === rule && group.sites.some(s => places.some(p => p.file === s.file && p.line === s.line && p.column === s.column && p.text === s.text))).map(group => group.entry.key);
     if (!keys.length) throw new UsageError('No current finding matches the supplied rule and sites.');
     return this.serialize(async () => {
+      this.due();
       const ledger = ledgerPath(this.root);
       for (const key of keys) await ledgerCommand('accept', report, { key, why: why.trim() });
       await this.reconcile([ledger]);
@@ -1795,6 +1796,11 @@ export class Session extends EventEmitter {
   /** Swap classes on an element (a craft suggestion): take `from` out of its static className, put `to` in its place. */
   /** When the call being run stops being waited for (epoch ms); the coordinator sets it per call. */
   writeBy = Infinity;
+  /** The caller has stopped waiting and nothing is written yet: a write it reported as failed must not land later
+   * (MetalUI rc.11 review). */
+  private due(): void {
+    if (Date.now() > this.writeBy) throw new UsageError("Plumber was still reading the project when the time to write ran out, so nothing was written. Run it again once the dev server is idle.", 'timed-out');
+  }
   async swap(options: SwapOptions): Promise<ApplyResult> {
     const { file, hash, line, column, from, to, at, of, surface } = options ?? {} as SwapOptions;
     if (typeof file !== 'string' || !file.trim() || typeof hash !== 'string' || !hash.trim() || typeof from !== 'string' || typeof to !== 'string' || !to.trim()) throw new UsageError('Swap requires file, hash, line, column, from and to.');
@@ -1809,7 +1815,11 @@ export class Session extends EventEmitter {
     if (!at && !names(from).length && isComponentJSX(facts.location.tag)) {
       // a styled component (CSS-in-JS) takes the class as the CSS it stands for, in the block that draws it
       try { return await this.styledWrite({ file, hash, line, column, to, ...(surface ? { surface } : {}) }); }
-      catch (error) { throw new UsageError(`<${facts.location.tag}> is a component; add the class inside it, by hand (${(error as Error).message.replace(/\.$/, '')}).`); }
+      catch (error) {
+        // out of time is said as such, never as "add it by hand", which the fix command answers by writing elsewhere
+        if (error instanceof UsageError && error.code === 'timed-out') throw error;
+        throw new UsageError(`<${facts.location.tag}> is a component; add the class inside it, by hand (${(error as Error).message.replace(/\.$/, '')}).`);
+      }
     }
     const pinned = at ? await this.pinned(path, facts, { line, column, at, ...(of ? { of } : {}) }, pinWrite(names(from), names(to))) : undefined;
     return this.writeText(path, hash, `swap:${from}`, from || '∅', to, (_file, source) => {
@@ -2646,9 +2656,12 @@ export class Session extends EventEmitter {
    * rename no reader sees half done, the result re-read and verified; then the engine's inventory moves on. */
   private async commit(file: string, read: Pick<SourceText, 'hash' | 'identity'>, next: string): Promise<Written> {
     // the caller has stopped waiting: a write it reported as failed must not land later (MetalUI rc.11 review)
-    if (Date.now() > this.writeBy) throw new UsageError("Plumber was still reading the project when the time to write ran out, so nothing was written. Run it again once the dev server is idle.", 'timed-out');
+    this.due();
     this.confirmed.clear();
     const written = await writeSource(this.root, this.editable(file), { expectHash: read.hash, expectIdentity: read.identity, next, boundary: sourceBoundary(this.root) });
+    // once one file is written the call finishes whole: a write of several files, or its rollback, never stops halfway
+    // on the deadline (neon's review of 6230b36d)
+    this.writeBy = Infinity;
     // inside a write of many files, the analysis waits for the last one (manyFiles)
     await this.settleWritten(written.path);
     return written;

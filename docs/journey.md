@@ -9912,6 +9912,19 @@ Leftover overrides by deliberate composition (`px-0` on a Button in tool-strip) 
 **Media hooks.** The timing table (2.7ms, 236ms, 469ms as the class grows by one character); MetalUI's CPU samples with
 the plugin on and off; the progress line saying "NOT finished".
 
+**Neon's review of it** agreed the regex was the cause and found holes in the deadline. A write of several files that
+ran out of time on its second file couldn't roll back its first, since the rollback hit the same deadline. A retry
+with the same request key replayed the old "timed out" forever. A styled component's timeout came back as "add it by
+hand", and the fix command answered that by writing somewhere else. And the command's own "nothing was written"
+could be wrong when a write had begun just before its time ran out. Now a call that has written one file finishes
+whole; a refused key is tried again; a timeout stays a timeout; the server stops starting writes 30s before the
+command stops waiting, and the command no longer claims nothing was written. Any page not read to the end fails the
+check, and a partial read keeps the fix keys a full read saved. `init` counts broken places with check's own formula
+(it counted one place per CSS property). The colour test reads named colours (`white` in a gradient) and no longer
+takes `color-mix(in oklch longer hue, …)` for a colour. Checked: expired, 5ms and same-key retries against the page
+check's server; a real `plumber fix` and its undo; 12 colour inputs; the layered-token fixture unchanged. Left: the
+host's own writes (setup, notes) carry no deadline, and `init`'s exact MetalUI case isn't reproduced.
+
 ### 286. A spring judged by its tail: the ⌘K palette on MetalUI (2026-12-11)
 
 **The itch.** MetalUI's rounds 4 and 5 both named "⌘k opens it with a 500ms entrance" as noise: that is their surface

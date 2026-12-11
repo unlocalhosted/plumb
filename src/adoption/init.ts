@@ -261,7 +261,9 @@ export async function initProject(root: string, options: InitOptions, print: (te
     // A class or variable that compiles to nothing is a bug on the page today, not drift to pay down later: it is left
     // out of the baseline, so the first plumber check shows it and fails until it is fixed.
     const groups = [...findingGroups(adopted).values()].filter(group => group.finding.rule !== 'config/no-tokens');
-    const broken = groups.filter(group => brokenFinding(group.finding)).reduce((sum, group) => sum + group.sites.length, 0);
+    // counted as check counts them: each place once, even when its class compiles to two properties (`size-[var(--x)]`
+    // is width and height, two ledger groups: init said 3 broken places where check said 2, MetalUI rc.11)
+    const broken = adopted.findings.filter(finding => finding.rule !== 'config/no-tokens' && brokenFinding(finding)).reduce((sum, finding) => sum + finding.sites.length, 0);
     const debt = groups.filter(group => !brokenFinding(group.finding)).map(group => group.entry);
     // places computed at runtime stay in the ledger but are counted apart, as plumber check counts them
     const runtimeKeys = new Set(groups.filter(group => group.finding.rule === 'provenance/opaque-inline').map(group => group.entry.key));

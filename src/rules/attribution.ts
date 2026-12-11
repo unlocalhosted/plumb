@@ -4,7 +4,7 @@ import type { Variable } from '../decisions/resolve.js';
 import type { Declaration } from '../report.js';
 import { references } from '../collect/source.js';
 import { themeSourceGraph } from '../decisions/theme-sources.js';
-import { fontParts, partsFor, typeDeclarations, varUses } from './families.js';
+import { fontParts, oklab, partsFor, typeDeclarations, varUses } from './families.js';
 import type { JudgedFamily } from './families.js';
 
 export interface AttributedDeclaration {
@@ -14,6 +14,19 @@ export interface AttributedDeclaration {
   uses: Set<string>;
 }
 
+/** The value with every `var(…)` taken out, fallbacks and nested brackets included: one pass, counting brackets. */
+function withoutVars(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length;) {
+    if (value.startsWith('var(', i) && !/[\w-]/.test(value[i - 1] ?? '')) {
+      let depth = 0;
+      for (; i < value.length; i++) { if (value[i] === '(') depth++; else if (value[i] === ')' && --depth === 0) { i++; break; } }
+      continue;
+    }
+    out += value[i++];
+  }
+  return out;
+}
 const siteKey = (d: Declaration) => JSON.stringify([d.site.file, d.site.line, d.site.column]);
 export function indexDefinitions(declarations: Declaration[], record: DecisionRecord) {
   const definitions = new Map<string, Map<string, Declaration>>();
@@ -75,10 +88,13 @@ export function attribution(family: JudgedFamily, index: ReturnType<typeof index
       return resolveValue(entry.value, new Map()) !== undefined && !refs.length;
     });
   }
-  // a colour the definition writes itself, beside or without tokens; `env(…)` and `calc(var(--a) * 2)` write none
+  // a colour the definition writes itself, beside or without tokens: a hex, a colour function or a named colour (`white`
+  // in a gradient). `env(…)`, `calc(var(--a) * 2)` and `color-mix(in oklch longer hue, var(--a), var(--b))` write none
+  // (neon's review of 6230b36d)
   function ownLiteral(value: string): boolean {
-    const rest = value.replace(/var\((?:[^()]|\([^()]*\))*\)/g, '');
-    return /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(rest) || /\b(?:light-dark|color-mix)\(/i.test(value) && /\b[a-z]{3,}\b/i.test(rest.replace(/\b(?:light-dark|color-mix|in|srgb|oklch|oklab|hsl|lab|lch|transparent|currentcolor)\b/gi, ''));
+    const rest = withoutVars(value);
+    if (/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(rest)) return true;
+    return (rest.match(/(?<![\w-])[a-z]+(?![\w-])/gi) ?? []).some(word => !/^(?:transparent|currentcolor)$/i.test(word) && oklab(word) !== undefined);
   }
   function staticValue(part: string, variables: ReadonlyMap<string, Variable>): string | undefined {
     let cached = resolutions.get(variables);
