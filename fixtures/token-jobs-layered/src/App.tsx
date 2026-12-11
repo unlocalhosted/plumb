@@ -21,7 +21,7 @@ import { DropZone } from './components/drop-zone/DropZone';
 import { Spinner } from './components/spinner/Spinner';
 import { Settings } from './components/settings/Settings';
 export function App() {
-  return <main className="engraved led-green toolbar-led lip-edge row-panel rule-self bg-page text-ink p-mu-space-24 gap-mu-group sheet-open bar-fade"><h1 className="type-stat">Kit</h1><p className="type-body text-ink2">Body</p>
+  return <main className="sheet-face menu-face engraved led-green toolbar-led lip-edge row-panel rule-self bg-page text-ink p-mu-space-24 gap-mu-group sheet-open bar-fade"><h1 className="type-stat">Kit</h1><p className="type-body text-ink2">Body</p>
     <div className="p-[13px] [padding-inline:31px]">loose</div>
     <Field /><DatePicker /><Toolbar /><Fan /><Sidebar /><Mark /><LinkCard /><Link /><CodeCard /><Checkbox /><DeleteButton /><IconButton /><Draw ink="red" /><Cue /><ToolStrip /><Scrubber /><Switcher /><Engraving /><Settings /><Spinner /><DropZone /></main>;
 }
