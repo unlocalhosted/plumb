@@ -66,6 +66,18 @@ export function ownershipFamily(prop: string): string {
   if (prop.startsWith('--')) return 'custom-property';
   return 'other';
 }
+/** A class without its variants (`hover:`, `md:`, `[&>svg]:`): what follows the last colon outside brackets. One pass
+ * over the characters; a regex for this backtracked exponentially on long class names (rc.11 took 126s on MetalUI). */
+function withoutVariants(text: string): string {
+  let depth = 0, cut = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '[' || c === '(') depth++;
+    else if ((c === ']' || c === ')') && depth > 0) depth--;
+    else if (c === ':' && depth === 0) cut = i + 1;
+  }
+  return text.slice(cut);
+}
 function owned(prop: string, family: string, component: ComponentIdentity, config: PlumbConfig): boolean {
   const matches = (item: string) => item === prop || item === family || item === 'spacing' && isSpacing(prop) || item !== 'color' && familiesFor(prop).some(value => value === item);
   let result = defaults.some(matches);
@@ -274,9 +286,10 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     if (/^(?:index|main|styles?)$/i.test(stem)) stem = basename(dirname(file));
     const name = stem.replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
     if (name.length < 3 || /^(?:index|main|app|page|layout|styles?|theme|tokens?|utils?|src|components?|blocks?)$/.test(name)) return false;
-    const own = new RegExp(`[-_(\\[]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-[a-z0-9]`);
+    // `tool-strip` is also written `toolstrip` (`px-toolstrip-gap`, MetalUI rc.11 review)
+    const own = new RegExp(`[-_(\\[]${name.split('-').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('-?')}-[a-z0-9]`);
     // the class without its variants (`hover:`, `md:`) and important marks
-    const cls = (declaration.site.text ?? '').replace(/^(?:[^:[\]]*(?:\[[^\]]*\])?)*:(?![^[]*\])/, '').replace(/^!|!$/g, '');
+    const cls = withoutVariants(declaration.site.text ?? '').replace(/^!|!$/g, '');
     return own.test(cls) || declaration.refs.some(ref => own.test(ref));
   };
     const slotKey = (component: ComponentIdentity, prop: string) => `${component.source.file}\0${component.name}\0${slotOf(prop)}`;

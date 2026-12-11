@@ -1793,6 +1793,8 @@ export class Session extends EventEmitter {
     return { ...result, wrote: planned.added };
   }
   /** Swap classes on an element (a craft suggestion): take `from` out of its static className, put `to` in its place. */
+  /** When the call being run stops being waited for (epoch ms); the coordinator sets it per call. */
+  writeBy = Infinity;
   async swap(options: SwapOptions): Promise<ApplyResult> {
     const { file, hash, line, column, from, to, at, of, surface } = options ?? {} as SwapOptions;
     if (typeof file !== 'string' || !file.trim() || typeof hash !== 'string' || !hash.trim() || typeof from !== 'string' || typeof to !== 'string' || !to.trim()) throw new UsageError('Swap requires file, hash, line, column, from and to.');
@@ -2643,6 +2645,8 @@ export class Session extends EventEmitter {
   /** The one guarded write, under the policy: the hash re-checked on the bytes, the file's line endings and BOM kept, a
    * rename no reader sees half done, the result re-read and verified; then the engine's inventory moves on. */
   private async commit(file: string, read: Pick<SourceText, 'hash' | 'identity'>, next: string): Promise<Written> {
+    // the caller has stopped waiting: a write it reported as failed must not land later (MetalUI rc.11 review)
+    if (Date.now() > this.writeBy) throw new UsageError("Plumber was still reading the project when the time to write ran out, so nothing was written. Run it again once the dev server is idle.", 'timed-out');
     this.confirmed.clear();
     const written = await writeSource(this.root, this.editable(file), { expectHash: read.hash, expectIdentity: read.identity, next, boundary: sourceBoundary(this.root) });
     // inside a write of many files, the analysis waits for the last one (manyFiles)

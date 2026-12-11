@@ -1,7 +1,7 @@
 /** The stable codes an error answer carries next to its sentence (docs/invariants/api-contract.md): callers branch on these, never on the English. */
 export type ErrorCode =
   | 'bad-request' | 'unauthorized' | 'forbidden' | 'not-found' | 'method-not-allowed' | 'busy' | 'internal'
-  | 'refused' | 'stale-file' | 'not-utf8' | 'nothing-in-group' | 'no-census' | 'rolled-back-partly' | 'already-undone' | 'changed-later' | 'changed-by-hand';
+  | 'refused' | 'stale-file' | 'not-utf8' | 'nothing-in-group' | 'no-census' | 'rolled-back-partly' | 'already-undone' | 'changed-later' | 'changed-by-hand' | 'timed-out';
 /** A request the engine refuses on purpose: one sentence for people and a code for programs. `refused` is the default; the router's shape checks say `bad-request`. */
 export class UsageError extends Error {
   readonly code: ErrorCode;

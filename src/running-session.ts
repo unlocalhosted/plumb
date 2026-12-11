@@ -18,8 +18,17 @@ class RunningSession implements FixSession {
     if (!post) for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, typeof value === 'string' ? value : JSON.stringify(value));
     // a server with a token checks only the token; one without needs the request's origin to be its own
     const headers: Record<string, string> = this.token ? { 'x-plumb-token': this.token } : { origin: new URL(this.base).origin };
-    if (post) Object.assign(headers, { 'content-type': 'application/json', 'idempotency-key': randomUUID() });
-    const response = await fetch(url, { method: post ? 'POST' : 'GET', headers, ...(post ? { body: JSON.stringify(params) } : {}), signal: AbortSignal.timeout(600_000) });
+    // a write says when this command stops waiting, and the server writes nothing after it: a fix reported as failed
+    // never lands later. Under fetch's own 300s wait for an answer, which ended rc.11's fixes as a bare "fetch failed".
+    const wait = 240_000;
+    if (post) Object.assign(headers, { 'content-type': 'application/json', 'idempotency-key': randomUUID(), 'x-plumb-deadline': String(Date.now() + wait - 5_000) });
+    let response: Response;
+    try { response = await fetch(url, { method: post ? 'POST' : 'GET', headers, ...(post ? { body: JSON.stringify(params) } : {}), signal: AbortSignal.timeout(wait) }); }
+    catch (error) {
+      const late = (error as Error).name === 'TimeoutError';
+      throw new UsageError(late ? `Plumber in your dev server didn't answer within ${wait / 60_000} minutes${post ? ', so nothing was written' : ''}. It may still be reading the project; run it again once the dev server is idle.`
+        : `Couldn't reach Plumber in your dev server at ${new URL(this.base).origin} (${(error as Error).message}).`, late ? 'timed-out' : 'busy');
+    }
     const body = await response.json().catch(() => ({})) as { error?: string; code?: ErrorCode };
     if (!response.ok) throw new UsageError(body.error ?? `Plumber's server answered ${response.status}.`, body.code);
     return body as T;

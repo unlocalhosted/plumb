@@ -67,9 +67,12 @@ export function attribution(family: JudgedFamily, index: ReturnType<typeof index
       // the value isn't one plain value (MetalUI rc.9: "`#EEEDE9` is a raw colour" at `background:
       // var(--mu-r-link-card-screen-background)`, a `light-dark()` pair). `env(…)` and runtime chains stay at the reader
       if (refs.some(ref => nondecisions.has(ref) && reachesLiteral(ref, new Set([...seen, name])))) return true;
+      // a colour written in it, beside tokens or runtime variables (`light-dark(var(--surface), #121316)`, a lamp's
+      // `radial-gradient(…, rgba(255,255,255,.4) 0 18%, var(--mu-self) 50%)` where each element sets --mu-self: MetalUI
+      // rc.11 blamed the line reading it)
+      if (ownLiteral(entry.value)) return true;
       if (refs.some(ref => nondecisions.has(ref))) return false;
-      // what is left once the tokens are taken out: a colour written in it (`light-dark(var(--surface), #121316)`)
-      return resolveValue(entry.value, new Map()) !== undefined && !refs.length || ownLiteral(entry.value);
+      return resolveValue(entry.value, new Map()) !== undefined && !refs.length;
     });
   }
   // a colour the definition writes itself, beside or without tokens; `env(…)` and `calc(var(--a) * 2)` write none

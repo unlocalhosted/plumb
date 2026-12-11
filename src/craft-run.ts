@@ -614,7 +614,7 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         const atLoad = craftFindings([{ ...read, findings: read.findings.filter(record => loaded.has(record)) }], options.root, { counting: true }).length;
         pages[index] = { ...read, atLoad, count };
         const more = count - atLoad;
-        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}${packaged.size ? `; left out, drawn by an installed package in its own look: ${[...packaged].map(([pkg, n]) => `${n} in ${pkg}`).join(', ')}` : ''}\n`);
+        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}${result.complete ? '' : `, NOT finished: ${result.read} element${result.read === 1 ? '' : 's'} read when its time ran out, so the count is short, not clean`}${packaged.size ? `; left out, drawn by an installed package in its own look: ${[...packaged].map(([pkg, n]) => `${n} in ${pkg}`).join(', ')}` : ''}\n`);
       } finally { await page.close(); }
     };
     const routes = options.routes;

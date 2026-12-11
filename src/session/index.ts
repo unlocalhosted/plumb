@@ -4,10 +4,15 @@ import { environment, migrationNotice } from '../paths.js';
 import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { BusyError, UsageError } from '../errors.js';
 import type { Session as Engine, SessionOptions } from './engine.js';
 import { patientMethods } from './methods.js';
 import type { EngineMethod, ReadMethod } from './methods.js';
+/** When the caller of the calls made inside it stops waiting (epoch ms): set by the server from a request's
+ * x-plumb-deadline header. */
+export const writeDeadline = new AsyncLocalStorage<number>();
+export const timedOut = () => new UsageError("Plumber was still reading the project when the time to write ran out, so nothing was written. Run it again once the dev server is idle.", 'timed-out');
 export type { SessionOptions, SiteResult, EditsResult, ClassesResult, ApplyOptions, ApplyTextOptions, ApplyResult, RefusedSwap, AcceptOptions, AcceptResult, ApplyAllOptions, ApplyAllResult, Cause, CauseSwap, TokenThen, CensusEntry, SystemOptions, SystemResult, SystemWrite, CssOptions, PageItem, PageEntry, PageResult, PlacesResult, PropsResult, SetOptions, SwapOptions, PropEditOptions, StructureResult, ClassSiteResult, TokenOptions, TokenResult, UndoHandle, UndoResult, HistoryEntry, TraceTag, UndoChangesResult, TextRun, TextResult, SourceResolution } from './engine.js';
 import type { Cause as CauseModel } from '../causes.js';
 import { systemOf } from '../project-page/system.js';
@@ -99,16 +104,19 @@ export class Session extends EventEmitter {
   private call<M extends Method>(method: M, args: Parameters<Engine[M]>): ReturnType<Engine[M]>;
   private call<M extends ReadMethod>(method: M, args: Parameters<Engine[M]>, json: true): Promise<string>;
   private call<M extends Method>(method: M, args: Parameters<Engine[M]>, json = false): Promise<unknown> {
+    // the time the caller stops waiting (an HTTP request's x-plumb-deadline): the call is not started after it, and
+    // nothing is written after it, so a write the caller has given up on never lands later (MetalUI rc.11 review)
+    const until = writeDeadline.getStore();
     if (this.life.kind === 'closed') return Promise.reject(closedError());
     if (this.life.kind === 'lost' && this.life.boot && Date.now() - this.life.at < RETRY_MS) return Promise.reject(this.life.error);
     // Bound both waiting time and retained host/worker queue memory.
     if (this.pending.size >= 512) return Promise.reject(new BusyError());
     const life = this.life.kind === 'lost' ? this.start() : this.life;
-    const id = ++this.id, deadline = patientMethods.has(method) ? Infinity : Date.now() + (this.optionsBudget ?? 5000);
+    const id = ++this.id, deadline = Math.min(patientMethods.has(method) ? Infinity : Date.now() + (this.optionsBudget ?? 5000), until ?? Infinity);
     const promise = new Promise<unknown>((resolveValue, reject) => {
-      const timer = Number.isFinite(deadline) ? setTimeout(() => { this.pending.delete(id); reject(new BusyError()); }, Math.max(0, deadline - Date.now())) : undefined;
+      const timer = Number.isFinite(deadline) ? setTimeout(() => { this.pending.delete(id); reject(deadline === until ? timedOut() : new BusyError()); }, Math.max(0, deadline - Date.now())) : undefined;
       this.pending.set(id, { resolve: resolveValue, reject, timer });
-      const post = (worker: Worker) => worker.postMessage({ id, method, args, deadline, json });
+      const post = (worker: Worker) => worker.postMessage({ id, method, args, deadline, json, ...(until === undefined ? {} : { until }) });
       if (life.kind === 'ready') post(life.worker);
       // a thread that is starting takes the call once it is ready; if it never is, `lose` has already rejected the call
       else void life.ready.then(() => { if (this.pending.has(id) && this.life.kind === 'ready') post(this.life.worker); }, () => {});

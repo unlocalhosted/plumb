@@ -7,7 +7,7 @@ import { appendFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import { Session } from './index.js';
+import { Session, writeDeadline } from './index.js';
 import type { ReadArgs, ReadMethod, SessionOptions } from './index.js';
 import { faultEndpoints, faultSink } from '../fault-sink.js';
 import { answersSerialized, isEndpoint, isRpcMethod, isWriteEndpoint, tracedWrites, verbOf } from './methods.js';
@@ -590,7 +590,10 @@ function createRoute(session: Session | Promise<Session>, options: HandlerOption
       }
       const json = answersSerialized(method);
       let result: unknown;
-      if (current) result = await dispatchRequest(current, method, params, options, json, request.header(idempotencyHeader));
+      // a caller that stops waiting at a set time says when (the fix command): nothing is written after it
+      const until = Number(request.header('x-plumb-deadline'));
+      const run = () => dispatchRequest(current!, method, params, options, json, request.header(idempotencyHeader));
+      if (current) result = await (Number.isFinite(until) && until > 0 ? writeDeadline.run(until, run) : run());
       else {
         const context = { ...options.readinessProject!, ...(options.readiness ? { runtime: options.readiness } : {}) };
         result = await dispatchReadiness(context, method, validateRequest(method, params));

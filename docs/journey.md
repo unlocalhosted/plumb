@@ -9860,6 +9860,58 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 287. MetalUI's round 6: a slow regex and the failures it caused (2026-12-12)
+
+**The itch.** MetalUI rated rc.11 at 6 out of 10, down from 9.5. The findings were the best yet, but the tool had
+become slow and untrustworthy. A cold check of their library took 127s where rc.10 took 26s, and the dev server sat at
+100% CPU with Plumber's plugin on. A four-page check said "0 findings" for two pages and gave no warning. Every fix
+after the first ended in "fetch failed" after 300s. And one fix reported as failed wrote its edit into the source five
+minutes later, with no undo.
+
+**How we found it.** The progress line said the cold check spent its time in the ownership pass. That pass gained
+one thing in rc.11: a check for a design system styling its own part with a class named for itself (entry 285). To
+read the class without `hover:` or `md:`, it used a regex with a repeated group inside a repeat. On a class with no
+colon that backtracks exponentially: 2.7ms at 16 characters, 236ms at 25, 469ms at 26. MetalUI writes thousands of
+long class names.
+
+**The system behind it.** Three of the four failures came from one cause, and each also had a gap of its own. The
+page's elements are read through the same busy server, so the read ran out of time with 0 elements read. Plumber
+recorded the page as not complete, but the progress line and the total said nothing about it. A fix asks the dev
+server to write; the server queued the request behind the slow pass, fetch gave up at its own 300s limit, and the
+server wrote anyway once it got to the request. The command and the server had no shared idea of when a request was
+over.
+
+**What we chose.**
+- The variant prefix is now cut in one pass over the characters: the last colon outside brackets. The same 14
+  class-and-file pairs give the same answers.
+- A write carries the time its command stops waiting, and the server refuses to write after it. A request that
+  arrives too late is answered "timed out, nothing was written", and the command gives up at 4 minutes, before fetch's
+  own limit, and says what happened in words.
+- A page whose read ran out of time says "NOT finished: N elements read" on its progress line, and again after the
+  total. A page with nothing read fails the check.
+- `px-toolstrip-gap` in tool-strip counts as the block's own name: the name matches with or without its hyphens.
+- The gradient colour came back because a later change (entry 282) handed any definition that reads a variable set at
+  runtime back to the line that reads the token. The test for "the definition writes a colour of its own" now comes
+  first. Found from Plumber's own `why` output in round 5, which quotes the definition:
+  `radial-gradient(…, rgba(255,255,255,.4) 0 18%, var(--mu-self) 50%, …)`.
+
+**The proof.**
+- Cold check of a scratch library with long self-named classes: 0.4s on rc.10, 7.6s on rc.11, 0.3s now, with the
+  same findings as rc.11.
+- A write sent to the page check's server with a deadline already past, or 5ms away: refused as timed out, the file
+  unchanged. With a minute to spare: written.
+- A page check given 1 second per page: both pages say "NOT finished" with the elements read, and the closing line
+  names them.
+- The lamp-shaped gradient in a scratch theme: rc.11 blames the line reading it, now its colour sits on the
+  definition. The layered-token fixture gives the same 60 findings before and after.
+
+**Still open.** `init` counted 3 broken places on MetalUI's site where `check` counts 2. Both use one test for broken,
+and two scratch setups (a fallback, and two undefined variables on one line) give 2 and 2. The cause isn't found.
+Leftover overrides by deliberate composition (`px-0` on a Button in tool-strip) stay.
+
+**Media hooks.** The timing table (2.7ms, 236ms, 469ms as the class grows by one character); MetalUI's CPU samples with
+the plugin on and off; the progress line saying "NOT finished".
+
 ### 286. A spring judged by its tail: the ⌘K palette on MetalUI (2026-12-11)
 
 **The itch.** MetalUI's rounds 4 and 5 both named "⌘k opens it with a 500ms entrance" as noise: that is their surface
@@ -14754,6 +14806,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- Checks are fast again on design systems with long class names: one check added in rc.11 took exponential time, and
+  with it the dev server stayed busy, fixes timed out and pages came back empty. A fix that times out can no longer
+  write later, and a page that wasn't read to the end says so. [Entry 287](#287-metaluis-round-6-a-slow-regex-and-the-failures-it-caused-2026-12-12)
 - A palette opened by a shortcut is judged by when it can be read, not by when its spring stops moving: a spring that is
   readable at once is no longer called a slow entrance. [Entry 286](#286-a-spring-judged-by-its-tail-the-k-palette-on-metalui-2026-12-11)
 - A gap that closes only on a phone is found where a title meets a painted control (a switch's pill, a chip), not

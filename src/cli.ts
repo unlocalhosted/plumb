@@ -408,7 +408,11 @@ async function main(): Promise<void> {
       const kinds = [[by('error'), 'error'], [by('warn'), 'warning'], [by('info'), 'note']].filter(([n]) => n).map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`).join(', ');
       if (pages.length) process.stderr.write(`${findings.length} finding${findings.length === 1 ? '' : 's'} in all${kinds ? ` (${kinds})` : ''}${pages.length > 1 && sum !== findings.length ? `. The page counts above add up to ${sum}: a place found on several pages is one finding here` : ''}.\n`);
     }
-    process.exitCode = findings.some((finding) => finding.severity === 'error') ? 1 : 0;
+    // a page whose read ran out of time is short, not clean: said after the total, and a page with nothing read fails the
+    // check (MetalUI rc.11 review: two pages printed "0 findings" with 0 elements read, and nothing said so)
+    const short = pages.filter(page => !page.complete);
+    if (short.length) process.stderr.write(`✗ ${short.length} of ${pages.length} page${pages.length === 1 ? ' was' : 's were'}n't read to the end (${short.map(page => `${page.route}: ${page.read} element${page.read === 1 ? '' : 's'} read`).join('; ')}). Their counts are short, not clean. Run the check again once the dev server is idle, or raise --timeout.\n`);
+    process.exitCode = short.some(page => page.read === 0) ? 2 : findings.some((finding) => finding.severity === 'error') ? 1 : 0;
     return;
   }
   if (command === 'shape') {

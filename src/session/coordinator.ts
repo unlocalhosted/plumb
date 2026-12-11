@@ -23,7 +23,7 @@ export const DRAIN: Machine = {
   },
 };
 
-interface Call { id: number; method: string; args: unknown[]; deadline: number; json?: boolean }
+interface Call { id: number; method: string; args: unknown[]; deadline: number; json?: boolean; /** nothing is written after it */ until?: number }
 const port = parentPort!;
 const errorDetails = (error: unknown) => ({ errorStack: error instanceof Error ? error.stack : undefined, usageError: error instanceof UsageError, ...(error instanceof UsageError ? { errorCode: error.code } : {}) });
 const queue: Call[] = [];
@@ -48,12 +48,18 @@ try {
   // a stopped session's next try, and each try that fails: the host's health says so without waiting for a question
   session.on('healing', () => { void snapshot().then(state => port.postMessage({ event: 'healing', ...state })); });
   session.on('diagnostic', error => { void snapshot().then(state => port.postMessage({ event: 'diagnostic', value: error, ...state })); });
+  // past its time: a call whose caller has stopped waiting (until) is told so in words; any other is busy
+  const expired = (call: Call) => port.postMessage(call.until !== undefined && call.deadline >= call.until
+    ? { id: call.id, error: 'Plumber was still reading the project when the time to write ran out, so nothing was written. Run it again once the dev server is idle.', usageError: true, errorCode: 'timed-out' }
+    : { id: call.id, busy: true });
   async function execute(call: Call) {
-    if (Date.now() >= call.deadline) { port.postMessage({ id: call.id, busy: true }); return; }
+    if (Date.now() >= call.deadline) { expired(call); return; }
     port.postMessage({ id: call.id, started: true });
     try {
       const method = session[call.method as keyof Session] as (...args: unknown[]) => Promise<unknown>;
-      const result = await method.apply(session, call.args);
+      session.writeBy = call.until ?? Infinity;
+      let result: unknown;
+      try { result = await method.apply(session, call.args); } finally { session.writeBy = Infinity; }
       port.postMessage({ id: call.id, result: call.json ? JSON.stringify(result) : result, ...await snapshot() });
     } catch (error) { port.postMessage({ id: call.id, error: errorMessage(error), ...errorDetails(error), ...await snapshot() }); }
   }
@@ -67,7 +73,7 @@ try {
         while (queue.length && read(queue[0]!)) cohort.push(queue.shift()!);
         const active = cohort.filter(call => {
           if (Date.now() < call.deadline) return true;
-          port.postMessage({ id: call.id, busy: true }); return false;
+          expired(call); return false;
         });
         if (!active.length) continue;
         const queries = new Map<number, string[] | undefined>();
@@ -96,7 +102,8 @@ try {
     } finally { if (run === drainRun) send('drained'); }
   }
   port.on('message', (call: Call) => {
-    if (queue.length >= 512 || Date.now() >= call.deadline) { port.postMessage({ id: call.id, busy: true }); return; }
+    if (queue.length >= 512) { port.postMessage({ id: call.id, busy: true }); return; }
+    if (Date.now() >= call.deadline) { expired(call); return; }
     queue.push(call); setImmediate(() => { void drain(); });
   });
   port.postMessage({ ready: true, ...await snapshot() });
