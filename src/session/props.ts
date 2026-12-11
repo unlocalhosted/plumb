@@ -4,6 +4,7 @@ import { UsageError } from '../errors.js';
 import type { Declaration, Decision } from '../report.js';
 import { argumentMode, classHelperRegistry } from '../collect/class-helpers.js';
 import type { ClassHelper } from '../collect/class-helpers.js';
+import { compatible } from '../../overlay/src/token-jobs.js';
 
 /**
  * The editable properties of one JSX element, and the single source edit that sets one of them.
@@ -421,7 +422,7 @@ function baseUtility(token: string): string | undefined {
 
 const defaultMultiples = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 96];
 const trim = (n: number) => String(Number(n.toFixed(4)));
-function pools(decisions: Decision[], unit?: SpacingUnit) {
+function pools(decisions: Decision[], unit?: SpacingUnit, file?: string) {
   const multiples = unit ? [...new Set([...defaultMultiples, ...unit.used])].sort((a, b) => a - b) : [];
   const steps = (def: Def): PropStep[] => {
     const result: PropStep[] = [];
@@ -431,7 +432,9 @@ function pools(decisions: Decision[], unit?: SpacingUnit) {
     }
     if (def.theme) {
       const named = decisions.filter(d => d.family === def.theme!.family && d.name.startsWith(def.theme!.namespace) && !d.name.slice(def.theme!.namespace.length).includes('--') && d.name.slice(def.theme!.namespace.length) !== '');
-      const project = named.filter(d => d.origin === 'project');
+      // only tokens whose job fits this property and whose owner is this file (docs/briefs/token-jobs.md §5): the colour
+      // picker on words never offers a border colour, and spacing never offers a page measure or another part's nudge
+      const project = named.filter(d => d.origin === 'project' && compatible(d, { prop: def.css[0]!, ...(file ? { file } : {}) }));
       for (const d of project.length ? project : def.family === 'spacing' ? [] : named) {
         const token = d.name.slice(def.theme.namespace.length);
         result.push({ token, value: d.resolved ?? d.value, label: token, class: def.make(token), css: `var(${d.name})` });
@@ -484,7 +487,7 @@ function roleSteps(decisions: Decision[], roles: RoleOverrides = {}): PropStep[]
 const typeClassKeys = new Set<PropKey>(['font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-transform']);
 
 export function elementProps(file: string, text: string, start: number, tag: string, decisions: Decision[], declarations: Declaration[], given: PropsOptions = {}): Props {
-  const el = element(file, text, start), { steps, sets } = pools(decisions, given.unit), fallback = defaults(decisions);
+  const el = element(file, text, start), { steps, sets } = pools(decisions, given.unit, file), fallback = defaults(decisions);
   const present = el.className.kind === 'static' ? classes(el.className.strings).flatMap(item => { const utility = baseUtility(item.text); return utility === undefined ? [] : [{ token: item.text, utility, branch: item.string.branch, start: item.string.start }]; }) : [];
   // what the element wears whatever the conditions: a class in one branch applies in that case only (B3)
   const always = present.filter(item => !item.branch);

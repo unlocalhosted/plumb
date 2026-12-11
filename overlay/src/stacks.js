@@ -155,7 +155,8 @@ export async function loadSteps(fresh = false) {
   try {
     const { decisions } = await import('./api.js'), d = await decisions();
     const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    if (Array.isArray(d)) STEPS = d.filter((x) => x.family === 'spacing' && /^--spacing-[a-z0-9-]+$/i.test(x.name) && x.origin !== 'framework')
+    // only steps of the shared scale: a page measure (--spacing-sidebar) or one component's nudge is never a gap to snap to
+    if (Array.isArray(d)) STEPS = d.filter((x) => x.family === 'spacing' && /^--spacing-[a-z0-9-]+$/i.test(x.name) && x.origin !== 'framework' && (!x.layer || x.layer === 'scale') && !x.scope)
       .map((x) => { const m = /^(-?[\d.]+)(px|rem)$/.exec(String(x.resolved ?? x.value).trim()); return m ? { name: x.name, short: x.name.slice(10), px: Number(m[1]) * (m[2] === 'rem' ? root : 1) } : null; })
       .filter((x) => x && x.px > 0).sort((a, b) => a.px - b.px);
   } catch { /* no server: the scale is read off the code, as before */ }

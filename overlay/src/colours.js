@@ -160,6 +160,15 @@ function assignInks(tokens) {
   }
 }
 
+// the engine's role words (src/decisions/jobs.ts) as this file's role and kind
+const DECLARED = {
+  ground: { role: 'surface', kind: 'ground' }, surface: { role: 'surface', kind: 'surface' }, sunken: { role: 'surface', kind: 'sunken' },
+  fg: { role: 'text', kind: 'fg' }, muted: { role: 'text', kind: 'muted' }, faint: { role: 'text', kind: 'faint' }, 'on-accent': { role: 'text', kind: 'on-accent' },
+  line: { role: 'line', kind: 'line' }, 'line-strong': { role: 'line', kind: 'line-strong' }, ring: { role: 'other', kind: 'other' }, scrim: { role: 'other', kind: 'other' },
+  accent: { role: 'accent' }, status: { role: 'status' },
+};
+const declaredJob = (jobs = []) => jobs.length !== 1 ? undefined : jobs[0] === 'text' ? { role: 'text' } : jobs[0] === 'fill' ? { role: 'surface' } : jobs[0] === 'edge' ? { role: 'line' } : undefined;
+
 let decisions = null; // the server's decisions, once loadPalette has them
 /** The colour tokens the project's theme declares (short names), from the server; null before loadPalette has them. Leftover
  * utility classes in a dev stylesheet (a name the build saw before an undo) are not tokens. */
@@ -286,8 +295,13 @@ export function paletteOf() {
     // `color` always has a value; a variable that is not defined falls back to the inherited colour, so check the definition
     if (t.expr?.startsWith('var(') && !getComputedStyle(document.documentElement).getPropertyValue(t.name).trim() && !decisions?.some((d) => d.name === t.name)) continue;
     const lab = oklab(over(rgb, [255, 255, 255]));
-    const role = roleOf(short, lab, rgb[3]);
-    const token = { name: t.name, short, role, kind: kindOf(short, role), css, rgb, oklab: lab, utility: { text: `text-${short}`, bg: `bg-${short}`, border: `border-${short}` } };
+    let role = roleOf(short, lab, rgb[3]), kind = kindOf(short, role);
+    // what the project declared a token is for (plumber.config `tokens.jobs`, read by the engine) wins over its name:
+    // the page and `plumber check` then agree on what each token is for (docs/briefs/token-jobs.md §6)
+    const read = decisions?.find((d) => d.name === t.name);
+    const declared = read?.job?.confidence === 'declared' ? DECLARED[read.role] ?? declaredJob(read.job.jobs) : undefined;
+    if (declared) { role = declared.role; kind = declared.kind ?? kindOf(short, role); }
+    const token = { name: t.name, short, role, kind, css, rgb, oklab: lab, utility: { text: `text-${short}`, bg: `bg-${short}`, border: `border-${short}` }, ...(read?.job ? { job: read.job } : {}) };
     token.usage = states.get(short) ? [...states.get(short)].sort() : undefined;
     tokens.push(token);
   }
