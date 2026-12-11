@@ -2156,7 +2156,7 @@ export const capsCase = {
     if (!/[-()@\[\]{}:—–]/.test(words(el)) || /"case"/.test(s.fontFeatureSettings)) return [];
     // a monospace face draws its punctuation for code, at one height, and few carry the feature: on one the fix changed
     // nothing (MetalUI 0.12.0-rc.7 review: a mono label, before and after the same picture)
-    if (/mono|code|courier|consol|menlo|monaco/i.test(s.fontFamily.split(',')[0] ?? '')) return [];
+    if (/mono|code|courier|consol|menlo|monaco/i.test(s.fontFamily.split(',')[0] ?? '') || /\bmonospace\s*$/i.test(s.fontFamily)) return [];
     return [{
       ...say(this.id, {}),
       key: this.id, text: 'font-feature-settings', props: ['font-feature-settings'], value: s.fontFeatureSettings, n: 0,
@@ -3256,12 +3256,22 @@ function scrollShadows(ground) {
 let WAYS = null;
 const colourways = () => {
   if (WAYS?.n === document.styleSheets.length) return WAYS.yes;
-  const theme = /(?:^|[\s,(>+~])(?:\.dark\b|\.light\b|\[data-(?:theme|mode|color-scheme|colou?rway)\b|:root\.)/;
-  const walk = (rules) => { for (const r of rules) { if (r.media && /prefers-color-scheme/.test(r.media.mediaText)) return true; if (r.selectorText && theme.test(r.selectorText)) return true; if (r.cssRules && walk(r.cssRules)) return true; } return false; };
+  const theme = /(?:^|[\s,(>+~])(?:\.dark\b|\.light\b|\[data-(?:theme|mode|color-scheme|colou?rway)\b)/;
+  const walk = (rules) => { for (const r of rules) { if (r.media && /prefers-color-scheme/.test(r.media.mediaText)) return true; if (r.selectorText && (theme.test(r.selectorText) || /light-dark\(/.test(r.style?.cssText ?? ''))) return true; if (r.cssRules && walk(r.cssRules)) return true; } return false; };
   let yes = false;
   for (const sh of document.styleSheets) { try { if (walk(sh.cssRules)) { yes = true; break; } } catch {} }
   WAYS = { n: document.styleSheets.length, yes };
   return yes;
+};
+// Whether what shows behind an element out to the first solid colour is that colour alone: no picture or gradient on
+// the element or on a see-through parent (a code block inside a card on a gradient).
+const flatGround = (el, facts) => {
+  for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+    const s = facts.style(n);
+    if (s.backgroundImage !== 'none') return false;
+    if ((rgb(s.backgroundColor)?.[3] ?? 0) >= 0.99) return true;
+  }
+  return true;
 };
 const FADE = 'Fade the edge where more is hidden with a mask (mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent)): it fades whatever surface the area has, in every colourway.';
 export const scrollCue = {
@@ -3288,7 +3298,7 @@ export const scrollCue = {
       evidence: { hidden: Math.round(y ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth) }, confidence: 0.8,
       // the shadows are drawn on the ground's colour: only for an area on one flat ground in an app with one colourway.
       // An area with its own picture or gradient (a code block on dark glass) or an app with a dark theme gets the mask.
-      suggest: y && s.backgroundImage === 'none' && !colourways() ? scrollShadows(facts.ground(el))
+      suggest: y && flatGround(el, facts) && !colourways() ? scrollShadows(facts.ground(el))
         : { kind: 'advice', text: y ? FADE : 'Fade the sides where more is hidden: a mask-image gradient to the right, or a background with background-attachment: local.' },
     }];
   },

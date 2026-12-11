@@ -1,6 +1,6 @@
 import { availableParallelism, totalmem } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { cacheDirectory, environment, ignoreCache } from './paths.js';
 import { UsageError } from './errors.js';
 import { ask, desktop, hold, inside, open, reloaded, settle, shareFiles, sleep, tag, timed } from './craft-page.js';
@@ -40,6 +40,9 @@ export interface CraftRecord {
   places?: { file: string; line: number; column: number; text: string; from?: string; to?: string; chain?: { file: string; line: number; column: number }[] }[];
   /** the rule's place in the order of what matters (overlay/src/craft-spec.js TIER_NAMES): 0 access … 4 advisory */
   tier?: number | null;
+  /** false when the element sits inside a component's own drawing rather than being the root it draws (overlay
+   *  craft-run.js componentRoot); absent when not known */
+  root?: boolean;
   by?: 'rule' | 'model'; soft?: boolean; judged?: boolean; file: string | null; line: number | null; column: number | null; component: string | null; tag: string; count: number;
 }
 export interface CraftPage { route: string; url: string; read: number; complete: boolean; findings: CraftRecord[]; spec?: unknown;
@@ -568,22 +571,18 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
               // a header shared by several routes is pictured once, by the first: the others take its width
               if (await rename(join(shots, `${key}-before@${narrow}.png`), join(shots, `${key}-before.png`)).then(() => true, () => false)) pictured.set(key, narrow);
               if (pictured.has(key)) record.evidence = { ...record.evidence, pictured: pictured.get(key) };
-              for (const window of WINDOWS) if (window.width !== narrow) await rm(join(shots, `${key}-before@${window.width}.png`), { force: true }).catch(() => {});
             }
             result.findings.push({ ...record, title: record.title + when(record) });
           }
           const shots = shotsDirectory(options.root);
-          for (const found of result.findings) {
-            if (!found.file || !found.path || !seen.has(place(found))) continue;
-            const key = fixKey(recordKey(found, options.root)), narrow = worse.get(place(found));
-            const width = narrow?.evidence.width as number | undefined;
-            if (narrow && width) {
-              if (await rename(join(shots, `${key}-before@${width}.png`), join(shots, `${key}-before.png`)).then(() => true, () => false)) pictured.set(key, width);
-              const at = { ...narrow, evidence: { ...narrow.evidence, widths: [width], ...(pictured.has(key) ? { pictured: pictured.get(key) } : {}) } };
-              result.findings[result.findings.indexOf(found)] = { ...at, title: at.title + when(at) };
-            }
-            // the other windows' pictures of a place the main read pictured are not used
-            for (const window of WINDOWS) if (window.width !== desktop.width) await rm(join(shots, `${key}-before@${window.width}.png`), { force: true }).catch(() => {});
+          for (const [at, narrow] of worse) {
+            const found = result.findings.find(record => place(record) === at), width = narrow.evidence.width as number;
+            if (!found || !narrow.file || !narrow.path) continue;
+            // named as the width pass named its picture; the desktop record's surface (read only on the main pass) kept
+            const key = fixKey(recordKey(narrow, options.root));
+            if (await rename(join(shots, `${key}-before@${width}.png`), join(shots, `${key}-before.png`)).then(() => true, () => false)) pictured.set(key, width);
+            const swapped = { ...narrow, ...(found.surface ? { surface: found.surface } : {}), evidence: { ...narrow.evidence, widths: [width], ...(pictured.has(key) ? { pictured: pictured.get(key) } : {}) } };
+            result.findings[result.findings.indexOf(found)] = { ...swapped, title: swapped.title + when(swapped) };
           }
         }
         // the keyboard walk: what shows when each place has focus, and who draws it (src/craft-focus.ts)
@@ -613,6 +612,10 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
     let next = 1;
     const lanes = Math.max(1, Math.min(routes.length - 1, routeJobs()));
     await Promise.all(Array.from({ length: lanes }, async () => { while (next < routes.length) { const index = next++; await readRoute(routes[index]!, index); } }));
+    // the pictures each width took that no finding took as its own, removed once every route is read: a route that
+    // runs later can still take one a route before it left (a header shared by routes, touching on only one of them)
+    const shots = shotsDirectory(options.root);
+    for (const name of await readdir(shots).catch(() => [] as string[])) if (/-before@\d+\.png$/.test(name)) await rm(join(shots, name), { force: true }).catch(() => {});
     return pages;
   } finally { await browser.close(); await stopOwn?.(); }
 }
@@ -806,19 +809,24 @@ export function devOnly(source: string, component: string | null | undefined): b
   if (!source || !component || !/^[A-Z][\w$]*$/.test(component) || !new RegExp(DEV).test(source) && !/import\.meta\.env\.PROD|process\.env\.NODE_ENV/.test(source)) return false;
   const name = component.replace(/\$/g, '\\$');
   // a name for the check (`const isDev = import.meta.env.DEV`) is the check
-  const aliases = [...source.matchAll(new RegExp(`\\b(?:const|let)\\s+([\\w$]+)\\s*=\\s*${DEV}\\s*;?\\s*$`, 'gm'))].map(m => m[1]!);
-  const DEV_OR = aliases.length ? `(?:${DEV}|\\b(?:${aliases.join('|')})\\b)` : DEV;
+  const aliases = [...source.matchAll(new RegExp(`\\b(?:const|let)\\s+([\\w$]+)\\s*=\\s*${DEV}\\s*;?\\s*$`, 'gm'))].map(m => m[1]!.replace(/\$/g, '\\$'));
+  // the check itself, never its negation (`!import.meta.env.DEV && <ProdNotice />` is production only)
+  const DEV_OR = `(?<!!\\s*)${aliases.length ? `(?:${DEV}|\\b(?:${aliases.join('|')})\\b)` : DEV}`;
   const uses = [...source.matchAll(new RegExp(`<${name}[\\s/>]`, 'g'))].map(m => m.index!);
   const guarded = new RegExp(`${DEV_OR}\\s*(?:&&|\\?)\\s*\\(?\\s*$`);
   if (uses.length && uses.every(at => guarded.test(source.slice(Math.max(0, at - 160), at)))) return true;
   const def = new RegExp(`\\b(?:function\\s+${name}\\b|const\\s+${name}\\s*=)`).exec(source);
   if (!def) return false;
-  // defined only in development: `const X = import.meta.env.DEV ? lazy(…) : () => null`, or `DEV && …`
-  if (new RegExp(`^const\\s+${name}\\s*=\\s*\\(?\\s*${DEV_OR}\\s*(?:\\?|&&)`).test(source.slice(def.index, def.index + 300))) return true;
-  const head = source.slice(def.index, def.index + 400);
-  const notDev = String.raw`(?:!\s*(?:import\.meta\.env\.DEV|__DEV__${aliases.map(a => `|${a}\b`).join('')})|process\.env\.NODE_ENV\s*===?\s*['"]production['"]|import\.meta\.env\.PROD)`;
-  // returns nothing outside development: `return null`, `return;` or an empty fragment
-  return new RegExp(`if\\s*\\(\\s*${notDev}\\s*\\)\\s*\\{?\\s*return\\b\\s*(?:null|false|undefined|<>\\s*</>)?\\s*[;}\\n]`).test(head);
+  // defined only in development: `const X = DEV && …`, or `DEV ? … : <nothing>` (`() => null`, `null`); a ternary
+  // whose other branch is a real component (`DEV ? HashRouter : BrowserRouter`) ships
+  const nothing = String.raw`(?:null|undefined|false|\(\s*\)\s*=>\s*(?:null|undefined|false|<>\s*</>|\(\s*null\s*\)))`;
+  const statement = source.slice(def.index, def.index + 600).split(/;\s*\n|\n\s*\n/)[0]!;
+  if (new RegExp(`^const\\s+${name}\\s*=\\s*\\(?\\s*${DEV_OR}\\s*&&`).test(statement)) return true;
+  if (new RegExp(`^const\\s+${name}\\s*=\\s*\\(?\\s*${DEV_OR}\\s*\\?`).test(statement) && new RegExp(`:\\s*${nothing}\\s*\\)?\\s*;?\\s*$`).test(statement.trim())) return true;
+  // or its body opens by returning nothing outside development: the first statement, not one inside a hook
+  const notDev = `(?:!\\s*(?:import\\.meta\\.env\\.DEV|__DEV__${aliases.map(a => `|${a}\\b`).join('')})|process\\.env\\.NODE_ENV\\s*===?\\s*['"]production['"]|import\\.meta\\.env\\.PROD)`;
+  const head = new RegExp(`^(?:function\\s+${name}\\s*\\([^)]*\\)|const\\s+${name}\\s*=\\s*(?:\\([^)]*\\)|[\\w$]+)\\s*=>)\\s*\\{\\s*if\\s*\\(\\s*${notDev}\\s*\\)\\s*\\{?\\s*return\\b\\s*(?:null|false|undefined|<>\\s*</>)?\\s*[;}\\n]`);
+  return head.test(source.slice(def.index, def.index + 400));
 }
 
 /** An error is what is broken now, at a width or state the run looked at: people can't use it or can't read it
@@ -867,32 +875,34 @@ function openingTag(source: string, line: number, column: number): { name: strin
   return { name: /^[\w$.-]*/.exec(own)![0], own };
 }
 
-/** The package a tag at line:column draws from, when the tag is a component installed from a package (not a workspace
- *  of the project's own) and the app gives it no class or style: what it draws is the package's look, and a fix at
- *  the line that mounts it can't change it (MetalUI 0.12.0-rc.7 review: ten findings inside a third-party tuning panel,
- *  each pointing at the line that mounts it). A package the app styles (`<Select.Trigger className=…>`) is the app's. */
+/** The package a tag at line:column comes from: a component imported from an installed package (not a workspace of
+ *  the project's own, which is linked to its own folder). Null for the app's own tags and local components. */
 export function packageTag(source: string, file: string, line: number, column: number): string | null {
   const tag = openingTag(source, line, column);
   const name = tag && /^[A-Z][\w$]*/.exec(tag.name)?.[0];
-  if (!tag || !name || /\s(?:className|class|style|sx|css|tw)\s*=/.test(tag.own)) return null;
+  if (!tag || !name) return null;
+  // the local names an import binds: `X`, `{ A, B as C }` (C, not B), `* as NS`
   let spec: string | undefined;
-  for (const m of source.matchAll(/import\s+(?!type\b)([^;]*?)\s+from\s+['"]([^'"]+)['"]/g)) if (new RegExp(`(?:^|[\\s,{])${name.replace(/\$/g, '\\$')}(?:$|[\\s,}])`).test(m[1]!)) { spec = m[2]; break; }
+  for (const m of source.matchAll(/^\s*import\s+(?!type\b)([\w$\s,{}*]+?)\s+from\s+['"]([^'"]+)['"]/gm)) {
+    const bound = m[1]!.replace(/[{}]/g, ',').split(',').map(part => part.trim()).filter(Boolean).map(part => part.split(/\s+as\s+/).pop()!.replace(/^\*\s*/, '').trim());
+    if (bound.includes(name)) { spec = m[2]; break; }
+  }
   if (!spec || /^(?:[./~#]|@\/)/.test(spec)) return null;
   const pkg = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!;
   for (let dir = dirname(file); ; dir = dirname(dir)) {
     const at = join(dir, 'node_modules', pkg);
     if (existsSync(at)) {
-      // a workspace package is linked to the project's own folder; an installed one lives in a node_modules
       try { return /[\\/]node_modules[\\/]/.test(realpathSync(at)) ? pkg : null; } catch { return null; }
     }
     if (dir === dirname(dir)) return null;
   }
 }
 
-/** Records drawn by an installed package's own look left out, counted by package. */
+/** What an installed package draws inside its own component (not the root it hands the app's props to), placed on the
+ *  app line that mounts it, left out and counted by package: a fix on that line can't change it. */
 export function notTheApps(records: CraftRecord[], root: string, gone: Map<string, number>): CraftRecord[] {
   return records.filter(record => {
-    if (!record.file || record.places?.length) return true;
+    if (!record.file || record.places?.length || record.root !== false) return true;
     const file = resolve(root, record.file), pkg = packageTag(sourceOf(file), file, record.line ?? 1, record.column ?? 1);
     if (pkg) gone.set(pkg, (gone.get(pkg) ?? 0) + 1);
     return !pkg;
@@ -904,7 +914,11 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
   const found = new Map<string, Finding>();
   const folds = new Map<string, { record: CraftRecord; places: Map<string, NonNullable<CraftRecord['places']>[number]>; routes: string[] }>();
   const shared = new Map<string, { record: CraftRecord; sites: Map<string, Site>; routes: string[]; lcs: number[]; sizes: number[] }>();
-  for (const page of pages) for (const record of page.findings) {
+  // the most severe copy of a place first: a header touching on one route and only close on another is one finding, an
+  // error (the first copy seen is the one kept)
+  const RANK = { error: 0, warn: 1, info: 2 } as const;
+  const ordered = pages.flatMap(page => page.findings.map(record => ({ page, record }))).sort((a, b) => RANK[pageSeverity(a.record)] - RANK[pageSeverity(b.record)]);
+  for (const { page, record } of ordered) {
     if (!record.file) continue; // an element Plumb cannot place has no line to name
     // a habit found on several pages is one finding for the run: the same header is on every page
     if (record.places?.length) { const f = folds.get(record.rule) ?? { record, places: new Map<string, NonNullable<CraftRecord['places']>[number]>(), routes: [] as string[] }; for (const p of record.places) f.places.set(`${p.file}:${p.line}:${p.column}:${p.text}`, p); if (!f.routes.includes(page.route)) f.routes.push(page.route); folds.set(record.rule, f); continue; }

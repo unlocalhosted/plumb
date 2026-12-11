@@ -35,6 +35,19 @@ import { lawsOf } from './laws.js';
 import { say } from './words.js';
 import { STAMPED } from './stamp.js';
 
+// Whether an element is the root a component draws (no other element between it and the component above it in React's
+// tree): a package's `<Link>` draws its `<a>` with the props the app wrote, so what is found on it is the app's. An
+// element further inside a package's component is the package's own (MetalUI 0.12.0-rc.7 review: a tuning panel's
+// fields and buttons, placed on the line that mounts it). Unknown (no React fiber): treated as a root.
+function componentRoot(el) {
+  const key = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
+  for (let f = key ? el[key]?.return : null, n = 0; f && n < 40; f = f.return, n++) {
+    if (typeof f.type === 'string') return false;
+    if (typeof f.type === 'function' || (f.type && typeof f.type === 'object')) return true;
+  }
+  return true;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The runner's questions of the page, apart from the run itself
@@ -68,7 +81,7 @@ async function operate(options) {
     return JSON.parse(JSON.stringify(found.map(({ el, f }, i) => ({
       rule: textCollision.id, title: f.title, because: f.because, action: f.suggest?.text ?? '', laws: lawsOf(textCollision.id), text: f.text, value: f.value ?? null,
       confidence: f.confidence ?? null, evidence: f.evidence ?? {}, suggest: f.suggest ?? null, soft: false,
-      file: sites[i]?.file ?? null, line: sites[i]?.line ?? null, column: sites[i]?.column ?? null, component: sites[i]?.component ?? null, tag: el.localName, count: 1,
+      file: sites[i]?.file ?? null, line: sites[i]?.line ?? null, column: sites[i]?.column ?? null, component: sites[i]?.component ?? null, tag: el.localName, count: 1, root: componentRoot(el),
     }))));
   }
   if (op === 'frame') {
@@ -300,7 +313,7 @@ async function readOnce(overlay, { timeout = 60000, quiet = 600, grey = false, s
           // what decided it: a fixed rule over the drawn page, or a model reading the words (evidence.model names it)
           by: m.craft?.evidence?.model ? 'model' : 'rule', suggest: m.craft?.suggest ?? null, soft: !!m.soft, tier: m.tier ?? null,
           file: site?.file ?? item.file ?? null, line: site?.line ?? null, column: site?.column ?? null,
-          component: site?.component ?? null, tag: item.el.localName, count: 1,
+          component: site?.component ?? null, tag: item.el.localName, count: 1, root: componentRoot(item.el),
           // where it is on the page, so a fix can be photographed before and after (plumber fix)
           path: pathKey(item.el),
         });

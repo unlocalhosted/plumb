@@ -49,9 +49,9 @@ const JOB_WORDS = { caps: ['caps', 'label', 'eyebrow', 'overline'], display: ['d
 // a type job's words are the type scale's own; a role (a button, a card) is named as every pass names it (roles.js)
 const ROLE_JOB = { button: 'control', control: 'control', card: 'card', tag: 'tag', overlay: 'overlay' };
 const namedFor = (short, job) => !!job && (ROLE_JOB[job] ? tokenSays(short, ROLE_JOB[job]) : (JOB_WORDS[job] ?? [job]).some((w) => new RegExp(`(^|-)${w}(-|$)`).test(short)));
-// a plain step of the scale (`space-12`, `4`), against one named for another job (`related`, a gap between items): at
-// the same value the plain one is the padding's (MetalUI 0.12.0-rc.7 review: `pl-mu-related` for a button's side)
-const plain = (short, job) => (/\d/.test(short) || namedFor(short, job) ? 1 : 0);
+// a step of the scale (`space-12`, `md`), against one named for a layout job (`related`, a gap between items): at the
+// same value the plain one is the padding's (MetalUI 0.12.0-rc.7 review: `pl-mu-related` for a button's side)
+const plain = (short, job) => (!/(?:^|-)(?:gap|related|section|stack|gutter|group|layout|inline|unrelated)(?:-|$)/.test(short) || namedFor(short, job) ? 1 : 0);
 const within = (v, want) => (want.min === undefined || v >= want.min - 1e-9) && (want.max === undefined || v <= want.max + 1e-9);
 const range = (want, fmt) => want.min !== undefined && want.max !== undefined ? `${fmt(want.min)}–${fmt(want.max)}` : want.min !== undefined ? `at least ${fmt(want.min)}` : want.max !== undefined ? `at most ${fmt(want.max)}` : fmt(want.target);
 

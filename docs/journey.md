@@ -9948,6 +9948,23 @@ after pictures for each fix it tried.
 - A package with no dev script: `--status` shows "No page of its own" with a neutral mark, pointing at the page check.
 - The page run took 160 s against 148 s for rc.7, with five more cases on the page.
 
+**Neon's review of the first version.** Neon read the diff before any packing and found four things that would have
+hidden real findings or broken the pictures, all fixed before the release candidate:
+- The package filter left out anything from a package the app gave no class, so an unstyled `<Link>`, `<Image>` or
+  icon would have lost its own findings. It also matched the original name in `import { Button as BaseButton }`. Now
+  the overlay records whether an element is the root a component draws, which is where the app's props land, and
+  only what sits further inside a package's component is left out. Imports are matched by the local name.
+- Dev-only had a backspace where a word boundary belonged, matched `return;` inside a hook, took
+  `DEV ? HashRouter : BrowserRouter` as dev-only, and matched `!import.meta.env.DEV`. Each of those inputs now gives
+  the right answer, along with five of the shapes that should match.
+- The compound-selector rule read `t('dialog.header.title')` as a selector, which would make `title` a hook.
+  A word before a chain of dots no longer counts.
+- Narrow pictures were removed inside each route, so a header shared by two routes could lose the 390px picture
+  the second route needed. They are now removed once, after every route. The most severe copy of a place across
+  routes is the one reported.
+- Smaller: a gradient on a see-through parent also stops the scroll-shadow fix; a `monospace` fallback counts for
+  caps-case; a library that builds with Vite but has no dev script is told it has no page of its own.
+
 **Still open.** The parent session took the other three items: the generated theme's `@utility` values, `init` and
 `check` disagreeing about unrecorded broken places, and the dead-class suggestions. Overlay counts still differ from
 the page run's. A fix that rewrites a component's own padding from the page that uses it isn't flagged.

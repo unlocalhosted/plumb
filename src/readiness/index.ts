@@ -219,8 +219,9 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   // a package with no dev script and no dev server (a component library) has no page of its own: the app that uses it
   // is where it is seen (MetalUI 0.12.0-rc.6 and rc.7 reviews: "npm run dev" for a library with no dev script)
   const scripts = (() => { try { return (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {}; } catch { return null; } })();
-  const noPage = !runtime && !host && !declaredHost && scripts !== null && !scripts.dev;
-  add('locate.host', 'locate', hostState, runtime ? `${runtime.host} dev server is running` : host ? `${host.host} config found; the running app is checked in the browser` : declaredHost ? `${declaredHost} is in package.json` : noPage ? 'No page of its own: no dev script here' : 'No dev server found', hostEvidence,
+  // (a library that builds with Vite has its config and the package, and still no page to run)
+  const noPage = !runtime && scripts !== null && !scripts.dev && !scripts.start && !scripts.serve;
+  add('locate.host', 'locate', hostState, runtime ? `${runtime.host} dev server is running` : noPage ? 'No page of its own: no dev script here' : host ? `${host.host} config found; the running app is checked in the browser` : declaredHost ? `${declaredHost} is in package.json` : 'No dev server found', hostEvidence,
     noPage ? 'Its components are seen on the pages of the app that uses them.' : 'Clicking an element may not find its place in your code.',
     noPage ? step('Check the pages of the app that uses this package, with its dev server running.', 'plumber check --page --url http://localhost:5173/') : step('Run the app with Vite or Next.js in development.', `${packageManager(root)} run dev`));
   const plugin = runtime?.plugin ?? host?.plugin;
