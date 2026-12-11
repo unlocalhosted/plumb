@@ -2,5 +2,6 @@
   "schema": 1,
   "mode": "both",
   "include": ["overlay/src/**/*.js", "src/**/*.ts"],
-  "exclude": ["**/*.test.*", "**/fixtures/**", "src/**/*.d.ts"]
+  "exclude": ["**/*.test.*", "**/fixtures/**", "src/**/*.d.ts"],
+  "rules": { "sm/implicit-machine": "error" }
 }
