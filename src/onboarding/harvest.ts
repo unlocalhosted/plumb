@@ -65,6 +65,8 @@ export function canonical(measure: Measure, text: string): string | undefined {
 }
 
 export interface HarvestOptions {
+  /** count places already on the project's own tokens too, at their resolved value */
+  withTokens?: boolean;
   root: string;
   /** `measure:canonical` values the person declined; they are never proposed again. */
   declined?: ReadonlySet<string>;
@@ -115,7 +117,8 @@ export function harvest(report: Report, options: HarvestOptions): Harvest {
     if (declaration.opaque) { for (const family of families) setInCode[family] = (setInCode[family] ?? 0) + 1; continue; }
     if (declaration.when.some(condition => darkCondition.test(condition.text))) { if (families.includes('color')) dark++; continue; }
     // A value that names one of the project's own variables is already on a token (or on its way to one).
-    if (!declaration.refs.every(isFramework)) continue;
+    // (unless asked for every place: fitting a new system to an incoherent one weighs the places already on tokens)
+    if (!options.withTokens && !declaration.refs.every(isFramework)) continue;
     const text = declaration.resolved ?? declaration.value;
     const keyed = declaration.refs.filter(name => frameworkValues.has(name) && !name.startsWith('--tw-'));
     const key = (family: string) => keyed.find(name => familyFor(name) === family);

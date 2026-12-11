@@ -9,6 +9,7 @@ export const commandFlags: Record<string, readonly string[]> = {
   presets: report,
   state: report,
   propose: [...report, 'family', 'write', 'yes', 'decline', 'roles'],
+  align: [...report, 'family', 'write', 'pick'],
   habits: report,
   decisions: [...report, 'family'],
   spec: [...report, 'rule'],

@@ -74,6 +74,7 @@
  * evidence is ambiguous: unequal insets, a running animation, a disabled control, a scale or rotation.
  * ───────────────────────────────────────────────────────── */
 import { rgb, inkCss, utility, classesOf, elevation, COLOUR } from './craft-read.js';
+import { apca } from './apca.js';
 import { TIER } from './craft-facets.js';
 import { say } from './words.js';
 import { ticks } from './live.js';
@@ -728,13 +729,7 @@ function rowsOf(facts, table) {
 }
 
 // APCA 0.0.98G lightness contrast of text on ground, both [r, g, b]; positive for dark on light
-export function apca(text, ground) {
-  const y = ([r, g, b]) => { const l = (c) => Math.pow(c / 255, 2.4); const v = 0.2126729 * l(r) + 0.7151522 * l(g) + 0.072175 * l(b); return v < 0.022 ? v + Math.pow(0.022 - v, 1.414) : v; };
-  const yt = y(text), yb = y(ground);
-  if (Math.abs(yb - yt) < 0.0005) return 0;
-  if (yb > yt) { const c = (Math.pow(yb, 0.56) - Math.pow(yt, 0.57)) * 1.14; return c < 0.1 ? 0 : (c - 0.027) * 100; }
-  const c = (Math.pow(yb, 0.65) - Math.pow(yt, 0.62)) * 1.14; return c > -0.1 ? 0 : (c + 0.027) * 100;
-}
+export { apca };
 // the line boxes of an element's own words: the rows its text is laid out on, measured, not its height over its line
 // height (a 36px control holding one line of 13px words is one line, not three)
 function lineCount(el) {

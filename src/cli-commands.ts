@@ -10,7 +10,7 @@ export const publicCommands = ['init', 'install', 'check', 'why', 'system', 'led
 /** How an older command is written now, for words meant for a person. */
 export const said: Record<string, string> = {
   doctor: '--status', decisions: 'system', habits: 'system --habits', state: 'system --state', presets: 'system --presets',
-  spec: 'system --spec', propose: 'system --propose', imitation: 'system --imitation', parity: 'system --compare', census: 'system --url',
+  spec: 'system --spec', propose: 'system --propose', align: 'system --align', imitation: 'system --imitation', parity: 'system --compare', census: 'system --url',
   craft: 'check --page', try: 'check --stdin', report: 'check --trend', explain: 'why', show: 'why',
   baseline: 'ledger --record', accept: 'ledger accept', 'accept-decisions': 'ledger accept --decisions',
   apply: 'fix', undo: 'fix --undo', notes: 'fix --notes', 'agent-docs': 'install --docs',
@@ -53,7 +53,7 @@ export function route(argv: readonly string[], takesValue: (flag: string) => boo
     return as(existsSync(resolve(root ?? process.cwd(), words[0])) ? 'explain' : 'show');
   }
   if (command === 'system') {
-    for (const [flag, name] of [['--habits', 'habits'], ['--state', 'state'], ['--presets', 'presets'], ['--spec', 'spec'], ['--propose', 'propose']] as const) if (has(flag)) return as(name, without(flag));
+    for (const [flag, name] of [['--habits', 'habits'], ['--state', 'state'], ['--presets', 'presets'], ['--spec', 'spec'], ['--propose', 'propose'], ['--align', 'align']] as const) if (has(flag)) return as(name, without(flag));
     if (has('--imitation')) return as('imitation', [...without('--imitation'), '--suggest']);
     const compare = rest.indexOf('--compare');
     if (compare >= 0) return as('parity', [...(rest[compare + 1] === undefined ? [] : [rest[compare + 1]!]), ...rest.filter((_, i) => i !== compare && i !== compare + 1)]);

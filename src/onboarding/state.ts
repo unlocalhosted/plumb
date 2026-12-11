@@ -1,3 +1,4 @@
+import { systemHealth, type KindHealth } from './health.js';
 import { readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { parseSync, visitorKeys } from 'oxc-parser';
@@ -66,6 +67,8 @@ export interface ProjectState {
   next: string;
   numbers: StateNumbers;
   evidence: Evidence[];
+  /** Whether each kind of the design system holds together, judged on the declared tokens (token-jobs.md §12). */
+  system?: KindHealth[];
   /** The project facts (experimental for one release): the same object the readiness route publishes as `project`. */
   facts?: PublicFacts;
 }
@@ -371,7 +374,9 @@ async function stateOf(options: StateOptions): Promise<ProjectState> {
   const uniqueFlags = [...new Set(flags)].sort() as Flag[];
   const judged = Object.values(state).reduce((sum, item) => sum + item.total, 0);
   const onTokens = Object.values(state).reduce((sum, item) => sum + item.onTokens, 0);
-  const finish = (rung: Rung, kind: string, sentence: string, next: string): ProjectState => ({ schemaVersion: 1, rung, name: rungNames[rung], kind, flags: uniqueFlags, sentence, next, numbers, evidence });
+  // whether each kind of the design system holds together (docs/briefs/token-jobs.md §12): missing, incoherent, coherent
+  const system = systemHealth(report);
+  const finish = (rung: Rung, kind: string, sentence: string, next: string): ProjectState => ({ schemaVersion: 1, rung, name: rungNames[rung], kind, flags: uniqueFlags, sentence, next, numbers, evidence, system });
 
   // R0 from the report: nothing readable, or styles that live where Plumber cannot read them.
   if (unreadableFiles.length && !readableSheets) {
@@ -447,6 +452,12 @@ export function formatState(state: ProjectState, table: (rows: string[][]) => st
     unusedTokens.total ? `${unusedTokens.dead} of ${count(unusedTokens.total, 'token')} unused` : '',
   ].filter(Boolean);
   if (facts.length) lines.push('', ...facts.map(fact => `  ${fact}`));
+  if (state.system?.length) {
+    const word = { missing: 'none yet', incoherent: "doesn't hold together", coherent: 'holds together' } as const;
+    lines.push('', 'Design system', ...state.system.map(h => `  ${colourName(h.kind).padEnd(9)}${word[h.rating]}: ${h.why.join('; ')}${h.tokens ? ` (${Math.round(h.coverage.share * 100)}% of places on tokens)` : ''}`));
+    const offer = state.system.filter(h => h.rating !== 'coherent' && ['spacing', 'type', 'color'].includes(h.kind));
+    if (offer.length) lines.push(`  A fitted system for ${offer.map(h => colourName(h.kind).toLowerCase()).join(', ')}: plumber system --align`);
+  }
   for (const item of state.evidence) lines.push('', `  ${item.about}`, ...item.files.slice(0, 6).map(path => `    ${path}`), ...(item.files.length > 6 ? [`    +${item.files.length - 6} more`] : []));
   lines.push('', `Next: ${state.next}`);
   return lines.join('\n') + '\n';

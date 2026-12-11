@@ -11,7 +11,7 @@
  * small lightness steps for white words, and the result says so (`adjusted`).
  * ───────────────────────────────────────────────────────── */
 
-import { apca } from './craft-rules.js';
+import { apca } from './apca.js';
 
 export const STOPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 // Tailwind v4's blue ramp in OKLCH: its lightness curve and its chroma relative to 500 are the shape every ramp takes

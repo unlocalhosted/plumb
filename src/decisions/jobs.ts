@@ -91,7 +91,10 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   let uses = wholeProject ? tokenUsage(declarations) : undefined;
   if (uses) saveUsage(root, uses); else uses = loadUsage(root) ?? new Map();
   const files = new Set(declarations.map(d => d.site.file));
-  const declared = config.tokens ?? {};
+  // what the theme says about a token in a comment on its line wins over its name and use, as the config does; the
+  // config wins over both (a system plumber writes arrives with every job declared this way)
+  const said = commentDeclarations(decisions);
+  const declared = { jobs: { ...said.jobs, ...config.tokens?.jobs }, pairs: { ...said.pairs, ...config.tokens?.pairs }, private: { ...said.private, ...config.tokens?.private } };
   const declaredJobs = (name: string) => { for (const [pattern, jobs] of Object.entries(declared.jobs ?? {})) if (matches(name, pattern)) return Array.isArray(jobs) ? jobs : [jobs]; };
   const notes: JobReading['notes'] = [];
   const project = decisions.filter(d => d.origin !== 'framework');
@@ -200,4 +203,39 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   }
   const judged = project.filter(d => d.family === 'color');
   return { known: judged.filter(d => d.job).length, unknown: judged.filter(d => !d.job).map(d => d.name), notes, ms: performance.now() - start };
+}
+
+/**
+ * Declarations written as a comment on a token's own line in the theme (docs/briefs/token-jobs.md §3.5):
+ *   --color-line: oklch(0% 0 0 / 0.12); /* job: edge, fill *\/
+ *   --color-accent: oklch(57% .2 28);   /* job: any; words: --color-on-accent *\/
+ *   --color-on-accent: #fff;            /* job: text; on: --color-accent *\/
+ *   --spacing-card-nudge: 15px;         /* private: card *\/
+ */
+export function commentDeclarations(decisions: readonly Decision[]): { jobs: Record<string, string[]>; pairs: Record<string, string>; private: Record<string, string> } {
+  const out = { jobs: {} as Record<string, string[]>, pairs: {} as Record<string, string>, private: {} as Record<string, string> };
+  const texts = new Map<string, string[] | null>();
+  const lineOf = (file: string, line: number) => {
+    if (!texts.has(file)) { try { texts.set(file, readFileSync(file, 'utf8').split('\n')); } catch { texts.set(file, null); } }
+    return texts.get(file)?.[line - 1];
+  };
+  for (const d of decisions) {
+    if (d.origin === 'framework' || !d.source?.file) continue;
+    const line = lineOf(d.source.file, d.source.line);
+    if (!line || !line.includes(d.name)) continue;
+    const comment = /\/\*([^*]*(?:\*(?!\/)[^*]*)*)\*\//.exec(line.slice(line.indexOf(d.name)))?.[1];
+    if (!comment) continue;
+    for (const part of comment.split(';')) {
+      const m = /^\s*(job|jobs|words|on|private)\s*:\s*(.+?)\s*$/i.exec(part);
+      if (!m) continue;
+      const key = m[1]!.toLowerCase(), value = m[2]!;
+      if (key === 'job' || key === 'jobs') {
+        const jobs = value.split(/[\s,]+/).filter(j => ['text', 'fill', 'edge', 'any', 'scale', 'layout', 'component'].includes(j));
+        if (jobs.length) out.jobs[d.name] = jobs;
+      } else if (key === 'words' && /^--[\w-]+$/.test(value)) out.pairs[d.name] = value;
+      else if (key === 'on' && /^--[\w-]+$/.test(value)) out.pairs[value] = d.name;
+      else if (key === 'private' && /^[\w-]+$/.test(value)) out.private[d.name] = value.toLowerCase();
+    }
+  }
+  return out;
 }

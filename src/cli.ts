@@ -75,6 +75,7 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
                                      Your tokens: where each came from, and its reason
        plumber system --habits | --state | --presets | --spec [--rule <id>] | --imitation
        plumber system --propose [--family <name>] [--write | --roles | --decline <scale>=<value>]
+       plumber system --align [--family spacing|type|color] [--pick <n> --write]
                                      Tokens drafted from the values your code already uses
        plumber system --compare <tokens.json> [--format dtcg] [--strict]
        plumber system --url <dev server> [--routes ...] [--max <n>]
@@ -133,7 +134,7 @@ async function main(): Promise<void> {
           lang: { type: 'string' }, as: { type: 'string' }, port: { type: 'string' }, stdio: { type: 'boolean' }, watch: { type: 'boolean' },
           markdown: { type: 'boolean' }, since: { type: 'string' }, strict: { type: 'boolean' }, list: { type: 'boolean' },
           url: { type: 'string' }, routes: { type: 'string', multiple: true }, timeout: { type: 'string' }, 'no-pairs': { type: 'boolean' }, only: { type: 'string', multiple: true }, 'no-probe': { type: 'boolean' }, judge: { type: 'boolean' }, probe: { type: 'string', multiple: true }, 'probe-budget': { type: 'string' }, scope: { type: 'string' }, 'record-probe': { type: 'string' }, max: { type: 'string' }, width: { type: 'string' }, narrow: { type: 'string' }, press: { type: 'string' }, wait: { type: 'string' }, picture: { type: 'string' }, live: { type: 'boolean' }, 'text-size': { type: 'string' }, system: { type: 'boolean' }, tokens: { type: 'boolean' },
-          'no-open': { type: 'boolean' }, token: { type: 'string' }, done: { type: 'string' }, overlay: { type: 'boolean' }, write: { type: 'boolean' }, roles: { type: 'boolean' }, origin: { type: 'string' }, 'served-root': { type: 'string' },
+          'no-open': { type: 'boolean' }, pick: { type: 'string' }, token: { type: 'string' }, done: { type: 'string' }, overlay: { type: 'boolean' }, write: { type: 'boolean' }, roles: { type: 'boolean' }, origin: { type: 'string' }, 'served-root': { type: 'string' },
       } as const;
       // Probe command with all value-taking flags known; --agent is an install
       // target only for install, and remains a boolean report flag elsewhere.
@@ -190,7 +191,7 @@ async function main(): Promise<void> {
   const families = ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'size', 'z', 'opacity'];
   const familyArgs: string[] = args.values.family ?? [];
   const family = familyArgs.at(-1);
-  if (familyArgs.length && !(deciding || ['check', 'propose', 'init'].includes(command))) throw new UsageError('--family requires plumber check, decisions, propose or init and a known family.\n  → plumber check --help');
+  if (familyArgs.length && !(deciding || ['check', 'propose', 'init', 'align'].includes(command))) throw new UsageError('--family requires plumber check, decisions, propose or init and a known family.\n  → plumber check --help');
   if (familyArgs.length && (deciding || command === 'check') && (familyArgs.length > 1 || !families.includes(family!))) throw new UsageError('--family requires plumber check or decisions and a known family.\n  → plumber check --help');
   if (command === 'propose' && familyArgs.length && (familyArgs.length > 1 || !proposalFamilies.includes(family as never))) throw new UsageError(`--family takes one of ${proposalFamilies.join(', ')}.\n  → plumber system --propose --family type`);
   if (command === 'init') for (const item of familyArgs) {
@@ -217,7 +218,7 @@ async function main(): Promise<void> {
   if (args.values.hook !== undefined && (!hookAgents.includes(args.values.hook as HookAgent) || !args.values.agent)) throw new UsageError('--hook takes claude or cursor, with --agent.\n  → plumber check --changed --agent --hook claude');
   if (args.values.changed && args.values.base !== undefined) throw new UsageError('Choose --changed (HEAD) or --base.\n  → plumber check --changed');
   const installAgents = validateAgents(Array.isArray(args.values.agent) ? args.values.agent : []);
-  if (args.values.write && command !== 'propose' && command !== 'shape' && (!args.values.overlay || args.values.list)) throw new UsageError('--write requires install --overlay; omit --list.\n  → plumber install --overlay --write');
+  if (args.values.write && command !== 'propose' && command !== 'align' && command !== 'shape' && (!args.values.overlay || args.values.list)) throw new UsageError('--write requires install --overlay; omit --list.\n  → plumber install --overlay --write');
   if (command === 'install' && args.values.overlay && (args.values.hooks || args.values.ci || installAgents.length)) throw new UsageError('Install --overlay sets up host wiring only; omit --hooks, --ci and --agent.\n  → plumber install --overlay');
   if (args.values.hooks && installAgents.length) throw new UsageError('Use install --agent for selected agents and their hooks; --hooks installs both hooks only.\n  → plumber install --hooks');
   if (args.values.hooks && args.values.ci) throw new UsageError('Choose install --hooks for hooks only, or install --ci for agents, docs and CI.\n  → plumber install --ci');
@@ -292,6 +293,27 @@ async function main(): Promise<void> {
     const { readState, formatState } = await import('./onboarding/state.js');
     const state = await withCliProgress(options.root, !!args.values.json, () => readState({ root: options.root, ...(options.config ? { config: options.config } : {}) }));
     process.stdout.write(args.values.json ? `${JSON.stringify(state, null, 2)}\n` : formatState(state, rows => table(rows, [{ width: 9 }, { weight: 2 }, { width: 5, align: 'right' }, { width: 9, ink: 'dim' }])));
+    return;
+  }
+  if (command === 'align') {
+    // a design system fitted to the app, for each kind that is missing or incoherent (docs/briefs/token-jobs.md §13)
+    const { alignment, formatAlignment, writeOffer } = await import('./onboarding/align.js');
+    const kinds = ['spacing', 'type', 'color'];
+    if (family && !kinds.includes(family)) throw new UsageError(`--family takes one of ${kinds.join(', ')}.\n  → plumber system --align --family spacing`);
+    const report = await withCliProgress(options.root, !!args.values.json, async () => (await import('./onboarding/propose.js')).checkProject(options.root, options.config));
+    const found = alignment(options.root, report, family as never);
+    if (args.values.write) {
+      const pick = Number(args.values.pick);
+      if (!family || !Number.isInteger(pick) || pick < 1) throw new UsageError('Say which offer to write.\n  → plumber system --align --family spacing --pick 1 --write');
+      const kind = found.kinds.find(k => k.kind === family);
+      if (kind && !kind.offers.length) throw new UsageError(kind.left ?? `Nothing to offer for ${family}.`);
+      const wrote = await writeOffer(options.root, found, family as never, pick);
+      const { keepApplied } = await import('./cli-apply.js');
+      const id = await keepApplied(options.root, `the ${kind!.offers[pick - 1]!.name} for ${family}`, [{ file: wrote.file, before: wrote.before }]);
+      process.stdout.write(`Wrote ${wrote.added.length} tokens to ${wrote.file}, each with its job: ${wrote.added.join(', ')}.\nYour old tokens stay; places move to the new ones one finding at a time.\nUndo: plumber fix --undo ${id}\nNext: plumber check --rule provenance --family ${family}\n`);
+      return;
+    }
+    process.stdout.write(args.values.json ? `${JSON.stringify(found, null, 2)}\n` : formatAlignment(found));
     return;
   }
   if (command === 'propose') {
@@ -807,25 +829,6 @@ try {
   process.exitCode = process.argv.includes('--hook') ? 1 : 2;
 }
 
-/** What a token is for, in one line (docs/briefs/token-jobs.md): its jobs and how sure, its pair, its owner, its layer. */
-function jobLine(record: import('./report.js').Decision): string {
-  const words: Record<string, string> = { text: 'words', fill: 'fills', edge: 'edges', any: 'anything (a brand or status colour)' };
-  const parts: string[] = [];
-  if (record.job) parts.push(`${record.job.jobs.map(job => words[job] ?? job).join(' and ')} (${record.job.confidence}: ${record.job.why})`);
-  if (record.pair) parts.push(record.pair.direction === 'background-of' ? `words on it: ${record.pair.target}${record.pair.exclusivity === 'strict' ? ', and only those' : ''}` : `the words on ${record.pair.target}`);
-  if (record.layer === 'layout') parts.push('a page measure, not a spacing step');
-  if (record.layer === 'component' && !record.scope) parts.push("one component's part");
-  if (record.scope) parts.push(`private to ${record.scope.owner} (${record.scope.why})`);
-  return parts.join('; ');
-}
-function jobFooter(report: import('./report.js').Report, family: string | undefined): string {
-  const jobs = report.tokenJobs;
-  if (!jobs || family !== undefined && family !== 'color') return '';
-  const lines = [`\nColour jobs: ${jobs.known} known, ${jobs.unknown.length} not known${jobs.unknown.length ? ` (${jobs.unknown.slice(0, 8).join(', ')}${jobs.unknown.length > 8 ? ', …' : ''})` : ''}. Plumber judges only the known ones; name the rest in the config's tokens.jobs.`];
-  for (const note of jobs.notes) lines.push(wrap(note.message));
-  return `${lines.join('\n')}\n`;
-}
-
 /**
  * A page fix whose class is written in a string the element reads (a variable, a cn() call, a component's usage) is
  * offered once the plumber that read the page says where that string is (class-site): the fix command writes it there.
@@ -851,4 +854,23 @@ async function confirmWhereWritten(findings: import('./report.js').Finding[], pa
     }
   }
   await session?.close();
+}
+
+/** What a token is for, in one line (docs/briefs/token-jobs.md): its jobs and how sure, its pair, its owner, its layer. */
+function jobLine(record: import('./report.js').Decision): string {
+  const words: Record<string, string> = { text: 'words', fill: 'fills', edge: 'edges', any: 'anything (a brand or status colour)' };
+  const parts: string[] = [];
+  if (record.job) parts.push(`${record.job.jobs.map(job => words[job] ?? job).join(' and ')} (${record.job.confidence}: ${record.job.why})`);
+  if (record.pair) parts.push(record.pair.direction === 'background-of' ? `words on it: ${record.pair.target}${record.pair.exclusivity === 'strict' ? ', and only those' : ''}` : `the words on ${record.pair.target}`);
+  if (record.layer === 'layout') parts.push('a page measure, not a spacing step');
+  if (record.layer === 'component' && !record.scope) parts.push("one component's part");
+  if (record.scope) parts.push(`private to ${record.scope.owner} (${record.scope.why})`);
+  return parts.join('; ');
+}
+function jobFooter(report: import('./report.js').Report, family: string | undefined): string {
+  const jobs = report.tokenJobs;
+  if (!jobs || family !== undefined && family !== 'color') return '';
+  const lines = [`\nColour jobs: ${jobs.known} known, ${jobs.unknown.length} not known${jobs.unknown.length ? ` (${jobs.unknown.slice(0, 8).join(', ')}${jobs.unknown.length > 8 ? ', …' : ''})` : ''}. Plumber judges only the known ones; name the rest in the config's tokens.jobs.`];
+  for (const note of jobs.notes) lines.push(wrap(note.message));
+  return `${lines.join('\n')}\n`;
 }

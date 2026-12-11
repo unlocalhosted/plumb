@@ -25,6 +25,13 @@ const historyFile = (root: string) => join(cacheDirectory(root), 'applied.json')
 async function history(root: string): Promise<Kept[]> {
   try { return JSON.parse(await readFile(historyFile(root), 'utf8')) as Kept[]; } catch { return []; }
 }
+/** One undo entry for files written outside a fix (a system written by `plumber system --align`): undone by `plumber fix --undo <id>`. */
+export async function keepApplied(root: string, label: string, files: { file: string; before: string }[]): Promise<string> {
+  const id = randomBytes(4).toString('hex');
+  const written = await Promise.all(files.map(async f => ({ file: f.file, before: f.before, hashAfter: (await readSource(root, join(root, f.file))).hash })));
+  await keep(root, [...await history(root), { id, at: new Date().toISOString(), label, files: written }]);
+  return id;
+}
 async function keep(root: string, entries: Kept[]): Promise<void> {
   ignoreCache(root);
   await mkdir(cacheDirectory(root), { recursive: true });
