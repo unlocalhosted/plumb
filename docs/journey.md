@@ -10074,6 +10074,8 @@ they would be written into. The same pass found that a colour inside a longer de
 gradient) was offered a token as if it were the whole value: the engraved label's highlight was offered a red text
 colour in the test app. Such colours now get no choices, as they already didn't in a plain declaration. crafting-ui
 is unchanged by it.
+MetalUI's next run confirmed it: the page colour went from the first offer in 102 places to 16, all of them fills.
+Two gradients still got one colour, because a whole gradient reads as one word; gradients now count as longer values.
 
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
