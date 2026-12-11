@@ -93,7 +93,9 @@ reserved.)
 - **A stricter scale reads as new drift on upgrade** (MetalUI's docs site, 2026-12-11): once component sizes left the
   spacing and corner scales, the site went from clean to 192 new findings (376 places) with no change to its code.
   They are real, but an upgrade should say so: release notes, or a first run after upgrade that counts "newly off
-  the scale because it is stricter" apart from "new".
+  the scale because it is stricter" apart from "new". **Built (journey 273):** places on lines unchanged since the ledger
+  was written are counted apart and fail nothing. Open: a rule renamed or split by an upgrade still moves debt by
+  key (`followedDebt`), not by line; and a project with no git gets no split.
 - **A size offered as a position** (MetalUI's docs site, 2026-12-11): `--spacing-folder-flap-height` is offered for
   `top: 110` in Folder's own docs page. The owner is right, the job isn't: a height or width token answers a size,
   not a top or left. Needs a spacing job (size, gap, inset) the way colours have fill, text and edge.

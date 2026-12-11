@@ -9860,6 +9860,44 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 273. An upgrade that finds more in untouched code (2026-12-11)
+
+**The itch.** MetalUI's docs site went from a clean check to 192 new findings after an upgrade, with no change to its
+code. The findings were real: once component sizes stopped counting as steps of the shared spacing and corner scales,
+values that had matched one of them were off the scale. But a check that turns red overnight tells a team they broke
+something, when what changed was plumber. MetalUI's session put it plainly: this was the same problem as the 0.11
+upgrade, and the release should say so, or count these apart.
+
+**How we found it.** MetalUI's fifth run on the layered-systems work ([entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)):
+191 of the 192 were the stricter scale, sorted by hand in MetalUI's session.
+
+**The system behind it.** "New" meant one thing: not in the ledger. Whether the code had moved never entered into it, so
+anything that made plumber see more (an upgrade, a new check, a theme with fewer tokens) read as new work.
+
+**What we chose and why.** Release notes alone would tell a reader once and leave CI red. A saved record of the last
+version run would not exist in a fresh CI checkout. The ledger is already in the project, so the line of code is
+asked instead: a place new to the ledger, on a line that hasn't changed since the ledger was last written, was in
+the code then and wasn't counted. "Last written" is the ledger's last commit; for a ledger never committed (crafting-ui
+keeps its own out of git) it is the last commit before the file was last saved. One `git diff` answers it for the
+whole tree. Such places are counted apart and fail nothing; check says why (a newer plumber, or a theme that changed
+since) and how to keep them, and `ledger --record` takes them without `--force`. A change on any of their lines
+makes them new work again.
+
+**The fix and the proof.** The MetalUI-shaped test app, copied into a repository of its own, with its ledger recorded
+by the build before group tokens left the scale:
+- the unchanged app: one place said apart (`top: 1.5` in the code highlighter, which had matched the presence ring's
+  1.5px), and the check passes, where the last commit's build failed it with "1 new finding";
+- one added `padding: 13`: listed as new, the check fails;
+- `ledger --record` with that line: refused without `--force`; without it: the upgrade place is recorded, and the
+  check is clean.
+
+On crafting-ui, whose ledger was written on 8 November, new places went from 210 to 178. The 32 told apart are
+arbitrary z-index, letter-spacing and duration values on lines untouched since then. Its theme gained z-index tokens
+in that time, so check says the theme changed and that plumber may check more closely too.
+
+**Media hooks.** The same terminal, before and after: "1 new finding" and a red exit, then "Already in your code: 1
+place…" and a green one.
+
 ### 272. Sixth first-run review of 0.12.0-rc.5 (2026-12-11)
 
 **The itch.** The sixth test on the same site rated 0.12.0-rc.5 at 9 out of 10, the loop's goal for this site. Round
@@ -14183,6 +14221,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - `plumber system --state` says whether your spacing, type, colours, corners, motion and layers hold together, and
   `plumber system --align` offers two or three systems fitted to your app, ranked by how little moves, written into
   your theme with one undo. A system that holds together is never replaced. [Entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)
+- Upgrading plumber no longer turns a clean check red: places it now finds on lines nobody has touched since the ledger
+  was written are counted apart, said with the reason (a stricter plumber, or a changed theme), never fail the check,
+  and are kept with `plumber ledger --record`. [Entry 273](#273-an-upgrade-that-finds-more-in-untouched-code-2026-12-11)
 - On a layered design system like MetalUI's (namespaced variables, colourways, per-component recipes, a hub page that
   reads everything), plumber reads each token's owner from its name, keeps a component's or group's values to the
   files that use them, rates the system on its shared steps only, and offers no single colour for a shadow or a
