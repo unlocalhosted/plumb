@@ -9860,6 +9860,36 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 272. Sixth first-run review of 0.12.0-rc.5 (2026-12-11)
+
+**The itch.** The sixth test on the same site rated 0.12.0-rc.5 at 9 out of 10, the loop's goal for this site. Round
+4's two problems were gone: no false type-scale findings, and every contrast finding named, the site's own `label`
+style included. One new finding was wrong and came and went. On the templates page, "It opens and closes in 250ms.
+Close it in 150ms." was placed on a status line that swaps its words every 1.7 seconds, with the advice to add a
+`data-[state=closed]` class for an attribute those words don't carry. A rerun of the route didn't show it.
+
+**The system behind it.** To judge whether a panel closes faster than it opens, the page check clicks each toggle,
+waits 900 ms and takes the longest animation that started on the page as the panel's entrance. Anything that moves on
+its own and happens to move in that window is taken for the panel.
+
+**The fix and the proof.** Before trying the toggles, the check now watches the page untouched for 2.5 seconds, and
+whatever moves then is no toggle's panel. An entrance has to start within 400 ms of the click, timed from when the
+click came back from the browser. The close and the restart are measured without those moving parts too. And on a
+second open, something like the panel has to move again: the same element, or an animation of the same length, since
+a panel placed at the end of the page can change its place between opens. On plumber's test app, with a ticker every
+450 ms beside a toggle that has no motion of its own, rc.5 reported the ticker in two runs of two and the fix in none
+of three; the real panel's finding stayed in every run. On the site's templates page the question list's finding
+stayed in three runs, two of the first version and one of the revised, and the ticker's never came back.
+
+**A second reader.** Neon reviewed the first version. It found that the close and the restart still counted the
+ticker, that the 400 ms window was timed from before the click, that a panel with any idle transition would be ignored
+for good, that a panel at the end of the page could change its place between opens, and that a very fast entrance
+can't be confirmed by a second open. Those five are fixed as above. A ticker below the fold, or one slower than 2.5
+seconds, can still escape the untouched watch; the second open still has to coincide with it for a false finding.
+
+**Still open.** Words over the film get no contrast finding. The route line and the overlay count differently (37
+against 27 on one route).
+
 ### 271. Fifth first-run review of 0.12.0-rc.4 (2026-12-11)
 
 **The itch.** The fifth test on the same site rated 0.12.0-rc.4 at 8.5 out of 10 again, though the four problems the

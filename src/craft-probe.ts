@@ -53,8 +53,10 @@ const finish = (list: Anim[]) => list.filter(a => Number.isFinite(a.iterations) 
 // An animation a click sets off is first seen within a few frames of it. One first seen later in the wait belongs to
 // something else on the page: a status line swapping its words on its own timer was taken for a panel's entrance, and
 // told to close faster (crafting-ui's templates page, 0.12.0-rc.5 review)
+// Timed from when the click returned, so a slow round trip to the browser doesn't eat the window.
 const SOON = 400, QUIET = 2500;
 const prompt = (list: Anim[], t: number) => list.filter(a => a.t - t <= SOON);
+const moves = (a: Anim) => Number.isFinite(a.iterations) && a.props.some(p => MOTION.has(p));
 const keyframed = (a: Anim) => a.kind === 'animation' && Number.isFinite(a.iterations) && a.props.some(p => MOTION.has(p));
 const scaleOf = (transform: string | undefined) => { const m = /^matrix\(([^,]+),/.exec(transform ?? ''); return m ? Number(m[1]) : 1; };
 
@@ -99,8 +101,10 @@ async function toggle({ page }: Session, keys: string[]): Promise<ProbeRecord[]>
   // what moves while no one touches the page (a status line on a timer, a carousel) is no toggle's surface
   const q = await now(page);
   await sleep(QUIET);
-  const ambient = new Set((await ask<Anim[]>(page, { op: 'since', t0: q, except: '' })).map(a => a.at));
-  const caused = (list: Anim[], t: number) => prompt(list, t).filter(a => !ambient.has(a.at));
+  // (only what moves counts: a closed panel's border settling after load must not hide its entrance)
+  const ambient = new Set((await ask<Anim[]>(page, { op: 'since', t0: q, except: '' })).filter(moves).map(a => a.at));
+  const quiet = (list: Anim[]) => list.filter(a => !ambient.has(a.at));
+  const caused = (list: Anim[], t: number) => quiet(prompt(list, t));
   const closed = async (k: string) => { const s = await ask<{ expanded: boolean; open: boolean }>(page, { op: 'state', key: k }); return !s.expanded && !s.open; };
   const close = async (k: string, f: Frame) => {
     await page.keyboard.press('Escape');
@@ -112,18 +116,20 @@ async function toggle({ page }: Session, keys: string[]): Promise<ProbeRecord[]>
     if (!f) continue;
     const t0 = await now(page);
     await page.mouse.click(f.cx, f.cy);
+    const tc = await now(page);
     await sleep(900);
-    const enters = caused(await ask<Anim[]>(page, { op: 'since', t0, except: k }), t0);
+    const enters = caused(await ask<Anim[]>(page, { op: 'since', t0, except: k }), tc);
     const enter = finish(enters);
     const t1 = await now(page);
     await close(k, f);
-    const exit = finish(await ask<Anim[]>(page, { op: 'since', t0: t1, except: k }));
+    const exit = finish(quiet(await ask<Anim[]>(page, { op: 'since', t0: t1, except: k })));
     if (!await closed(k)) { await page.keyboard.press('Escape'); continue; } // would not close: leave it alone
     let jump: { opacity: number; scale: number } | null = null, restart = false;
     if (enter.ms >= 80 && enter.at) {
       const id = await ask<number>(page, { op: 'sample', key: enter.at, props: ['opacity', 'transform'], ms: enter.ms * 2.5 + 900 });
       const t2 = await now(page);
       await page.mouse.click(f.cx, f.cy);
+      const tc2 = await now(page);
       await sleep(enter.ms * 0.4);
       await page.keyboard.press('Escape');
       const { frames, events } = await ask<Sampled>(page, { op: 'taken', id });
@@ -136,10 +142,13 @@ async function toggle({ page }: Session, keys: string[]): Promise<ProbeRecord[]>
       }
       jump = { opacity, scale };
       // keyframes are not reversible: an exit that is an animation, started while the entrance is an animation too, begins at its own first frame
-      const after = await ask<Anim[]>(page, { op: 'since', t0: key - 5, except: k });
+      const after = quiet(await ask<Anim[]>(page, { op: 'since', t0: key - 5, except: k }));
       restart = enters.some(keyframed) && after.some(keyframed);
-      // opened again, the surface moves again at once; when it doesn't, its first move was a coincidence
-      const again = caused(await ask<Anim[]>(page, { op: 'since', t0: t2, except: k }), t2).some(a => a.at === enter.at);
+      // opened again, the surface moves again at once; when nothing like it does, its first move was a coincidence. Like
+      // it: the same place, or the same length (a panel portalled to the end of <body> can change its place between
+      // opens). An entrance under 150 ms is closed again too soon to be sure it was seen, so it isn't asked
+      const reopened = caused(await ask<Anim[]>(page, { op: 'since', t0: t2, except: k }), tc2);
+      const again = enter.ms < 150 || reopened.some(a => a.at === enter.at) || Math.abs(finish(reopened).ms - enter.ms) <= 30;
       await sleep(400);
       await close(k, f);
       if (!again) continue;
