@@ -96,6 +96,11 @@ reserved.)
   the scale because it is stricter" apart from "new". **Built (journey 273):** places on lines unchanged since the ledger
   was written are counted apart and fail nothing. Open: a rule renamed or split by an upgrade still moves debt by
   key (`followedDebt`), not by line; and a project with no git gets no split.
+- **A `--text-*` alias to a font shorthand collapses the type rating** (found while rebuilding MetalUI's rc.6 type
+  item, 2026-12-11): `--text-ui: var(--mu-type-ui)` in `@theme` turns "15 type roles" into "1 token plumber can't
+  measure". Not seen in a real app yet.
+- **MetalUI rc.6, type item, not reproduced**: provenance/type on the type roles' own definitions, reading
+  `--mu-type-ui: 500 12.5px/16px` as a font size of 500. Waits for MetalUI's finding lines.
 - **A size offered as a position** (MetalUI's docs site, 2026-12-11): `--spacing-folder-flap-height` is offered for
   `top: 110` in Folder's own docs page. The owner is right, the job isn't: a height or width token answers a size,
   not a top or left. Needs a spacing job (size, gap, inset) the way colours have fill, text and edge.

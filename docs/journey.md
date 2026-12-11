@@ -9860,6 +9860,34 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 274. MetalUI's review of rc.6: tokens that weren't theirs to give (2026-12-11)
+
+**The itch.** MetalUI's first blind review of 0.12.0-rc.6 scored it 6 out of 10. The biggest single loss was trust in
+the answers: page fixes offered other components' private sizes (in 21 of 206 page findings), a plain white was offered
+the delete button's white as a one-key Apply, and `plumber why` listed tokens that don't fit as "Tokens that fit".
+
+**How we found it.** The tester brief, run in MetalUI's own session from the installed package; the crafting-ui
+reviewer split the findings, and neon's plan named the code paths.
+
+**The system behind it.** Ownership and jobs were checked in the static check's choices, and nowhere else. The page
+run's scales, `why`'s list, the run's headline colour and the by-value match each picked tokens their own way. And a
+file joined a component by its name's prefix, so a docs page called `button-workbench.css` counted as the button's.
+
+**What we chose and why.** The same rules now hold everywhere a token is offered: the page run's scales leave out
+component, group and private tokens; `why` lists only tokens that fit; the by-value match must fit the job; a status
+token (destructive, success…) is never the answer for a plain white or grey; a component's own token heads the run
+only if it fits every place; a docs, demo or workbench file is not the component's. Three smaller wrong answers went
+too: a length is never inferred as an opacity, misspelled-variable suggestions fit their property, and generated
+files aren't judged for values.
+
+**The fix and the proof.** In the MetalUI-shaped test app, last commit against this build: `#fff` in the button's
+workbench stylesheet went from three offers (the button's destructive white, a public destructive white, the primary
+ink) to one (the primary ink); `why` dropped a group's colour and ring width; the two generated-file findings went;
+the misspelled z-index and `font:` variables lost their wrong suggestions. The page-run filter was checked with the
+overlay's theme loaded in Node with a stub page (it kept only the shared step), not in a browser. crafting-ui gave
+the same 3,444 places and fixes before and after. Still open: the type item (a role's own definition read as a font
+size of 500) didn't reproduce in the test app and waits for MetalUI's lines.
+
 ### 273. An upgrade that finds more in untouched code (2026-12-11)
 
 **The itch.** MetalUI's docs site went from a clean check to 192 new findings after an upgrade, with no change to its
