@@ -189,15 +189,22 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
     const parts = file.split(/[\\/]/), stem = (parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
     units.add(stem.split('-')[0]!); units.add(stem); units.add((parts.at(-2) ?? '').toLowerCase());
   }
-  const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z|mu|r|type|spring)$/;
+  const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z|mu|r|type|spring|blur|container|inset|drop|animate|perspective|aspect|breakpoint)$/;
   for (const d of project) {
     // named after a component: two words or more, one of them a component's name (a bare `--color-surface` is
     // everyone's, even in an app with a Surface component)
     const said = d.name.slice(2).toLowerCase().split('-').filter(w => w && !kinds.test(w));
-    if (said.length >= 2) {
-      const spans = said.flatMap((_, i) => said.slice(i).map((__, j) => said.slice(i, said.length - j).join('-'))).sort((a, b) => b.split('-').length - a.split('-').length);
+    // the owner leads the name (`cue-chip-ink` is Cue's); a word later on is a part or a property, and crafting-ui has
+    // a Weight component that took every `--text-*--font-weight` (0.12 rc.4). A Tailwind companion (`--x--y`) is
+    // its step's, never a component's
+    if (said.length >= 2 && !/^--.+--/.test(d.name)) {
+      const spans = said.map((_, j) => said.slice(0, said.length - j).join('-'));
       const owner = spans.find(span => span.length >= 3 && !PART.test(span) && units.has(span) && span !== said.join('-'));
-      if (owner) d.namedFor = owner;
+      // the name proposes, the code can overrule: a component file outside the owner reading it makes it shared
+      // (crafting-ui's `--color-draw-line` is read in ten files, a drawing palette, not draw.tsx's own). Stylesheets
+      // don't count: a theme aliases and generated utilities read every token
+      const outside = owner && [...uses.get(d.name)?.files ?? []].some(f => !/\.(?:css|scss|less|sass)$/.test(f) && !inUnit(f, owner));
+      if (owner && !outside) d.namedFor = owner;
     }
     if (d.family === 'type' || d.family === 'motion') continue;
     for (const [pattern, owner] of Object.entries(declared.private ?? {})) if (matches(d.name, pattern)) { d.scope = { owner: owner.toLowerCase(), confidence: 'declared', why: `declared private ${whereSaid(config.tokens?.private, d.name)}` }; break; }
