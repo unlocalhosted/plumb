@@ -9860,6 +9860,27 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 289. The changelog shows how much each release changed (2026-12-12)
+
+**The itch.** With 0.12.0 out, the owner asked for the site's changelog to be "cool and interactive showing how much
+diff". The page listed what changed in words, but gave no sense of the size of each release.
+
+**What we chose and why.** One chart of every release side by side: lines added rise from a line in mint, lines taken
+away hang below it in pale mint (pale is for what is not there, by the visual language), and the release being read
+is pink. Pointing at a bar gives its numbers, clicking it goes to the release, and four toggles choose which parts
+count: engine, overlay, tests, docs. Each release's heading gains its own line of numbers. Heights grow with the
+square root of lines, because 0.1.0 wrote 68,228 lines and 0.11.1 wrote 546: on a straight scale the patch releases
+disappear. The key says so, and the numbers on hover are the real ones.
+
+**How it is measured.** From git between release tags. Only written files count; data, lockfiles and any file over
+20,000 lines are counted apart: 0.1.0 brought in 1.7 million lines of data and 0.9.0 took 1.5 million away, which
+would otherwise be the whole chart. The numbers are kept in the repository so a build without tags still has them.
+
+**The proof.** Looked at in the site's dev server: light and dark, a 375px phone (the tally now wraps instead of
+running off the edge), the readout and bars following the toggles (with Docs off, 0.9.0's cleanup of working notes
+mostly disappears), and a bar's click going to its release. Deployed to react-plumber.com from that commit, built on
+vm-agent, and checked live: the chart and all 14 bars are there.
+
 ### 288. MetalUI's round 7: a slow first load and four kinds of noise (2026-12-12)
 
 **The itch.** MetalUI rated rc.12 at 9.5 out of 10 and left two things. The first page load after the dev server starts
@@ -14899,6 +14920,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- The site's changelog shows how much each release changed: a bar per release, lines added and taken away, which parts
+  count, and each release's numbers under its heading. [Entry 289](#289-the-changelog-shows-how-much-each-release-changed-2026-12-12)
 - React Plumber 0.12.0: everything since 0.11.1 below, with MetalUI's round 7 fixes. The release check passed on
   vm-agent at the release commit (25 tests, none failed or skipped, 5 minutes), and the package published is the one
   that was tested (shasum 98c27193).
