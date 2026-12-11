@@ -9860,6 +9860,25 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 283. MetalUI's round 5: a library's public tokens called unused (2026-12-11)
+
+**The itch.** MetalUI rated rc.10 9.5 out of 10. Both of my round-4 items were confirmed fixed: wrong colour findings in
+the library fell from 6 to 0, and leftover class names are worded and sorted as leftovers. Of the noise still between
+the build and 10, one part was mine: eight "tokens are never used in your source" findings on MetalUI's public tokens,
+all judged noise. A library ships its tokens for other apps; that nothing inside it reads one is normal.
+
+**The system behind it.** Plumber already had a way to say "these are published" (`decisions.<family>.exported` or an
+`exported` pattern in the config), and its advice told the person to set it. A published package already says the same
+thing in its own manifest, so plumber was asking for a line the project had written elsewhere.
+
+**What we chose.** A package that isn't private and has an entry point publishes its tokens. A token counts when the file
+that defines it ships (no `files` list, or one that covers it), or when a CSS file its `exports` or `style` names defines
+it, which covers a built theme in `dist/`.
+
+**The proof.** Copies of the layered test app as a published library: shipping `src/`, 45 unused tokens became 0;
+shipping only a built `dist/theme.css`, only the tokens that file defines left the list. The private test app and
+crafting-ui are unchanged. MetalUI's own count waits on their next run.
+
 ### 282. Neon's review of my token-side fixes: what they hid (2026-12-11)
 
 **The itch.** The owner, on MetalUI's loop: "why do you need 5 round and still cant fix it". I had fixed each reported
@@ -14654,6 +14673,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A published library's tokens count as its API: a package that ships the file defining them no longer gets "never used
+  in your source" for each one. [Entry 283](#283-metaluis-round-5-a-librarys-public-tokens-called-unused-2026-12-11)
 - A phone-only gap beside a switch built on transparent radios is found on the phone, with pictures at that width:
   what draws nothing no longer counts as a part's content. [Entry 281](#281-metaluis-review-of-rc9-an-invisible-radio-that-closed-the-header-2026-12-11)
 - A token whose value is a gradient, read whole, counts as on tokens instead of having its stops blamed at every line
