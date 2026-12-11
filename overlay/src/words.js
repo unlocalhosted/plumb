@@ -601,7 +601,7 @@ export const CRAFT = {
   }),
   'palette-motion': ({ enter, combo }) => ({
     label: 'Shortcut opens slowly',
-    line: `${combo} opens it with a ${enter}ms entrance.`,
+    line: `${combo} opens it, and it can't be read for ${enter}ms.`,
     reason: 'A shortcut people use all day shouldn’t make them wait on motion.',
   }),
   'submenu-path': () => ({

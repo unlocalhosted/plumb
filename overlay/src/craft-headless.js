@@ -590,12 +590,15 @@ export const paletteMotion = {
   check({ el, facts }, theme) {
     const T = theme.spec(this.id);
     const p = facts.probe(el, 'keys');
-    if (!p || p.enter < T.enter) return [];
+    // judged on when the surface can be read, not on the last frame of its spring: a spring that settles at 500ms is
+    // readable much sooner (MetalUI rc.10). Without a sampled reopen, the full length is all there is
+    const ms = p?.ready ?? p?.enter;
+    if (!p || ms < T.enter) return [];
     return [{
-      ...say(this.id, { enter: Math.round(p.enter), combo: p.combo }),
-      key: this.id, text: 'animate-in', props: ['animation'], value: `${Math.round(p.enter)}ms`, n: p.enter,
+      ...say(this.id, { enter: Math.round(ms), combo: p.combo }),
+      key: this.id, text: 'animate-in', props: ['animation'], value: `${Math.round(ms)}ms`, n: ms,
       // the surface is not on the page at rest: the probe read where its code lives while it was open
-      evidence: { combo: p.combo, enter: Math.round(p.enter), measured: true, ...(p.site ? { at: p.site } : {}) }, confidence: 0.88,
+      evidence: { combo: p.combo, enter: Math.round(p.enter), ...(p.ready !== undefined ? { readable: Math.round(p.ready) } : {}), measured: true, ...(p.site ? { at: p.site } : {}) }, confidence: 0.88,
       suggest: { kind: 'advice', text: 'Open it with no entrance, or a fade under 80ms. Take animate-in off it.' },
     }];
   },

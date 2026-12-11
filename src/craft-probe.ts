@@ -59,6 +59,27 @@ const prompt = (list: Anim[], t: number) => list.filter(a => a.t - t <= SOON);
 const moves = (a: Anim) => Number.isFinite(a.iterations) && a.props.some(p => MOTION.has(p));
 const keyframed = (a: Anim) => a.kind === 'animation' && Number.isFinite(a.iterations) && a.props.some(p => MOTION.has(p));
 const scaleOf = (transform: string | undefined) => { const m = /^matrix\(([^,]+),/.exec(transform ?? ''); return m ? Number(m[1]) : 1; };
+/** Where a sampled frame puts the element: its opacity, its travel in px and its scale, from `transform` and the separate
+ * `translate` and `scale` properties together. */
+const placeOf = (v: Record<string, string>) => {
+  const m = /^matrix(3d)?\(([^)]*)\)/.exec(v.transform ?? '')?.[2]?.split(',').map(Number);
+  const [mx, my, ms] = !m ? [0, 0, 1] : m.length === 16 ? [m[12]!, m[13]!, m[0]!] : [m[4]!, m[5]!, m[0]!];
+  const t = (v.translate ?? 'none') === 'none' ? [0, 0] : v.translate!.split(/\s+/).map(parseFloat);
+  const sc = (v.scale ?? 'none') === 'none' ? 1 : parseFloat(v.scale!);
+  return { opacity: Number(v.opacity ?? 1), x: mx + (t[0] || 0), y: my + (t[1] || 0), scale: ms * (Number.isFinite(sc) ? sc : 1) };
+};
+/** How long after the key the surface stays readable: from the first frame after which every frame is within 90% of its
+ * final opacity, 2px of its final place and 2% of its final size (a spring's overshoot that comes back counts). */
+function readyAt(frames: Sampled['frames'], key: number | undefined): number | undefined {
+  if (key === undefined) return undefined;
+  const live = frames.filter(f => f.v && f.t >= key - 5).map(f => ({ t: f.t, ...placeOf(f.v!) }));
+  if (live.length < 3) return undefined;
+  const end = live.at(-1)!;
+  const near = (f: typeof end) => f.opacity >= end.opacity * 0.9 && Math.hypot(f.x - end.x, f.y - end.y) <= 2 && Math.abs(f.scale - end.scale) <= 0.02 * Math.abs(end.scale || 1);
+  let i = live.length - 1;
+  while (i > 0 && near(live[i - 1]!)) i--;
+  return Math.max(0, Math.round(live[i]!.t - key));
+}
 
 // ── press (31): something changes within 100ms of the press ──
 const PRESS = ['transform', 'scale', 'translate', 'rotate', 'backgroundColor', 'opacity', 'boxShadow', 'color', 'filter'];
@@ -416,7 +437,20 @@ async function keys({ page }: Session): Promise<ProbeRecord[]> {
       const site = await ask(page, { op: 'where', key: surface });
       const anchor = await ask<string>(page, { op: 'anchor' });
       await page.keyboard.press('Escape');
-      return [{ gesture: 'keys', k: anchor, rec: { combo: combo.replace('Meta', '⌘').replace('Control', 'Ctrl').replace('+', ''), enter: finish(anims).ms, site } }];
+      // a spring keeps moving long after the surface can be read: opened once more with every frame sampled, the
+      // entrance is how long until it stays readable (MetalUI's surface spring settles at 500ms, rc.10)
+      const moving = finish(anims);
+      let ready: number | undefined;
+      if (moving.ms >= 80 && moving.at) {
+        await sleep(moving.ms + 300);
+        const id = await ask<number>(page, { op: 'sample', key: moving.at, props: ['opacity', 'transform', 'translate', 'scale'], ms: moving.ms * 2 + 900 });
+        await page.keyboard.press(combo);
+        await sleep(moving.ms * 2 + 900);
+        const { frames, events } = await ask<Sampled>(page, { op: 'taken', id });
+        ready = readyAt(frames, events.filter(e => e.type === 'keydown').at(-1)?.t);
+        await page.keyboard.press('Escape');
+      }
+      return [{ gesture: 'keys', k: anchor, rec: { combo: combo.replace('Meta', '⌘').replace('Control', 'Ctrl').replace('+', ''), enter: moving.ms, ...(ready !== undefined ? { ready } : {}), site } }];
     }
     await page.keyboard.press('Escape');
     await sleep(150);
