@@ -6,6 +6,8 @@ export function App() {
     <main style={{ display: 'grid', gap: 32, padding: 40, background: '#f4f4f2', fontFamily: 'system-ui, sans-serif' }}>
       {/* quiet: a section heading tracked in like SF Pro's 17-20pt sizes */}
       <h2 style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.024em', margin: 0 }}>Colour foundations</h2>
+      {/* quiet: the same heading with its words in a link (neon's review, turn 12) */}
+      <h2 style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.024em', margin: 0 }}><a href="#buttons" style={{ color: 'inherit' }}>Buttons</a></h2>
       {/* caught: body text squeezed past a face's own tracking */}
       <p style={{ fontSize: 15, letterSpacing: '-0.035em', margin: 0 }}>Every surface takes its colour from one of four roles, so a theme can swap them at once.</p>
       {/* caught: a heading squeezed well past a heading's tracking */}
@@ -43,6 +45,18 @@ export function App() {
         <small style={{ fontSize: 12, color: '#999' }}>Updated today</small>
         <strong style={{ fontSize: 18, fontWeight: 800 }}>$4.2M</strong>
       </section>
+      {/* caught: the same seven styles in a card whose whole face is one link (neon's review, turn 12) */}
+      <article style={{ ...card }}>
+        <a href="#report" style={{ display: 'grid', gap: 6, color: 'inherit', textDecoration: 'none' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: '#888' }}>New</span>
+          <h3 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Annual report</h3>
+          <span style={{ fontSize: 16, fontWeight: 500 }}>Costs are down</span>
+          <p style={{ margin: 0, fontSize: 14 }}>Spending fell in every team this year.</p>
+          <em style={{ fontSize: 13 }}>Draft, not final</em>
+          <small style={{ fontSize: 12, color: '#999' }}>Updated today</small>
+          <strong style={{ fontSize: 18, fontWeight: 800 }}>$1.1M</strong>
+        </a>
+      </article>
     </main>
   );
 }
