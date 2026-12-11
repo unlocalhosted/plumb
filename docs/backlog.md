@@ -88,6 +88,23 @@ reserved.)
 
 ## Doesn't do yet
 
+### Fitted design systems, after the first build (2026-12-11, journey 269)
+
+- **A preview on the page.** The spec asks to see a fitted system on the running app before writing it. Putting the
+  candidate's variables on the page shows nothing while no place reads them, so the preview needs its own design:
+  which places it swaps, how before and after sit side by side.
+- **Colour offers from the app's own pairs.** `system --propose --roles` finds light and dark pairs; the colour offer
+  should start from those roles rather than from the brand and grey tint alone.
+- **Hue names in init's colour ladder** (`src/decisions/ladder.ts`): a system written by `--align` names colours by
+  job; the ladder still names them by hue. Retire them together, or say why not.
+- **Offers for corners, motion and layers.** They are rated, not yet offered.
+- **The thresholds are first guesses.** Each rule in `health.ts` was set on crafting-ui and one test app; MetalUI's
+  run and more apps should move them.
+- **After writing, the old tokens stay.** The kind still rates as not holding together until places move to the new
+  tokens with `plumber fix`. Say so at write time, and offer the moves as one batch.
+- **A shadcn colour offer** when the stack is shadcn (its own role names), in place of the flat roles.
+- **Material 3's sources** stay leads until their pages are read.
+
 ### From MetalUI's and neon's run of 0.11 (2026-12-11, journey 265)
 
 - Spacing still counts every token as the scale, so a value one component's token holds passes (15px). The

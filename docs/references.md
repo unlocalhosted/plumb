@@ -777,3 +777,18 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: the project-shape design (what each package and file is for, read vs judged, a shape check, the
   LLM last), with an independent LLD from neon (`docs/research/project-shape/neon-lld-2.md`, found by us).
 - Used in: `docs/research/project-shape/`, [journey entry 253](journey.md#253-metalui-showed-plumber-assumes-one-shape-of-project-2026-12-10).
+
+## 2026-12-11 · How design systems lay out their scales (found by us)
+- What: the sources behind plumber's catalogue of design-system patterns, each opened on the day it was written down:
+  Tailwind's theme variables (spacing is one `--spacing: 0.25rem` step, multiplied) and its font sizes
+  (tailwindcss.com/docs/theme, /docs/font-size); Atlassian's spacing tokens (an 8px base with 2px, 4px and 6px below
+  it, atlassian.design/foundations/spacing); Carbon's spacing scale (multiples of 2, 4 and 8 from 2px to 160px,
+  carbondesignsystem.com/elements/spacing/overview); Radix Colors' twelve steps, each with a job (backgrounds,
+  borders, solid fills, text, radix-ui.com/colors/docs/palette-composition/understanding-the-scale); Tim Brown's
+  modular scales, ratios on a base size (alistapart.com/article/more-meaningful-typography). Material 3's type roles
+  and colour roles are leads only: their pages need JavaScript and could not be read.
+- Why: the owner asked that plumber "inbuiltly understand the concept of design system how to layout a design system
+  ... golden ratio, scale of 4 and all those things" and offer one fitted to an app whose own doesn't hold together.
+- What it changed: `src/onboarding/catalog.ts` (each pattern carries its source), the rating in `health.ts`, the
+  offers in `align.ts`. Tailwind's own scales are recognised and never rewritten.
+- Used in: [journey entry 269](journey.md#269-token-jobs-and-fitted-design-systems-2026-12-11).
