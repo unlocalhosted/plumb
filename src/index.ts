@@ -274,7 +274,7 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const deadStart = performance.now();
   profileProgress('rule:dead');
   await pause();
-  const dead = input || !judging ? undefined : await judge('deadDecisions', [declarations, record, config.value, judged.usedNumericSpacing], () => deadDecisions(root, declarations, record, config.value, judged.usedNumericSpacing, runtime?.pause));
+  const dead = input || !judging ? undefined : await judge('deadDecisions', [declarations, record, config.value, judged.usedNumericSpacing, scoped], () => deadDecisions(root, declarations, record, config.value, judged.usedNumericSpacing, runtime?.pause, scoped));
   if (dead) findings.push(...dead.findings);
   profileDuration('rule:dead', performance.now() - deadStart);
   const provenanceMs = performance.now() - provenanceStart;

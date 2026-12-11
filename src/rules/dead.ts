@@ -1,5 +1,6 @@
 import { makeFinding, familyNames, count, plural } from '../messages.js';
 import { matchesGlob, relative } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import type { PlumbConfig } from '../config.js';
 import type { DecisionRecord } from '../decisions/index.js';
 import { references } from '../collect/source.js';
@@ -11,7 +12,7 @@ const refName = (ref: string) => /^var\(\s*([\w.-]+)(?:\s*,[\s\S]*)?\)$/.exec(re
 
 /** Reference reachability, including numeric unit expressions matched by provenance. Definitions are edges, not roots. */
 /** `pause`: asked every few thousand declarations, a promise when the work should give way (session/runtime.ts). */
-export async function deadDecisions(root: string, declarations: Declaration[], record: DecisionRecord, config: PlumbConfig, usedNumericSpacing: string[] = [], pause?: () => Promise<void> | undefined): Promise<{ findings: Finding[]; counts: DeadDecisionCounts }> {
+export async function deadDecisions(root: string, declarations: Declaration[], record: DecisionRecord, config: PlumbConfig, usedNumericSpacing: string[] = [], pause?: () => Promise<void> | undefined, sources: string[] = []): Promise<{ findings: Finding[]; counts: DeadDecisionCounts }> {
   const breathe = async (i: number) => { if (i % 4096 === 0) { const wait = pause?.(); if (wait) await wait; } };
   const decisions = [...new Map([...(record.inventory ?? []), ...record.decisions].map(d => [`${d.family}:${d.name}`, d])).values()];
   const byRef = new Map<string, Decision[]>();
@@ -50,6 +51,24 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
     }
     queue.push(...(edges.get(name) ?? []));
   }
+  // Tailwind builds a utility from any word in the source, so a class kept in a string and put on an element at runtime
+  // (`['ease-snap', …]` then className={`${ease}`}) uses its token although no class site names it. Looked for only
+  // for tokens that would otherwise be called unused.
+  const unread = decisions.filter(d => d.origin === 'project' && !published.has(d) && !used.has(d) && utilityRoots(d.name));
+  if (unread.length && sources.length) {
+    // only quoted strings that read as a list of classes: a string of inline CSS (`transition: transform .2s ease-in`)
+    // names the browser's keyword and a sentence names the idea, not the utility. A bare word that is also a class
+    // (`term="ease-in"`) counts: Tailwind builds the class from it, and calling a token unused that a page may read
+    // would have the person delete it
+    const strings = (text: string) => [...text.matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map(m => m[2]!.replace(/\$\{[^}]*\}/g, ' '))
+      .filter(inner => !/[;{}]|:\s|[,.!?](?:\s|$)/.test(inner)).join('\n');
+    const texts = await Promise.all(sources.filter(file => /\.(?:[cm]?[jt]sx?|vue|svelte|astro|html|mdx?)$/.test(file)).map(file => readFile(file, 'utf8').then(strings, () => '')));
+    for (const decision of unread) {
+      const { roots, key } = utilityRoots(decision.name)!;
+      const word = new RegExp(`(?<![\\w-])(?:[\\w-]+:)*!?-?(?:${roots.join('|')})-${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\/[\\w.]+)?!?(?![\\w-])`);
+      if (texts.some(text => word.test(text))) used.add(decision);
+    }
+  }
   const counts: DeadDecisionCounts = {}, groups = new Map<Family, Decision[]>();
   for (const decision of decisions) {
     if (decision.origin !== 'project') continue;
@@ -72,6 +91,21 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
       action: `If other apps use them, mark them published: decisions.${family}.exported: true. Otherwise remove them.` });
   });
   return { findings, counts };
+}
+
+/** The utility roots Tailwind builds from a theme variable's namespace, and the key they take (`--ease-snap` → ease-snap). */
+const ROOTS: [string, string[]][] = [
+  ['color', ['bg', 'text', 'border(?:-[trblxyse])?', 'outline', 'ring', 'ring-offset', 'fill', 'stroke', 'decoration', 'divide', 'placeholder', 'caret', 'accent', 'shadow', 'inset-shadow', 'drop-shadow', 'from', 'via', 'to']],
+  ['radius', ['rounded(?:-[trblse]{1,2})?']], ['ease', ['ease']], ['duration', ['duration']], ['animate', ['animate']],
+  ['font-weight', ['font']], ['font', ['font']], ['text', ['text']], ['leading', ['leading']], ['tracking', ['tracking']],
+  ['inset-shadow', ['inset-shadow']], ['drop-shadow', ['drop-shadow']], ['shadow', ['shadow']], ['blur', ['blur', 'backdrop-blur']],
+  ['spacing', ['-?(?:p|m)[trblxyse]?', 'gap(?:-[xy])?', 'space-[xy]', '-?inset(?:-[xy])?', '-?(?:top|right|bottom|left)', 'w', 'h', 'size', '(?:min|max)-[wh]', 'basis', 'scroll-[mp][trblxy]?', '-?translate-[xy]']],
+  ['container', ['max-w', 'w', 'basis']], ['z', ['z']],
+];
+function utilityRoots(name: string): { roots: string[]; key: string } | undefined {
+  for (const [namespace, roots] of ROOTS) if (name.startsWith(`--${namespace}-`) && name.length > namespace.length + 3 && !name.includes('--', 2))
+    return { roots, key: name.slice(namespace.length + 3) };
+  return undefined;
 }
 
 export function formatDeadSummary(counts: DeadDecisionCounts = {}): string {
