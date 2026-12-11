@@ -1,4 +1,4 @@
-import { send } from './net.js';
+import { send, noAnswer, noteWorker } from './net.js';
 // bippy remains the overlay's source layer. Retain the standalone mapping API
 // for existing HTTP consumers and sourcemap-worker.js; both share HMR invalidation.
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -58,7 +58,7 @@ export class SourceMapStore {
     try {
       response = await send(fresh.href, { cache: 'no-store' });
       if (!response.ok && fresh.href !== url) response = await send(url, { cache: 'no-store' });
-    } catch (error) { refused(reason, { url, fetchURL: fresh.href, error: error.message }); }
+    } catch (error) { noAnswer(fresh.href, error); refused(reason, { url, fetchURL: fresh.href, error: error.message }); }
     if (!response.ok) refused(reason, { url, fetchURL: response.url, status: response.status });
     return response;
   }
@@ -280,6 +280,8 @@ function startWorker() {
   try {
     worker = new Worker(new URL('./sourcemap-worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
+      // the worker's own count of questions with no answer (net.js), as of this reply
+      noteWorker(data.unanswered);
       if (data.ready) { clearTimeout(startupTimer); return; }
       const entry = pending.get(data.id);
       if (entry) finish(entry, data.result);

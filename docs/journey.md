@@ -9860,6 +9860,69 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 290. MetalUI's round 7: a page read short across a laptop's sleep (2026-12-12)
+
+**The itch.** In MetalUI's round 7, the tester's laptop went to sleep on a 1% battery in the middle of a four-page
+check. Plumber marked the home page complete after 5174s, with 56 elements read and 5 findings. A rerun read 60 and
+found 6. The one it missed was a 9px label that stays 9px when someone sets their browser's text larger
+(`craft/text-fixed`). The "NOT finished" warning added in entry 287 didn't fire, because it only fires when a read runs
+out of time.
+
+**How we found it.** Plumber's JSON for the two runs showed the same pages and the same keyboard walk. The missing
+finding is one that reads the page a second time with larger text. That view, like dark mode or a phone scrolled, is
+taken before the main read and handed to the page, and when it fails, its checks stay quiet without a word. To make it
+happen on purpose, a scratch Vite app's dev server was stopped while the page check opened its views, and started
+again 15s later. The check read 0 of the page's 7 elements, reported 0 findings and called the page complete.
+
+**The system behind it.** A page read counts as complete when its reader stops changing before the time limit.
+Three things can leave it short without the limit noticing:
+- The reader asks the dev server for source maps and asks Plumber where each element is written. A question that got
+  no answer at all was treated as "nothing to say".
+- A view that failed to open left its checks quiet, the same as a page with no reason to take that view.
+- The views live in the page's memory. A page that reloads after they're handed over (Vite reloads a page when its
+  server comes back) is read without them. Neon's review named this one, and it fits MetalUI's case best: the same
+  page, read again, with the larger-text finding gone.
+
+The waits in between were timed with the wall clock, which jumps ahead across a sleep, so every wait running at that
+moment ended as soon as the laptop woke.
+
+**What we chose.**
+- The overlay counts its questions to the page's own server or to Plumber that got no answer at all, once every retry
+  and fallback has failed. An error status is an answer, a retry that gets through isn't counted, and the overlay's
+  own health polls don't count. Other servers don't count either: a CDN script's map that the browser blocks as a
+  cross-origin read fails the same way on every visit. The source-map worker keeps its own count and reports it with
+  each answer.
+- A view the checks asked for that couldn't be opened is recorded as lost, by name, instead of being treated as not
+  needed. A view with nothing to show (no response worth holding back) is still fine.
+- The page reports which views it held when it was read. A view handed over and gone by then is lost too.
+- Waits use the monotonic clock, which stops while the computer sleeps.
+- A short page says why on its progress line ("NOT finished (its view with larger text was lost and the checks that
+  need it didn't run), so the count is short, not clean"). It's listed after the total, fails the check (exit 2), and
+  keeps the fixes an earlier full read saved.
+
+**The scrolled view on a reopened page.** The first normal run with the new check flagged a page of the scratch
+app that seemed fine: its phone-scrolled view was lost, and it really was. When switching larger text on and off
+leaves a page looking different, the page check opens it again before the main read. The scrolled view had already
+been handed to the old page, so on every such page its check had never run. Views are now handed over only after the
+switches are done, and that page holds all three.
+
+**The proof.** On the scratch app:
+- A normal check of three pages: no page short, exit 1 for its errors, and the same 43 findings by rule and place as
+  before the change.
+- The dev server stopped mid-check: "8 of its questions to the dev server or to Plumber got no answer", exit 2. With
+  each view on a page of its own, the lost larger-text and other-data views are named too.
+- `index.html` touched right after the views were handed over, so Vite reloads the page: the same 7 elements and 4
+  findings as a clean run, now "its views with larger text and with other data in its tables were lost", exit 2.
+- A 1-second limit: "6 elements read when its time ran out", exit 2, and "or raise --timeout" said only here.
+
+**Still open.** Which of these hit MetalUI's laptop isn't known; each is caught now. A question the server answered
+with an error still drops its element without a word. The probes, the other widths and the keyboard walk still fail
+quietly, a view's page that never settles still hands over what it has, and `--agent` output doesn't mention short
+pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8-review-answer.md`).
+
+**Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
+60.
+
 ### 289. The changelog shows how much each release changed (2026-12-12)
 
 **The itch.** With 0.12.0 out, the owner asked for the site's changelog to be "cool and interactive showing how much
@@ -14809,11 +14872,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
-- **A page read that stops early without running out of time** (2026-12-12, [entry 287](#287-metaluis-round-6-a-slow-regex-and-the-failures-it-caused-2026-12-12)):
-  MetalUI's laptop slept during a page read, and Plumber marked the home page complete with 56 of its 60 elements read
-  and one finding missing. "NOT finished" only fires when the read runs out of its time. Also open: the first page visit
-  after the dev server starts holds it at full CPU for about 30s, and the noise from deliberate composition (`px-0` on
-  Button, `data-flush`, SlidingIndicator's corner radius) stays.
+- **Page reads that come back short without a word, after entry 290** (2026-12-12, [entry 290](#290-metaluis-round-7-a-page-read-short-across-a-laptops-sleep-2026-12-12)):
+  a question the server answered with an error still drops its element silently; the probes, the other widths and
+  the keyboard walk still fail quietly; a view's page that never settles hands over what it has; `--agent` output
+  doesn't mention short pages. Which cause hit MetalUI's sleeping laptop isn't known.
 - **Fitted systems, what is not built** (2026-12-11, [entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)):
   the preview on the running page (the spec says it needs its own design first: injecting a candidate's variables
   shows nothing when no place reads them); colour offers built from the light and dark pairs `system --propose
@@ -14920,6 +14982,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A page check that comes back short now says so and fails: a page whose questions to the dev server got no answer, or
+  that lost a view its checks need (larger text, dark, a phone scrolled) to a reload or a page that wouldn't open. It
+  also stops losing the phone-scrolled view on pages it reopens. [Entry 290](#290-metaluis-round-7-a-page-read-short-across-a-laptops-sleep-2026-12-12)
 - The site's changelog shows how much each release changed: a bar per release, lines added and taken away, which parts
   count, and each release's numbers under its heading. [Entry 289](#289-the-changelog-shows-how-much-each-release-changed-2026-12-12)
 - React Plumber 0.12.0: everything since 0.11.1 below, with MetalUI's round 7 fixes. The release check passed on

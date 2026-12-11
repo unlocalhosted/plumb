@@ -371,7 +371,7 @@ async function main(): Promise<void> {
     const sarifFile = (args.values.sarif as unknown as string | boolean | undefined);
     if (sarifFile !== undefined && (typeof sarifFile !== 'string' || !sarifFile.trim())) throw new UsageError('--sarif needs a file to write.\n  → plumber check --url <address> --sarif craft.sarif');
     const routes = [...(args.values.routes ?? []), ...args.positionals.slice(1)].flatMap(route => route.split(',')).filter(Boolean);
-    const { craftRun, craftFindings, craftReport, formatCraft } = await import('./craft-run.js');
+    const { craftRun, craftFindings, craftReport, formatCraft, lostSaid } = await import('./craft-run.js');
     const asked = args.values.probe ?? [];
     if (asked.some(name => name !== 'drag')) throw new UsageError('--probe takes drag, the one gesture that is not tried unless asked (a drag can move things).\n  → plumber check --url <address> --probe drag');
     const budget = args.values['probe-budget'] === undefined ? 24 : Number(args.values['probe-budget']);
@@ -389,7 +389,7 @@ async function main(): Promise<void> {
     {
       // where each fix's element is, for its after picture: the page it was read on, and its place there
       const { pageFixPlaces } = await import('./craft-run.js');
-      await (await import('./cli-apply.js')).keepPageFixes(options.root, findings, pageFixPlaces(pages, options.root), new Set(pages.filter(page => !page.complete).map(page => page.url)));
+      await (await import('./cli-apply.js')).keepPageFixes(options.root, findings, pageFixPlaces(pages, options.root), new Set(pages.filter(page => !page.complete || page.unanswered || page.lost?.length).map(page => page.url)));
     }
     if (typeof sarifFile === 'string') {
       const { atomicWrite } = await import('./atomic-write.js');
@@ -410,8 +410,10 @@ async function main(): Promise<void> {
     }
     // a page whose read ran out of time is short, not clean: said after the total, and the check fails (exit 2) since it
     // didn't do its job (MetalUI rc.11 review: two pages printed "0 findings" with 0 elements read, and nothing said so)
-    const short = pages.filter(page => !page.complete);
-    if (short.length) process.stderr.write(`✗ ${short.length} of ${pages.length} page${pages.length === 1 ? '' : 's'} ${short.length === 1 ? 'was' : 'were'}n't read to the end (${short.map(page => `${page.route}: ${page.read} element${page.read === 1 ? '' : 's'} read`).join('; ')}). ${short.length === 1 ? 'Its count is' : 'Their counts are'} short, not clean. Run the check again once the dev server is idle, or raise --timeout.\n`);
+    // so is a page that lost a view its checks asked for (larger text, dark): those checks didn't run
+    const short = pages.filter(page => !page.complete || page.unanswered || page.lost?.length);
+    const why = (page: import('./craft-run.js').CraftPage) => [...(page.complete ? [] : [`${page.read} element${page.read === 1 ? '' : 's'} read`]), ...(page.unanswered ? [`${page.unanswered} question${page.unanswered === 1 ? '' : 's'} unanswered`] : []), ...(page.lost?.length ? [`${lostSaid(page.lost)} lost`] : [])].join(', ');
+    if (short.length) process.stderr.write(`✗ ${short.length} of ${pages.length} page${pages.length === 1 ? '' : 's'} ${short.length === 1 ? 'was' : 'were'}n't read to the end (${short.map(page => `${page.route}: ${why(page)}`).join('; ')}). ${short.length === 1 ? 'Its count is' : 'Their counts are'} short, not clean. Run the check again once the dev server is up and idle${short.some(page => !page.complete) ? ', or raise --timeout' : ''}.\n`);
     process.exitCode = short.length ? 2 : findings.some((finding) => finding.severity === 'error') ? 1 : 0;
     return;
   }

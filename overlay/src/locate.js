@@ -8,6 +8,7 @@
 // the first frame in feature code, with shared UI (a design-system package, components/ui) ranked after it.
 import { getOwnerStack, getRawOwnerStack, isSourceFile } from '../vendor/bippy/source.js';
 import { request } from './api.js';
+import { send, noAnswer } from './net.js';
 import { sourceMapVersion, mapFrame } from './sourcemap.js';
 import { FIX } from './words.js';
 import { pageHydrated, whenHydrated } from './hydration.js';
@@ -230,7 +231,8 @@ function enclosingCall(code, at) {
 async function recordedOpening(source) {
   if (!source?.fileName?.startsWith('/') || !vitePage()) return null;
   const url = `${location.origin}/@fs${source.fileName}`;
-  if (!servedModules.has(url)) servedModules.set(url, fetch(url).then(r => r.ok ? r.text() : null, () => null));
+  // through net.js like every request of the overlay; a module that got no answer is asked again next time, and counted
+  if (!servedModules.has(url)) servedModules.set(url, send(url).then(r => r.ok ? r.text() : null, error => { noAnswer(url, error); servedModules.delete(url); return null; }));
   const code = await servedModules.get(url);
   if (!code) return null;
   const record = new RegExp(`lineNumber:\\s*${source.lineNumber},\\s*columnNumber:\\s*${source.columnNumber ?? '\\d+'}\\b`, 'g');

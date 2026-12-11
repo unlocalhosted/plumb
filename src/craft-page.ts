@@ -13,6 +13,9 @@ export const desktop = { width: 1280, height: 800 };
 
 // PLUMBER_TIME=1: each step's time on stderr (`time <page> <step> <ms> @<since start>`), to see where a page check goes
 const TIMING = !!process.env.PLUMBER_TIME, START = Date.now(), tags = new WeakMap<Page, string>();
+/** Elapsed time for waits: the monotonic clock, which stops while the computer sleeps. Date.now() jumps ahead across a
+ *  sleep, and every wait running then ended at once on waking, before the page had come back (MetalUI, 2026-12-12). */
+const now = () => performance.now();
 let pages = 0;
 export const tag = (page: Page, name: string) => { tags.set(page, name); };
 export async function timed<T>(page: Page | null, what: string, work: () => Promise<T>): Promise<T> {
@@ -45,7 +48,7 @@ export async function ask<T>(page: Page, args: Record<string, unknown>, within =
   return timed(page, `ask:${args.op ?? 'read'}`, () => asking<T>(page, args, within));
 }
 async function asking<T>(page: Page, args: Record<string, unknown>, within: number): Promise<T> {
-  const until = Date.now() + within;
+  const until = now() + within;
   for (;;) {
     try {
       return await page.evaluate((a) => {
@@ -54,7 +57,7 @@ async function asking<T>(page: Page, args: Record<string, unknown>, within: numb
         return p.craft(a);
       }, args) as T;
     } catch (error) {
-      if (!reloaded(error) || Date.now() >= until) throw error;
+      if (!reloaded(error) || now() >= until) throw error;
       await back(page);
     }
   }
@@ -69,9 +72,9 @@ const mine = (r: import('playwright').Request) => !r.url().includes('/__plumb/')
 function track(page: Page): Flight {
   let flight = flights.get(page);
   if (flight) return flight;
-  const f: Flight = { out: new Set(), last: Date.now() };
-  page.on('request', r => { if (mine(r)) { f.out.add(r); f.last = Date.now(); } });
-  const done = (r: import('playwright').Request) => { if (f.out.delete(r)) f.last = Date.now(); };
+  const f: Flight = { out: new Set(), last: now() };
+  page.on('request', r => { if (mine(r)) { f.out.add(r); f.last = now(); } });
+  const done = (r: import('playwright').Request) => { if (f.out.delete(r)) f.last = now(); };
   page.on('requestfinished', done); page.on('requestfailed', done);
   // a stream stays open by design (server-sent events, a GraphQL subscription or incremental answer): it counts as
   // done once its headers say so, or every wait ran its whole limit (Twenty's /metadata held 35 s a page, 2026-11-30)
@@ -117,21 +120,21 @@ export async function settle(page: Page, network = 5000): Promise<boolean> {
   return timed(page, `settle(${network})`, () => settling(page, network)).then(v => { if (TIMING) process.stderr.write(`time ${tags.get(page) ?? '-'} settled=${v}\n`); return v; });
 }
 async function settling(page: Page, network: number): Promise<boolean> {
-  const end = Date.now() + network;
+  const end = now() + network;
   // not the browser's own "network idle": the overlay keeps one request open to its server (news of the project,
   // /__plumb/readiness), so on any app with plumber installed that never came and every wait ran its whole limit
   // (Twenty: 50 s of a 167 s page, 2026-11-28). The page's own requests are counted instead, from when it was opened.
   const flight = track(page);
   let settled = false, why = '', idled = false;
-  const began = Date.now();
-  while (Date.now() < end) {
+  const began = now();
+  while (now() < end) {
     // the page's own changes for one window: elements added or removed, words changed, a placeholder still up
-    const left = Math.max(0, end - Date.now());
+    const left = Math.max(0, end - now());
     // after the first 1.5 s, words that keep changing (a clock, a price ticker, a demo that cycles its text) are the
     // page at rest: only elements coming or going still count. Read as loading, one ticking demo held every route and
     // every width for the whole 30 s limit (a first-run review: 15 minutes for 10 routes). Words that come with data
     // are still waited for: a request out, or answered under 0.8 s ago, keeps the page unsettled whatever it shows
-    const words = Date.now() - began < 1500;
+    const words = now() - began < 1500;
     const still = await page.evaluate(({ window: ms, placeholder, words }) => new Promise<boolean>((resolve) => {
       let changed = false;
       // a placeholder stands in for content, so it has some size: a pulsing status dot (8px, "Live") is the page
@@ -142,7 +145,7 @@ async function settling(page: Page, network: number): Promise<boolean> {
       watch.observe(document.body, { subtree: true, childList: true, characterData: true });
       setTimeout(() => { watch.disconnect(); resolve(!changed && !waiting()); }, ms);
     }), { window: Math.min(STILL, left), placeholder: PLACEHOLDER, words }).catch(() => true);
-    if (still && flight.out.size === 0 && Date.now() - flight.last >= STILL) {
+    if (still && flight.out.size === 0 && now() - flight.last >= STILL) {
       // the page's first settling (a long limit): what it does when idle gets its turn, then it is looked at once more.
       // cal.com's event setup loads its editor and selects lazily; one read in ten came 0.8 s too early and read 88
       // elements of 101 (2026-12-02)
@@ -216,9 +219,9 @@ export async function hold(page: Page, delay: number): Promise<{ first(): number
   await page.route('**/*', async route => {
     const request = route.request();
     if (!['fetch', 'xhr'].includes(request.resourceType()) || request.url().includes('/__plumb/')) return route.fallback();
-    first ??= Date.now();
+    first ??= now();
     await sleep(delay);
-    last = Date.now();
+    last = now();
     await route.continue().catch(() => {});
   });
   return { first: () => first, last: () => last };

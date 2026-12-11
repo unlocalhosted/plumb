@@ -26,8 +26,9 @@
  *  probes { list }            → hand the recorded gestures in (before the run)
  * ───────────────────────────────────────────────────────── */
 import { locate, pageFiles } from './locate.js';
-import { PAIRS, pairIn, pairsReset, resetKeys, snapshot, otherData, hasDarkStyles, scrollers, skeletons, heightsAt, fromKey, pathKey, candidates, probesIn, sourcesIn, wantedSources } from './craft-headless.js';
+import { PAIRS, pairIn, pairsHeld, pairsReset, resetKeys, snapshot, otherData, hasDarkStyles, scrollers, skeletons, heightsAt, fromKey, pathKey, candidates, probesIn, sourcesIn, wantedSources } from './craft-headless.js';
 import { request, post } from './api.js';
+import { unansweredCount } from './net.js';
 import { Facts, Theme, spec } from './craft.js';
 import { preview, previewsAgain } from './preview.js';
 import { RULES, textCollision } from './craft-rules.js';
@@ -295,6 +296,8 @@ async function readOnce(overlay, { timeout = 60000, quiet = 600, grey = false, s
   if (!(innerWidth > 0 && innerHeight > 0)) throw new Error('This window has no size, so nothing on the page can be measured. Bring it to the front, then read again.');
   // what the page is judged against is asked for before the read, not during it (each late arrival judges everything again)
   const t0 = performance.now();
+  // requests that got no answer from here on make the read short, whatever the reader says (net.js)
+  const missed = unansweredCount();
   // what the page uses, first: a page-first server grows its working set once, before the questions below
   await post('focus', pageFiles()).catch(() => {});
   performance.measure('plumb:run-focus', { start: t0 });
@@ -375,11 +378,13 @@ async function readOnce(overlay, { timeout = 60000, quiet = 600, grey = false, s
     }
     // a folded finding found in more than one place says so in its words
     for (const f of found.values()) if (f.places?.length > 1) Object.assign(f, (({ title, because }) => ({ title, because }))(say(f.rule, { ...f.evidence, many: f.places.length })));
-    const result = { route: location.pathname + location.search, url: location.href, read: blueprint.items.length, complete, findings: JSON.parse(JSON.stringify([...found.values()])),
+    const result = { route: location.pathname + location.search, url: location.href, read: blueprint.items.length, complete, held: pairsHeld(), findings: JSON.parse(JSON.stringify([...found.values()])),
       // the standard the page was judged against (docs/briefs/craft-spec.md): the project's, once the server handed it over
       spec: spec.loaded ? JSON.parse(JSON.stringify(spec.value)) : null };
     // asked for only when there is an eye to ask (a judge flag, or answers already kept): otherwise the result is as it was
     if (grey) result.grey = JSON.parse(JSON.stringify(await greyPass()));
+    // counted last, so the grey band's questions are in it too
+    result.unanswered = unansweredCount() - missed;
     return result;
   } finally {
     if (!was || within) blueprint.leave({ instant: true });

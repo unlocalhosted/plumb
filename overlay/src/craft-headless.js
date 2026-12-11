@@ -109,6 +109,8 @@ export function pairIn(condition, data) {
   resetKeys();
 }
 export function pairsReset() { pairs.clear(); resetKeys(); }
+// the views this page holds now: a page that reloaded after they were handed over holds none (the page check says so)
+export const pairsHeld = () => [...pairs.keys()];
 
 const VIEWS = {
   // dark: a record per element (doc order): style the dark page painted, and the ground under it

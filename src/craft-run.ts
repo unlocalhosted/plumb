@@ -48,6 +48,14 @@ export interface CraftRecord {
 export interface CraftPage { route: string; url: string; read: number; complete: boolean; findings: CraftRecord[]; spec?: unknown;
   /** false when the page was still loading or changing at the time limit and was read as it stood */
   settled?: boolean;
+  /** the views the page held when it was read (overlay craft-headless.js pairsHeld) */
+  held?: string[];
+  /** the views of the page its checks asked for that couldn't be taken (larger text, dark…): the checks that read them
+   *  didn't run, so the count is short. A laptop that slept in the middle of a read lost one (MetalUI, 2026-12-12) */
+  lost?: string[];
+  /** questions the read sent to the dev server or to Plumber that got no answer at all: what they would have told it is
+   *  missing, so the count is short (overlay/src/net.js) */
+  unanswered?: number;
   /** findings on the page as loaded (what the overlay reads), before other widths, states and the keyboard walk */
   atLoad?: number;
   /** the findings its progress line said, grouped as the report groups them */
@@ -82,12 +90,12 @@ async function takeHeld(browser: Browser, url: string, timeout: number): Promise
     // the first response has been waiting a second: the skeletons are on the page
     for (let waited = 0; gate.first() === null && waited < 3000; waited += 100) await sleep(100);
     if (gate.first() === null) return null;
-    const wait = gate.first()! + 1000 - Date.now();
+    const wait = gate.first()! + 1000 - performance.now();
     if (wait > 0) await sleep(wait);
     const during = await ask<{ at: string; h: number; n: number }[]>(page, { op: 'skeletons' });
     const mark = (await ask<Recorded>(page, { op: 'recorded' })).now;
     // every response is in, and the page has settled
-    while (Date.now() < (gate.last() ?? 0) + 800) await sleep(100);
+    while (performance.now() < (gate.last() ?? 0) + 800) await sleep(100);
     await settle(page);
     const after = await ask<{ at: string; h: number | null; n: number | null }[]>(page, { op: 'heights', keys: during.map(item => item.at) });
     const recorded = await ask<Recorded>(page, { op: 'recorded' });
@@ -132,7 +140,10 @@ async function takeScrolled(browser: Browser, url: string, timeout: number): Pro
         const [start, end] = bands as [Buffer[], Buffer[]];
         const same = start[0]!.equals(end[0]!) && start[1]!.equals(end[1]!) && start[0]!.equals(start[2]!) && start[1]!.equals(start[2]!);
         out.push({ k: item.k, cue: !same });
-      } catch { /* a container that can't be framed says nothing */ }
+      } catch (error) {
+        // a container that can't be framed says nothing; a page that went away or reloaded loses the whole view
+        if (page.isClosed() || reloaded(error)) throw error;
+      }
     }
     await ask(page, { op: 'unprep' });
     return out;
@@ -140,6 +151,17 @@ async function takeScrolled(browser: Browser, url: string, timeout: number): Pro
 }
 
 const quiet = (what: string) => (error: unknown) => { if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: ${what}: ${(error as Error).message}\n`); return null; };
+/** A view of the page that was asked for and couldn't be taken. Its checks stay quiet, and the page says its count is
+ *  short: a page that lost its larger-text view in a laptop's sleep was counted clean of text that doesn't grow. */
+const LOST = Symbol('lost');
+const lost = (what: string) => (error: unknown) => { quiet(what)(error); return LOST; };
+/** The views by name, as the progress line says them. */
+const VIEWS: Record<string, string> = { dark: 'in dark mode', bigtext: 'with larger text', scrolled: 'scrolled on a phone', held: 'with its responses held back', data: 'with other data in its tables' };
+/** "its view with larger text", "its views with larger text and with other data in its tables" */
+export const lostSaid = (views: string[]) => {
+  const said = views.map(view => VIEWS[view] ?? view);
+  return `its view${said.length === 1 ? '' : 's'} ${said.length < 3 ? said.join(' and ') : `${said.slice(0, -1).join(', ')} and ${said.at(-1)}`}`;
+};
 
 /**
  * The larger-text reality (docs/briefs/realities.md): the page as someone has it who set their browser's default text
@@ -166,8 +188,8 @@ async function takeLargerText(browser: Browser, url: string, timeout: number): P
  * the same browser setting a reopening uses. Undefined for a condition this page can't take live; the caller opens a
  * page for it. If the page doesn't come back as it was, it is opened again before the main read.
  */
-async function liveConditions(main: Page, url: string, timeout: number, needs: { dark: boolean; bigtext?: boolean; data?: boolean }): Promise<{ dark?: unknown; bigtext?: unknown; data?: unknown }> {
-  const out: { dark?: unknown; bigtext?: unknown; data?: unknown } = {};
+async function liveConditions(main: Page, url: string, timeout: number, needs: { dark: boolean; bigtext?: boolean; data?: boolean }): Promise<{ dark?: unknown; bigtext?: unknown; data?: unknown; settled?: boolean }> {
+  const out: { dark?: unknown; bigtext?: unknown; data?: unknown; settled?: boolean } = {};
   if (!needs.dark && !needs.bigtext && !needs.data) return out;
   // what the page draws, in one pass: each element's box, colours and size of text (a snapshot took seconds on Twenty)
   const digest = () => main.evaluate(() => {
@@ -215,7 +237,10 @@ async function liveConditions(main: Page, url: string, timeout: number, needs: {
   if (after !== before) { await settle(main, 3000); after = await digest().catch(() => null); }
   if (after !== before) {
     if (process.env.PLUMBER_TIME) process.stderr.write('time pair live: the page did not come back as it was; opened again\n');
-    await open(main, url, timeout, true); await settle(main, Math.min(timeout, 30000));
+    // the main read comes after, on this page: one still loading at the limit is read as it stands, and says so
+    // a reopening that fails (the dev server gone) is said as a page still loading, not an end to every route's check
+    try { await open(main, url, timeout, true); out.settled = await settle(main, Math.min(timeout, 30000)); }
+    catch (error) { quiet('reopen')(error); out.settled = false; }
   }
   return out;
 }
@@ -227,22 +252,23 @@ type PageTakes = Map<string, Promise<unknown>>;
  *  them as the main page opened, beside its settling, was tried: they slowed the settling as much as they saved
  *  (Twenty, 2026-12-02), so they start once the page has settled. */
 function startPageTakes(browser: Browser, url: string, timeout: number, needs: Partial<Needs>, takes: PageTakes = new Map()): PageTakes {
-  if (needs.scrolled && !takes.has('scrolled')) takes.set('scrolled', takeScrolled(browser, url, timeout).catch(quiet('scrolled')));
-  if (needs.held && !takes.has('held')) takes.set('held', takeHeld(browser, url, timeout).catch(quiet('held')));
+  if (needs.scrolled && !takes.has('scrolled')) takes.set('scrolled', takeScrolled(browser, url, timeout).catch(lost('scrolled')));
+  if (needs.held && !takes.has('held')) takes.set('held', takeHeld(browser, url, timeout).catch(lost('held')));
   // other data: the page opened once more, only when it has a table; the page itself stretches a column and puts it back
   if (needs.data && !needs.dataLive && !takes.has('data')) takes.set('data', inside(browser, url, { viewport: desktop }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
-  }).catch(quiet('data')));
+  }).catch(lost('data')));
   return takes;
 }
-async function takePairs(browser: Browser, url: string, main: Page, timeout: number, early: PageTakes = new Map()): Promise<void> {
+async function takePairs(browser: Browser, url: string, main: Page, timeout: number, early: PageTakes = new Map()): Promise<{ lost: string[]; given: string[]; settled?: boolean | undefined }> {
   // asked once the page has settled: what it fetches on mount (a list loading its rows) comes after the overlay is ready
   await settle(main);
   const needs = await ask<Needs>(main, { op: 'needs' });
   // PLUMBER_LIVE_PAIRS=0: every condition on a page of its own, as before (to compare)
   const allLive = environment('LIVE_PAIRS') !== '0';
   const pages = startPageTakes(browser, url, timeout, { ...needs, dataLive: allLive }, early);
-  const give = async (condition: string, data: unknown) => { if (process.env.PLUMBER_TIME) process.stderr.write(`time main pair-done ${condition}\n`); if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: ${condition} pair ${JSON.stringify(data)?.slice(0, 600)}\n`); if (data) await ask(main, { op: 'pair', condition, data }); };
+  const missing: string[] = [], given: string[] = [];
+  const give = async (condition: string, data: unknown) => { if (data === LOST) { missing.push(condition); return; } if (data) given.push(condition); if (process.env.PLUMBER_TIME) process.stderr.write(`time main pair-done ${condition}\n`); if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: ${condition} pair ${JSON.stringify(data)?.slice(0, 600)}\n`); if (data) await ask(main, { op: 'pair', condition, data }); };
   // each condition is a page of its own: taken side by side, handed over in the same order (taken one after another
   // they were 45 s of cal.com's 109 s apps page, 2026-11-29)
   const takes: [string, Promise<unknown>][] = [];
@@ -255,20 +281,27 @@ async function takePairs(browser: Browser, url: string, main: Page, timeout: num
   const darkLive = environment('LIVE_PAIRS') !== '0' && !!scheme && (!scheme.asked || scheme.listens);
   if (needs.dark && !darkLive) takes.push(['dark', inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'snapshot' });
-  }).catch(quiet('dark'))]);
+  }).catch(lost('dark'))]);
   // one started early that the settled page no longer needs is waited for and left out
   for (const condition of ['scrolled', 'held']) if (pages.has(condition)) takes.push([condition, needs[condition as keyof Needs] ? pages.get(condition)! : pages.get(condition)!.then(() => null)]);
   const live = liveConditions(main, url, timeout, { dark: needs.dark && darkLive, bigtext: !!needs.bigtext && allLive, data: !!needs.data && allLive });
-  if (needs.dark && darkLive) takes.push(['dark', live.then(found => found.dark)]);
+  // dark that didn't take on the open page is opened on a page of its own
+  if (needs.dark && darkLive) takes.push(['dark', live.then(found => found.dark !== undefined ? found.dark : inside(browser, url, { viewport: desktop, colorScheme: 'dark' }, timeout, async page => {
+    await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'snapshot' });
+  }).catch(lost('dark')))]);
   // larger text that didn't take on the open page is opened on a page of its own
-  if (needs.bigtext) takes.push(['bigtext', live.then(found => found.bigtext !== undefined ? found.bigtext : takeLargerText(browser, url, timeout).catch(quiet('bigtext')))]);
+  if (needs.bigtext) takes.push(['bigtext', live.then(found => found.bigtext !== undefined ? found.bigtext : takeLargerText(browser, url, timeout).catch(lost('bigtext')))]);
   if (pages.has('data')) takes.push(['data', needs.data ? pages.get('data')! : pages.get('data')!.then(() => null)]);
   // other data that didn't take on the open page is opened on a page of its own
   else if (needs.data) takes.push(['data', live.then(found => found.data !== undefined ? found.data : inside(browser, url, { viewport: desktop }, timeout, async page => {
     await open(page, url, timeout, false); await settle(page); return ask(page, { op: 'otherdata' });
-  }).catch(quiet('data')))]);
+  }).catch(lost('data')))]);
+  // nothing is handed over until the switches on the open page are done: one that reopens the page wipes what it was
+  // given, and the scrolled view handed over first was lost on every page that didn't come back as it was
+  const back = await live;
   const started = Date.now();
   for (const [condition, taken] of takes) { await give(condition, await taken); if (process.env.PLUMBER_TIME) process.stderr.write(`time pair ${condition} ready at ${Date.now() - started} ms\n`); }
+  return { lost: missing, given, settled: back.settled };
 }
 
 // The windows a page is read in: a full HD monitor, an HD laptop (the main read's own), an iPhone, a large Samsung phone.
@@ -520,8 +553,15 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         // compiles a route on its first visit) was judged as its loading screen (algorecall's /login: 14 elements of 118)
         // a page still loading at the limit is read as it stands, and said to be (a dev server's first compile of a
         // data route took longer than the limit on cal.com, and the half-drawn page was read in silence, 2026-11-26)
-        const settled = await settle(page, Math.min(options.timeout, 30000));
-        if (options.pairs !== false) await timed(page, 'pairs', () => takePairs(browser, url, page, options.timeout));
+        let settled = await settle(page, Math.min(options.timeout, 30000));
+        // a view the checks asked for that couldn't be taken leaves its checks quiet: said, and the count is short
+        let missing: string[] = [], given: string[] = [];
+        if (options.pairs !== false) {
+          const taken = await timed(page, 'pairs', () => takePairs(browser, url, page, options.timeout));
+          missing = taken.lost; given = taken.given;
+          // the page the main read reads is the reopened one: its settling is the one that counts
+          if (taken.settled !== undefined) settled = taken.settled;
+        }
         if (options.probe !== false && (!options.only?.length || (await ask<{ probe?: boolean }>(page, { op: 'needs' })).probe)) {
           const list = await takeProbes(browser, url, options.timeout, { budget: options.probeBudget ?? 24, drag: options.probeDrag === true, ...(options.scope ? { scope: options.scope } : {}), ...(options.recordProbe ? { record: options.recordProbe } : {}) }).catch(quiet('probes'));
           if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: probes ${JSON.stringify(list)?.slice(0, 1500)}\n`);
@@ -537,6 +577,9 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           if (!reloaded(error)) throw error;
           throw new Error(`${url} kept reloading while Plumber was reading it, for 30 s (a file changing, or the dev server restarting). Run it again once the page is still.`);
         }
+        // a page that reloaded after its views were handed over (a dev server that came back after a laptop's sleep,
+        // a saved file) was read without them: those are lost too
+        for (const condition of given) if (result.held && !result.held.includes(condition) && !missing.includes(condition)) missing.push(condition);
         // folders the person left out (`exclude`) are left out here, before pictures, fixes, counts and the JSON see them;
         // so is what an installed package draws in its own look
         if (options.left) result.findings = leaveOut(result.findings, options.root, options.left);
@@ -609,12 +652,16 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         // finding shared by several routes is counted on each route's line and once in the report
         if (options.left) result.findings = leaveOut(result.findings, options.root, options.left);
         result.findings = notTheApps(result.findings, options.root, packaged);
-        const read: CraftPage = { ...result, route, url, settled, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) };
+        const read: CraftPage = { ...result, route, url, settled, ...(missing.length ? { lost: missing } : {}), ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) };
         const count = craftFindings([read], options.root, { counting: true }).length;
         const atLoad = craftFindings([{ ...read, findings: read.findings.filter(record => loaded.has(record)) }], options.root, { counting: true }).length;
         pages[index] = { ...read, atLoad, count };
         const more = count - atLoad;
-        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}${result.complete ? '' : `, NOT finished: ${result.read} element${result.read === 1 ? '' : 's'} read when its time ran out, so the count is short, not clean`}${packaged.size ? `; left out, drawn by an installed package in its own look: ${[...packaged].map(([pkg, n]) => `${n} in ${pkg}`).join(', ')}` : ''}\n`);
+        // why the count is short, each said once after the page's count
+        const short = [...(result.complete ? [] : [`${result.read} element${result.read === 1 ? '' : 's'} read when its time ran out`]),
+          ...(result.unanswered ? [`${result.unanswered} of its questions to the dev server or to Plumber got no answer`] : []),
+          ...(missing.length ? [`${lostSaid(missing)} ${missing.length === 1 ? 'was' : 'were'} lost and the checks that need ${missing.length === 1 ? 'it' : 'them'} didn't run`] : [])];
+        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}${short.length ? `, NOT finished (${short.join('; ')}), so the count is short, not clean` : ''}${packaged.size ? `; left out, drawn by an installed package in its own look: ${[...packaged].map(([pkg, n]) => `${n} in ${pkg}`).join(', ')}` : ''}\n`);
       } finally { await page.close(); }
     };
     const routes = options.routes;
@@ -1018,6 +1065,8 @@ export function formatCraft(pages: CraftPage[], findings: Finding[], root: strin
   const read = pages.reduce((n, page) => n + page.read, 0);
   const lines = [`React Plumber craft: ${pages.length} ${pages.length === 1 ? 'route' : 'routes'}, ${read} elements read, ${findings.length} ${findings.length === 1 ? 'finding' : 'findings'} from the craft, accessibility and generated-look checks. For your tokens, run plumber check.`]; // says what it counts (U35)
   for (const page of pages) if (!page.complete) lines.push(`  ${page.route}: stopped before every element was read (raise --timeout)`);
+  for (const page of pages) if (page.unanswered) lines.push(`  ${page.route}: ${page.unanswered} of its questions to the dev server or to Plumber got no answer, so it was read short (run it again once the dev server is up)`);
+  for (const page of pages) if (page.lost?.length) lines.push(`  ${page.route}: ${lostSaid(page.lost)} ${page.lost.length === 1 ? 'was' : 'were'} lost (it wouldn't open, or the page reloaded), so the checks that need ${page.lost.length === 1 ? 'it' : 'them'} didn't run (run it again)`);
   for (const page of pages) if (page.settled === false) lines.push(`  ${page.route}: still loading or changing after 30 s, so it was read as it stood (load it once in a browser, then run again)`);
   // the keyboard walk: how many places were walked and showed focus, and each ring an element around it draws, so the
   // code check's "removes the focus outline" there can be accepted with this as the reason (entry 263)

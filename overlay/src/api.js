@@ -1,7 +1,7 @@
 // Where questions go: the server this client was loaded from. On Next that is the route's sidecar (hosts/next-dev.ts),
 // another loopback origin; the page's own /__plumb/ (the route) is the door that always answers. When the sidecar stops
 // answering (its process gone, the port closed), every question moves to the door, once, and stays there.
-import { send } from './net.js';
+import { send, noAnswer } from './net.js';
 // the parent of this module's folder, read at run time: a bundler (Next's, when the design site imports a piece that reaches
 // this module) took the literal '../' for a file to bundle and failed the whole site's build
 const UP = ['..', ''].join('/');
@@ -76,7 +76,7 @@ async function flush() {
     const wave = queued.splice(0, BATCH);
     let response;
     try { response = await reach('batch', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', ...(token ? { 'x-plumb-token': token } : {}) }, body: JSON.stringify({ calls: wave.map(({ method, params }) => ({ method, params: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) })) }) }); }
-    catch (error) { for (const q of wave) q.reject(options404(q, error)); continue; }
+    catch (error) { noAnswer(base, error); for (const q of wave) q.reject(options404(q, error)); continue; }
     if (response.status === 503) { const body = await response.json().catch(() => ({})); for (const q of wave) q.reject(starting(body)); continue; }
     // a host that does not answer batches (an older server, the docs' replay) refuses the whole wave: every
     // question goes on its own from here, this wave included. A batch never speaks for one question's refusal
@@ -131,6 +131,9 @@ async function direct(method, params, options = {}) {
   try { response = await reach(`${method}?${query}`, { cache: 'no-store', headers: token ? { 'x-plumb-token': token } : {}, ...(options.signal ? { signal: options.signal } : {}) }); }
   catch (error) {
     if (error?.name === 'AbortError') throw Object.assign(new Error('The question was withdrawn.'), { aborted: true, reason: 'map', detail: { step: 'cancelled', method } });
+    // a question that got no answer at all makes a page read short (net.js); the overlay's own health polls run beside
+    // a read and say nothing about it
+    if (method !== 'health') noAnswer(base, error);
     if (options.explain) throw Object.assign(new Error(error.message), { reason: 'resolve-refusal', unreachable: true, detail: { method, source: params.source, error: error.message, unreachable: true } });
     throw unreachable(error);
   }
@@ -164,7 +167,7 @@ export async function post(method, body) {
   catch (error) {
     // the network dropped: the server may have applied the write; the same key asks for its answer, not a second write
     await new Promise(resolve => setTimeout(resolve, 300));
-    try { response = await write(); } catch (again) { throw unreachable(again); }
+    try { response = await write(); } catch (again) { noAnswer(base, again); throw unreachable(again); }
   }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(result.error ?? `React Plumber refused ${method}.`), { status: response.status, code: result.code ?? null });

@@ -17,6 +17,24 @@ import { Scope } from './scope.js';
 const NO_BODY = new Set([204, 205, 304]);
 const withdrawn = () => new DOMException('The request was withdrawn.', 'AbortError');
 
+// Questions to the page's own server or to Plumber's that got no answer at all, after every retry and fallback (a
+// dropped connection; an error status is an answer), counted so a read can tell it came back short: with the dev
+// server gone mid-read (a laptop that slept), the page check read 0 of 7 elements and called the page complete
+// (2026-12-12). Callers count the question once it has failed for good (api.js, sourcemap.js, locate.js); a request that
+// failed and then got its answer another way is not counted. Other origins don't count: a CDN script's map that the
+// browser blocks as a cross-origin read fails the same way on every visit. The source-map worker counts in its own
+// realm and reports its total with each answer (noteWorker).
+let unanswered = 0, worker = 0;
+export const unansweredCount = () => unanswered + worker;
+export const noteWorker = (count) => { if (typeof count === 'number') worker = count; };
+const ours = (url) => {
+  try {
+    const to = new URL(String(url), typeof location === 'undefined' ? undefined : location.href);
+    return /^https?:$/.test(to.protocol) && ((typeof location !== 'undefined' && to.origin === location.origin) || to.pathname.includes('/__plumb/'));
+  } catch { return false; }
+};
+export function noAnswer(url, error) { if (error?.name !== 'AbortError' && ours(url)) unanswered++; }
+
 export function send(url, init = {}) {
   if (typeof document === 'undefined' || typeof XMLHttpRequest === 'undefined' || globalThis.__plumbReplay) return fetch(url, init);
   return new Promise((resolve, reject) => {
