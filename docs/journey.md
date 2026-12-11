@@ -9912,7 +9912,8 @@ after.
 the `/30` choice and undid it cleanly. The page check over four pages found 33 before, 12 of them the fixture's own missing title,
 language and viewport (added since). Of the other 21, the 7 misreads are gone (icon-cap, border-on-shadow, the
 grid spacing, the eyebrow, tracking, tabindex and one caps-case), 14 remain, and each remaining tell is advisory. The film page with a clock ticking every half second: 93 s and "still loading" on the old build, 51 s
-and settled on the new one. Only the test files these changes touch were run, not the full suite.
+and settled on the new one. Two test files were run and pass (classes and messages, for the static
+check); the page-rule, settle and security changes were checked on the fixture only. The full suite was not run.
 
 **Not done.** The page check still reads pages one after another; running several at once is the bigger speed
 win. Contrast is not judged for controls over video or a black film frame, and one token's contrast failure is
