@@ -1741,38 +1741,52 @@ export const declaredGap = {
     const unseen = (n, k) => {
       if (!n || n === k.parentElement) return false;
       if (unseenAt.has(n)) return unseenAt.get(n);
-      const ns = facts.style(n), q = n.getBoundingClientRect();
-      const gone = parseFloat(ns.opacity) === 0 || /^(?:hidden|collapse)$/.test(ns.visibility) ||
-        /^rect\(0(?:px)?,? 0(?:px)?,? 0(?:px)?,? 0(?:px)?\)$/.test(ns.clip) || /^inset\(50%\)$/.test(ns.clipPath) ||
-        (q.width <= 1 && q.height <= 1 && ns.overflowX !== 'visible');
+      const ns = facts.style(n), q = n.getBoundingClientRect(), box = k.getBoundingClientRect();
+      // a fixed descendant is placed by the window, and an absolute one outside its part's box by something above it:
+      // neither is where the part's content sits in the row (Base UI's hidden radio is fixed at the window's corner)
+      const away = n !== k && (ns.position === 'fixed' || (ns.position === 'absolute' &&
+        (q.left < box.left - 1 || q.right > box.right + 1)));
+      const gone = away || parseFloat(ns.opacity) < 0.05 || /^(?:hidden|collapse)$/.test(ns.visibility) ||
+        /^rect\(0(?:px)?,? 0(?:px)?,? 0(?:px)?,? 0(?:px)?\)$/.test(ns.clip) || /^inset\((?:50|100)%/.test(ns.clipPath) ||
+        (q.width <= 2 && q.height <= 2 && ns.overflowX !== 'visible');
       const out = gone || (n !== k && unseen(n.parentElement, k));
       unseenAt.set(n, out);
       return out;
     };
+    // an empty box draws only what it paints: a fill, an edge, a shadow, a picture
+    const paints = (n) => { const ns = facts.style(n); return (rgb(ns.backgroundColor)?.[3] ?? 0) > 0 || ns.backgroundImage !== 'none' || ns.boxShadow !== 'none' ||
+      ['Top', 'Right', 'Bottom', 'Left'].some((side) => px(ns[`border${side}Width`]) > 0 && ns[`border${side}Style`] !== 'none'); };
     const inkOf = (k) => {
       let l = Infinity, r = -Infinity;
       const add = (q) => { if (q.width > 0 && q.height > 0) { l = Math.min(l, q.left); r = Math.max(r, q.right); } };
       const walker = document.createTreeWalker(k, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       for (let n = walker.currentNode, i = 0; n && i < 80; n = walker.nextNode(), i++) {
         if (n.nodeType === 3) { if (n.nodeValue.trim() && !unseen(n.parentElement, k)) { range.selectNodeContents(n); add(range.getBoundingClientRect()); } }
-        else if ((!n.firstElementChild && !n.textContent.trim() || /^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName)) && !unseen(n, k)) add(n.getBoundingClientRect());
+        else if (/^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName) ? !unseen(n, k) : !n.firstElementChild && !n.textContent.trim() && paints(n) && !unseen(n, k)) add(n.getBoundingClientRect());
       }
       return l < r ? { left: l, right: r, width: r - l } : k.getBoundingClientRect();
     };
     // a part folded to nothing that clips what is inside draws nothing at rest (Twenty's card checkbox, shown on hover):
     // it is not a neighbour yet, whatever its hidden insides measure
-    const shown = kids.filter((k) => { const q = k.getBoundingClientRect(); return (q.width > 0 && q.height > 0) || facts.style(k).overflowX === 'visible'; });
+    // a part that is itself see-through (waiting for its reveal) is not there yet either
+    const shown = kids.filter((k) => { const q = k.getBoundingClientRect(); return ((q.width > 0 && q.height > 0) || facts.style(k).overflowX === 'visible') && !unseen(k, k); });
     if (shown.length < 2) return [];
-    const drawn = shown.map((k) => ({ ...inkOf(k), k })).sort((a, b) => a.left - b.left);
+    // in the order the row lays them out (their own boxes): content that strays can't reorder the neighbours
+    const drawn = shown.map((k) => ({ ...inkOf(k), k, box: k.getBoundingClientRect() })).sort((a, b) => a.box.left - b.box.left);
     if (drawn.some((r) => r.width <= 0) || el.clientWidth <= 0) return []; // not laid out (a closed sheet, a hidden tab)
     // parts laid side by side in a row don't overlap: ink that does is something the measure misread (drawn outside
     // its part's place), so those two are measured by their own boxes
     const apart = drawn.slice(1).map((r, n) => {
+      const p = drawn[n].box, q = r.box;
+      // parts on different lines of a wrapped row are not neighbours
+      if (Math.min(p.bottom, q.bottom) <= Math.max(p.top, q.top) + 1) return Infinity;
       const ink = r.left - drawn[n].right;
-      if (ink >= -1) return ink / k1;
-      const p = drawn[n].k.getBoundingClientRect(), q = r.k.getBoundingClientRect();
-      return Math.max(q.left - p.right, p.left - q.right) / k1;
+      // the right part's content reaching left of its own box is a misread; the left part's words spilling into the
+      // right one's are a real collision, and stay
+      if (ink < -1 && r.left < q.left - 1) return Math.max(0, q.left - Math.max(p.right, drawn[n].right)) / k1;
+      return ink / k1;
     }), at = apart.indexOf(Math.min(...apart));
+    if (!Number.isFinite(apart[at])) return [];
     const closest = Math.max(0, Math.round(apart[at]));
     // the two parts it is about, by their first words, so the note says between what (U3, 2026-11-20)
     const called = (k) => { const t = (k.textContent ?? '').replace(/\s+/g, ' ').trim(); if (!t) return null; const w = t.split(' '); return w.length > 3 ? `${w.slice(0, 3).join(' ')}…` : t; };

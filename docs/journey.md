@@ -9890,6 +9890,23 @@ and touching even at 1920px.
 **Media hooks.** MetalUI's header at 1280px beside Plumber's 1272px pictures of it (round 4's evidence); the test
 header at 390px.
 
+**Neon's review of it** agreed with the cause, and named a second likely form: Base UI's screen-reader radio, fixed at
+the window's top-left corner at 1 by 1 pixels and clipped. The first fix's two parts each broke something:
+- The box fallback hid a real collision. A title whose words spill out of their own box into the button was called
+  apart, because the two boxes were. Now the boxes are used only when the right-hand part's content reaches left of
+  its own box.
+- Parts were sorted by where their content starts, so a stray mark could reorder a three-part row and leave the
+  touching pair unmeasured. They're sorted by their own boxes now.
+- A part that is itself see-through (waiting for a reveal) fell back to its whole box and could read as touching.
+  It is left out.
+- The invisible test widened: near-zero opacity, `inset(100%)` clipping, 2px clipped inputs, fixed descendants and
+  absolute ones outside their part, and empty boxes that paint nothing.
+- Parts on different lines of a wrapped row aren't compared.
+
+Checked on a scratch page of neon's cases: the spilled title is a touching error; the three-part row with a stray
+dot measures its real neighbours; the see-through title and the wrapped row give nothing; the fixed hidden radio
+row reads apart on a desktop; the test header is still found at 390px.
+
 ### 280. MetalUI's review of rc.9: gradient tokens and leftover words (2026-12-11)
 
 **The itch.** MetalUI's fourth blind review rated rc.9 9 out of 10, the loop's target. The library's off-token
