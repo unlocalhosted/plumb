@@ -87,7 +87,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function classifyDecisions(root: string, decisions: readonly Decision[], declarations: readonly Declaration[], config: PlumbConfig, wholeProject: boolean): JobReading {
   const start = performance.now();
-  for (const d of decisions) { delete d.job; delete d.role; delete d.pair; delete d.scope; delete d.layer; delete d.namedFor; }
+  for (const d of decisions) { delete d.job; delete d.role; delete d.pair; delete d.scope; delete d.layer; delete d.namedFor; delete d.sharedWith; }
   let uses = wholeProject ? tokenUsage(declarations) : undefined;
   if (uses) saveUsage(root, uses); else uses = loadUsage(root) ?? new Map();
   const files = new Set(declarations.map(d => d.site.file));
@@ -190,22 +190,36 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
     units.add(stem.split('-')[0]!); units.add(stem); units.add(stem.replace(/-/g, '')); units.add((parts.at(-2) ?? '').toLowerCase()); units.add((parts.at(-2) ?? '').toLowerCase().replace(/-/g, ''));
   }
   const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z|mu|r|type|spring|blur|container|inset|drop|animate|perspective|aspect|breakpoint)$/;
+  // named after a component: two words or more, the first a component's name (`cue-chip-ink` is Cue's; a bare
+  // `--color-surface` is everyone's, even in an app with a Surface component). A word later on is a part or a
+  // property: crafting-ui has a Weight component that took every `--text-*--font-weight` (0.12 rc.4). A Tailwind
+  // companion (`--x--y`) is its step's, never a component's
+  const ownerOf = new Map<Decision, string>();
   for (const d of project) {
-    // named after a component: two words or more, one of them a component's name (a bare `--color-surface` is
-    // everyone's, even in an app with a Surface component)
     const said = d.name.slice(2).toLowerCase().split('-').filter(w => w && !kinds.test(w));
-    // the owner leads the name (`cue-chip-ink` is Cue's); a word later on is a part or a property, and crafting-ui has
-    // a Weight component that took every `--text-*--font-weight` (0.12 rc.4). A Tailwind companion (`--x--y`) is
-    // its step's, never a component's
-    if (said.length >= 2 && !/^--.+--/.test(d.name)) {
-      const spans = said.map((_, j) => said.slice(0, said.length - j).join('-'));
-      const owner = spans.find(span => span.length >= 3 && !PART.test(span) && units.has(span) && span !== said.join('-'));
-      // the name proposes, the code can overrule: a component file outside the owner reading it makes it shared
-      // (crafting-ui's `--color-draw-line` is read in ten files, a drawing palette, not draw.tsx's own). Stylesheets
-      // don't count: a theme aliases and generated utilities read every token
-      const outside = owner && [...uses.get(d.name)?.files ?? []].some(f => !/\.(?:css|scss|less|sass)$/.test(f) && !inUnit(f, owner));
-      if (owner && !outside) d.namedFor = owner;
-    }
+    if (said.length < 2 || /^--.+--/.test(d.name)) continue;
+    const spans = said.map((_, j) => said.slice(0, said.length - j).join('-'));
+    // a part word (`spinner`, `chip`, `badge`) is also a component's name when it leads the token's name and a file
+    // is named so: `--mu-r-spinner-self-turn` is Spinner's
+    const owner = spans.find(span => span.length >= 3 && units.has(span) && span !== said.join('-'));
+    if (owner) ownerOf.set(d, owner);
+  }
+  // A file that reads many components' tokens (a generated token index, a specimen page) is no reader of any one of
+  // them: it would make every token look shared
+  const ownersRead = new Map<string, Set<string>>();
+  for (const [d, owner] of ownerOf) for (const f of uses.get(d.name)?.files ?? []) if (!inUnit(f, owner)) {
+    let set = ownersRead.get(f); if (!set) ownersRead.set(f, set = new Set()); set.add(owner);
+  }
+  const hub = (f: string) => (ownersRead.get(f)?.size ?? 0) >= 4;
+  for (const [d, owner] of ownerOf) {
+    // read by other components' files: shared among them, still no one else's answer (Fan reads Icon Button's tool
+    // tokens; crafting-ui's `--color-draw-line` is read in ten files). Stylesheets don't count: a theme aliases, and
+    // generated utilities read, every token
+    const readers = [...uses.get(d.name)?.files ?? []].filter(f => !/\.(?:css|scss|less|sass)$/.test(f) && !inUnit(f, owner) && !hub(f));
+    d.namedFor = owner;
+    if (readers.length) d.sharedWith = readers;
+  }
+  for (const d of project) {
     if (d.family === 'type' || d.family === 'motion') continue;
     for (const [pattern, owner] of Object.entries(declared.private ?? {})) if (matches(d.name, pattern)) { d.scope = { owner: owner.toLowerCase(), confidence: 'declared', why: `declared private ${whereSaid(config.tokens?.private, d.name)}` }; break; }
     if (d.scope) continue;

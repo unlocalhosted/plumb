@@ -169,12 +169,14 @@ export function inUnit(file, owner) {
 export function compatible(decision, place) {
   if (decision.scope && place.file && !inUnit(place.file, decision.scope.owner)) return false;
   // one component's own value (`--color-cue-chip-ink`) is never another place's answer
-  if (decision.namedFor && place.file && !inUnit(place.file, decision.namedFor)) return false;
+  if (decision.namedFor && place.file && !inUnit(place.file, decision.namedFor) && !decision.sharedWith?.includes(place.file)) return false;
   const prop = place.prop.toLowerCase();
   if (decision.family === 'color') {
     // a keyword (`transparent`, `currentColor`) is not a colour of the theme: never an answer for a painted value
     if (/^(?:transparent|currentcolor|inherit|initial|unset)$/i.test(String(decision.resolved ?? decision.value).trim())) return false;
-    const want = propertyJob(prop), jobs = decision.job?.jobs;
+    // a custom property's value has the job its own name says: `--mu-lip` is an edge, so the page colour is no answer
+    const named = prop.startsWith('--') ? colourName(prop.replace(/^--(?:[a-z]{1,2}-)*(?:color-)?/, '')) : undefined;
+    const want = propertyJob(prop) ?? (named?.jobs.length === 1 && named.jobs[0] !== 'any' ? named.jobs[0] : undefined), jobs = decision.job?.jobs;
     if (!want || !jobs?.length || jobs.includes('any') || jobs.includes(want)) return true;
     // a divider is often drawn as a 1px fill: an edge colour may paint a background, never words
     if (want === 'fill' && jobs.includes('edge') && decision.role !== 'ring') return true;

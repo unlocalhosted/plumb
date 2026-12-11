@@ -110,12 +110,15 @@ export function resolutionContext(declarations: Declaration[], record: DecisionR
   // and a token named after a component (`--color-cue-chip-ink`), sure or not that only it reads it: never offered to
   // another component's places (MetalUI's checkbox well was offered the cue chip's words, a delete button a pen's red)
   const scoped = new Map(record.decisions.filter(d => d.scope || d.namedFor).map(d => [d.name, (d.scope?.owner ?? d.namedFor)!] as const));
+  const sharedWith = new Map(record.decisions.filter(d => !d.scope && d.sharedWith?.length).map(d => [d.name, new Set(d.sharedWith)] as const));
   const owners = [...new Set(scoped.values())];
+  const readers = new Map<string, string[]>();
+  for (const [name, files] of sharedWith) for (const f of files) readers.set(f, [...readers.get(f) ?? [], name]);
   return {
-    /** Whether a token may be offered at a place in this file: never another component's private token. */
-    offeredIn(name: string, file: string): boolean { const owner = scoped.get(name); return owner === undefined || inUnit(file, owner); },
+    /** Whether a token may be offered at a place in this file: never another component's private token, unless this file already reads it. */
+    offeredIn(name: string, file: string): boolean { const owner = scoped.get(name); return owner === undefined || inUnit(file, owner) || !!sharedWith.get(name)?.has(file); },
     /** The components this file belongs to, when some token is private to one (its verdicts differ from other files'); empty otherwise. */
-    homeKey(file: string): string { return owners.filter(owner => inUnit(file, owner)).join(','); },
+    homeKey(file: string): string { return [...owners.filter(owner => inUnit(file, owner)), ...readers.get(file) ?? []].join(','); },
     verdicts(family: JudgedFamily): Map<string, unknown> { let table = tables.get(family); if (!table) tables.set(family, table = new Map()); return table; },
     /** a number for an object (a variable scope, a definition), the same each time it is asked in this run */
     idOf(item: object): number { let id = ids.get(item); if (id === undefined) { id = ++nextId; ids.set(item, id); } return id; },

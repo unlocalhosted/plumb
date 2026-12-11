@@ -42,6 +42,8 @@
   --mu-r-mark-chip-z: 30; --mu-r-link-card-chip-z: 2;
   --mu-r-code-card-tint-line: #3C3C40; --mu-r-code-card-tint-keyword: #8A3FB9; --mu-r-code-card-tint-type: #B97A1F; --mu-r-code-card-tint-comment: #3C3C40;
   --mu-r-cue-chip-ink: #E9E9EB; --mu-r-draw-ink-red: #D8453B; --mu-r-draw-ink-blue: #2F6FD6;
+  --mu-r-spinner-self-turn: 900ms; --mu-r-icon-button-tool-ink: #1B1B1D;
+  --mu-lip-hi: rgb(255 255 255 / 0.95);
   --mu-r-icon-button-tool-transition: translate 50ms linear, box-shadow 90ms cubic-bezier(.3,0,.2,1);
   --mu-r-folder-back-tab-width: 32px; --mu-r-chip-suggestion-height: 84px;
   --mu-r-checkbox-self-background: #E6E5E1;

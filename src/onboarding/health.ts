@@ -18,6 +18,8 @@ export type Rating = 'missing' | 'incoherent' | 'coherent';
 export interface KindHealth {
   kind: Kind;
   rating: Rating;
+  /** false when --align would offer nothing to fit (colour with a main key that has no hue) */
+  offerable?: false;
   /** the declared tokens it was judged on */
   tokens: number;
   /** places styled from tokens, of all places of this kind */
@@ -75,12 +77,16 @@ function steppedCore(tokens: Decision[]): Decision[] {
 }
 /** Springs written as `linear()` curves, each with its length beside it: a motion system of named springs. */
 function springs(report: Report): string[] {
-  const names = new Set<string>();
+  const names = new Set<string>(), all = new Set<string>();
   for (const d of report.declarations) {
     if (!d.prop.startsWith('--') || d.sourceOrigin === 'framework') continue;
+    all.add(d.prop);
     if (/^\s*linear\(\s*[-\d.]+\s*,[^)]*,[^)]*,/.test(d.value) && !/(?:^|-)r-/.test(d.prop)) names.add(d.prop);
   }
-  return [...names];
+  // a spring is a curve with its own length beside it (`--mu-spring-part` and `--mu-spring-part-d`); a lone curve is
+  // an easing, counted only when no curve has a length
+  const paired = [...names].filter(n => ['-d', '-duration', '-dur', '-ms', '-time'].some(s => all.has(`${n}${s}`)));
+  return paired.length >= 3 ? paired : [...names];
 }
 function readRootValues(report: Report): void {
   rootValues = new Map();
@@ -150,7 +156,11 @@ export function systemHealth(report: Report): KindHealth[] {
       if (named.length >= 3) return { kind, rating: 'coherent', tokens: named.length, coverage, why: [`${named.length} springs by name (${named.slice(0, 4).map(n => n.replace(/^--(?:[\w]{1,2}-)*/, '')).join(', ')}${named.length > 4 ? ' …' : ''}), each with its own length`] };
     }
     const why = judge(kind, tokens);
-    return { kind, rating: why.length ? 'incoherent' : 'coherent', tokens: tokens.length, coverage, why: why.length ? why : [held(kind, tokens)] };
+    // a colour system is fitted to the brand's hue; with a main key that has none, --align offers no palette and
+    // the state line shouldn't promise one
+    const key = kind === 'color' ? primaryKey(report) : undefined;
+    const offerable = !(key?.neutral && !tokens.some(d => /^--color-(?:accent|primary|brand)$/.test(d.name) && (() => { const l = oklab(valueOf(d)); return !!l && Math.hypot(l[1]!, l[2]!) > 0.06; })()));
+    return { kind, rating: why.length ? 'incoherent' : 'coherent', tokens: tokens.length, coverage, why: why.length ? why : [held(kind, tokens)], ...(offerable ? {} : { offerable: false }) };
   });
 }
 
@@ -271,7 +281,7 @@ function judge(kind: Kind, tokens: Decision[]): string[] {
     // greys for words on the page, one per value (a disabled grey and a fill's words are other jobs)
     const greys = words.filter(d => !jobs(d).includes('any') && chromaOf(d) < 0.03);
     const distinct = greys.filter((d, i) => !greys.slice(0, i).some(e => colorDistance(lab(d), lab(e)) < 0.01));
-    if (distinct.length > 4) why.push(`${distinct.length} text greys`);
+    if (distinct.length > 4) why.push(`${distinct.length} text greys (${distinct.slice(0, 6).map(d => d.name.replace(/^--color-/, '')).join(', ')}${distinct.length > 6 ? ' …' : ''})`);
   }
   return why;
 }

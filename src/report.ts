@@ -95,6 +95,8 @@ export interface Decision {
   /** the component the token is named after (`--color-cue-chip-ink` is Cue's), sure or not that only it reads it:
    * never offered to another component's places, never counted in the app's scales */
   namedFor?: string;
+  /** other components' files that read a `namedFor` token: it is offered there too, and nowhere else */
+  sharedWith?: string[];
   /** Spacing and z: a step on the shared scale, a page measure, or one component's part. */
   layer?: 'scale' | 'layout' | 'component';
 }
