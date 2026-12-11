@@ -9860,6 +9860,37 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 277. MetalUI's second review: what my own fixes broke (2026-12-11)
+
+**The itch.** MetalUI's blind review of 0.12.0-rc.7 rated it 7.5 out of 10, up from 6. Three of its seven faults came
+from my last two rounds of fixes. `init` said the 3 broken places it left out would fail `check`, and `check` straight
+after passed them, blaming a theme change that hadn't happened. Four real off-scale values in its generated theme had
+gone quiet. And two suggestions were still wrong: a class offered a margin utility because the names were a few letters
+apart, and spacing tokens listed as opacity.
+
+**How we found it.** The tester's report and its raw output, then each case rebuilt in plumb's test app and in a copy
+committed to its own repository, run with the last commit's build and this one.
+
+**The system behind it.** Each fix was right for the case it was built on and blind to a neighbour. The upgrade notice
+treated every unrecorded place on an unchanged line as older code, and the places `init` leaves out on purpose are just
+that. The generated-file skip was written against icon sheets, and MetalUI's theme is generated too. The summary counted
+values computed while the page runs as "off", though nothing can judge them. And `init` folded two opacity tokens into a
+name pattern that also caught their component's gaps, which the config then applied without asking what each token is.
+
+**What we chose and why.** Broken CSS is never older code: it fails until fixed or accepted, as `init` promises. A
+generated file that is the theme keeps its values judged, pointed at the generator; icon sheets stay skipped, since round
+one's noise was 580 of their timings. A name pattern in the config never overrides a token whose value or use says
+another kind. A theme utility is offered for a class that doesn't start with it only as a typo of the utility itself.
+One dead end: counting files written before an uncommitted ledger as unchanged made nine crafting-ui places stop
+failing, and any later ledger write could have excused new code that way, so that rule now applies only to whether the
+theme changed.
+
+**The fix and the proof.** In the test copy, `init` then `check` went from exit 0, "theme has changed" and "0 new"
+followed by "1 of 5" to exit 1 and "5 new"; a dropped ledger entry still reads as older code. In the test app the
+generated theme's 7px and 2px 7px are found again, the calendar's gaps are spacing, and `mu-palette-empty` is told to
+be removed or defined. crafting-ui gave the same 3,444 places, suggestions, ledger states and exit code; its ratings
+rose because 831 values computed at runtime left the count (spacing 75% to 88%).
+
 ### 276. MetalUI's review of rc.7: fixes that write what they say (2026-12-11)
 **The itch.** MetalUI's second blind review rated rc.7 at 7.5 out of 10, up from 6. The points it still lost were
 mostly about fixes and pictures that didn't match what they said. One key press on a code block's scrollbar finding
