@@ -9889,9 +9889,15 @@ or the agent list's order, which keyed on the rule name.
 - On a committed copy, the debt agent list now starts with `p-[13px]`, and the three leftovers say what they are.
 - On crafting-ui, the places and exit code match rc.9. A text shadow fading to `rgba(255,252,240,0)` is no longer a raw
   colour, so its ledger entry now reads as paid off. `fr` and `gdr-step1` read as leftovers.
-- Not shown: I couldn't make the test app blame the reading line of a gradient token, even on rc.9. I tried a stylesheet
-  rule, an `@utility`, a generated token file, a dark-scheme second value, comment-prefixed recipes and a token named
-  after no component. The rule covers the shape MetalUI reported, but only their next run can prove it.
+- Found later the same day: the gradient rule was aimed at the wrong cause. Gradients resolve fine; what
+  plumber couldn't resolve was `light-dark(#EEEDE9, #121316)`. When it follows `var(--x)` to its definition, it treats a
+  value it can't turn into one plain value as computed at runtime, and judges it at every reading line instead. That
+  explains `#EEEDE9` and `#121316` being offered the light and dark page colours. A value with no variable in it now
+  counts as the literal and is judged at its definition, for every kind of value. Proof: in the test app, rc.9 says
+  "`#EEEDE9` is a raw colour" at `background: var(--mu-r-toolbar-screen)`, and this build says it at the token's
+  definition. crafting-ui is unchanged by it. Owner, on the rounds: "why do you need 5 round and still cant fix it".
+  The reason was that I fixed each reported example at the reading line, three rounds running, instead of finding the one
+  place that hands a token's value to its readers.
 
 ### 279. MetalUI's review of rc.8: advice that read the wrong part of a value (2026-12-11)
 
