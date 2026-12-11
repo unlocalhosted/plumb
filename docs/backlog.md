@@ -88,6 +88,11 @@ reserved.)
 
 ## Doesn't do yet
 
+- **A change in how plumber counts goes unannounced.** A headline share can move between releases with no change in
+  the project: MetalUI's "% of motion on Tailwind's keys" went 7%, 49%, 17% across rc.6 to rc.8 because plumber
+  counted 1,051, then 142, then 413 motion places. The upgrade notice covers new findings on untouched lines, but not a
+  headline whose denominator plumber changed. ([journey 279](journey.md))
+
 ### Fitted design systems, after the first build (2026-12-11, journey 269)
 
 - **A stricter scale reads as new drift on upgrade** (MetalUI's docs site, 2026-12-11): once component sizes left the

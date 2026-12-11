@@ -9860,6 +9860,54 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 279. MetalUI's review of rc.8: advice that read the wrong part of a value (2026-12-11)
+
+**The itch.** MetalUI's third blind review rated rc.8 8.5 out of 10, up from 7.5. The biggest loss was mine again.
+Round 2 had plumber judge MetalUI's generated theme again (journey 277), and 58 findings came back with it. Many were
+wrong: "`1.5px` is a raw colour" for `outline: var(--mu-switcher-focus-width) solid var(--mu-focus)`, "`var(--mu-self)`
+is a raw colour", a recipe token's value blamed at every line that reads it, and the springs, which `system --state`
+itself calls the named motion system, called "raw motion tokens" in 21 places. On the docs site, 29 of the 31
+"broken styles" that failed the first check were class names nothing selects: leftover markers, with nothing broken on
+the page. `init` said 43 places, `check` said 31, and the z line said "none yet" two lines below "98% on tokens".
+
+**How we found it.** MetalUI's report and its saved JSON (`loop/metalui-round-3/` in the shared notes). I sorted the
+library's 61 off-token findings by cause, then rebuilt each case in the layered test app: a focus outline whose width
+is a token, a component token read whole, one component's alias of a spring, and the iOS zoom guard.
+
+**The system behind it.** Three things. The colour check took every part of a value that wasn't a token as a colour,
+so it judged an outline's width and a percentage inside `color-mix()`. The tier check treated any alias as "the named
+token" for its primitive, so one component's private alias of a spring (`--mu-r-icon-button-tool-press-time`) made the
+spring "raw" everywhere else. And "broken" meant "a class with no CSS", which lumps a mistyped utility together with
+a marker kept for a selector that was later deleted. A first severity-only fix didn't hold: the ledger lowers recorded
+findings to info, which then hid crafting-ui's 21 recorded broken utilities from the count.
+
+**What we chose.**
+- A colour finding needs a colour. A width or a percentage is skipped, and a variable whose value can't be read counts
+  as not judged.
+- A component's own token read whole is on tokens. Its value is judged where it is defined.
+- A component's alias no longer counts as the named token for anyone else's use of the primitive.
+- `max(16px, 1em)` and similar floors or caps against the inherited size are not type steps.
+- A class with no CSS that is not a utility, not a near miss of one and not built at runtime is a leftover. It is a
+  warning, goes into the baseline, and never counts as broken. The finding carries `leftover: true`, so the ledger's
+  info level can't erase the difference.
+- `check` counts broken styles in places, as `init` does.
+- A kind whose places read only per-component tokens says "no shared scale: N tokens, each one component's own", not
+  "none yet".
+- The motion headline that went 7%, 49%, 17% across rc.6 to rc.8 was plumber's own counting changing: 1,051 motion
+  places in rc.6, 142 in rc.7 (the generated theme skipped), 413 in rc.8. That is said here rather than changed in code.
+
+**The proof.**
+- Test app: the outline, the read-whole token, the spring and the guard get no finding; the generated theme's
+  real 7px and `2px 7px` are still found.
+- Broken styles went from 7 to 4: the typo and three variables with no value. The three markers are warnings.
+- A committed copy says 4 at `init` and 4 at `check`.
+- crafting-ui: the same places, choices and exit code as rc.8. One wrong colour finding went
+  ("`${v}%` is a raw colour"). "22 broken styles" now reads "54 broken styles", in places. Its two leftovers are
+  `fr` and `gdr-step1`, both markers on SVG groups that nothing styles.
+
+**Media hooks.** The library's `why` for theme.css:1874 before (a width called a colour) and after (no finding); the
+docs site's first check before (exit 1, 31 broken) and after.
+
 ### 278. MetalUI's review of rc.8: phone-only gaps and a package's own parts (2026-12-11)
 **The itch.** MetalUI's third blind review rated rc.8 at 8.5 out of 10, up from 7.5. Three of the points lost were in
 the page check:
@@ -14472,6 +14520,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- Plumber reads the right part of a value: an outline's width is no longer called a raw colour, a component's own
+  token read whole is on tokens, and a design system's named springs aren't called raw. A class name nothing selects
+  is a leftover to tidy, never a broken style that fails the first check, and `init` and `check` count broken places
+  the same way. [Entry 279](#279-metaluis-review-of-rc8-advice-that-read-the-wrong-part-of-a-value-2026-12-11)
 - A gap that closes only on a phone is found on a phone even when the narrow read didn't report it, and both its
   pictures are taken at that width. Parts that an installed package draws with its own internal components are left
   out of the page check; a link the app mounts from a package still counts. Slightly tightened body text is no longer
