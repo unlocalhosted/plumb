@@ -10050,6 +10050,15 @@ in a number field); a part word that starts the token's name and names a file is
 now takes its job from its own name, so the page colour is no longer offered for `--mu-lip`, a highlight edge. On
 crafting-ui the findings and the offered choices are identical to the previous build.
 
+**Fourth pass.** MetalUI's fourth run counted its 8 springs exactly and found Icon Button's, the spinner's and the
+progress bar's values offered nowhere else; three component tokens were still offered, down from more than a hundred.
+What was left had one cause: tokens named after a group with no folder of its own (presence, provenance, the file
+card, the cue chip) had no owner, so they fell back to everyone's. A group is now read from the names themselves: a
+leading word that three or more of the project's variables share and that names no job, step or hue. The same pass
+found that `drop` was dropped from anywhere in a name as a namespace word, which left `drop-zone` with no owner.
+Built from the previous commit with only this change, crafting-ui gives the same findings and choices, and no token
+of its gains an owner.
+
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
 makes, with a job comment on each line.
