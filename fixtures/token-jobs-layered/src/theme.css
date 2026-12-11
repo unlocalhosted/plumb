@@ -77,6 +77,8 @@
 .recipe-glass-screen { background: var(--glass-screen); }
 .case-safe { padding-top: var(--safe-top); }
 .case-mixed { background: var(--glass-mixed); }
+.case-lamp { background: var(--lamp-face); }
+.case-lamp[data-on] { --lamp-self: var(--mu-accent); }
 .case-clear { background: linear-gradient(90deg, rgb(0 0 0 / 0), var(--mu-accent)); }
 .case-fluid { font-size: clamp(1rem, 3vw, 37px); }
 .case-guard { font-size: max(16px, 1em); }
