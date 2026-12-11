@@ -688,6 +688,24 @@ export function colourClass(el, prefix, theme) {
   }
   return null;
 }
+// the class that gives an element its text colour: its own, else the one on the parent it inherits that colour from (a
+// header link's label takes text-faint from the link). Without it, one token's places split by whether the class sat
+// on the words or above them (0.12.0-rc.3 review)
+export function inkClass(el, s, theme, facts) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    if (n !== el && facts.style(n).color !== s.color) return null;
+    const own = colourClass(n, 'text', theme);
+    if (own) return own;
+  }
+  return null;
+}
+// whether the browser draws an element's own words: false inside a closed <details> or under content-visibility:
+// hidden, and for visibility: collapse. An element with display: contents has no box of its own, so the browser's test
+// says false though its words are drawn: it is judged by its parent
+export function drawn(el, s) {
+  const at = s.display === 'contents' ? el.parentElement : el;
+  return !at?.checkVisibility || at.checkVisibility({ contentVisibilityAuto: false, visibilityProperty: true }) !== false;
+}
 // The elements with a running or paused animation or transition, read once per pass.
 const animatedMemo = new WeakMap();
 function animated(facts) {
@@ -1106,6 +1124,8 @@ export const contrast = {
     const T = theme.spec(this.id);
     if (!facts.text(el) || el.closest('[aria-hidden="true"]') || marksOnly(el) || inPicture(el, facts)) return [];
     const s = facts.style(el);
+    // words laid out but not drawn (inside a closed <details>) have nothing to read
+    if (!drawn(el, s)) return [];
     // words kept for a screen reader and cut out of sight (sr-only: a box of a pixel or two, clipped by overflow or by
     // clip-path) are not drawn, so there is nothing to read
     { const r = el.getBoundingClientRect(); if (r.width <= 2 && r.height <= 2 && (s.overflow !== 'visible' || s.clipPath !== 'none')) return []; }
@@ -1148,7 +1168,7 @@ export const contrast = {
     const shown = Math.floor(lc);
     return [{
       ...say(this.id, { lc: shown, size: fs, need, large }),
-      key: this.id, text: colourClass(el, 'text', theme) ?? 'color', props: ['color'], value: `Lc ${shown}`, n: shown,
+      key: this.id, text: inkClass(el, s, theme, facts) ?? 'color', props: ['color'], value: `Lc ${shown}`, n: shown,
       evidence: { lc: shown, need, color: hex(text), ground: hex(ground), fontSize: fs, weight: w }, confidence: 0.85,
       suggest: { kind: 'advice', text: `${(0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2]) / 255 < 0.5 ? 'Lighten' : 'Darken'} the text, or make it bigger or bolder.` },
     }];
@@ -2757,10 +2777,10 @@ function textLines(facts) {
   const atRest = (el) => { if (!el || el === document.body) return true; let v = still.get(el); if (v === undefined) { v = !going.has(el) && atRest(el.parentElement); still.set(el, v); } return v; };
   for (const el of facts.items ?? []) {
     if (!el.isConnected || !facts.text(el) || el.closest('svg') || !shown(el) || !atRest(el)) continue;
+    const st = facts.style(el), ink = rgb(st.color);
     // words the browser keeps laid out but doesn't draw: inside a closed <details> (its box is still there, over the
     // text that follows it: a card's folded numbers, 0.12.0-rc.3 review) or under content-visibility: hidden
-    if (el.checkVisibility?.({ contentVisibilityAuto: false }) === false) continue;
-    const st = facts.style(el), ink = rgb(st.color);
+    if (!drawn(el, st)) continue;
     if (ink && ink[3] < 0.05) continue;
     const m = facts.metrics(el);
     if (!m) continue;

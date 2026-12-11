@@ -9883,8 +9883,16 @@ its own, and the contrast group's key included the class, so the same colour on 
   covers a closed `<details>` and `content-visibility: hidden`. On the fixture, a folded note laid over a caption gives
   two collisions under rc.3 and none now; the overlapping pair that is drawn is still found. On the site, with this
   build's overlay, the page of cards has no collision findings.
-- *One colour, one finding.* Contrast findings group by colour, ground and floor, and name the class most of their
-  places carry. On the site's home and cards pages the colour is one finding named `text-faint`.
+- *One colour, one finding.* When the words have no colour class of their own, the contrast check now names the class
+  on the parent they inherit the colour from, so the header labels join `text-faint`'s finding. On the fixture, a faint
+  link's label and a faint line are one finding named `text-faint`, where rc.3 made two.
+
+**A second reader.** Neon reviewed a first version, which grouped contrast by colour alone and named the class most
+places carried. That would have put two tokens that happen to look alike under one name and told the person that
+darkening one fixes both; finding the inherited class keeps them apart. Neon also found that the browser's visibility
+test says false for words directly in a `display: contents` wrapper, which are drawn, so such an element is judged by
+its parent; that the contrast check still read words in a closed `<details>`, and now skips them too; and that the
+finding's key left out the floor, so one colour short at two floors could overwrite itself.
 
 One check of the method: the site's own dev server carries the overlay of the plumber it has installed, so a page
 check run with a newer build still judges with the installed overlay. Testing an overlay change on the site meant
