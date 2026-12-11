@@ -54,7 +54,7 @@
   --mu-r-file-card-tile-background: #2A2A2D;
   --mu-r-file-card-tag-ink: #6C6C6F;
 }
-[data-mu-colorway="bone"] { --mu-led-green: radial-gradient(circle at 40% 35%, #F5FFF8 0 18%, #7BEAAE 42%); --mu-r-label-engraved-text-shadow: 0 1px 0 rgba(255,255,255,.95); --mu-lip: rgba(255,255,255,.95); --mu-lip-shadow: 0 1px 0 rgb(250 250 248 / 0.95); }
+[data-mu-colorway="bone"] { --mu-led-green: radial-gradient(circle at 40% 35%, #F5FFF8 0 18%, #7BEAAE 42%, #2FB673); --mu-r-label-engraved-text-shadow: 0 1px 0 rgba(255,255,255,.95); --mu-lip: rgba(255,255,255,.95); --mu-lip-shadow: 0 1px 0 rgb(250 250 248 / 0.95); }
 [data-mu-colorway="graphite"] {
   --mu-page: #1E1E20; --mu-surface: #262628; --mu-ink: #F2F2F0; --mu-ink2: #A6A6A9; --mu-ink3: #939397;
   --mu-r-code-card-tint-line: #C4C5C9;

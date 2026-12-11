@@ -494,7 +494,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     // choice would be written in place of the whole class or value and take the shadow with it. The shadow family
     // judges that value whole; the colour is changed by hand. Its sites group apart from plain colour sites.
     // The same holds for a variable's definition: `--mu-lip-shadow: 0 1px 0 rgba(…)` and the green LED's gradient
-    const partOfValue = family === 'color' && tokens((definition ?? declaration).value).length > 1;
+    // A gradient is one word but many colours (MetalUI's LED, its wordmark): one token would flatten it
+    const whole = (definition ?? declaration).value;
+    const partOfValue = family === 'color' && (tokens(whole).length > 1 || /(?:linear|radial|conic)-gradient\(/i.test(whole));
     const key = createHash('sha256').update(JSON.stringify([rule, family, amount, ...(partOfValue ? ['part-of-value'] : []), ...(declaration.dynamic?.kind === 'step' ? ['step', declaration.dynamic.by] : []), ...(rule === `provenance/${family}` && !['spacing', 'color'].includes(family) ? [declaration.prop] : []), ...(rule === 'provenance/opaque-inline' ? [declaration.site.file] : []), ...(definition ? [definition.prop, definition.site.file, definition.site.line, definition.site.column] : [])])).digest('hex');
     const fixProp = definition?.prop ?? declaration.prop;
     // tokens of one amount are folded to one suggestion, except where the place holds that amount: then each is a
