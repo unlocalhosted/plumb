@@ -9860,6 +9860,44 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 270. Fourth first-run review of 0.12.0-rc.3 (2026-12-11)
+
+**The itch.** The fourth test on the same site rated 0.12.0-rc.3 at 8.5 out of 10. The page check now left out the
+folders the person excluded, the route line stopped claiming to match the overlay, and the small count mismatches in
+`init` and `fix` were gone. Two problems from earlier rounds were still there. The two text collisions on a page of
+cards were still reported, at 390px. And the quiet text colour was two contrast findings: 22 places named
+`text-faint` and 29 places titled with its hex.
+
+**How we found it.** The collision this time was measured after scrolling the whole page, so every card had mounted,
+and the overlapping paragraph's ancestors were walked. It sits inside a closed `<details>`: the browser lays its text
+out, over the card's label and the line after it, but doesn't draw it, and `checkVisibility()` says so. The picture
+shows nothing touching. Round 2 had blamed cards mounting while the page was read. That was wrong: its measurement
+picked up a different paragraph with the same opening words. The re-measure added in round 3 stays as a guard; it
+couldn't help here, because the hidden text really does sit there.
+
+The 29 unnamed places are header labels that take their colour from their parent link. A label has no colour class of
+its own, and the contrast group's key included the class, so the same colour on the same ground made two groups.
+
+**The fixes and the proof.**
+- *Text the browser doesn't draw.* The text-collision check skips elements whose `checkVisibility()` is false, which
+  covers a closed `<details>` and `content-visibility: hidden`. On the fixture, a folded note laid over a caption gives
+  two collisions under rc.3 and none now; the overlapping pair that is drawn is still found. On the site, with this
+  build's overlay, the page of cards has no collision findings.
+- *One colour, one finding.* Contrast findings group by colour, ground and floor, and name the class most of their
+  places carry. On the site's home and cards pages the colour is one finding named `text-faint`.
+
+One check of the method: the site's own dev server carries the overlay of the plumber it has installed, so a page
+check run with a newer build still judges with the installed overlay. Testing an overlay change on the site meant
+taking plumber's Vite plugin out of its config for that run.
+
+**Still open.** `fix` refuses `--token=border-on-accent` for a dead `border-white` with "no token close enough", though
+`on-accent` is exactly white (token jobs, being looked at). The route line and the overlay still count differently on
+one route (37 against 27). The film player's dark-on-black controls, a wrapping tab row and a stray separator row are
+still missed.
+
+**Media hooks.** The card at 390px after scrolling, beside the folded paragraph's box drawn in; the fixture's folded
+note over its caption.
+
 ### 269. Token jobs and fitted design systems (2026-12-11)
 
 **The itch.** MetalUI's reports and the crafting-ui reviews kept showing the same kind of bad advice. `bg-white` was

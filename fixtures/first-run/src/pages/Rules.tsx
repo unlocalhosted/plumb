@@ -53,6 +53,11 @@ export function Rules() {
       <p className="text-faint" style={{ color: 'oklch(0% 0 0 / 0.42)', fontSize: 11 }}>Last synced a minute ago</p>
       {/* a demo from a folder a person may leave out (exclude: src/demos): drawn here, judged only when it isn't left out */}
       <Sheet />
+      {/* a folded note laid over a caption: closed, its words keep a box but aren't drawn, so nothing meets */}
+      <div style={{ position: 'relative' }}>
+        <p style={{ margin: 0 }}>Caption under a folded note</p>
+        <details style={{ position: 'absolute', top: -22, left: 0 }}><summary style={{ fontSize: 11 }}>Numbers</summary><p style={{ margin: 0 }}>Hidden numbers that sit over the caption</p></details>
+      </div>
       {/* cards that mount their words as they come near, a moment late: nothing here meets, the layout only moves */}
       <div style={{ display: 'grid', gap: 12 }}>{['Ease', 'Spring', 'Stagger', 'Overshoot', 'Anticipation', 'Follow-through'].map(name => <Late key={name} name={name} />)}</div>
     </main>

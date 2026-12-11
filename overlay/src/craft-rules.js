@@ -2757,6 +2757,9 @@ function textLines(facts) {
   const atRest = (el) => { if (!el || el === document.body) return true; let v = still.get(el); if (v === undefined) { v = !going.has(el) && atRest(el.parentElement); still.set(el, v); } return v; };
   for (const el of facts.items ?? []) {
     if (!el.isConnected || !facts.text(el) || el.closest('svg') || !shown(el) || !atRest(el)) continue;
+    // words the browser keeps laid out but doesn't draw: inside a closed <details> (its box is still there, over the
+    // text that follows it: a card's folded numbers, 0.12.0-rc.3 review) or under content-visibility: hidden
+    if (el.checkVisibility?.({ contentVisibilityAuto: false }) === false) continue;
     const st = facts.style(el), ink = rgb(st.color);
     if (ink && ink[3] < 0.05) continue;
     const m = facts.metrics(el);

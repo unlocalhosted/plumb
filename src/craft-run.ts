@@ -747,7 +747,7 @@ export function leaveOut(records: CraftRecord[], root: string, left: (file: stri
 export function craftFindings(pages: CraftPage[], root: string, options: { counting?: boolean } = {}): Finding[] {
   const found = new Map<string, Finding>();
   const folds = new Map<string, { record: CraftRecord; places: Map<string, NonNullable<CraftRecord['places']>[number]>; routes: string[] }>();
-  const shared = new Map<string, { record: CraftRecord; sites: Map<string, Site>; routes: string[]; lcs: number[]; sizes: number[] }>();
+  const shared = new Map<string, { record: CraftRecord; sites: Map<string, Site>; routes: string[]; lcs: number[]; sizes: number[]; classes: Map<string, number> }>();
   for (const page of pages) for (const record of page.findings) {
     if (!record.file) continue; // an element Plumb cannot place has no line to name
     // a habit found on several pages is one finding for the run: the same header is on every page
@@ -760,8 +760,10 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
     // every place, not one per element (58 for one token on a 10-page site, 0.12.0-rc.1 review)
     const ink = record.rule === 'craft/contrast' ? record.evidence?.color : undefined, under = record.evidence?.ground;
     if (typeof ink === 'string' && typeof under === 'string') {
-      // the class too, so two tokens that composite to one hex stay two decisions; the floor too, so "where N is needed" holds
-      const group = `${record.text ?? ''}|${ink}|${under}|${record.evidence.need ?? ''}`, held = shared.get(group) ?? { record, sites: new Map<string, Site>(), routes: [] as string[], lcs: [] as number[], sizes: [] as number[] };
+      // the floor too, so "where N is needed" holds. Not the class: a word that takes its colour from its parent (a
+      // header link's label) has none of its own, and keying on it split one colour into two findings (0.12.0-rc.3 review)
+      const group = `${ink}|${under}|${record.evidence.need ?? ''}`, held = shared.get(group) ?? { record, sites: new Map<string, Site>(), routes: [] as string[], lcs: [] as number[], sizes: [] as number[], classes: new Map<string, number>() };
+      if (record.text && record.text !== 'color') held.classes.set(record.text, (held.classes.get(record.text) ?? 0) + 1);
       held.sites.set(`${site.file}:${site.line}:${site.column}`, site);
       if (!held.routes.includes(page.route)) held.routes.push(page.route);
       if (typeof record.evidence.lc === 'number') held.lcs.push(record.evidence.lc);
@@ -801,10 +803,11 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
     found.set(key, { ...(apply ? { apply } : {}), ...makeFinding({ key, rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites, declaration, decisions: [],
       title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}), routes });
   }
-  for (const [group, { record, sites: held, routes, lcs, sizes }] of shared) {
+  for (const [group, { record, sites: held, routes, lcs, sizes, classes }] of shared) {
     const sites = [...held.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
-    const [cls, ink, ground] = group.split('|') as [string, string, string];
-    const named = cls && cls !== 'color' ? cls : '';
+    const [ink, ground] = group.split('|') as [string, string];
+    // the class that sets this colour, the one most places carry; the rest inherit it from a parent
+    const named = [...classes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
     const key = sites.length === 1 ? recordKey(record, root) : `craft/contrast:${named || ink}:on:${ground}`, docs = docsUrl(record.rule);
     const need = record.evidence.need, low = Math.min(...lcs), high = Math.max(...lcs), small = Math.min(...sizes), big = Math.max(...sizes);
     const span = (a: number, b: number, unit = '') => a === b ? `${a}${unit}` : `${a} to ${b}${unit}`;
