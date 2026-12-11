@@ -280,7 +280,10 @@ const HOVERS = 6; // things tried under the pointer, per width
  *  width, at rest and with the pointer over each thing that listens for it. A hover presses nothing; each width is a
  *  page of its own. Spacing is the engine's whole read of the page at that width, kept for the rules that own a gap,
  *  a margin or a padding, so a finding here is the one the main read would make in a window that size. */
-async function takeStates(browser: Browser, url: string, timeout: number, root: string): Promise<CraftRecord[]> {
+/** The desktop findings the width pass checks again on their own element: what is only close on a desktop and may touch
+ *  in a narrower window. */
+const AGAIN = new Set(['craft/declared-gap']);
+async function takeStates(browser: Browser, url: string, timeout: number, root: string, desktopFound: CraftRecord[] = []): Promise<CraftRecord[]> {
   // side by side: each width is a page of its own, and most of its time is waiting for the pointer's effects
   const each = await Promise.all(WINDOWS.map(async viewport => {
     const out: CraftRecord[] = [], width = viewport.width;
@@ -297,6 +300,13 @@ async function takeStates(browser: Browser, url: string, timeout: number, root: 
         // cut mid-word at 390px with no cue that more is there, 0.12.0-rc.1 review)
         const spacing = new Set([...await ask<string[]>(page, { op: 'spacing' }), 'craft/scroll-cue']);
         const found = (await ask<{ findings: CraftRecord[] }>(page, { timeout, grey: false, scope: null })).findings.filter(record => spacing.has(record.rule));
+        // the desktop's close places, asked again here on their own element: touching in this window is the finding
+        for (const record of desktopFound) {
+          if (!AGAIN.has(record.rule) || !record.path || record.evidence?.touching === true) continue;
+          if (found.some(other => other.rule === record.rule && other.path === record.path)) continue;
+          const again = await ask<{ title: string; because: string; evidence: Record<string, unknown> } | null>(page, { op: 'again', key: record.path, rule: record.rule }).catch(() => null);
+          if (again?.evidence?.touching === true) found.push({ ...record, title: again.title, because: again.because, evidence: { ...record.evidence, ...again.evidence } });
+        }
         if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: spacing at ${width}px ${JSON.stringify(found.map(record => `${record.rule} ${record.file}:${record.line}`))}\n`);
         note(found, false);
         // its before picture, in this window: at the desktop width the change can't be seen (a gap that closes only at
@@ -553,7 +563,7 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           // narrowest such window's record, and its pictures, stand for it (MetalUI 0.12.0-rc.7 review: a declared gap
           // pictured at 1272px after the fix, "No visible change", where 390px showed 0px become 12px)
           const worse = new Map<string, CraftRecord>();
-          for (const record of await timed(page, 'states', () => takeStates(browser, url, options.timeout, options.root)).catch(quiet('states')) ?? []) {
+          for (const record of await timed(page, 'states', () => takeStates(browser, url, options.timeout, options.root, result.findings.filter(record => AGAIN.has(record.rule)))).catch(quiet('states')) ?? []) {
             if (seen.has(place(record))) {
               const main = result.findings.find(found => place(found) === place(record)), had = worse.get(place(record));
               if (main && pageSeverity(record) === 'error' && pageSeverity(main) !== 'error' && (!had || (record.evidence.width as number) < (had.evidence.width as number))) worse.set(place(record), record);

@@ -774,7 +774,8 @@ export class FixPanel {
     const n = this.#concernCounts(), all = [...n.values()].reduce((a, b) => a + b, 0), c = CONCERNS.find((x) => x.id === this.#concern);
     // after an Alt+click only that element is read: the count is its own, and the row says so, never "All"
     const allName = this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.all;
-    return `<button class="cpick" aria-haspopup="true" aria-expanded="${this.#menu === 'concern'}"><span class="cname">${esc(c ? c.name : allName)}</span><b>${c ? n.get(c.id) ?? 0 : all}</b><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 6.2L5 3.8l2.5 2.4"/></svg></button>`;
+    // what the number covers, against the page check's (MetalUI reviews rc.6 to rc.8: 11 here, 4 in the run)
+    return `<button class="cpick" aria-haspopup="true" aria-expanded="${this.#menu === 'concern'}" title="${esc(FIX.bar.allCovers)}"><span class="cname">${esc(c ? c.name : allName)}</span><b>${c ? n.get(c.id) ?? 0 : all}</b><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 6.2L5 3.8l2.5 2.4"/></svg></button>`;
   }
   // the list that opens above its button: toy rows (overlay/demo/concern-menu.html, A), the pick a solid pink block
   #menuHtml() {

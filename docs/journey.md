@@ -9860,6 +9860,55 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 278. MetalUI's review of rc.8: phone-only gaps and a package's own parts (2026-12-11)
+**The itch.** MetalUI's third blind review rated rc.8 at 8.5 out of 10, up from 7.5. Three of the points lost were in
+the page check:
+- The home header's gap, which closes only on a phone, was still pictured at desktop width before and after its fix,
+  with "No visible change", and its title didn't name a width.
+- Three findings inside DialKit, a third-party panel, still sat on the line that mounts it, though the run said it
+  had left out ten.
+- 19 "letters squeezed" notes landed on MetalUI's own type roles, set 0.015em tighter.
+
+**How we found it.** The same blind brief, run in MetalUI's own session on the installed rc.8.
+
+**The system behind it.**
+- rc.8 swapped in a narrower window's record only when that window reported the same rule at the same place. On
+  MetalUI's header the phone read never reported declared-gap there. Its trial fix (a 12px gap on a full row) may
+  have been withdrawn at 390px, or another rule on the row may have taken it; the output doesn't say which. The test
+  app's header didn't show the problem because nothing else claimed it.
+- rc.8 left a package's DOM out when an element wasn't the root a component draws. DialKit is built from small
+  internal components, so its "Add preset" button is the root of one of them and counted as the app's.
+- The squeezed-letters floor was 0.015em, which is about the tracking a typeface designs into body sizes.
+
+**What we chose and why.**
+- The width pass now asks each desktop declared-gap again at every narrower width, on its own element, with nothing
+  folded or withdrawn. When it touches there, that window's record, title and pictures stand for it.
+- Ownership comes from React's own record of where each element was made (a development build keeps the creating
+  code's location). An element the app's code made is the app's. One a package made is the app's only when it is
+  the root of a component the app mounted (a `<Link>`'s `<a>`); anything a package's internal components draw is
+  the package's. Builds without the record fall back to the rc.8 rule.
+- Letters count as squeezed past 0.02em at body sizes. Inter's dynamic-metrics formula gives about -0.006em at 14px
+  and -0.017em at 20px, so MetalUI's -0.015em is the typeface's normal range.
+- The overlay's count says on hover what it covers and why the page check's number differs. Making the two agree
+  means changing what the overlay groups, which is left open.
+
+**The fix and the proof.** On the test app (a copy of `fixtures/first-run` with a fake installed package), checked
+by hand rather than by a test:
+- With the phone read's own declared-gap result hidden, so only the new re-check could find it, the header row came
+  back as an error, "Seen in a window 390px wide". Its before picture is 390 by 71 pixels, and `fix` took its after
+  picture at 390px. The test app doesn't compile Tailwind, so the class the fix adds changes nothing there and the
+  pair reads "No visible change". On MetalUI it will change.
+- In the browser, the package's internal button now counts as the package's own; under rc.8 it counted as the app's.
+  The panel's field and root are unchanged. A link that the package draws and the app mounts is still the app's, and
+  its 10px grey text is still reported. The full page run read the whole page in 160 s, as before, with 36 findings
+  (the 35 from before plus that link).
+
+**Still open.** The parent session took the generated theme's wrong colour and motion findings, unused class names
+failing as broken styles, and the motion and z-index headlines. The overlay's count and the page check's still differ.
+continuous-corners (7) and busy-card (5) stay as notes: both are on the owner's list of generated-UI tells.
+
+**Media hooks.** The header at 390px before and after the gap fix; DialKit's panel with its three leftover marks gone.
+
 ### 277. MetalUI's second review: what my own fixes broke (2026-12-11)
 
 **The itch.** MetalUI's blind review of 0.12.0-rc.7 rated it 7.5 out of 10, up from 6. Three of its seven faults came
@@ -14423,6 +14472,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A gap that closes only on a phone is found on a phone even when the narrow read didn't report it, and both its
+  pictures are taken at that width. Parts that an installed package draws with its own internal components are left
+  out of the page check; a link the app mounts from a package still counts. Slightly tightened body text is no longer
+  called squeezed. [Entry 278](#278-metaluis-review-of-rc8-phone-only-gaps-and-a-packages-own-parts-2026-12-11)
 - Plumber knows what each token is for (words, a fill, an edge) and never suggests one for the wrong job: `bg-white`
   gets your surface, not the colour of words on your brand button. New checks catch a border colour on words, words
   that don't go with their fill, and one component's private token read elsewhere. [Entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)

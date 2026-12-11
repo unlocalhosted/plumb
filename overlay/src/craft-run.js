@@ -35,15 +35,32 @@ import { lawsOf } from './laws.js';
 import { say } from './words.js';
 import { STAMPED } from './stamp.js';
 
-// Whether an element is the root a component draws (no other element between it and the component above it in React's
-// tree): a package's `<Link>` draws its `<a>` with the props the app wrote, so what is found on it is the app's. An
-// element further inside a package's component is the package's own (MetalUI 0.12.0-rc.7 review: a tuning panel's
-// fields and buttons, placed on the line that mounts it). Unknown (no React fiber): treated as a root.
+// Where React's own record says a fiber was made: the first frame of its creation stack past the JSX runtime, in the
+// app's files or a package's (a dev build's `_debugStack`). Null when the build keeps no such record.
+const RUNTIME = /(?:createElement|jsxDEV|jsxs?|cloneElement)\b|react_jsx|jsx-(?:dev-)?runtime|\/react\.js|react-dom/;
+function madeIn(fiber) {
+  const stack = fiber?._debugStack?.stack;
+  if (typeof stack !== 'string') return null;
+  const frame = stack.split('\n').slice(1).find((line) => /https?:|file:|\//.test(line) && !RUNTIME.test(line));
+  return frame ? (/[\\/]node_modules[\\/]/.test(frame) ? 'package' : 'app') : null;
+}
+
+// Whether what the page check found on an element is the app's to change. An element the app's own code made is. One a
+// package made is the app's only when it is the root of a component the app mounted (a `<Link>`'s `<a>`, an
+// `<Image>`'s `<img>`: they carry the props the app wrote); anything further inside the package's drawing, its
+// internal components' roots included, is the package's own (MetalUI 0.12.0-rc.7 and rc.8 reviews: a tuning panel's
+// fields and buttons, placed on the line that mounts it). Without React's record: the root of a component counts.
 function componentRoot(el) {
   const key = Object.keys(el).find((x) => x.startsWith('__reactFiber$'));
-  for (let f = key ? el[key]?.return : null, n = 0; f && n < 40; f = f.return, n++) {
+  const fiber = key ? el[key] : null;
+  const made = madeIn(fiber);
+  if (made === 'app') return true;
+  for (let f = fiber?.return, n = 0; f && n < 60; f = f.return, n++) {
     if (typeof f.type === 'string') return false;
-    if (typeof f.type === 'function' || (f.type && typeof f.type === 'object')) return true;
+    if (typeof f.type === 'function' || (f.type && typeof f.type === 'object')) {
+      if (made === null) return true;
+      if (madeIn(f) !== 'package') return true; // the component the app mounted (or one it can't place)
+    }
   }
   return true;
 }
@@ -90,6 +107,19 @@ async function operate(options) {
     el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const r = el.getBoundingClientRect();
     return { cx: r.x + r.width / 2, cy: r.y + r.height / 2, x: r.x, y: r.y, w: r.width, h: r.height };
+  }
+  // One rule on one element, unfolded: the width pass asks whether a place the desktop read found is broken in this
+  // window (a gap apart on a desktop, touching on a phone), where another rule on the same element may outrank it and
+  // fold it away or withdraw its trial fix (MetalUI 0.12.0-rc.8 review: a header 0px apart at 390px, never found there)
+  if (op === 'again') {
+    const el = fromKey(options.key), rule = RULES.find((r) => r.id === options.rule);
+    if (!el || !rule) return null;
+    const facts = new Facts();
+    facts.items = [...document.body.querySelectorAll(STAMPED)].filter((x) => !x.closest('plumb-overlay'));
+    let found = [];
+    try { found = rule.check({ el, facts }, new Theme({})) ?? []; } catch { return null; }
+    const f = found[0];
+    return f ? JSON.parse(JSON.stringify({ title: f.title, because: f.because, evidence: f.evidence ?? {} })) : null;
   }
   if (op === 'rect') { const r = fromKey(options.key)?.getBoundingClientRect(); return r ? { cx: r.x + r.width / 2, cy: r.y + r.height / 2, x: r.x, y: r.y, w: r.width, h: r.height } : null; }
   // every line an element passes through, its own first (the keyboard walk: where a library writes the input)

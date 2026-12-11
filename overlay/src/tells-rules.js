@@ -393,7 +393,10 @@ export const negativeTracking = rule('negative-tracking', 'letter-spacing', null
   const s = facts.style(el);
   if (s.letterSpacing === 'normal' || !ownText(el) || el.closest(CODE)) return;
   const size = px(s.fontSize), ls = px(s.letterSpacing);
-  if (!(ls < 0) || -ls < size * 0.015) return;
+  // a typeface's own optical tracking pulls body sizes in a little: Inter's dynamic metrics give about -0.006em at
+  // 14px and -0.017em at 20px (rsms.me/inter/dynmetrics). Squeezed starts past that: 19 notes on MetalUI's type roles
+  // at -0.015em, a fifth of a pixel (0.12.0-rc.8 review)
+  if (!(ls < 0) || -ls < size * 0.02) return;
   if (el.parentElement && facts.style(el.parentElement).letterSpacing === s.letterSpacing && ownText(el.parentElement)) return;
   if (!shown(el, facts)) return;
   const em = Math.round((ls / size) * 1000) / 1000;
