@@ -32,6 +32,10 @@ export interface LedgerSummary {
   /** recorded places whose value is computed at runtime: kept in the ledger, counted apart from debt (12a) */
   unjudged?: number;
   exceptions: number;
+  /** places new to the ledger on lines unchanged since it was last written: found by a stricter check or a changed
+   * theme, not by new code; counted apart from `new` and never failing */
+  before?: number;
+  beforeCause?: 'plumber' | 'theme';
   outOfScope: number;
   stale: number;
   growth: number;

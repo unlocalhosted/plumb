@@ -23,7 +23,7 @@ export interface Site {
   /** Whether this authored site belongs to the requested Git file scope. */
   inScope?: boolean;
   /** Authored-site identity and acceptance, independent of report grouping. */
-  ledger?: { key: string; status: 'new' | 'debt' | 'exception'; why?: string };
+  ledger?: { key: string; status: 'new' | 'debt' | 'exception'; why?: string; /** on a line unchanged since the ledger was last written (LedgerSummary.before) */ before?: true };
   /** A class read through a variable: where its literal is written, which is where it can be edited. */
   defined?: { file: string; line: number; column: number };
   /** The tokens that hold this place's whole value in every theme: the only ones a fix may write without asking. */

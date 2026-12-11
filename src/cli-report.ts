@@ -2,7 +2,7 @@ import { basename, isAbsolute, relative } from 'node:path';
 import { shapeLines, unjudgedLine } from './shape/check.js';
 import { PACK_DATA } from '../overlay/src/pack-list.js';
 import picomatch from 'picomatch';
-import { count } from './messages.js';
+import { count, plural } from './messages.js';
 import { formatText, formatVerboseDetails, setupGapFamilies } from './report.js';
 import { findingContext, findingLines, renderFindingLines } from './cli-findings.js';
 import { commandLines, shorten, table, terminalWidth, visibleWidth, wrap } from './cli-table.js';
@@ -180,13 +180,25 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
   } else {
     // debt that is gone is good news, not a new finding: said below, with the command that records it
     // a setup gap (no tokens for a family init left alone) is said once, under Fix first, with its command
-    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale' && finding.rule !== 'ledger/created' && !finding.rule.startsWith('config/'));
+    // places on lines unchanged since the ledger was written are said apart, below: they aren't new work
+    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale' && finding.rule !== 'ledger/created' && !finding.rule.startsWith('config/'))
+      .flatMap(finding => { const sites = finding.sites.filter(site => !site.ledger?.before); return sites.length ? [{ ...finding, sites }] : []; });
     const groups = findingLines(newFindings), shownGroups = groups.slice(0, 20);
     const shown = [...new Set(shownGroups.flatMap(group => group.findings.map(finding => ({ ...finding, sites: group.sites.filter(site => finding.sites.includes(site)) }))))];
     const path = (file: string) => relative(report.root, file) || '.';
     // with a baseline, an empty list means nothing new, never "no findings": the debt above is still there
     if (groups.length) lines.push('', `${count(groups.length, 'new finding')}`, renderFindingLines(shownGroups, path, verbose));
     else lines.push('', 'Nothing new since your baseline.');
+    // an upgrade (or a theme change) that finds more in code nobody touched: counted, explained, and not failing
+    const before = report.ledger.before ?? 0;
+    if (before) {
+      const why = report.ledger.beforeCause === 'theme'
+        ? `Your theme has changed since then, and plumber may check more closely too, so ${plural(before, 'it counts', 'they count')} now.`
+        : `This version of plumber checks more closely, so it finds ${plural(before, 'it', 'them')} now.`;
+      lines.push('', wrap(`Already in your code: ${count(before, 'place')} your ledger doesn't list, on lines that haven't changed since it was last recorded. ${why} ${plural(before, "It doesn't", "They don't")} fail the check.`),
+        ...pointing(plural(before, 'See it', 'See them'), 'plumber check --new', report.root),
+        ...pointing(plural(before, 'Record it as known debt', 'Record them as known debt'), 'plumber ledger --record', report.root));
+    }
     const context = findingContext(shown, path, verbose, false);
     if (context) lines.push('', context);
     if (groups.length > shownGroups.length) lines.push(`+${groups.length - shownGroups.length} more: ${runnable('plumber check --new', runnerOf(report.root))}`);

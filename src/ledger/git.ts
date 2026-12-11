@@ -1,6 +1,7 @@
 import { allConfigNames } from '../paths.js';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { UsageError } from '../errors.js';
 import { parseLedger } from './store.js';
@@ -69,4 +70,39 @@ export async function configGrowth(root: string, config: string | null): Promise
     });
   }
   return added;
+}
+
+/**
+ * Which lines are as they were when the ledger was last written: its last commit when the committed file is the one
+ * on disk, otherwise the last commit made before the file was last written. A place that is new to the ledger on such
+ * a line was already in the code then and wasn't counted: what changed is Plumber (a newer, stricter build) or the
+ * theme, not the code. `undefined` when git can't say (no repository, no commit, an unreadable ledger).
+ */
+export function linesSinceLedger(root: string, ledgerFile: string): { since: string; changedFiles: Set<string>; unchanged: (file: string, line: number) => boolean } | undefined {
+  try {
+    const top = git(root, ['rev-parse', '--show-toplevel']).trim();
+    const path = relative(top, ledgerFile).replaceAll('\\', '/');
+    if (path.startsWith('../') || isAbsolute(path)) return undefined;
+    const tracked = git(top, ['ls-files', '--', path]).trim() !== '';
+    const edited = tracked && git(top, ['status', '--porcelain', '--', path]).trim() !== '';
+    const since = tracked && !edited ? git(top, ['log', '-1', '--format=%H', '--', path]).trim()
+      : git(top, ['rev-list', '-1', `--before=${statSync(ledgerFile).mtime.toISOString()}`, 'HEAD']).trim();
+    if (!since) return undefined;
+    // one diff for the whole tree: the lines each file gained or changed since then, on today's side
+    const touched = new Map<string, Array<[number, number]>>();
+    let file = '';
+    for (const line of git(top, ['diff', '-U0', '--no-renames', '--no-color', '--no-ext-diff', since, '--']).split('\n')) {
+      if (line.startsWith('+++ ')) { file = line === '+++ /dev/null' ? '' : resolve(top, line.slice(6)); if (file && !touched.has(file)) touched.set(file, []); continue; }
+      const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
+      if (hunk && file) { const start = Number(hunk[1]), size = hunk[2] === undefined ? 1 : Number(hunk[2]); if (size) touched.get(file)!.push([start, start + size - 1]); }
+    }
+    const untracked = new Set(git(top, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean).map(name => resolve(top, name)));
+    const changedFiles = new Set([...touched.keys(), ...untracked]);
+    const unchanged = (at: string, line: number) => {
+      const full = resolve(root, at);
+      if (untracked.has(full) || !full.startsWith(top)) return false;
+      return !(touched.get(full) ?? []).some(([from, to]) => line >= from && line <= to);
+    };
+    return { since, changedFiles, unchanged };
+  } catch { return undefined; }
 }

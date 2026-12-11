@@ -4,7 +4,7 @@ import { makeFinding, count, plural } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
 import type { Declaration, Finding, Report, Site } from '../report.js';
-import { changedFiles, configGrowth, ledgerAt, plumberAt } from './git.js';
+import { changedFiles, configGrowth, ledgerAt, linesSinceLedger, plumberAt } from './git.js';
 import { currentDecisions, decisionEntry, decisionKey, findingGroups, followedDebt, siteLocation } from './keys.js';
 import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
@@ -72,6 +72,15 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
     }
     for (const entry of ledger.entries) if (entry.kind === 'decision' && !current.has(entry.key)) diagnostics.push(diagnostic('decisions/vanished', 'warn', siteFor(entry), `Accepted decision ${entry.key} vanished from its source.`, 'Run plumber ledger --prune after reviewing the removal.', entry.key));
   }
+  // A place new to the ledger on a line that hasn't changed since the ledger was last written was in the code then and
+  // wasn't counted: the checks got stricter (an upgrade) or the theme changed. It is counted apart and fails nothing,
+  // so an upgrade never turns a clean check red with no change to the code (MetalUI's docs site, 0.12: 192 places)
+  let lines: ReturnType<typeof linesSinceLedger> | null = null;
+  const earlier = (site: Site) => {
+    if (!ledger.exists) return false;
+    if (lines === null) lines = linesSinceLedger(report.root, path);
+    return !!lines?.unchanged(site.file, site.line);
+  };
   // Ledger allowances count authored sites; they never partition fix groups.
   const statuses = new Map<string, Map<string, NonNullable<Site['ledger']>>>();
   for (const group of groups.values()) {
@@ -80,13 +89,15 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
     const sites = new Map<string, NonNullable<Site['ledger']>>();
     group.sites.forEach((site, index) => {
       const status = index < allowance ? entry!.kind === 'exception' ? 'exception' : 'debt' : 'new';
-      sites.set(siteLocation(site), { key: group.entry.key, status, ...(index < allowance && entry?.why !== undefined ? { why: entry.why } : {}) });
+      const before = status === 'new' && !(changed && !changed.has(site.file)) && group.finding.rule !== 'config/no-tokens' && earlier(site);
+      sites.set(siteLocation(site), { key: group.entry.key, status, ...(index < allowance && entry?.why !== undefined ? { why: entry.why } : {}), ...(before ? { before: true as const } : {}) });
       // a value computed at runtime stays in the ledger (wrapping a raw value in a variable must not hide it) but is
       // counted on its own line: nobody has judged it, so it isn't proven debt (12a)
       if (status === 'debt') { if (group.finding.rule === 'provenance/opaque-inline') summary.unjudged = (summary.unjudged ?? 0) + 1; else summary.debt++; }
       else if (status === 'exception') summary.exceptions++;
       else if (changed && !changed.has(site.file)) summary.outOfScope++;
       // A family with no tokens is a setup step, not a new finding to count.
+      else if (before) summary.before = (summary.before ?? 0) + 1;
       else if (group.finding.rule !== 'config/no-tokens') summary.new++;
     });
     statuses.set(group.entry.key, sites);
@@ -119,7 +130,7 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
     finding.status = finding.sites.some(site => site.ledger!.status === 'new') ? 'new'
       : finding.sites.some(site => site.ledger!.status === 'debt') ? 'debt' : 'exception';
     // A new site outside --base scope remains visible as data but cannot fail.
-    if (!finding.sites.some(site => site.ledger!.status === 'new' && (!changed || changed.has(site.file)))) finding.severity = 'info';
+    if (!finding.sites.some(site => site.ledger!.status === 'new' && !site.ledger!.before && (!changed || changed.has(site.file)))) finding.severity = 'info';
   }
   if (ledger.exists) {
     for (const [family, coverage] of Object.entries(report.coverage)) {
@@ -156,7 +167,12 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
   }
   for (const finding of diagnostics) if (finding.rule === 'ledger/grew') finding.title = `This change adds ${count(summary.growth, 'ledger entry', 'ledger entries')}`;
   report.findings.push(...diagnostics);
-  summary.message = ledger.exists ? `${summary.new} new, ${summary.debt} debt, ${summary.unjudged ? `${summary.unjudged} recorded but computed at runtime, ` : ''}${count(summary.exceptions, 'exception site')}; ${summary.stale} stale, ${summary.growth} ledger/config growth.` : 'No ledger. Run plumber ledger --record to record current debt and accept the current decisions.';
+  // what made them count now: the theme, when a file that defines a token or the config changed since; else Plumber
+  if (summary.before && lines) {
+    const theme = new Set([...report.decisions.map(d => d.source?.file).filter(Boolean) as string[], ...(report.config.path ? [report.config.path] : [])].map(file => resolve(report.root, file)));
+    summary.beforeCause = [...theme].some(file => lines!.changedFiles.has(file)) ? 'theme' : 'plumber';
+  }
+  summary.message = ledger.exists ? `${summary.new} new, ${summary.debt} debt, ${summary.unjudged ? `${summary.unjudged} recorded but computed at runtime, ` : ''}${count(summary.exceptions, 'exception site')}; ${summary.before ? `${summary.before} on lines unchanged since the ledger was written, not failing; ` : ''}${summary.stale} stale, ${summary.growth} ledger/config growth.` : 'No ledger. Run plumber ledger --record to record current debt and accept the current decisions.';
   // lines this build could not read are skipped and kept as they are: a newer build's entries, a merge conflict's markers
   if (ledger.skipped) { summary.message += ` ${count(ledger.skipped, 'ledger line')} could not be read and ${plural(ledger.skipped, 'is', 'are')} kept as ${plural(ledger.skipped, 'it is', 'they are')}.`; report.notes.push(...ledger.notes); }
   report.ledger = summary;
