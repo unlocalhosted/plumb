@@ -30,8 +30,10 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
   for (const [name, variable] of record.variables) edge(name, variable.value);
   for (const definition of record.definitions) edge(definition.name, definition.value);
   for (const [i, declaration] of declarations.entries()) { await breathe(i); if (declaration.prop.startsWith('--')) edge(declaration.prop, declaration.authoredCss ?? declaration.value); }
+  const shipped = await shippedTokens(root);
   const published = new Set(decisions.filter(d => d.exported || config.decisions?.[d.family]?.exported || config.exported?.some(pattern =>
-    [d.name, relative(root, d.source.file), ...d.refs.map(refName)].some(name => matchesGlob(name, pattern)))));
+    [d.name, relative(root, d.source.file), ...d.refs.map(refName)].some(name => matchesGlob(name, pattern)))
+    || d.origin === 'project' && !!shipped && (shipped.file(d.source.file) || shipped.names.has(d.name))));
   const used = new Set<Decision>(), seen = new Set<string>(), queue: string[] = [...usedNumericSpacing];
   for (const [i, declaration] of declarations.entries()) {
     await breathe(i);
@@ -105,6 +107,34 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
       action: `If other apps use them, mark them published: decisions.${family}.exported: true. Otherwise remove them.` });
   });
   return { findings, counts };
+}
+
+/** A package published to npm (not private, with an entry point) ships its tokens for other apps: they are its API,
+ * not unused (MetalUI rc.10: eight "never used in your source" findings on a library's public tokens). A token counts
+ * when the file that defines it ships (no `files` list, or one that covers it), or when a CSS file the package's
+ * `exports` or `style` names defines it (the built theme in `dist/`). */
+async function shippedTokens(root: string): Promise<{ file: (file: string) => boolean; names: Set<string> } | undefined> {
+  let pkg: Record<string, unknown>;
+  try { pkg = JSON.parse(await readFile(`${root}/package.json`, 'utf8')) as Record<string, unknown>; } catch { return undefined; }
+  if (pkg.private === true || !['exports', 'main', 'module', 'style'].some(key => pkg[key] !== undefined)) return undefined;
+  const files = Array.isArray(pkg.files) ? (pkg.files as unknown[]).filter((f): f is string => typeof f === 'string').map(f => f.replace(/^\.\//, '').replace(/\/$/, '')) : undefined;
+  const file = (path: string) => {
+    const rel = relative(root, path).replaceAll('\\', '/');
+    if (rel.startsWith('..')) return false;
+    return !files || files.some(f => rel === f || rel.startsWith(`${f}/`) || matchesGlob(rel, f));
+  };
+  const paths = new Set<string>();
+  const walk = (value: unknown): void => {
+    if (typeof value === 'string') { if (/\.css$/i.test(value) && !value.includes('*')) paths.add(value.replace(/^\.\//, '')); }
+    else if (value && typeof value === 'object') for (const v of Object.values(value)) walk(v);
+  };
+  walk(pkg.exports); walk(pkg.style);
+  const names = new Set<string>();
+  for (const path of paths) {
+    const text = await readFile(`${root}/${path}`, 'utf8').catch(() => '');
+    for (const match of text.matchAll(/(--[\w-]+)\s*:/g)) names.add(match[1]!);
+  }
+  return { file, names };
 }
 
 /** The utility roots Tailwind builds from a theme variable's namespace, and the key they take (`--ease-snap` → ease-snap). */
