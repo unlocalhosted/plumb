@@ -9860,6 +9860,25 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 286. A spring judged by its tail: the ⌘K palette on MetalUI (2026-12-11)
+
+**The itch.** MetalUI's rounds 4 and 5 both named "⌘k opens it with a 500ms entrance" as noise: that is their surface
+spring, a design choice. The rule behind it says that what a shortcut opens should be there at once, since people open
+it many times a day. The rule is sound; the measurement timed the wrong moment.
+
+**The system behind it.** The probe timed the entrance by the animation's full length. A spring keeps moving well past
+the moment it can be read: MetalUI's settles at 500ms, but it is opaque and in place much sooner. The tail of a spring is
+not waiting time.
+
+**What we chose.** The probe opens the surface a second time and samples every frame: opacity, `transform`, and the
+separate `translate` and `scale` properties MetalUI animates. The entrance is how long until the surface stays
+readable: within 90% of its final opacity, 2px of its place and 2% of its size, with an overshoot that comes back
+counted as settled. The rule's 100ms limit applies to that time, and the words now say "can't be read for N ms".
+
+**The proof.** Run on vm-agent, where the browser runs live: a 200ms ease fade can't be read for 142ms and is still
+found; a 400ms ease-out, 306ms, found; a 500ms spring that is readable at once gives no finding. MetalUI's own spring
+waits on their next run.
+
 ### 285. MetalUI's round 5: a design system composing its own parts (2026-12-11)
 **The itch.** From round 3 to round 5, MetalUI's tester sampled five "component override" findings inside the library
 and called four of them noise: "blocks that compose parts on purpose". Examples from the run: code-card.tsx sets
@@ -14720,6 +14739,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A palette opened by a shortcut is judged by when it can be read, not by when its spring stops moving: a spring that is
+  readable at once is no longer called a slow entrance. [Entry 286](#286-a-spring-judged-by-its-tail-the-k-palette-on-metalui-2026-12-11)
 - A gap that closes only on a phone is found where a title meets a painted control (a switch's pill, a chip), not
   only where it meets the words inside it. [Entry 284](#284-metaluis-round-5-the-colourway-switchs-painted-pill-2026-12-11)
 - A published library's tokens count as its API: a package that ships the file defining them no longer gets "never used
