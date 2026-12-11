@@ -41,8 +41,10 @@ export function colourName(short, all = new Set()) {
   const w = words(short);
   if (!w.length) return { jobs: [], strength: 'none', why: '' };
   const last = w[w.length - 1], first = w[0], name = w.join('-');
-  // a line number is words (a code gutter's), not a line: `line-number`, `code-line-numbers`
+  // a line number is words (a code gutter's), not a line: `line-number`, `code-line-numbers`; and a syntax tint is words
+  // whatever it tints (`code-card-tint-line` colours the line numbers beside `tint-keyword`)
   const at = w.indexOf('line');
+  if (w.some(x => /^(?:tint|syntax|syn|token)$/.test(x)) && w.length > 1) return { jobs: ['text'], strength: 'moderate', role: 'muted', why: `named ${name}: a syntax colour, for words` };
   if (at >= 0 && /^(?:number|numbers|num|no|nr)$/.test(w[at + 1] ?? '')) return { jobs: ['text'], strength: 'moderate', role: 'muted', why: `named ${name}: the words of line numbers` };
   // ink: the colour of marks drawn (words, icons, pen strokes) in an ink-and-paper theme; `ink-2`, `ink-3` are quieter
   // levels and `red-ink` a coloured pen. Never a fill by name. Moderate: a theme that fills with its ink says so in use
@@ -156,6 +158,8 @@ export function inUnit(file, owner) {
  */
 export function compatible(decision, place) {
   if (decision.scope && place.file && !inUnit(place.file, decision.scope.owner)) return false;
+  // one component's own value (`--color-cue-chip-ink`) is never another place's answer
+  if (decision.namedFor && place.file && !inUnit(place.file, decision.namedFor)) return false;
   const prop = place.prop.toLowerCase();
   if (decision.family === 'color') {
     // a keyword (`transparent`, `currentColor`) is not a colour of the theme: never an answer for a painted value
@@ -172,6 +176,9 @@ export function compatible(decision, place) {
     return true;
   }
   if (decision.family === 'z') return !(decision.layer === 'component' && !decision.scope);
+  // a wait (how long "Copied" stays, the pause before a scrollbar hides) is a delay, never how long a motion lasts
+  if (/(?:^|-)(?:hold|idle|delay|wait|dwell|linger|timeout|stay|ttl|debounce|throttle)(?:-|$)/.test(decision.name.slice(2).toLowerCase())
+    && /^(?:transition|animation)(?:-duration)?$|^--.*-d$/.test(prop)) return false;
   // A Tailwind companion (`--text-2xl--line-height`) is part of its step, offered only for its own property
   if (decision.family === 'type' && /^--.+--/.test(decision.name)) return decision.name.endsWith(`--${prop}`);
   return true;

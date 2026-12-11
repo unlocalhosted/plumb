@@ -107,7 +107,9 @@ export function resolutionContext(declarations: Declaration[], record: DecisionR
   // it is and the code confirms it, so neither alone decides: a brand colour only the header reads today is still
   // everyone's. src/decisions/jobs.ts reads it once per analysis onto `decision.scope`; it is offered only in that
   // component's files, whose verdicts are kept apart from other files'.
-  const scoped = new Map(record.decisions.filter(d => d.scope).map(d => [d.name, d.scope!.owner] as const));
+  // and a token named after a component (`--color-cue-chip-ink`), sure or not that only it reads it: never offered to
+  // another component's places (MetalUI's checkbox well was offered the cue chip's words, a delete button a pen's red)
+  const scoped = new Map(record.decisions.filter(d => d.scope || d.namedFor).map(d => [d.name, (d.scope?.owner ?? d.namedFor)!] as const));
   const owners = [...new Set(scoped.values())];
   return {
     /** Whether a token may be offered at a place in this file: never another component's private token. */

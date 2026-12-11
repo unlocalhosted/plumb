@@ -1,0 +1,49 @@
+/* generated: foundations, then each component's own values */
+:root {
+  --mu-space-0: 0px; --mu-space-2: 2px; --mu-space-4: 4px; --mu-space-6: 6px; --mu-space-8: 8px; --mu-space-12: 12px;
+  --mu-space-16: 16px; --mu-space-20: 20px; --mu-space-24: 24px; --mu-space-32: 32px; --mu-space-40: 40px;
+  --mu-space-48: 48px; --mu-space-64: 64px; --mu-space-80: 80px;
+  --mu-layout-gap-related: var(--mu-space-12); --mu-layout-gap-group: var(--mu-space-24); --mu-layout-gap-section: var(--mu-space-48);
+  --mu-layout-column-min: 240px;
+  --mu-radius-key: 6px; --mu-radius-row: 12px; --mu-radius-plate: 18px; --mu-radius-card: 24px; --mu-radius-hero: 30px;
+  --mu-radius-device: 36px; --mu-radius-pill: 999px;
+  --mu-spring-part: linear(0, 0.3, 0.8, 1.02, 1); --mu-spring-part-d: 0.6s;
+  --mu-spring-object: linear(0, 0.25, 0.75, 1.01, 1); --mu-spring-object-d: 0.92s;
+  --mu-spring-hinge: linear(0, 0.2, 0.7, 1.03, 1); --mu-spring-hinge-d: 0.94s;
+  --mu-spring-surface: linear(0, 0.35, 0.85, 1); --mu-spring-surface-d: 0.5s;
+  --mu-spring-settle: linear(0, 0.4, 0.9, 1); --mu-spring-settle-d: 0.44s;
+  --mu-spring-chrome: linear(0, 0.5, 0.95, 1); --mu-spring-chrome-d: 0.28s;
+  --mu-spring-release: linear(0, 0.45, 0.92, 1); --mu-spring-release-d: 0.3s;
+  --mu-spring-refusal: linear(0, 0.2, -0.1, 0.05, 0); --mu-spring-refusal-d: 1.1s;
+  --mu-type-stat: 600 24px/28px var(--mu-sans); --mu-type-stat-tracking: -0.025em; --mu-type-stat-line: 28px;
+  --mu-type-display: 600 18px/24px var(--mu-sans); --mu-type-content: 500 15px/20px var(--mu-sans);
+  --mu-type-title: 600 13.5px/18px var(--mu-sans); --mu-type-lead: 500 13.5px/20px var(--mu-sans);
+  --mu-type-ui: 500 12.5px/16px var(--mu-sans); --mu-type-body: 400 12.5px/18px var(--mu-sans);
+  --mu-type-meta: 400 11px/14px var(--mu-sans); --mu-type-figure: 400 12px/14px var(--mu-sans);
+  --mu-type-label: 400 9px/12px var(--mu-mono); --mu-type-readout: 500 10.5px/14px var(--mu-mono);
+  --mu-type-tick: 500 9px/14px var(--mu-mono); --mu-type-code: 400 10.5px/17px var(--mu-mono);
+  --mu-type-pixel: 700 40px/44px var(--mu-pixel); --mu-type-pixel-small: 700 24px/28px var(--mu-pixel);
+  --mu-page: #F3F3F1; --mu-surface: #FBFBFA; --mu-hairline: rgb(0 0 0 / 0.1);
+  --mu-ink: #1B1B1D; --mu-ink2: #5C5C60; --mu-ink3: #6C6C6F;
+  --mu-green-deep: #3FB97A; --mu-focus: #3FB97A; --mu-presence-ring: #3FB97A;
+  --mu-primary-bg: linear-gradient(#38383C, #252528); --mu-primary-ink: #FFFFFF;
+  --mu-destructive-bg: linear-gradient(#D2443A, #BC362D); --mu-destructive-ink: #FFFFFF;
+  --mu-presence-copied-ms: 1400ms; --mu-r-scroll-area-bar-idle: 0.7s;
+  --mu-r-field-field-caret: #3FB97A; --mu-r-field-field-ink: #1B1B1D; --mu-r-field-regular-gap: 6px; --mu-r-field-regular-height: 32px;
+  --mu-r-toolbar-self-gap: 6px; --mu-r-toolbar-self-pad: 7px; --mu-toolbar-pad: 6px; --mu-toolbar-gap: 6px;
+  --mu-r-sidebar-self-gap: 16px; --mu-r-sidebar-self-pad: 8px;
+  --mu-r-mark-chip-z: 30; --mu-r-link-card-chip-z: 2;
+  --mu-r-code-card-tint-line: #3C3C40; --mu-r-code-card-tint-keyword: #8A3FB9; --mu-r-code-card-tint-type: #B97A1F; --mu-r-code-card-tint-comment: #3C3C40;
+  --mu-r-cue-chip-ink: #E9E9EB; --mu-r-draw-ink-red: #D8453B; --mu-r-draw-ink-blue: #2F6FD6;
+  --mu-r-icon-button-tool-transition: translate 50ms linear, box-shadow 90ms cubic-bezier(.3,0,.2,1);
+  --mu-r-folder-back-tab-width: 32px; --mu-r-chip-suggestion-height: 84px;
+  --mu-r-checkbox-self-background: #E6E5E1;
+  --mu-r-file-card-tile-background: #2A2A2D;
+  --mu-r-file-card-tag-ink: #6C6C6F;
+}
+[data-mu-colorway="graphite"] {
+  --mu-page: #1E1E20; --mu-surface: #262628; --mu-ink: #F2F2F0; --mu-ink2: #A6A6A9; --mu-ink3: #939397;
+  --mu-r-code-card-tint-line: #C4C5C9;
+  --mu-r-file-card-tile-background: #3A3A3D;
+  --mu-r-file-card-tag-ink: #C4C4C7;
+}

@@ -29,7 +29,23 @@ export interface KindHealth {
 const KINDS: Kind[] = ['spacing', 'type', 'color', 'radius', 'motion', 'z'];
 const roleWord = /^--text-(display|headline|title|body|label)-(small|medium|large)$/;
 const ms = (value: string) => { const m = /^(-?\d*\.?\d+)(ms|s)$/.exec(value.trim()); return m ? Number(m[1]) * (m[2] === 's' ? 1000 : 1) : undefined; };
-const valueOf = (d: Decision) => String(d.resolved ?? d.value);
+// a token whose variable changes with a colourway (`--color-ink: var(--mu-ink)`, redefined under
+// [data-mu-colorway="graphite"]) has no single resolved value: judged on its `:root` one, the default the page opens in
+let rootValues = new Map<string, string>();
+const followRoot = (value: string, depth = 0): string => {
+  const ref = /^\s*var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)\s*$/.exec(value)?.[1];
+  return ref && depth < 6 && rootValues.has(ref) ? followRoot(rootValues.get(ref)!, depth + 1) : value;
+};
+const valueOf = (d: Decision) => d.resolved !== undefined ? String(d.resolved) : followRoot(String(d.value));
+function readRootValues(report: Report): void {
+  rootValues = new Map();
+  for (const d of report.declarations) {
+    if (!d.prop.startsWith('--') || rootValues.has(d.prop)) continue;
+    const selectors = d.when.filter(w => w.kind === 'selector').map(w => w.text.trim());
+    if (d.when.some(w => w.kind === 'media' || w.kind === 'supports') || selectors.some(s => s !== ':root' && s !== 'html' && s !== ':host')) continue;
+    rootValues.set(d.prop, d.value);
+  }
+}
 const pairsWithin = (xs: number[], gap: number) => { const s = [...xs].sort((a, b) => a - b); let n = 0; for (let i = 1; i < s.length; i++) if (s[i]! - s[i - 1]! <= gap) n++; return n; };
 
 /** The tokens a kind is judged on: the project's own, without framework defaults, component nudges or page measures. */
@@ -38,7 +54,8 @@ export function systemTokens(report: Report, kind: Kind, readable = true): Decis
   return [...report.decisions, ...report.decisionInventory ?? []].filter(d => {
     if (seen.has(d.name) || d.origin === 'framework' || d.family !== kind) return false;
     seen.add(d.name);
-    if (d.scope || d.layer === 'component' || d.layer === 'layout') return false;
+    // one component's own values (MetalUI's `--mu-r-toolbar-self-pad`) are not the app's scale
+    if (d.scope || d.namedFor || d.layer === 'component' || d.layer === 'layout') return false;
     // `readable: false` asks for the tokens whose values plumber can't measure too (`clamp()`, `light-dark()`)
     const read = (ok: boolean) => !readable || ok;
     if (kind === 'type') return /^--text-[\w-]+$/.test(d.name) && !d.name.includes('--', 2) && read(pixels(valueOf(d)) !== undefined);
@@ -52,6 +69,7 @@ export function systemTokens(report: Report, kind: Kind, readable = true): Decis
 }
 
 export function systemHealth(report: Report): KindHealth[] {
+  readRootValues(report);
   return KINDS.map(kind => {
     const tokens = systemTokens(report, kind), c = report.coverage[kind];
     const coverage = { used: c?.fromDecisions ?? 0, total: c?.total ?? 0, share: c?.total ? Math.round((c.fromDecisions / c.total) * 100) / 100 : 0 };
@@ -64,6 +82,16 @@ export function systemHealth(report: Report): KindHealth[] {
     // its own but that base in force is not missing a scale
     if (kind === 'spacing' && !tokens.length && report.numericSpacing && !report.numericSpacing.replaced)
       return { kind, rating: 'coherent', tokens: 0, coverage, why: [`your spacing is Tailwind's numeric scale (${report.numericSpacing.unit.value} a step)`] };
+    // text sizes kept as font shorthands (`--mu-type-stat: 600 24px/28px var(--mu-sans)`), shipped through utilities
+    // rather than `--text-*`: one size each, judged as the type system they are
+    if (kind === 'type' && !tokens.length) {
+      const shorthands = fontShorthands(report);
+      if (shorthands.length >= 3) {
+        const why = roleNamed(shorthands.map(s => s.name)) ? [] : judgeSizes(shorthands.map(s => s.px));
+        return { kind, rating: why.length ? 'incoherent' : 'coherent', tokens: shorthands.length, coverage,
+          why: why.length ? why : [`${shorthands.length} type roles by name, each a font shorthand (${shorthands.slice(0, 4).map(s => `${s.name.replace(/^--(?:[\w]+-)*?(?:type|text|font)-/, '')} ${s.px}px`).join(', ')}${shorthands.length > 4 ? ' …' : ''})`] };
+      }
+    }
     // likewise Tailwind's own text sizes, in force when the theme has none of its own
     if (kind === 'type' && !tokens.length && report.tailwind.entry && [...report.decisions, ...report.decisionInventory ?? []].some(d => d.origin === 'framework' && /^--text-(?:sm|base)$/.test(d.name)))
       return { kind, rating: 'coherent', tokens: 0, coverage, why: ["your text sizes are Tailwind's (text-xs to text-9xl)"] };
@@ -71,6 +99,31 @@ export function systemHealth(report: Report): KindHealth[] {
     const why = judge(kind, tokens);
     return { kind, rating: why.length ? 'incoherent' : 'coherent', tokens: tokens.length, coverage, why: why.length ? why : [held(kind, tokens)] };
   });
+}
+
+/** Custom properties that are a whole font shorthand with a size in it, named as type: a type system kept outside `--text-*`. */
+function fontShorthands(report: Report): { name: string; px: number }[] {
+  const seen = new Map<string, number>();
+  for (const d of report.declarations) {
+    if (!d.prop.startsWith('--') || d.sourceOrigin === 'framework' || seen.has(d.prop)) continue;
+    if (!/(?:^|-)(?:type|font|text)(?:-|$)/.test(d.prop.slice(2)) || /-(?:tracking|line|leading|weight|family)$/.test(d.prop)) continue;
+    const size = /(?:^|\s)(\d+(?:\.\d+)?)(px|rem)\s*(?:\/|\s)/.exec(`${d.value} `);
+    if (size) seen.set(d.prop, Number(size[1]) * (size[2] === 'rem' ? 16 : 1));
+  }
+  return [...seen].map(([name, px]) => ({ name, px }));
+}
+/** Sizes named by what they are for (stat, display, body, label), not by a step (`sm`, `2xl`, `16`): a role system. */
+function roleNamed(names: string[]): boolean {
+  const step = /(?:^|-)(?:\d+(?:\.\d+)?|[2-9]?x[sl]|xs|sm|md|lg|xl|base|small|medium|large)$/;
+  return names.filter(n => !step.test(n)).length >= names.length / 2;
+}
+function judgeSizes(sizes: number[]): string[] {
+  const px = [...new Set(sizes)].sort((a, b) => a - b), why: string[] = [];
+  const fit = rankFit(px), ladder = !!fit && fit.rmsePct <= 3 && fit.spread <= 0.12;
+  if (px.length >= 12 && !ladder) why.push(`${px.length} text sizes, with no ratio between them`);
+  const near = pairsWithin(px, 1);
+  if (near >= 3 && !ladder) why.push(`${near} pairs of sizes within 1px of each other`);
+  return why;
 }
 
 function judge(kind: Kind, tokens: Decision[]): string[] {
@@ -100,6 +153,8 @@ function judge(kind: Kind, tokens: Decision[]): string[] {
       }
       return why;
     }
+    // sizes named by role, whatever the words (stat, lead, caption): their 1px steps are choices, not drift
+    if (roleNamed(tokens.map(d => d.name))) return why;
     // Tailwind's own sizes, declared again, are a scale (tailwindcss.com/docs/font-size, checked 2026-12-11)
     const tailwindSizes = [12, 14, 16, 18, 20, 24, 30, 36, 48, 60, 72, 96, 128];
     if (px.every(v => tailwindSizes.includes(v))) return why;
@@ -139,8 +194,12 @@ function judge(kind: Kind, tokens: Decision[]): string[] {
     const levels = [...new Set(words.map(d => Math.round(lab(d)[0] * 10)))];
     if (levels.length < 2) missing.push('two levels of text');
     if (!tokens.some(d => jobs(d).includes('edge') || /^line/.test(d.role ?? ''))) missing.push('a line colour');
-    const brand = tokens.filter(d => (jobs(d).includes('any') || jobs(d).includes('fill') || d.role === 'accent') && chromaOf(d) >= 0.05);
-    if (!brand.length || !brand.some(d => d.pair) && !tokens.some(d => d.role === 'on-accent' || /(?:^|-)on-|foreground/.test(d.name))) missing.push('an accent with its words');
+    // the focus ring, a caret or a presence dot is a signal colour, not the brand
+    const signal = /(?:^|-)(?:focus|ring|caret|presence|selection|guide|signal)(?:-|$)/;
+    // a primary named in the theme counts with any value: a graphite primary key (a gradient, no hue) is a choice
+    const named = tokens.some(d => /(?:^|-)(?:primary|accent|brand)(?:-|$)/.test(d.name.slice(2)) && !signal.test(d.name));
+    const brand = tokens.filter(d => !signal.test(d.name) && (jobs(d).includes('any') || jobs(d).includes('fill') || d.role === 'accent') && chromaOf(d) >= 0.05);
+    if (!named && (!brand.length || !brand.some(d => d.pair) && !tokens.some(d => d.role === 'on-accent' || /(?:^|-)on-|foreground/.test(d.name)))) missing.push('an accent with its words');
     if (missing.length >= 2) why.push(`missing ${missing.join(', ')}`);
     // a near copy: the same colour under two names for the same job. Left out: a role that names a ramp step
     // (`--color-fg: var(--color-neutral-950)` is a layer, not a copy), the ramp steps themselves (no job of their own),

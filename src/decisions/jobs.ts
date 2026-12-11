@@ -87,7 +87,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 export function classifyDecisions(root: string, decisions: readonly Decision[], declarations: readonly Declaration[], config: PlumbConfig, wholeProject: boolean): JobReading {
   const start = performance.now();
-  for (const d of decisions) { delete d.job; delete d.role; delete d.pair; delete d.scope; delete d.layer; }
+  for (const d of decisions) { delete d.job; delete d.role; delete d.pair; delete d.scope; delete d.layer; delete d.namedFor; }
   let uses = wholeProject ? tokenUsage(declarations) : undefined;
   if (uses) saveUsage(root, uses); else uses = loadUsage(root) ?? new Map();
   const files = new Set(declarations.map(d => d.site.file));
@@ -185,8 +185,20 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
 
   // ── private tokens: named after one component and read only there ───────────────────────
   const units = new Set<string>();
-  for (const file of files) { const parts = file.split(/[\\/]/); units.add((parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().split('-')[0]!); units.add((parts.at(-2) ?? '').toLowerCase()); }
+  for (const file of files) {
+    const parts = file.split(/[\\/]/), stem = (parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+    units.add(stem.split('-')[0]!); units.add(stem); units.add((parts.at(-2) ?? '').toLowerCase());
+  }
+  const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z|mu|r|type|spring)$/;
   for (const d of project) {
+    // named after a component: two words or more, one of them a component's name (a bare `--color-surface` is
+    // everyone's, even in an app with a Surface component)
+    const said = d.name.slice(2).toLowerCase().split('-').filter(w => w && !kinds.test(w));
+    if (said.length >= 2) {
+      const spans = said.flatMap((_, i) => said.slice(i).map((__, j) => said.slice(i, said.length - j).join('-'))).sort((a, b) => b.split('-').length - a.split('-').length);
+      const owner = spans.find(span => span.length >= 3 && !PART.test(span) && units.has(span) && span !== said.join('-'));
+      if (owner) d.namedFor = owner;
+    }
     if (d.family === 'type' || d.family === 'motion') continue;
     for (const [pattern, owner] of Object.entries(declared.private ?? {})) if (matches(d.name, pattern)) { d.scope = { owner: owner.toLowerCase(), confidence: 'declared', why: `declared private ${whereSaid(config.tokens?.private, d.name)}` }; break; }
     if (d.scope) continue;
@@ -194,7 +206,9 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
     const use = uses.get(d.name);
     const readFiles = use ? [...use.files] : [];
     const hasPart = words.some(w => PART.test(w)) || d.layer === 'component';
-    for (const owner of words) {
+    // the longest component name first: `link-card-chip-z` belongs to Link Card, not Link
+    const owners = words.flatMap((_, i) => words.slice(i).map((__, j) => words.slice(i, words.length - j).join('-'))).sort((a, b) => b.split('-').length - a.split('-').length);
+    for (const owner of owners) {
       if (owner.length < 3 || PART.test(owner) || !units.has(owner) || /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z)$/.test(owner)) continue;
       // a bare archetype (`--color-card`, `--radius-card`) is everyone's: a theme's card colour isn't Card's private
       const bare = words.filter(w => !/^(?:color|spacing|radius|shadow|z)$/.test(w)).length === 1;

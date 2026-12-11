@@ -136,11 +136,15 @@ function tokensFor(kind: 'spacing' | 'type', steps: number[], anchors: Anchors, 
 function colourOffers(values: Value[], report: Report): { offers: Offer[]; anchors: string } {
   const labs = values.map(v => ({ v, lab: oklab(v.text) })).filter((x): x is { v: Value; lab: NonNullable<ReturnType<typeof oklab>> } => !!x.lab && x.lab[3] > 0.9);
   const chroma = (l: number[]) => Math.hypot(l[1]!, l[2]!);
-  const fills = labs.filter(x => chroma(x.lab) > 0.06 && x.v.props.some(p => /background|border|outline|fill/.test(p)));
+  // a focus ring, a caret or a presence dot is a signal colour, never the brand: outlines and carets don't count, nor
+  // a value the theme names as focus (MetalUI's #3FB97A is its focus ring, presence and caret)
+  const signalName = /(?:^|-)(?:focus|ring|caret|presence|selection|guide|signal)(?:-|$)/;
+  const signals = new Set([...report.decisions, ...report.decisionInventory ?? []].filter(d => d.family === 'color' && signalName.test(d.name.slice(2))).map(d => String(d.resolved ?? d.value).toLowerCase()));
+  const fills = labs.filter(x => chroma(x.lab) > 0.06 && !signals.has(x.v.text.toLowerCase()) && x.v.props.some(p => /background|border(?!.*outline)|^fill$/.test(p) && !/outline|caret|ring/.test(p)));
   // the brand: a token the theme already names as one, else the most-used colourful fill
-  const named = [...report.decisions, ...report.decisionInventory ?? []].find(d => d.origin !== 'framework' && d.family === 'color' && /^--color-(?:accent|primary|brand)$/.test(d.name) && (oklab(String(d.resolved ?? d.value))?.[3] ?? 0) > 0.9 && chroma(oklab(String(d.resolved ?? d.value))!) > 0.06);
+  const named = [...report.decisions, ...report.decisionInventory ?? []].find(d => d.origin !== 'framework' && d.family === 'color' && /^--color-(?:accent|primary|brand)$/.test(d.name) && !signals.has(String(d.resolved ?? d.value).toLowerCase()) && (oklab(String(d.resolved ?? d.value))?.[3] ?? 0) > 0.9 && chroma(oklab(String(d.resolved ?? d.value))!) > 0.06);
   const brand = named ? { v: { text: `${named.name} ${String(named.resolved ?? named.value)}`, sites: 0 } as Value, lab: oklab(String(named.resolved ?? named.value))! }
-    : (fills.length ? fills : labs.filter(x => chroma(x.lab) > 0.06)).sort((a, b) => b.v.sites - a.v.sites)[0];
+    : (fills.length ? fills : labs.filter(x => chroma(x.lab) > 0.06 && !signals.has(x.v.text.toLowerCase()))).sort((a, b) => b.v.sites - a.v.sites)[0];
   if (!brand) return { offers: [], anchors: 'no brand colour in use' };
   const lch = (l: number[]) => ({ l: l[0]!, c: chroma(l), h: ((Math.atan2(l[2]!, l[1]!) * 180) / Math.PI + 360) % 360 });
   const greys = labs.filter(x => chroma(x.lab) < 0.03 && chroma(x.lab) > 0.002);

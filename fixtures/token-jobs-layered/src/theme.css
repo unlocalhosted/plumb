@@ -1,0 +1,37 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@theme {
+  --color-*: initial;
+  --radius-key: 6px; --radius-row: 12px; --radius-plate: 18px; --radius-card: 24px; --radius-hero: 30px; --radius-device: 36px; --radius-pill: 999px;
+}
+@theme inline {
+  --spacing-mu-space-0: var(--mu-space-0); --spacing-mu-space-2: var(--mu-space-2); --spacing-mu-space-4: var(--mu-space-4);
+  --spacing-mu-space-6: var(--mu-space-6); --spacing-mu-space-8: var(--mu-space-8); --spacing-mu-space-12: var(--mu-space-12);
+  --spacing-mu-space-16: var(--mu-space-16); --spacing-mu-space-20: var(--mu-space-20); --spacing-mu-space-24: var(--mu-space-24);
+  --spacing-mu-space-32: var(--mu-space-32); --spacing-mu-space-40: var(--mu-space-40); --spacing-mu-space-48: var(--mu-space-48);
+  --spacing-mu-space-64: var(--mu-space-64); --spacing-mu-space-80: var(--mu-space-80);
+  --spacing-mu-related: var(--mu-layout-gap-related); --spacing-mu-group: var(--mu-layout-gap-group); --spacing-mu-section: var(--mu-layout-gap-section);
+  --color-page: var(--mu-page); --color-surface: var(--mu-surface); --color-hairline: var(--mu-hairline);
+  --color-ink: var(--mu-ink); --color-ink2: var(--mu-ink2); --color-ink3: var(--mu-ink3);
+  --color-focus: var(--mu-focus); --color-primary-ink: var(--mu-primary-ink); --color-destructive-ink: var(--mu-destructive-ink);
+}
+@theme inline {
+  --color-field-field-caret: var(--mu-r-field-field-caret); --color-field-field-ink: var(--mu-r-field-field-ink);
+  --spacing-field-regular-gap: var(--mu-r-field-regular-gap); --spacing-field-regular-height: var(--mu-r-field-regular-height);
+  --spacing-toolbar-gap: var(--mu-r-toolbar-self-gap); --spacing-toolbar-pad: var(--mu-r-toolbar-self-pad);
+  --spacing-sidebar-gap: var(--mu-r-sidebar-self-gap); --spacing-sidebar-pad: var(--mu-r-sidebar-self-pad);
+  --color-code-card-tint-line: var(--mu-r-code-card-tint-line); --color-code-card-tint-keyword: var(--mu-r-code-card-tint-keyword);
+  --color-code-card-tint-type: var(--mu-r-code-card-tint-type); --color-code-card-tint-comment: var(--mu-r-code-card-tint-comment);
+  --color-cue-chip-ink: var(--mu-r-cue-chip-ink); --color-draw-ink-red: var(--mu-r-draw-ink-red); --color-draw-ink-blue: var(--mu-r-draw-ink-blue);
+  --spacing-folder-back-tab-width: var(--mu-r-folder-back-tab-width); --spacing-chip-suggestion-height: var(--mu-r-chip-suggestion-height);
+}
+@utility mark-chip {
+  position: relative;
+  &:hover::after { content: ""; position: absolute; inset: -2px; z-index: var(--mu-r-mark-chip-z); }
+}
+@utility z-link-card-chip-z { z-index: var(--mu-r-link-card-chip-z); }
+@utility icon-button-tool { transition: var(--mu-r-icon-button-tool-transition); }
+@utility sheet-open { transition: transform var(--mu-spring-release-d) var(--mu-spring-release); }
+@utility type-stat { font: var(--mu-type-stat); letter-spacing: var(--mu-type-stat-tracking); }
+@utility type-body { font: var(--mu-type-body); }
+@utility bar-fade { transition: opacity .7s ease; }

@@ -5,6 +5,7 @@ import type { PlumbConfig } from '../config.js';
 import type { DecisionRecord } from '../decisions/index.js';
 import { references } from '../collect/source.js';
 import type { Declaration, Decision, Family, Finding } from '../report.js';
+import { lowerTailwind } from '../lower/tailwind.js';
 
 export type DeadDecisionCounts = Partial<Record<Family, { total: number; used: number; exported: number; dead: number }>>;
 const valueRefs = (value: string) => [...references(value), ...[...value.matchAll(/\{([\w.-]+)\}/g)].map(match => match[1]!)];
@@ -12,7 +13,7 @@ const refName = (ref: string) => /^var\(\s*([\w.-]+)(?:\s*,[\s\S]*)?\)$/.exec(re
 
 /** Reference reachability, including numeric unit expressions matched by provenance. Definitions are edges, not roots. */
 /** `pause`: asked every few thousand declarations, a promise when the work should give way (session/runtime.ts). */
-export async function deadDecisions(root: string, declarations: Declaration[], record: DecisionRecord, config: PlumbConfig, usedNumericSpacing: string[] = [], pause?: () => Promise<void> | undefined, sources: string[] = []): Promise<{ findings: Finding[]; counts: DeadDecisionCounts }> {
+export async function deadDecisions(root: string, declarations: Declaration[], record: DecisionRecord, config: PlumbConfig, usedNumericSpacing: string[] = [], pause?: () => Promise<void> | undefined, sources: string[] = [], tailwind?: { entry: string | null; version: string | null }): Promise<{ findings: Finding[]; counts: DeadDecisionCounts }> {
   const breathe = async (i: number) => { if (i % 4096 === 0) { const wait = pause?.(); if (wait) await wait; } };
   const decisions = [...new Map([...(record.inventory ?? []), ...record.decisions].map(d => [`${d.family}:${d.name}`, d])).values()];
   const byRef = new Map<string, Decision[]>();
@@ -60,13 +61,26 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
     // names the browser's keyword and a sentence names the idea, not the utility. A bare word that is also a class
     // (`term="ease-in"`) counts: Tailwind builds the class from it, and calling a token unused that a page may read
     // would have the person delete it
-    const strings = (text: string) => [...text.matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map(m => m[2]!.replace(/\$\{[^}]*\}/g, ' '))
-      .filter(inner => !/[;{}]|:\s|[,.!?](?:\s|$)/.test(inner)).join('\n');
+    // Data is not a class: a word that is an object's key (`'ease-in': <path/>`), an id (`id: 'ease-in'`), compared
+    // (`version === 'ease-in'`) or handed to an ordinary function (`c('swallow', …, 'ease-in')`) names a thing, not a
+    // utility (crafting-ui's motion vocabulary kept `--ease-in` alive, 0.12 review round 3)
+    const strings = (text: string) => classStrings(text).filter(inner => !/[;{}]|:\s|[,.!?](?:\s|$)/.test(inner)).join('\n');
     const texts = await Promise.all(sources.filter(file => /\.(?:[cm]?[jt]sx?|vue|svelte|astro|html|mdx?)$/.test(file)).map(file => readFile(file, 'utf8').then(strings, () => '')));
+    const found = new Map<Decision, string[]>();
     for (const decision of unread) {
       const { roots, key } = utilityRoots(decision.name)!;
-      const word = new RegExp(`(?<![\\w-])(?:[\\w-]+:)*!?-?(?:${roots.join('|')})-${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\/[\\w.]+)?!?(?![\\w-])`);
-      if (texts.some(text => word.test(text))) used.add(decision);
+      const word = new RegExp(`(?<![\\w-])(?:[\\w-]+:)*!?-?(?:${roots.join('|')})-${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\/[\\w.]+)?!?(?![\\w-])`, 'g');
+      const words = [...new Set(texts.flatMap(text => [...text.matchAll(word)].map(m => m[0].replace(/^(?:[\w-]+:)*/, '').replace(/!/g, ''))))];
+      if (words.length) found.set(decision, words);
+    }
+    // a word counts only if Tailwind's CSS for it reads the token: `max-w-prose` is a fixed 65ch in Tailwind 4.3, and
+    // never reads `--container-prose`
+    let compiled: Map<string, { css: string | null }> | undefined;
+    if (found.size && tailwind?.entry) {
+      try { compiled = (await lowerTailwind(root, tailwind.entry, tailwind.version, [...new Set([...found.values()].flat())].sort(), false, true)).candidates; } catch { compiled = undefined; }
+    }
+    for (const [decision, words] of found) {
+      if (!compiled || words.some(w => (compiled!.get(w)?.css ?? '').includes(`var(${decision.name}`))) used.add(decision);
     }
   }
   const counts: DeadDecisionCounts = {}, groups = new Map<Family, Decision[]>();
@@ -94,6 +108,73 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
 }
 
 /** The utility roots Tailwind builds from a theme variable's namespace, and the key they take (`--ease-snap` → ease-snap). */
+const CLASS_HELPERS = /^(?:cn|clsx|cx|cva|tv|twMerge|twJoin|tw|classNames|classnames|classes|className|class|css)$/;
+const DATA_KEYS = /^(?:id|key|kind|name|type|slug|label|title|version|mode|value|usedBy|uses|tags|alsoCalled|search|aliases)$/;
+/**
+ * The quoted strings of a source file that could be class lists: not an object's key, not under a data key (`id:`,
+ * `usedBy: [...]`), not compared, not an argument of a function other than a class helper (`cn`, `clsx`, `cva`).
+ * A light scan, not a parser: brackets and template holes are followed, comments skipped.
+ */
+export function classStrings(text: string): string[] {
+  const out: string[] = [];
+  type Frame = { open: string; callee?: string; data?: boolean };
+  const stack: Frame[] = [{ open: '' }];
+  let i = 0, prev = '', prevWord = '';
+  let wordBeforeKey = '';
+  const nextSig = (from: number) => { let j = from; while (j < text.length && /\s/.test(text[j]!)) j++; return text.slice(j, j + 3); };
+  const take = (body: string, end: number) => {
+    const frame = stack.at(-1)!;
+    const next = nextSig(end);
+    const isKey = next.startsWith(':') && (prev === '{' || prev === ',') && frame.open === '{';
+    const compared = /^[!=]==?$/.test(prev) || prevWord === 'case' || /^[!=]=/.test(next);
+    const dataKey = prev === ':' && DATA_KEYS.test(wordBeforeKey);
+    const argument = frame.open === '(' && frame.callee !== undefined && !CLASS_HELPERS.test(frame.callee);
+    if (!isKey && !compared && !dataKey && !argument && !frame.data) out.push(body);
+  };
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (ch === '/' && text[i + 1] === '/') { const e = text.indexOf('\n', i); i = e < 0 ? text.length : e; continue; }
+    if (ch === '/' && text[i + 1] === '*') { const e = text.indexOf('*/', i + 2); i = e < 0 ? text.length : e + 2; continue; }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1; while (j < text.length && text[j] !== ch && text[j] !== '\n') j += text[j] === '\\' ? 2 : 1;
+      take(text.slice(i + 1, j), j + 1); prev = 'str'; prevWord = ''; i = j + 1; continue;
+    }
+    if (ch === '`') {
+      // a template: its text is one string (holes blanked); each hole is scanned like code, as part of the same place
+      let j = i + 1, body = '';
+      const holes: string[] = [];
+      while (j < text.length && text[j] !== '`') {
+        if (text[j] === '\\') { body += text.slice(j, j + 2); j += 2; continue; }
+        if (text[j] === '$' && text[j + 1] === '{') {
+          let depth = 1, k = j + 2;
+          while (k < text.length && depth) { const c = text[k]!; if (c === '{') depth++; else if (c === '}') depth--; else if (c === '`') { const e = text.indexOf('`', k + 1); k = e < 0 ? text.length : e; } k++; }
+          holes.push(text.slice(j + 2, k - 1)); body += ' '; j = k; continue;
+        }
+        body += text[j]; j++;
+      }
+      take(body, j + 1);
+      for (const hole of holes) out.push(...classStrings(hole));
+      prev = 'str'; prevWord = ''; i = j + 1; continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) { let j = i; while (j < text.length && /[\w$]/.test(text[j]!)) j++; prevWord = text.slice(i, j); prev = 'word'; i = j; continue; }
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      const parent = stack.at(-1)!;
+      const callee = ch === '(' && prev === 'word' && !/^(?:if|for|while|switch|return|typeof|await|function|catch)$/.test(prevWord) ? prevWord : undefined;
+      // an array or object under a data key (`usedBy: ['ease-in']`) is data all through
+      const data = parent.data || (prev === ':' && DATA_KEYS.test(wordBeforeKey));
+      stack.push({ open: ch, ...(callee !== undefined ? { callee } : {}), ...(data ? { data } : {}) });
+      prev = ch; prevWord = ''; i++; continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') { if (stack.length > 1) stack.pop(); prev = ch; prevWord = ''; i++; continue; }
+    // operators: keep `===`, `!==`, `=>` whole
+    const op = /^(?:===|!==|==|!=|=>|\?\.|&&|\|\|)/.exec(text.slice(i, i + 3))?.[0] ?? ch;
+    if (op === ':') wordBeforeKey = prev === 'word' ? prevWord : '';
+    prev = op; if (op !== ':') prevWord = ''; i += op.length;
+  }
+  return out;
+}
+
 const ROOTS: [string, string[]][] = [
   ['color', ['bg', 'text', 'border(?:-[trblxyse])?', 'outline', 'ring', 'ring-offset', 'fill', 'stroke', 'decoration', 'divide', 'placeholder', 'caret', 'accent', 'shadow', 'inset-shadow', 'drop-shadow', 'from', 'via', 'to']],
   ['radius', ['rounded(?:-[trblse]{1,2})?']], ['ease', ['ease']], ['duration', ['duration']], ['animate', ['animate']],

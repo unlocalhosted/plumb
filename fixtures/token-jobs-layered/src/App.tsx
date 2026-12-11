@@ -1,0 +1,20 @@
+import './theme.css';
+import { Field } from './components/field/Field';
+import { DatePicker } from './components/date-picker/DatePicker';
+import { Toolbar } from './components/toolbar/Toolbar';
+import { Fan } from './components/fan/Fan';
+import { Sidebar } from './components/sidebar/Sidebar';
+import { Mark } from './components/mark/Mark';
+import { LinkCard } from './components/link-card/LinkCard';
+import { Link } from './components/link/Link';
+import { CodeCard } from './components/code-card/CodeCard';
+import { Checkbox } from './components/checkbox/Checkbox';
+import { DeleteButton } from './components/button/Button';
+import { IconButton } from './components/icon-button/IconButton';
+import { Draw } from './components/draw/Draw';
+import { Cue } from './components/cue/Cue';
+export function App() {
+  return <main className="bg-page text-ink p-mu-space-24 gap-mu-group sheet-open bar-fade"><h1 className="type-stat">Kit</h1><p className="type-body text-ink2">Body</p>
+    <div className="p-[13px] [padding-inline:31px]">loose</div>
+    <Field /><DatePicker /><Toolbar /><Fan /><Sidebar /><Mark /><LinkCard /><Link /><CodeCard /><Checkbox /><DeleteButton /><IconButton /><Draw ink="red" /><Cue /></main>;
+}

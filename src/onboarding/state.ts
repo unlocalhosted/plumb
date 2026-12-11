@@ -376,7 +376,8 @@ async function stateOf(options: StateOptions): Promise<ProjectState> {
   const onTokens = Object.values(state).reduce((sum, item) => sum + item.onTokens, 0);
   // whether each kind of the design system holds together (docs/briefs/token-jobs.md §12): missing, incoherent, coherent
   const system = systemHealth(report);
-  const finish = (rung: Rung, kind: string, sentence: string, next: string): ProjectState => ({ schemaVersion: 1, rung, name: rungNames[rung], kind, flags: uniqueFlags, sentence, next, numbers, evidence, system });
+  // a project that already has its config has been set up: the next step is the check, not init again (MetalUI, 2026-12-11)
+  const finish = (rung: Rung, kind: string, sentence: string, next: string): ProjectState => ({ schemaVersion: 1, rung, name: rungNames[rung], kind, flags: uniqueFlags, sentence, next: next === 'plumber init' && loaded.path ? 'plumber check' : next, numbers, evidence, system });
 
   // R0 from the report: nothing readable, or styles that live where Plumber cannot read them.
   if (unreadableFiles.length && !readableSheets) {

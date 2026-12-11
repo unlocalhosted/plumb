@@ -92,6 +92,9 @@ export interface Decision {
   pair?: TokenPair;
   /** A component's private token: offered and read only in that component's files. */
   scope?: TokenScope;
+  /** the component the token is named after (`--color-cue-chip-ink` is Cue's), sure or not that only it reads it:
+   * never offered to another component's places, never counted in the app's scales */
+  namedFor?: string;
   /** Spacing and z: a step on the shared scale, a page measure, or one component's part. */
   layer?: 'scale' | 'layout' | 'component';
 }

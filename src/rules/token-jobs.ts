@@ -121,6 +121,13 @@ export function judgeTokenJobs(declarations: readonly Declaration[], decisions: 
       if (!token?.scope || !sure(token.scope.confidence) || inUnit(declaration.site.file, token.scope.owner)) continue;
       // the theme that defines it, and a component built from its owner, are not outside it
       if (declaration.site.file === token.source?.file || token.scope.confidence !== 'declared' && imports(declaration.site.file, token.scope.owner)) continue;
+      // a rule named after its owner (`@utility mark-chip`, `.z-link-card-chip-z`) is the owner's own home, wherever it is written
+      const owned = new RegExp(`(?:^|[^a-z0-9])${token.scope.owner.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^a-z0-9]|$)`, 'i');
+      if (declaration.origin === 'stylesheet' && owned.test(declaration.site.anchor ?? '')) continue;
+      // a place that wears the owner's recipe (Field's ink, gap and height beside its caret) is one of the owner's family
+      const element = elementOf(declaration), siblings = element ? elements.get(element) ?? [] : [];
+      const recipe = siblings.filter(other => other !== declaration && [...other.decisionRefs ?? [], ...other.refs].some(ref => owned.test(ref.replace(/^--(?:mu-r-|color-|spacing-|radius-|z-)?/, ''))));
+      if (recipe.length >= 2) continue;
       if (/(?:^|[\\/])(?:__tests__|stories|tests?)[\\/]|\.(?:test|spec|stories)\.[jt]sx?$/.test(declaration.site.file)) continue;
       const owner = token.scope.owner.replace(/^./, c => c.toUpperCase());
       add(`token-job/private-scope:${token.name}`, 'token-job/private-scope', family, declaration, {
