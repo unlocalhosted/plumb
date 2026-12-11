@@ -1,8 +1,9 @@
+import { compatible, inUnit } from '../../overlay/src/token-jobs.js';
 import { utilityValue } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration, profileProgress } from '../profile.js';
 import { createHash } from 'node:crypto';
-import { basename, dirname, matchesGlob } from 'node:path';
+import { matchesGlob } from 'node:path';
 import { makeFinding, familyReasons, familyNames, scales, noFit, choiceText, sourceEdit, count } from '../messages.js';
 import type { PlumbConfig } from '../config.js';
 import type { Declaration, Decision, Finding, FamilyCoverage } from '../report.js';
@@ -101,38 +102,18 @@ export function resolutionContext(declarations: Declaration[], record: DecisionR
   // One verdict per distinct input, per family, for this run (docs/briefs/analysis-memory.md, judge each input once).
   const tables = new Map<JudgedFamily, Map<string, unknown>>();
   const ids = new WeakMap<object, number>(); let nextId = 0;
-  // A component's private token: read only by one component's files, and named after it (`--mu-r-mark-chip-z` read in
-  // mark.tsx, `--mu-r-tooltip-z` read in tooltip.tsx and tooltip.css, `--color-link-ink` in link.tsx). The name says
-  // whose it is and the code confirms it, so neither alone decides: a brand colour only the header reads today is still
-  // everyone's. Offered only in that component's files. Stylesheet reads count: a design system that styles its parts
-  // in CSS had no homes at all, and its x-ray overlay was told to take the tooltip's stacking order.
-  const stemOf = (file: string) => {
-    const stem = basename(file).replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-    return stem === 'index' || stem === 'styles' || stem === 'style' ? basename(dirname(file)).toLowerCase() : stem;
-  };
-  let homes: Map<string, string> | undefined, homeFiles: Set<string> | undefined;
-  const privateHomes = (): Map<string, string> => {
-    if (homes) return homes;
-    const readers = new Map<string, Set<string>>();
-    for (const declaration of declarations) {
-      if (!['class', 'arbitrary', 'inline', 'stylesheet', 'apply'].includes(declaration.origin)) continue;
-      for (const name of [...declaration.refs, ...declaration.decisionRefs ?? []]) {
-        const stems = readers.get(name) ?? new Set<string>(); stems.add(stemOf(declaration.site.file)); readers.set(name, stems);
-      }
-    }
-    homes = new Map();
-    for (const [name, stems] of readers) {
-      if (stems.size !== 1) continue;
-      const base = [...stems][0]!;
-      if (base.length >= 3 && `-${name.slice(2).toLowerCase()}-`.includes(`-${base}-`)) homes.set(name, base);
-    }
-    return homes;
-  };
+  // A component's private token (docs/briefs/token-jobs.md §3.3): named after one component and read in its files
+  // (`--mu-r-mark-chip-z` read in mark.tsx, `--spacing-card-icon-nudge` read in card/CardHeader.tsx). The name says whose
+  // it is and the code confirms it, so neither alone decides: a brand colour only the header reads today is still
+  // everyone's. src/decisions/jobs.ts reads it once per analysis onto `decision.scope`; it is offered only in that
+  // component's files, whose verdicts are kept apart from other files'.
+  const scoped = new Map(record.decisions.filter(d => d.scope).map(d => [d.name, d.scope!.owner] as const));
+  const owners = [...new Set(scoped.values())];
   return {
     /** Whether a token may be offered at a place in this file: never another component's private token. */
-    offeredIn(name: string, file: string): boolean { const home = privateHomes().get(name); return home === undefined || home === stemOf(file); },
-    /** The file, when it is some private token's home (its verdicts differ from other files'); empty otherwise. */
-    homeKey(file: string): string { homeFiles ??= new Set(privateHomes().values()); return homeFiles.has(stemOf(file)) ? stemOf(file) : ''; },
+    offeredIn(name: string, file: string): boolean { const owner = scoped.get(name); return owner === undefined || inUnit(file, owner); },
+    /** The components this file belongs to, when some token is private to one (its verdicts differ from other files'); empty otherwise. */
+    homeKey(file: string): string { return owners.filter(owner => inUnit(file, owner)).join(','); },
     verdicts(family: JudgedFamily): Map<string, unknown> { let table = tables.get(family); if (!table) tables.set(family, table = new Map()); return table; },
     /** a number for an object (a variable scope, a definition), the same each time it is asked in this run */
     idOf(item: object): number { let id = ids.get(item); if (id === undefined) { id = ++nextId; ids.set(item, id); } return id; },
@@ -295,7 +276,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   };
   // A Tailwind companion (`--text-2xl--line-height`) is part of its step, offered only for its own property: for a size
   // it became the class `text-2xl--line-height`, which doesn't exist (a 34px size, nearest to its 32px line height)
-  const fits = (d: Decision, prop: string) => !(d.family === 'type' && /^--.+--/.test(d.name)) || d.name.endsWith(`--${prop}`);
+  // and a token whose job is known not to fit this property is never offered or written here: a border colour for words,
+  // the brand's words as a fill, a page measure as padding (docs/briefs/token-jobs.md §5)
+  const fits = (d: Decision, prop: string) => compatible(d, { prop });
   const project = decisions.filter(decision => origins.includes(decision.origin) && decision.resolved !== undefined && suggestible(decision))
     .sort((a,b) => Number(a.tier === 'semantic') - Number(b.tier === 'semantic') || Number(a.origin !== 'project') - Number(b.origin !== 'project') || a.name.localeCompare(b.name));
   function distinctAmounts(pool: Decision[], prop: string): Decision[] {

@@ -792,7 +792,8 @@ async function main(): Promise<void> {
       table([[record.family, record.name, record.value, `${relative(report.root, record.source.file)}:${record.source.line}`]], columns, { indent: 0 }).join('\n') + '\n' +
       table([[`resolved: ${record.resolved ?? 'unresolved'}${record.resolvedModes?.dark ? ` · dark: ${record.resolvedModes.dark}` : ''} · ${record.origin === 'framework' ? "Tailwind's default" : record.origin === 'project' ? 'your theme' : 'inferred'} · ${record.tier === 'primitive' ? 'raw token' : 'named token'}`]], [{ weight: 1, ink: 'dim' }]).join('\n') + '\n' +
       (record.reading ? wrap(`  read as ${record.family}: ${record.reading}`) + '\n' : '') +
-      wrap(`  why: ${record.why || '(none)'}`) + '\n').join(''));
+      (jobLine(record) ? wrap(`  job: ${jobLine(record)}`) + '\n' : '') +
+      wrap(`  why: ${record.why || '(none)'}`) + '\n').join('') + jobFooter(report, family));
     return;
   }
   await emitCheck(report);
@@ -804,6 +805,25 @@ try {
   process.stderr.write(formatUserError(error));
   // in an edit hook, exit 2 hands stderr to the agent as if it were the edit's problem: a broken setup goes to the person
   process.exitCode = process.argv.includes('--hook') ? 1 : 2;
+}
+
+/** What a token is for, in one line (docs/briefs/token-jobs.md): its jobs and how sure, its pair, its owner, its layer. */
+function jobLine(record: import('./report.js').Decision): string {
+  const words: Record<string, string> = { text: 'words', fill: 'fills', edge: 'edges', any: 'anything (a brand or status colour)' };
+  const parts: string[] = [];
+  if (record.job) parts.push(`${record.job.jobs.map(job => words[job] ?? job).join(' and ')} (${record.job.confidence}: ${record.job.why})`);
+  if (record.pair) parts.push(record.pair.direction === 'background-of' ? `words on it: ${record.pair.target}${record.pair.exclusivity === 'strict' ? ', and only those' : ''}` : `the words on ${record.pair.target}`);
+  if (record.layer === 'layout') parts.push('a page measure, not a spacing step');
+  if (record.layer === 'component' && !record.scope) parts.push("one component's part");
+  if (record.scope) parts.push(`private to ${record.scope.owner} (${record.scope.why})`);
+  return parts.join('; ');
+}
+function jobFooter(report: import('./report.js').Report, family: string | undefined): string {
+  const jobs = report.tokenJobs;
+  if (!jobs || family !== undefined && family !== 'color') return '';
+  const lines = [`\nColour jobs: ${jobs.known} known, ${jobs.unknown.length} not known${jobs.unknown.length ? ` (${jobs.unknown.slice(0, 8).join(', ')}${jobs.unknown.length > 8 ? ', …' : ''})` : ''}. Plumber judges only the known ones; name the rest in the config's tokens.jobs.`];
+  for (const note of jobs.notes) lines.push(wrap(note.message));
+  return `${lines.join('\n')}\n`;
 }
 
 /**

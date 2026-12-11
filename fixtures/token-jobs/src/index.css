@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-bg: oklch(98.5% 0.002 90);
+  --color-surface: #ffffff;
+  --color-sunken: oklch(96% 0.003 90);
+  --color-fg: oklch(18% 0.01 90);
+  --color-muted: oklch(45% 0.01 90);
+  --color-faint: oklch(0% 0 0 / 0.42);
+  --color-line: oklch(0% 0 0 / 0.12);
+  --color-line-strong: oklch(0% 0 0 / 0.24);
+  --color-accent: oklch(62% 0.19 45);
+  --color-on-accent: #ffffff;
+  --color-warning: oklch(80% 0.15 85);
+  --color-danger: oklch(58% 0.2 27);
+
+  --spacing-sidebar: 280px;
+  --spacing-header: 56px;
+  --spacing-card-icon-nudge: 15px;
+  --z-card-badge: 30;
+  --z-modal: 50;
+}

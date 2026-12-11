@@ -57,6 +57,10 @@ export interface PlumbConfig {
   craft?: CraftConfig;
   /** System proposals (type roles): paths outside the system, never proposed (specimens, demos, brand imitations). */
   system?: { exclude?: string[]; /** the owner's decisions per type role, applied before anything is inferred */ type?: { roles?: Record<string, { size?: number; lineHeight?: number; letterSpacing?: number; weight?: number; compact?: { lineHeight: number } }> } };
+  /** What tokens are for, when their names don't say it (docs/briefs/token-jobs.md). Token names or globs:
+   * `jobs: { '--color-fg': ['text', 'edge'] }`, `pairs: { '--color-accent': '--color-on-accent' }`,
+   * `private: { '--spacing-card-*': 'card' }`. */
+  tokens?: { jobs?: Record<string, string | string[]>; pairs?: Record<string, string>; private?: Record<string, string> };
   /** Dependency presets' craft keys, in order, set by loadPresets; never written by hand. */
   craftLayers?: { from: string; craft: CraftConfig }[];
 }
@@ -71,7 +75,7 @@ export function defineConfig(config: PlumbConfig): PlumbConfig {
   return config;
 }
 
-const allowedKeys = ['css', 'source', 'exclude', 'decisions', 'components', 'habits', 'imitation', 'markers', 'classHelpers', 'exported', 'presets', 'craft', 'system'];
+const allowedKeys = ['css', 'source', 'exclude', 'decisions', 'components', 'habits', 'imitation', 'markers', 'classHelpers', 'exported', 'presets', 'craft', 'system', 'tokens'];
 const families = ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'size', 'z', 'opacity'];
 const filenames = allConfigNames;
 
@@ -164,6 +168,16 @@ export function validateConfig(value: unknown): PlumbConfig {
       if ('origins' in source) strings(source.origins, `${path}.origins`, ['project', 'framework', 'inferred']);
       if ('exported' in source && typeof source.exported !== 'boolean') invalid(`${path}.exported`, 'a boolean');
     }
+  }
+  if ('tokens' in config) {
+    const tokens = object(config.tokens, 'tokens');
+    keys(tokens, ['jobs', 'pairs', 'private'], 'tokens');
+    const jobWords = ['text', 'fill', 'edge', 'any', 'scale', 'layout', 'component'];
+    if ('jobs' in tokens) for (const [name, value] of Object.entries(object(tokens.jobs, 'tokens.jobs'))) {
+      if (typeof value === 'string') { if (!jobWords.includes(value)) invalid(`tokens.jobs["${name}"]`, jobWords.map(w => `"${w}"`).join(', ')); }
+      else strings(value, `tokens.jobs["${name}"]`, jobWords);
+    }
+    for (const key of ['pairs', 'private'] as const) if (key in tokens) for (const [name, value] of Object.entries(object(tokens[key], `tokens.${key}`))) string(value, `tokens.${key}["${name}"]`);
   }
   if ('components' in config) {
     const components = object(config.components, 'components');

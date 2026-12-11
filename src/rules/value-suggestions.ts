@@ -1,9 +1,8 @@
 import { colorDistance, oklab } from './families.js';
 import type { Decision } from '../report.js';
+import { compatible, prefixProperty } from '../../overlay/src/token-jobs.js';
 
 const colorPrefixes = new Set(['bg', 'text', 'border', 'ring', 'fill', 'stroke', 'outline', 'divide', 'accent', 'caret', 'decoration', 'from', 'via', 'to', 'shadow']);
-// tokens for lines and edges, never offered for text or a fill: `text-black` is not `text-line`
-const edgeToken = /(?:^|-)(?:line|lines|border|divider|rule|ring|outline|edge|hairline)(?:-|$)/;
 const spacingPrefixes = new Set(['p', 'px', 'py', 'pt', 'pr', 'pb', 'pl', 'ps', 'pe', 'm', 'mx', 'my', 'mt', 'mr', 'mb', 'ml', 'ms', 'me', 'gap', 'gap-x', 'gap-y', 'space-x', 'space-y', 'w', 'h', 'size', 'inset', 'inset-x', 'inset-y', 'top', 'right', 'bottom', 'left', 'min-w', 'min-h', 'max-w', 'max-h']);
 export const split = (token: string): { variants: string; base: string } => {
   const at = token.includes('[') ? -1 : token.lastIndexOf(':');
@@ -45,21 +44,33 @@ export function valueSuggestions(token: string, decisions: readonly Decision[], 
     const wanted = oklab(name);
     if (!wanted || /^(?:currentcolor|transparent|inherit|initial|unset|none|revert)$/i.test(name)) return;
     alike = 0.1;
+    // only tokens whose job fits the place (docs/briefs/token-jobs.md §5): `text-black` is never `text-line`, and
+    // `bg-white` is never `bg-on-accent`, the brand's words; a grey, black or white place gets neutral tokens, and nothing
+    // further than a step a person would call "a little different"
+    const prop = prefixProperty(prefix) ?? 'color', neutral = Math.hypot(wanted[1], wanted[2]) < 0.03;
+    const ceiling = /^(?:white|black)$/.test(name) ? 0.2 : 0.15;
     for (const item of own('color', '--color-')) {
       const lab = oklab(item.resolved ?? item.value), short = item.name.slice('--color-'.length);
-      if (prefix !== 'border' && prefix !== 'divide' && prefix !== 'outline' && prefix !== 'ring' && edgeToken.test(short)) continue;
+      if (!lab || !compatible(item, { prop })) continue;
+      if (neutral && Math.hypot(lab[1], lab[2]) >= 0.03) continue;
       // a see-through token is not the opaque colour it was mixed from: 42% black is grey, not black
-      if (lab) ranked.push({ name: `${prefix}-${short}`, distance: colorDistance(wanted, lab) + Math.abs(wanted[3] - lab[3]) });
+      const distance = colorDistance(wanted, lab) + Math.abs(wanted[3] - lab[3]);
+      if (distance <= ceiling) ranked.push({ name: `${prefix}-${short}`, distance });
     }
   } else if (spacingPrefixes.has(prefix) && /^\d+(?:\.\d+)?$/.test(name)) {
     // Tailwind's default step is 0.25rem; this class is dead because the project dropped that scale.
     const wanted = Number(name) * 4;
     alike = 4;
+    const prop = prefixProperty(prefix) ?? 'padding';
     for (const item of own('spacing', '--spacing-')) {
+      // a page measure or another component's nudge is not a spacing step
+      if (!compatible(item, { prop })) continue;
       const px = pixels(item.resolved ?? item.value);
-      if (px !== undefined) ranked.push({ name: `${prefix}-${item.name.slice('--spacing-'.length)}`, distance: Math.abs(px - wanted) });
+      if (px !== undefined && Math.abs(px - wanted) <= Math.max(4, wanted * 0.5)) ranked.push({ name: `${prefix}-${item.name.slice('--spacing-'.length)}`, distance: Math.abs(px - wanted) });
     }
   } else return;
+  // nothing of the right job is close: say so, never fall back to a token of another job
+  if (!ranked.length) return [];
   ranked.sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name));
   const picked = [...new Map(ranked.filter(item => item.distance <= ranked[0]!.distance + alike).map(item => [item.name, item])).keys()].slice(0, 2);
   return picked.length ? picked.map(item => `${variants}${important}${item}${opacity === undefined ? '' : `/${opacity}`}`) : undefined;

@@ -3,6 +3,7 @@ import type { CssVariable } from './css.js';
 import { pixels, resolveValue } from './resolve.js';
 import type { Variable } from './resolve.js';
 import { references } from '../collect/source.js';
+import { layerName } from '../../overlay/src/token-jobs.js';
 
 /** `replaced`: named steps or a reset stand in for the numeric scale when judging. `reset`: the theme dropped the scale itself (`--spacing-*: initial`), so an editor has no multiplier to step by. */
 export interface NumericSpacing { unit: Decision; replaced: boolean; reset: boolean; /** the project itself defines `--spacing` (not only Tailwind's default) */ own: boolean }
@@ -22,8 +23,10 @@ export function numericExpression(value: string): boolean {
   return at('0px') === 0 && at('1px') !== undefined;
 }
 
-/** Layout geometry is not a reusable ladder, even when three dimensions are small. */
+/** Layout geometry is not a reusable ladder, even when three dimensions are small; nor is one component's nudge
+ * (`--spacing-card-icon-nudge: 15px`), which once took Tailwind's whole numeric scale away (docs/briefs/token-jobs.md). */
 const layoutRole = /(?:^|-)(?:page|rail|content|reader|safe|tab|sidebar|header|footer|panel|shell|viewport|screen|container|width|height|max|min)(?:-|$)/;
+const scaleStep = (short: string) => !layoutRole.test(short) && layerName('spacing', short).layer === 'scale';
 /**
  * The one reader of `--spacing` (engine review D10): the base an editor steps by, read once, and the numeric scale the rules
  * judge by when that base is certain. A second definition or a base that reads a variable with no single value is a guess
@@ -43,7 +46,7 @@ function numericSpacing(definitions: CssVariable[], decisions: Decision[], varia
   const resolved = resolveValue('var(--spacing)', variables), amount = resolved === undefined ? undefined : pixels(resolved);
   if (amount === undefined || amount <= 0) return;
   const reset = definitions.some(d => d.origin === 'project' && d.theme && ['--*', '--spacing', '--spacing-*'].includes(d.name) && d.value === 'initial');
-  const steps = new Set(decisions.filter(d => d.family === 'spacing' && d.origin === 'project' && d.tier === 'primitive' && !layoutRole.test(d.name.slice('--spacing-'.length)))
+  const steps = new Set(decisions.filter(d => d.family === 'spacing' && d.origin === 'project' && d.tier === 'primitive' && scaleStep(d.name.slice('--spacing-'.length)))
     .flatMap(d => { const n = d.resolved === undefined ? undefined : pixels(d.resolved); return n !== undefined && n > 0 && n <= 64 ? [n] : []; }));
   return { replaced: reset || steps.size >= 1, reset, own: ownSpacing(definitions), unit: { family: 'spacing', name: '--spacing', value: value.value, resolved: resolved!, refs: ['var(--spacing)'],
     origin: 'project', tier: 'primitive', why: "Your theme uses Tailwind's numeric spacing scale.", source: definition.source } };

@@ -41,6 +41,8 @@ export function formatAgent(report: Report, top: number = AGENT_TOP, debt = fals
   const keeps = (f: Report['findings'][number], site: Site, d: Decision) => keepsPage(f, site, d, replacement(f, site, d, report)?.from);
   const keepsAll = (f: Report['findings'][number]) => placesOf(f).every(site => editChoices(f).some(d => keeps(f, site, d)));
   const urgency = (f: Report['findings'][number]) => f.rule.startsWith('existence/') ? 0
+    // a token on the wrong job renders, but wrongly; it goes right after styles that render nothing
+    : f.rule.startsWith('token-job/') ? 0.5
     : ['ledger', 'decisions'].includes(f.family) ? 3 : editChoices(f).length && keepsAll(f) ? 1 : editChoices(f).length ? 2 : 3;
   // a ledger or theme finding is one per entry in the report (a reviewer's tools point at each line), but to an agent
   // each rule is one question: this change grew the ledger, these tokens aren't accepted. 164 new token decisions read

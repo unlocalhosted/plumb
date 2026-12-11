@@ -36,6 +36,9 @@ export interface ClassSite extends Site {
   owner: Declaration['owner'];
   conditions: Condition[];
   opaque?: 'dynamic-class';
+  /** The element the class is written on, as the token-job checks read it (docs/briefs/token-jobs.md §4.2): empty
+   * (self-closing or only whitespace inside: a drawn mark), hidden from assistive tech, or holding only an icon. */
+  element?: { empty: boolean; hidden: boolean; iconOnly: boolean };
 }
 
 interface Source {
@@ -156,6 +159,7 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
   if (cached) return { ...cached, modules: new Map(cached.modules), parseMs: 0, inlineMs: 0, collectMs: performance.now() - start };
   const sites = new Map<string, ClassSite>();
   let classContext: string | undefined;
+  let elementFacts: ClassSite['element'];
   let managedFocus = false;
   const elementEnds = new WeakMap<Node, number>();
   // The library element whose className is being read (its adapter names states), and the state parameter in scope.
@@ -236,7 +240,7 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
       // the usage site stands on the element; the edit belongs at the literal it reads
       const locations = [literal, ...(usage ? [{ ...usage, text: token, defined: { file: literal.file, line: literal.line, column: literal.column } }] : [])];
       for (const location of locations) {
-        const entry: ClassSite = { ...location, token, owner, conditions, ...(classContext ? { context: classContext } : {}), ...(managedFocus ? { managedFocus: true } : {}),
+        const entry: ClassSite = { ...location, token, owner, conditions, ...(classContext ? { context: classContext } : {}), ...(elementFacts ? { element: elementFacts } : {}), ...(managedFocus ? { managedFocus: true } : {}),
           ...(ancestorFocus.length && /(?:^|:)!?(?:outline-(?:none|0|hidden)|ring-0)!?$/.test(token) ? { focusAncestors: ancestorFocus } : {}), ...(dynamic ? { opaque: 'dynamic-class' as const } : {}) };
         const key = `${location.file}\0${location.line}:${location.column}\0${token}\0${context}`;
         // Shared literals cannot become exempt because their last use happens
@@ -515,10 +519,15 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
         for (const attr of node.attributes) if (attr.type === 'JSXAttribute' && attr.value) {
           if (['className', 'class'].includes(name(attr.name))) {
             classContext = `${file}:${node.start}`;
+            const content = inside.replace(/<\/[\w.:-]*>\s*$/, '');
+            const hiddenValue = literal('aria-hidden');
+            elementFacts = { empty: node.selfClosing || !content.trim(), hidden: hiddenValue === true || hiddenValue === 'true',
+              iconOnly: /<(?:svg|[A-Z][\w.]*(?:Icon|Glyph|Chevron))\b/.test(content) && !content.replace(/<[^>]*>/g, '').replace(/\{[^}]*\}/g, '').trim() };
             managedFocus = scriptContainer || dialogContainer || commandInput || childFocus || rovingItem;
             stateAdapter = importedFocus ? stateAdapterFor(importSources.get(element.split('.')[0]!)) : undefined;
             evaluate(attr.value, src, next, owner);
             classContext = undefined;
+            elementFacts = undefined;
             managedFocus = false;
             stateAdapter = undefined;
           }

@@ -83,7 +83,23 @@ export interface Decision {
   source: { file: string; line: number };
   /** What to write instead at a finding's sites: the utility for class sites, the declaration for stylesheet and inline sites. */
   use?: { class?: string; css: string };
+  /** What the token is for (docs/briefs/token-jobs.md): words, a fill, an edge, any of them; read from what was
+   * declared, its name and what the code does with it. Absent when not known. Never part of the ledger's record. */
+  job?: TokenJob;
+  /** The role word for a colour (token-spec §3.2): ground, surface, sunken, fg, muted, faint, on-accent, line, … */
+  role?: string;
+  /** The token this one is paired with: a fill and the words written on it. */
+  pair?: TokenPair;
+  /** A component's private token: offered and read only in that component's files. */
+  scope?: TokenScope;
+  /** Spacing and z: a step on the shared scale, a page measure, or one component's part. */
+  layer?: 'scale' | 'layout' | 'component';
 }
+
+export type JobConfidence = 'declared' | 'strong' | 'weak';
+export interface TokenJob { jobs: string[]; confidence: JobConfidence; why: string; byName?: string }
+export interface TokenPair { target: string; direction: 'foreground-of' | 'background-of'; exclusivity: 'strict' | 'default'; confidence: JobConfidence; why: string }
+export interface TokenScope { owner: string; confidence: JobConfidence; why: string }
 
 export interface Finding {
   title: string;
@@ -173,6 +189,8 @@ export interface Report {
   findings: Finding[];
   /** The findings grouped by what the author meant, across rules (src/causes.ts). Set where a report is delivered. */
   causes?: import('./causes.js').Cause[];
+  /** How many colour tokens' jobs plumber knows, the ones it doesn't, and tokens whose name and use disagree. */
+  tokenJobs?: { known: number; unknown: string[]; notes: { name: string; message: string }[] };
   habits?: import('./habits/index.js').HabitSummary[];
   decisions: Decision[];
   /** Numeric spacing is a base, not a named token; replaced bases do not govern values. */
@@ -251,13 +269,14 @@ export function formatText(report: Report, verbose = false): string {
     ['values off your tokens', rule => rule.startsWith('provenance/') && rule !== 'provenance/opaque-inline'],
     ['habit breaks', rule => rule.startsWith('habits/')],
     ['broken styles', rule => rule.startsWith('existence/')],
+    ['tokens on the wrong job', rule => rule.startsWith('token-job/')],
     ['component overrides', rule => rule.startsWith('ownership/')],
     ['hand-built components', rule => rule.startsWith('imitation/')],
     ['setup gaps', rule => rule.startsWith('config/')],
     ['ledger and token changes', rule => rule.startsWith('ledger/') || rule.startsWith('decisions/')],
   ];
   const shownFindings = report.findings.filter(finding => verbose || !quiet(finding));
-  const singular: Record<string, string> = { 'values off your tokens': 'value off your tokens', 'habit breaks': 'habit break', 'broken styles': 'broken style', 'component overrides': 'component override', 'hand-built components': 'hand-built component', 'setup gaps': 'setup gap', 'ledger and token changes': 'ledger or token change' };
+  const singular: Record<string, string> = { 'values off your tokens': 'value off your tokens', 'habit breaks': 'habit break', 'broken styles': 'broken style', 'tokens on the wrong job': 'token on the wrong job', 'component overrides': 'component override', 'hand-built components': 'hand-built component', 'setup gaps': 'setup gap', 'ledger and token changes': 'ledger or token change' };
   const rules = verbose
     ? [...byRule].sort((a, b) => b[1] - a[1]).map(([rule, n]) => `${rule} ${n}`).join(', ')
     : kinds.map(([name, match]) => [name, shownFindings.filter(finding => match(finding.rule)).length] as const).filter(([, n]) => n).map(([name, n]) => `${n.toLocaleString('en-US')} ${n === 1 ? singular[name] ?? name : name}`).join(', ');

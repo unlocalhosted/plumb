@@ -24,6 +24,8 @@ import type { SourceProgram } from './collect/source.js';
 import { containsPath } from './source-boundary.js';
 import { discoverProject, excludedBy, judgedElsewhereFolders, projectSourceFiles } from './project.js';
 import { readDecisions } from './decisions/index.js';
+import { classifyDecisions } from './decisions/jobs.js';
+import { judgeTokenJobs } from './rules/token-jobs.js';
 import { provenance } from './rules/provenance.js';
 import { cachedComponents, discoverComponents } from './ownership/components.js';
 import { judgeOwnership } from './ownership/judge.js';
@@ -224,11 +226,21 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const decisionsStart = performance.now();
   profileProgress('phase:decisions');
   const record = await phase('record', [root, config.value, graph, lowered.theme], () => readDecisions(root, config.value, graph, lowered.theme));
+  // what each token is for, read from what was declared, its name and the whole project's use of it
+  // (docs/briefs/token-jobs.md): a partial run reuses the last whole run's use counts instead of its own sample
+  const jobReading = classifyDecisions(root, [...new Set([...record.decisions, ...record.inventory ?? []])], declarations, config.value, !focus && !input);
+  profileDuration('phase:jobs', jobReading.ms);
   // A dead utility with a knowable value is answered by the nearest tokens by value, not by spelling.
   for (const finding of findings) {
     if (finding.rule !== 'existence/dead-class' || finding.title.includes('nothing imports')) continue;
     const near = valueSuggestions(finding.declaration.value, record.decisions, record.theme);
     if (!near) continue;
+    // nothing in the theme does this job close to this value: say so, and offer no spelling answers of another job
+    if (!near.length) {
+      finding.action = finding.fix = 'No token in your theme does this job at this value. Pick one with the design owner, or add one to the theme.';
+      delete finding.choices;
+      continue;
+    }
     finding.action = finding.fix = `Did you mean ${near.map(name => `\`${name}\``).join(' or ')}?`;
     // the choices the overlay and agents take are the ones the words name, not the spelling answers they replace
     const variants = splitVariants(finding.declaration.value).variants, site = finding.sites[0]!;
@@ -285,6 +297,7 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const habitsStart = performance.now();
   profileProgress('phase:habits');
   const contexts = new Map<Declaration, string>();
+  const elementFacts = new Map<string, NonNullable<ClassSite['element']>>();
   const managedFocus = new Set<Declaration>();
   // A ring drawn for an element by a rule elsewhere: `.card:has(.card-link:focus-visible) { outline: … }`, or
   // Tailwind's `has-[.mu-card-link:focus-visible]:focus-ring` on the card. The link that removes its own outline is
@@ -324,14 +337,19 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   for (const [i, site] of sites.entries()) {
     if (i % 4096 === 0) await pause();
     if (site.context) for (const declaration of site.declarations) contexts.set(declaration, site.context);
+    if (site.context && site.element) elementFacts.set(site.context, site.element);
     if (site.managedFocus || site.context && contextTokens.get(site.context)?.some(token => focusProxies.has(token)) || site.focusAncestors?.some(drawsFocus)) for (const declaration of site.declarations) managedFocus.add(declaration);
   }
+  const classContexts = new Map(contexts);
   for (const [i, inline] of collected.styles.sites.entries()) {
     if (i % 4096 === 0) await pause();
     for (const declaration of inline.declarations) contexts.set(declaration, `${inline.site.file}:${inline.site.line}:${inline.site.column}`);
   }
   const habits = await judge('habits', [declarations, config.value.habits ?? [], contexts, lowered.hoverVariants, options.listHabits, managedFocus, config.value.craft, config.value.craftLayers], () => judgeHabits(declarations, config.value.habits ?? [], contexts, lowered.hoverVariants, options.listHabits, managedFocus, habitOverrides(config.value)));
   findings.push(...habits.findings);
+  // a token used for the wrong job: a border colour on words, a fill and words that don't belong together, one
+  // component's private token read elsewhere (docs/briefs/token-jobs.md §4); read before the inline contexts below join
+  if (judging) findings.push(...judgeTokenJobs(declarations, [...new Set([...record.decisions, ...record.inventory ?? []])], classContexts, elementFacts));
   if (judging && (options.listHabits || config.value.habits?.includes('real-quotes'))) {
     const quoted = await realQuotes([...sourceFiles], input ? new Map([[input.file, input.text]]) : undefined);
     findings.push(...quoted);
@@ -356,6 +374,7 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   if (lowered.diagnostics.length) for (const site of collected.sites) if (!firstSite.has(site.token)) firstSite.set(site.token, site);
   await pause();
   const report: Report = {
+    tokenJobs: { known: jobReading.known, unknown: jobReading.unknown, notes: jobReading.notes },
     ...(judged.coverage.type.total && record.decisions.some(d => d.family === 'type' && d.origin !== 'framework') &&
       !record.decisions.some(d => d.family === 'type' && d.refs.some(ref => ref.startsWith('utility:type-'))) ? {
         configHints: { type: "Type roles aren't configured; type values are checked individually. Review decisions.type.from for your type tokens (for example, 'theme:--text-*')." },

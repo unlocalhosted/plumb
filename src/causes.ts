@@ -1,3 +1,4 @@
+import { compatible, prefixProperty } from '../overlay/src/token-jobs.js';
 import type { Declaration, Decision, Finding, Report, Site } from './report.js';
 import { oklab } from './rules/families.js';
 
@@ -224,23 +225,36 @@ function suggestColour(report: Report, cause: Cause, entries: Raw[]): void {
     if (base) { exact = exactTokens(report, base); alpha = true; }
   }
   if (!exact.length) return;
+  // one white is the page's surface on `bg-white` and the brand's words on `text-white`: each place takes a token whose
+  // job fits its own property (docs/briefs/token-jobs.md §5), never the first token that happens to be white
+  const propOf = (entry: Raw) => {
+    const named = namedColour(entry.place.text);
+    return (named ? prefixProperty(named.utility) : undefined) ?? (entry.finding?.declaration?.prop || 'color');
+  };
+  const fitting = new Map(entries.map(entry => [entry, exact.filter(d => compatible(d, { prop: propOf(entry), file: entry.place.file }))] as const));
   const votes = new Map<string, number>();
   for (const entry of entries) if (entry.token) votes.set(entry.token, (votes.get(entry.token) ?? 0) + 1);
-  const chosen = [...exact].sort((a, b) => (votes.get(b.name) ?? 0) - (votes.get(a.name) ?? 0))[0]!;
+  const fits = (d: Decision) => entries.filter(entry => fitting.get(entry)!.includes(d)).length;
+  const chosen = [...exact].sort((a, b) => fits(b) - fits(a) || (votes.get(b.name) ?? 0) - (votes.get(a.name) ?? 0))[0]!;
+  if (!fits(chosen)) return;
   const name = short(chosen.name);
-  cause.suggestion = { token: chosen.name, name, exact: !alpha, alternatives: exact.filter(d => d !== chosen).map(d => d.name) };
+  cause.suggestion = { token: chosen.name, name, exact: !alpha, alternatives: exact.filter(d => d !== chosen && fits(d)).map(d => d.name) };
   const fixes = new Map<string, CauseFix>();
   for (const entry of entries) {
-    const p = entry.place;
+    const p = entry.place, own = fitting.get(entry)!;
+    // this place's own answer: the cause's token when its job fits here, else the one that does, else none
+    const answer = own.includes(chosen) ? chosen : own[0];
+    if (!answer) continue;
+    const name = short(answer.name);
     if (p.rendersNothing) {
       const named = namedColour(p.text)!;
       p.to = `${named.head}${named.utility}-${name}${named.alpha === 100 ? '' : `/${named.alpha}`}`;
       fixes.set(`${p.rule}\0${p.text}`, { rule: p.rule, text: p.text, choice: p.to });
-    } else if (!alpha && entry.token === chosen.name && !/\s/.test(p.text)) {
+    } else if (!alpha && entry.token === answer.name && !/\s/.test(p.text)) {
       // a class: an inline style's `background: '#FFFFFF'` is edited as a property, not swapped as a class, so no request is made for it
       const to = /^[^[]*\[[^\]]*\]/.test(p.text) ? p.text.replace(/\[[^\]]*\](?:\/\d+)?$/, name) : undefined;
       if (to) p.to = to;
-      fixes.set(`${p.rule}\0${p.text}`, { rule: p.rule, text: p.text, choice: chosen.name });
+      fixes.set(`${p.rule}\0${p.text}`, { rule: p.rule, text: p.text, choice: answer.name });
     }
   }
   cause.fixes = [...fixes.values()];

@@ -1,0 +1,203 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { PlumbConfig } from '../config.js';
+import type { Decision, Declaration, JobConfidence, TokenJob } from '../report.js';
+import { colourName, inUnit, layerName, PART, ARCHETYPE, propertyJob } from '../../overlay/src/token-jobs.js';
+import { oklab } from '../rules/families.js';
+import { matches } from './index.js';
+import { cacheDirectory } from '../paths.js';
+
+/**
+ * Every token's job (docs/briefs/token-jobs.md §3): what was declared, what its name says, and what the code does with
+ * it. A job is written on the decision only when it is known; an unknown token is left alone, so nothing downstream
+ * ever acts on a guess. Counts confirm a name or overrule it; they never make a strong job on their own (§2.2).
+ */
+
+type Use = { jobs: Map<string, number>; files: Set<string>; places: number };
+export interface TokenUsage { [name: string]: { jobs: Record<string, number>; files: string[] } }
+export interface JobReading { known: number; unknown: string[]; notes: { name: string; message: string }[]; ms: number }
+
+const judgedOrigins = new Set(['class', 'arbitrary', 'inline', 'stylesheet', 'apply']);
+
+/** How the code uses each variable: the colour jobs of the places that read it, and the files they are in. */
+export function tokenUsage(declarations: readonly Declaration[]): Map<string, Use> {
+  const uses = new Map<string, Use>(), seen = new Set<string>();
+  for (const declaration of declarations) {
+    if (!judgedOrigins.has(declaration.origin) || declaration.sourceOrigin === 'framework') continue;
+    const prop = declaration.prop;
+    if (prop.startsWith('--') && !/^--tw-(?:inset-)?ring(?:-offset)?-color$/.test(prop)) continue;
+    const names = new Set([...declaration.refs, ...declaration.decisionRefs ?? []]);
+    if (!names.size) continue;
+    const job = propertyJob(prop) ?? (/^(?:padding|margin|gap|row-gap|column-gap)/.test(prop) ? 'flow' : 'other');
+    for (const name of names) {
+      const place = `${name}\0${declaration.site.file}:${declaration.site.line}:${declaration.site.column}:${prop}`;
+      if (seen.has(place)) continue;
+      seen.add(place);
+      const use = uses.get(name) ?? { jobs: new Map(), files: new Set(), places: 0 };
+      use.jobs.set(job, (use.jobs.get(job) ?? 0) + 1); use.files.add(declaration.site.file); use.places++;
+      uses.set(name, use);
+    }
+  }
+  return uses;
+}
+
+const usagePath = (root: string) => join(cacheDirectory(root), 'token-usage.json');
+function saveUsage(root: string, uses: Map<string, Use>): void {
+  try {
+    mkdirSync(cacheDirectory(root), { recursive: true });
+    const data: TokenUsage = {};
+    for (const [name, use] of uses) data[name] = { jobs: Object.fromEntries(use.jobs), files: [...use.files] };
+    const path = usagePath(root), temporary = `${path}.${process.pid}.tmp`;
+    writeFileSync(temporary, JSON.stringify(data)); renameSync(temporary, path);
+  } catch { /* a cache that can't be written only costs the next partial run its use counts */ }
+}
+function loadUsage(root: string): Map<string, Use> | undefined {
+  try {
+    const data = JSON.parse(readFileSync(usagePath(root), 'utf8')) as TokenUsage;
+    return new Map(Object.entries(data).map(([name, use]) => [name, { jobs: new Map(Object.entries(use.jobs)), files: new Set(use.files), places: Object.values(use.jobs).reduce((a, b) => a + b, 0) }]));
+  } catch { return undefined; }
+}
+
+const familyPrefix: Partial<Record<Decision['family'], string>> = { color: '--color-', spacing: '--spacing-', z: '--z-' };
+/** The token's name after its family prefix, and after a prefix every token of the family shares (`mu-`, `pl-`). */
+function shortNames(decisions: Decision[], family: Decision['family']): Map<Decision, string> {
+  const prefix = familyPrefix[family]!;
+  const raw = new Map(decisions.map(d => [d, (d.name.startsWith(prefix) ? d.name.slice(prefix.length) : d.name.slice(2)).toLowerCase()] as const));
+  const firsts = new Map<string, number>();
+  for (const short of raw.values()) { const first = /^([a-z]{1,3})-/.exec(short)?.[1]; if (first) firsts.set(first, (firsts.get(first) ?? 0) + 1); }
+  const shared = [...firsts].find(([, n]) => n >= 3 && n >= raw.size * 0.6)?.[0];
+  return new Map([...raw].map(([d, short]) => [d, shared && short.startsWith(`${shared}-`) ? short.slice(shared.length + 1) : short]));
+}
+
+function usageSignal(use: Use | undefined, jobsOf: (job: string) => boolean): { level: 'strong' | 'moderate' | 'weak' | 'mixed' | 'none'; top?: string; share: number } {
+  if (!use) return { level: 'none', share: 0 };
+  const counted = [...use.jobs].filter(([job]) => jobsOf(job));
+  const total = counted.reduce((a, [, n]) => a + n, 0);
+  if (!total) return { level: 'none', share: 0 };
+  const [top, n] = counted.sort((a, b) => b[1] - a[1])[0]!;
+  const share = n / total, files = use.files.size;
+  if (total >= 5 && files >= 2 && share >= 0.9) return { level: 'strong', top, share };
+  if (total >= 3 && files >= 2 && share >= 0.85) return { level: 'moderate', top, share };
+  if (total >= 3 && share < 0.85) return { level: 'mixed', top, share };
+  return { level: 'weak', top, share };
+}
+
+const jobWord: Record<string, string> = { text: 'words', fill: 'a fill', edge: 'an edge', any: 'any colour' };
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+export function classifyDecisions(root: string, decisions: readonly Decision[], declarations: readonly Declaration[], config: PlumbConfig, wholeProject: boolean): JobReading {
+  const start = performance.now();
+  for (const d of decisions) { delete d.job; delete d.role; delete d.pair; delete d.scope; delete d.layer; }
+  let uses = wholeProject ? tokenUsage(declarations) : undefined;
+  if (uses) saveUsage(root, uses); else uses = loadUsage(root) ?? new Map();
+  const files = new Set(declarations.map(d => d.site.file));
+  const declared = config.tokens ?? {};
+  const declaredJobs = (name: string) => { for (const [pattern, jobs] of Object.entries(declared.jobs ?? {})) if (matches(name, pattern)) return Array.isArray(jobs) ? jobs : [jobs]; };
+  const notes: JobReading['notes'] = [];
+  const project = decisions.filter(d => d.origin !== 'framework');
+
+  // ── colour ────────────────────────────────────────────────────────────────────────────────
+  const colours = project.filter(d => d.family === 'color');
+  const shorts = shortNames(colours, 'color'), all = new Set(shorts.values());
+  const byShort = new Map([...shorts].map(([d, short]) => [short, d] as const));
+  const colourJob = (job: string) => job === 'text' || job === 'fill' || job === 'edge';
+  for (const d of colours) {
+    const short = shorts.get(d)!, name = colourName(short, all), use = uses.get(d.name) ?? (d.refs.map(ref => /^var\((--[\w-]+)\)$/.exec(ref)?.[1]).filter(Boolean).map(ref => uses!.get(ref!)).find(Boolean));
+    const signal = usageSignal(use, colourJob);
+    const said = use ? `used for ${[...use.jobs].filter(([job]) => colourJob(job)).sort((a, b) => b[1] - a[1]).map(([job, n]) => `${jobWord[job]} in ${plural(n, 'place')}`).join(', ') || 'nothing it paints'}` : 'not used yet';
+    const fromConfig = declaredJobs(d.name);
+    let job: TokenJob | undefined;
+    if (fromConfig) job = { jobs: fromConfig, confidence: 'declared', why: 'declared in the config' };
+    // shadcn's `input` is a field's border and, in dark mode, its fill (`dark:bg-input/30`)
+    else if (short === 'input' && all.has('ring') && all.has('border')) job = { jobs: ['edge', 'fill'], confidence: 'strong', why: `shadcn's field colour: its border and its fill; ${said}` };
+    else if (name.strength === 'strong') {
+      const contradicted = signal.level === 'strong' && signal.top && !name.jobs.includes(signal.top as never) && !name.jobs.includes('any');
+      if (contradicted) notes.push({ name: d.name, message: `\`${d.name}\` is named as ${name.jobs.map(j => jobWord[j]).join(' or ')}, but ${Math.round(signal.share * 100)}% of its uses are ${jobWord[signal.top!]}. Plumber won't judge its uses until its job is clear: name it in the config's tokens.jobs.` });
+      else job = { jobs: [...name.jobs], confidence: 'strong', why: `${name.why}; ${said}` };
+    } else if (name.strength === 'moderate') {
+      if ((signal.level === 'strong' || signal.level === 'moderate') && signal.top && !name.jobs.includes('any')) {
+        const agrees = name.jobs.includes(signal.top as never);
+        job = { jobs: [signal.top], confidence: signal.level === 'strong' || agrees ? 'strong' : 'weak', why: `${agrees ? name.why : 'its use'}; ${said}`, ...(agrees ? {} : { byName: name.why }) };
+      } else if (signal.level === 'mixed' && !name.jobs.includes('any')) job = undefined;
+      else job = { jobs: [...name.jobs], confidence: name.pairOf ? 'strong' : 'weak', why: `${name.why}; ${said}` };
+    } else if (signal.level === 'strong' && signal.top) job = { jobs: [signal.top], confidence: 'weak', why: said };
+    // a token several jobs use on purpose: crafting-ui's `fg` paints words, edges and marks. Only a text or fill colour
+    // widens this way, and never into words: a border colour on words or the brand's words as a fill are the very
+    // mistakes the checks look for, so their counts can't make them right
+    if (job && job.confidence !== 'declared' && !job.jobs.includes('any') && use && !/^(?:on-accent|line|line-strong|ring|scrim)$/.test(name.role ?? '')) {
+      const total = [...use.jobs].filter(([j]) => colourJob(j)).reduce((a, [, n]) => a + n, 0);
+      for (const [j, n] of use.jobs) if ((j === 'edge' || j === 'fill') && !job.jobs.includes(j) && n >= 3 && n >= total * 0.1) job.jobs.push(j);
+    }
+    if (job) d.job = job;
+    if (name.role) d.role = name.role;
+  }
+  // pairs: a fill and the words written on it
+  const ground = colours.find(d => d.role === 'ground') ?? colours.find(d => d.role === 'surface');
+  const groundLab = ground ? oklab(ground.resolved ?? ground.value) : undefined;
+  const exclusivity = (fill: Decision): 'strict' | 'default' => {
+    const lab = oklab(fill.resolved ?? fill.value);
+    if (!lab) return 'default';
+    const chroma = Math.hypot(lab[1], lab[2]);
+    if (lab[3] < 0.7) return 'default';
+    return chroma > 0.06 || Math.abs(lab[0] - (groundLab?.[0] ?? 0.97)) > 0.4 ? 'strict' : 'default';
+  };
+  const link = (fill: Decision, words: Decision, confidence: JobConfidence, why: string) => {
+    const kind = exclusivity(fill);
+    fill.pair = { target: words.name, direction: 'background-of', exclusivity: kind, confidence, why };
+    words.pair = { target: fill.name, direction: 'foreground-of', exclusivity: kind, confidence, why };
+  };
+  for (const [fillName, wordsName] of Object.entries(declared.pairs ?? {})) {
+    const fill = colours.find(d => d.name === fillName), words = colours.find(d => d.name === wordsName);
+    if (fill && words) link(fill, words, 'declared', 'declared in the config');
+  }
+  for (const d of colours) {
+    if (d.pair || d.job?.confidence === 'declared' && !d.job.jobs.includes('text')) continue;
+    const name = colourName(shorts.get(d)!, all);
+    if (!name.pairOf || name.stem) continue;
+    const fill = byShort.get(name.pairOf);
+    if (fill && !fill.pair) link(fill, d, 'strong', `\`${d.name}\` is named as the words on \`${fill.name}\``);
+  }
+
+  // ── spacing and z: layers and private parts ──────────────────────────────────────────────
+  for (const family of ['spacing', 'z'] as const) {
+    const tokens = project.filter(d => d.family === family);
+    const names = shortNames(tokens, family);
+    for (const d of tokens) {
+      const reading = layerName(family, names.get(d)!);
+      const fromConfig = declaredJobs(d.name)?.find(j => j === 'scale' || j === 'layout' || j === 'component');
+      const layer = (fromConfig as Decision['layer']) ?? reading.layer;
+      if (layer) d.layer = layer;
+      if (family === 'spacing' && !layer) {
+        const px = /^([\d.]+)(px|rem)$/.exec((d.resolved ?? d.value).trim());
+        if (px && Number(px[1]) * (px[2] === 'rem' ? 16 : 1) > 128) d.layer = 'layout';
+      }
+    }
+  }
+
+  // ── private tokens: named after one component and read only there ───────────────────────
+  const units = new Set<string>();
+  for (const file of files) { const parts = file.split(/[\\/]/); units.add((parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().split('-')[0]!); units.add((parts.at(-2) ?? '').toLowerCase()); }
+  for (const d of project) {
+    if (d.family === 'type' || d.family === 'motion') continue;
+    for (const [pattern, owner] of Object.entries(declared.private ?? {})) if (matches(d.name, pattern)) { d.scope = { owner: owner.toLowerCase(), confidence: 'declared', why: 'declared private in the config' }; break; }
+    if (d.scope) continue;
+    const words = d.name.slice(2).toLowerCase().split('-').filter(Boolean);
+    const use = uses.get(d.name);
+    const readFiles = use ? [...use.files] : [];
+    const hasPart = words.some(w => PART.test(w)) || d.layer === 'component';
+    for (const owner of words) {
+      if (owner.length < 3 || PART.test(owner) || !units.has(owner) || /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z)$/.test(owner)) continue;
+      // a bare archetype (`--color-card`, `--radius-card`) is everyone's: a theme's card colour isn't Card's private
+      const bare = words.filter(w => !/^(?:color|spacing|radius|shadow|z)$/.test(w)).length === 1;
+      if (bare && ARCHETYPE.test(owner)) continue;
+      const inside = readFiles.filter(f => inUnit(f, owner)).length;
+      if (!inside || !wholeProject && !use) continue;
+      if (hasPart || inside === readFiles.length) {
+        d.scope = { owner, confidence: 'strong', why: hasPart ? `named as a part of ${owner}, and read in its files` : `named after ${owner}, and read only in its files` };
+        break;
+      }
+    }
+  }
+  const judged = project.filter(d => d.family === 'color');
+  return { known: judged.filter(d => d.job).length, unknown: judged.filter(d => !d.job).map(d => d.name), notes, ms: performance.now() - start };
+}

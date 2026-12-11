@@ -38,7 +38,7 @@ export function formatAll(report: Report, verbose = false): string {
 }
 
 function priority(finding: Finding): number {
-  return broken(finding) ? 0 : setup(finding) ? 1 : !override(finding) && hasNew(finding) ? 2 : override(finding) ? 3 : 4;
+  return broken(finding) ? 0 : finding.rule.startsWith('token-job/') ? 0.5 : setup(finding) ? 1 : !override(finding) && hasNew(finding) ? 2 : override(finding) ? 3 : 4;
 }
 
 function ordered(findings: Finding[]): Finding[] {
@@ -142,6 +142,12 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
   const gapCount = setupGapFamilies(report).length;
   const overrides = findings.filter(override).length;
   if (brokenCount) fix.push([`✗ ${count(brokenCount, 'broken style')}`, 'browser drops them', 'plumber check --broken']);
+  // a token used for the wrong job renders, but wrongly: next after styles that render nothing (docs/briefs/token-jobs.md §4.5)
+  const wrongJob = findings.filter(finding => finding.rule.startsWith('token-job/') && hasNew(finding));
+  if (wrongJob.length) {
+    const places = wrongJob.reduce((n, finding) => n + finding.sites.length, 0);
+    fix.push([`! ${count(places, 'token')} on the wrong job`, 'a border colour on words, a fill with the wrong words', 'plumber check --rule token-job']);
+  }
   if (gapCount) fix.push([`! ${count(gapCount, 'setup gap')}`, 'tokens missing', 'plumber check --rule config']);
   if (overrides) fix.push([`· ${count(overrides, 'component override')}`, 'callers restyle them', 'plumber check --rule ownership']);
   // a pack that reads source says what it found in one line (docs/briefs/rule-packs.md)
