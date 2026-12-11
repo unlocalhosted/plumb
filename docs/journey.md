@@ -9860,6 +9860,26 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 285. MetalUI's round 5: a design system composing its own parts (2026-12-11)
+**The itch.** From round 3 to round 5, MetalUI's tester sampled five "component override" findings inside the library
+and called four of them noise: "blocks that compose parts on purpose". Examples from the run: code-card.tsx sets
+`px-code-card-screen-pad-x` on its screen, toast.tsx gives its key cap `recipe-toast-kbd`, field.tsx gives its well
+`ps-field-field-pad-left`.
+
+**The system behind it.** The ownership check already counts every file of a design-system package as the system
+composing its parts, and learns which slots a part leaves to whoever composes it. It still reported a block setting a
+part's padding or colour when that slot wasn't learned as open. A class or variable named for the composing component
+itself is the plainest sign of a decision: the system gave that part's place in the block its own token.
+
+**The fix and the proof.** Inside a design-system package, a class or variable that names the composing file's
+component (`code-card` in code-card.tsx, `toast` in toast.tsx) is that file's decision, not an override. In a scratch
+library whose code-card block styles its Button twice, `px-code-card-pad` is no longer reported and `px-2` still is,
+on both sides. The name has to be a whole part of the class, so `my-code-cards` or `codecard` don't count, and
+generic file names (index, page, theme, utils) never do.
+
+**Still open.** `security/dom-sink` on markup MetalUI escapes or generates: telling escaped markup from raw needs to
+follow the value back through the app's code, and the blind test rules out tuning that on MetalUI's source.
+
 ### 284. MetalUI's round 5: the colourway switch's painted pill (2026-12-11)
 **The itch.** MetalUI's fifth blind review rated rc.10 at 9.5 out of 10. The desktop half of entry 281 held: the
 home header now reads 885px apart at 1280px, against 882px measured. The phone half still missed: at 390px the

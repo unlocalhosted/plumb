@@ -2,7 +2,7 @@ import { componentConfigs } from '../presets/index.js';
 import { profileProgress } from '../profile.js';
 import { createHash } from 'node:crypto';
 import { makeFinding } from '../messages.js';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import type { PlumbConfig } from '../config.js';
 import type { Declaration, Finding } from '../report.js';
@@ -253,6 +253,20 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
   for (const declaration of declarations) for (const ref of declaration.refs) {
     const files = readers.get(ref) ?? new Set<string>(); files.add(declaration.site.file); readers.set(ref, files);
   }
+  // A design system's own file that styles a part with a class or variable named for itself (`px-code-card-screen-pad-x`
+  // on GlassFace.Screen in code-card.tsx, `recipe-toast-kbd` on Kbd in toast.tsx) has given that part's place in it a
+  // decision of its own: composing on purpose, not reaching in (MetalUI 0.12.0-rc.6 to rc.10 reviews: 4 of 5 sampled
+  // override notes inside the library were this)
+  const composedOnPurpose = (declaration: Declaration, component: ComponentIdentity): boolean => {
+    const file = declaration.site.file;
+    if (file === component.source.file) return false;
+    const home = packageOf(component.source.file);
+    if (!(file + sep).startsWith(home + sep) || !designFile(file, home)) return false;
+    const name = basename(file).replace(/\.[^.]+$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+    if (name.length < 3 || /^(?:index|main|app|page|layout|styles?|theme|tokens?|utils?)$/.test(name)) return false;
+    const named = new RegExp(`(?:^|[-_:(\\[])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[-_\\])]|$)`);
+    return named.test(declaration.site.text ?? '') || declaration.refs.some(ref => named.test(ref.replace(/^--/, '')));
+  };
   const slotKey = (component: ComponentIdentity, prop: string) => `${component.source.file}\0${component.name}\0${slotOf(prop)}`;
   const pending: [Declaration, ComponentIdentity, string, boolean, Parameters<typeof report>[4]?][] = [];
   function finding(...args: Parameters<typeof report>): void {
@@ -317,6 +331,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
         // `className={className}` on the root and no variants: the caller's class is the whole interface (a drawing
         // primitive whose fill each use picks), not an override of a look the component decides
         if (component.styledByCaller && ['class', 'arbitrary'].includes(declaration.origin)) { counts.allowed++; continue; }
+        if (composedOnPurpose(declaration, component)) { counts.allowed++; continue; }
         if (fails) { coverage.findings++; counts.findings++; finding(declaration, component, family, false); continue; }
         const conflict = byVariants && !declaration.opaque ? variantConflict(declaration, byVariants, propsOf) : undefined;
         if (conflict) { coverage.findings++; counts.findings++; finding(declaration, component, family, false, { ...conflict, selection: graph.selection(original) ?? {}, recipe: byVariants! }); }
