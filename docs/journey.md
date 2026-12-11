@@ -9860,6 +9860,36 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 271. Fifth first-run review of 0.12.0-rc.4 (2026-12-11)
+
+**The itch.** The fifth test on the same site rated 0.12.0-rc.4 at 8.5 out of 10 again, though the four problems the
+last round named were all fixed: no collisions with text the browser doesn't draw, one contrast finding for the faint
+text colour, the film player's white border and focus ring fixable again, and `--ease-snap` no longer called unused. A
+new false alarm took the gain back. Eleven findings said font weights 400, 500 and 600 "aren't on your type scale", on
+a site whose text roles use exactly those weights.
+
+**How we found it.** Comparing the static check with the last round's, rule by rule: `provenance/type` went from 111
+places to 143, and every new place was a weight the theme's text roles define. The baseline grew by the same places,
+1,027 to 1,054.
+
+**The system behind it.** A new rule in the token-jobs work treats a token named after a component as that
+component's own. The site has a component called `Weight`, so the rule gave it every `--text-*--font-weight` token and
+stopped counting them for the rest of the site. Fixed in 16e4faea: the component's name
+has to start the token's name, Tailwind's companion tokens never belong to a component, and a token that other files
+read is shared.
+
+A smaller split stayed in contrast. Twelve places of the faint colour use the site's own `label` style, which sets the
+colour in its own CSS rule rather than through a `text-*` class, so they came out as a second finding titled with the
+hex. The contrast check now names the class whose single-class rule sets the colour; on the fixture, a `quiet-label`
+style's finding is named after it.
+
+**Still open.** The film controls: when their white classes are dead, their words sit dark over the video, and the
+contrast check says nothing about words over a picture. Catching it means reading the painted pixels under the words.
+The route line and the overlay still count differently on one route (37 against 27).
+
+**Media hooks.** The film player before and after the five fix commands (`shots/f-r4-film-before.png`,
+`f-r4-film-after.png` in the review copy).
+
 ### 270. Fourth first-run review of 0.12.0-rc.3 (2026-12-11)
 
 **The itch.** The fourth test on the same site rated 0.12.0-rc.3 at 8.5 out of 10. The page check now left out the

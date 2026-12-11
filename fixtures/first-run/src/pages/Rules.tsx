@@ -53,6 +53,9 @@ export function Rules() {
       <p className="text-faint" style={{ color: 'oklch(0% 0 0 / 0.42)', fontSize: 11 }}>Last synced a minute ago</p>
       {/* the same token on a link, its label inheriting the colour: one finding with the line above, named text-faint */}
       <a href="#sync" className="text-faint" style={{ color: 'oklch(0% 0 0 / 0.42)', fontSize: 11 }}><span>Sync settings</span></a>
+      {/* a colour set by a class of the project's own (a label style): the finding is named after it */}
+      <style>{'.quiet-label { color: #c2c2c2; font-size: 12px }'}</style>
+      <span className="quiet-label">Quiet label</span>
       {/* words in a display: contents wrapper are drawn: still judged */}
       <span style={{ display: 'contents', color: '#c8c8c8' }}>Contents caption</span>
       {/* a demo from a folder a person may leave out (exclude: src/demos): drawn here, judged only when it isn't left out */}

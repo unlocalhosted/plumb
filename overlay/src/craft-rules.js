@@ -694,7 +694,8 @@ export function colourClass(el, prefix, theme) {
 export function inkClass(el, s, theme, facts) {
   for (let n = el; n && n !== document.body; n = n.parentElement) {
     if (n !== el && facts.style(n).color !== s.color) return null;
-    const own = colourClass(n, 'text', theme);
+    // a text-* token class, else a class of the project's own whose rule sets the colour (a `label` style: 0.12.0-rc.4 review)
+    const own = colourClass(n, 'text', theme) ?? classesOf(n).split(/\s+/).find((c) => c && colourClasses().has(c));
     if (own) return own;
   }
   return null;
