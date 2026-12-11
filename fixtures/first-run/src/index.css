@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+:root {
+  --fg-muted: oklch(45% 0 0);
+}
+
+@theme {
+  --color-*: initial;
+  --color-bg: oklch(98% 0 0);
+  --color-surface: oklch(100% 0 0);
+  --color-fg: oklch(13% 0 0);
+  --color-muted: var(--fg-muted);
+  --color-faint: oklch(0% 0 0 / 0.42);
+  --color-line: oklch(0% 0 0 / 0.12);
+  --color-on-accent: oklch(100% 0 0);
+  --color-accent: oklch(55% 0.2 260);
+  --spacing: 0.25rem;
+  --font-*: initial;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --text-*: initial;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-xl: 1.25rem;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 150ms;
+  --blur-small: 2px;
+  --blur-medium: 8px;
+}

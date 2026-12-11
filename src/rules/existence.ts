@@ -118,7 +118,9 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
       // the cutoff is the allowance itself: a cutoff past it reads "too far" as exactly the allowance (`gone` was near
       // `never-collected`)
       const slips = Math.max(1, Math.floor(Math.max(restIn.length, restHint.length) / 3));
-      const near = (step(restIn) && step(restHint)) || distance(restIn, restHint, slips) <= slips;
+      // `0` and `none` mean "off": a step of the scale is the opposite of what `blur-0` asked for
+      const off = (v: string) => /^(?:0|none)$/.test(v);
+      const near = (step(restIn) && step(restHint) && off(restIn) === off(restHint)) || distance(restIn, restHint, slips) <= slips && off(restIn) === off(restHint);
       const sharesStart = !!hint.prefix && (hint.theme ? input.base.startsWith(hint.prefix) : prefix(input.base) === hint.prefix);
       if (sharesStart && !near) continue;
       const samePrefix = sharesStart;

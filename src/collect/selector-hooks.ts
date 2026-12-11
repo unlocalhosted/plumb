@@ -3,8 +3,8 @@ import { parseSync, visitorKeys } from 'oxc-parser';
 import type { Node } from 'oxc-parser';
 
 /** `.name` as a CSS selector inside text: after a boundary or a bare tag (`svg.name`), not a path or property (`file.name`). */
-function selects(text: string, name: string): boolean {
-  const pattern = new RegExp(`(^|[^\\w.-]|(?:^|[^\\w.-])[a-z][a-z0-9]*|\\*|\\]|\\))\\.${name.replace(/[-\\^$*+?.()|[\]{}]/g, '\\$&')}(?![\\w-])`);
+function selects(text: string, name: string, prefix = false): boolean {
+  const pattern = new RegExp(`(^|[^\\w.-]|(?:^|[^\\w.-])[a-z][a-z0-9]*|\\*|\\]|\\))\\.${name.replace(/[-\\^$*+?.()|[\]{}]/g, '\\$&')}${prefix ? '[\\w-]*' : ''}(?![\\w-])`);
   return pattern.test(text);
 }
 
@@ -13,8 +13,10 @@ function selects(text: string, name: string): boolean {
  * that is a CSS selector, and the text of a JSX `<style>` or css`…` template. Such a class is a hook the
  * script (or an inline sheet plumb cannot lower) reads; having no stylesheet rule is how hooks are meant to be.
  * Only the names asked about are looked for, so a project pays for its few suspects, not for every string.
+ * With `prefixes`, each name is the fixed start of a class built at runtime (`fr-b-${part}`): `.fr-b-stand` in a
+ * querySelector makes the whole family a hook.
  */
-export async function selectorHooks(files: readonly string[], names: ReadonlySet<string>): Promise<Set<string>> {
+export async function selectorHooks(files: readonly string[], names: ReadonlySet<string>, prefixes = false): Promise<Set<string>> {
   const wanted = [...names].filter(name => /^-?[_a-zA-Z][\w-]*$/.test(name)), found = new Set<string>();
   if (!wanted.length) return found;
   const open = new Set(wanted);
@@ -50,7 +52,7 @@ export async function selectorHooks(files: readonly string[], names: ReadonlySet
         }
       };
       visit(program);
-      for (const name of suspects) if (strings.some(value => value.includes(`.${name}`) && selects(value, name))) { found.add(name); open.delete(name); }
+      for (const name of suspects) if (strings.some(value => value.includes(`.${name}`) && selects(value, name, prefixes))) { found.add(name); open.delete(name); }
     }
   }
   return found;

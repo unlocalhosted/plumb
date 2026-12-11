@@ -157,6 +157,7 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
   const sites = new Map<string, ClassSite>();
   let classContext: string | undefined;
   let managedFocus = false;
+  const elementEnds = new WeakMap<Node, number>();
   // The library element whose className is being read (its adapter names states), and the state parameter in scope.
   let stateAdapter: ReturnType<typeof stateAdapterFor>;
   let stateScope: StateParam | undefined;
@@ -459,6 +460,7 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
       const keys = visitorKeys[type];
       if (!keys?.length) return;
       if (type === 'ImportDeclaration' || type === 'ExportAllDeclaration' || type === 'JSXClosingElement') return;
+      if (node.type === 'JSXElement') elementEnds.set(node.openingElement, node.end);
       let next = scopes;
       if (node.type === 'Program' || node.type === 'BlockStatement') {
         const scope: Scope = new Map();
@@ -503,10 +505,17 @@ export async function collectClasses(files: string[], classHelpers: ClassHelperI
         const importedFocus = !next.slice(1).some(scope => scope.has(element.split('.')[0]!));
         const dialogContainer = importedFocus && dialogContents.has(element) && (!attribute('tabIndex') || tabIndex === -1 || tabIndex === '-1');
         const commandInput = importedFocus && commandInputs.has(element) && literal('autoFocus') === true;
+        // Focus shown by a child: `group/st … outline-none` with `group-focus-visible/st:outline-2` on an element inside
+        // it, or a roving item (`role="menuitem" tabIndex={-1}`) whose list moves focus and draws the highlight itself.
+        const classAttr = attribute('className') ?? attribute('class');
+        const group = classAttr ? /(?:^|[\s'"`{])group(?:\/([\w-]+))?(?=[\s'"`}]|$)/.exec(src.text.slice(classAttr.start, classAttr.end)) : null;
+        const inside = src.text.slice(node.end, elementEnds.get(node) ?? node.end);
+        const childFocus = !!group && (group[1] ? inside.includes(`group-focus-visible/${group[1]}:`) || inside.includes(`group-focus/${group[1]}:`) : /group-focus(?:-visible)?:/.test(inside));
+        const rovingItem = /^(menuitem|menuitemradio|menuitemcheckbox|option|treeitem|gridcell)$/.test(String(literal('role'))) && (tabIndex === -1 || tabIndex === '-1');
         for (const attr of node.attributes) if (attr.type === 'JSXAttribute' && attr.value) {
           if (['className', 'class'].includes(name(attr.name))) {
             classContext = `${file}:${node.start}`;
-            managedFocus = scriptContainer || dialogContainer || commandInput;
+            managedFocus = scriptContainer || dialogContainer || commandInput || childFocus || rovingItem;
             stateAdapter = importedFocus ? stateAdapterFor(importSources.get(element.split('.')[0]!)) : undefined;
             evaluate(attr.value, src, next, owner);
             classContext = undefined;

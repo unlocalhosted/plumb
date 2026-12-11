@@ -121,10 +121,10 @@ export function judgeHabits(declarations: Declaration[], entries: (string | Cust
     if ((!part || part === 'color') && !tokens(v, /\s/).every(visibleColor)) return false;
     const companions = focusGroups.get(focusKey(d))!.filter(other => {
       const match = borderParts(other);
-      return match && (!match[1] || match[1] === border[1]) && !/(?<!\\)::?(before|after)(?![\w-])/.test(selector(other.when)) && covers(other, d) &&
+      return match && (!match[1] || !border[1] || match[1] === border[1]) && !/(?<!\\)::?(before|after)(?![\w-])/.test(selector(other.when)) && covers(other, d) &&
         (selector(other.when).match(stateAttribute) ?? []).every(attribute => selector(d.when).includes(attribute));
     });
-    const hasWidth = (v: string) => tokens(v, /\s/).some(part => /^(thin|medium|thick)$/.test(part) || (pixels(part) ?? 0) > 0);
+    const hasWidth = (v: string) => tokens(v, /\s/).some(part => /^(thin|medium|thick)$/.test(part) || (pixels(part) ?? 0) > 0 || /^(?:\d*\.)?\d+(?:em|rem|ch|ex|lh|rlh)$/.test(part) && parseFloat(part) > 0);
     const hasStyle = (v: string) => tokens(v, /\s/).some(part => /^(solid|dashed|dotted|double|groove|ridge|inset|outset)$/.test(part));
     const widths = companions.filter(other => !borderParts(other)![2] || borderParts(other)![2] === 'width');
     const styles = companions.filter(other => !borderParts(other)![2] || borderParts(other)![2] === 'style');
@@ -134,7 +134,8 @@ export function judgeHabits(declarations: Declaration[], entries: (string | Cust
     // cannot certify a visible replacement even if another utility sets them.
     return (focusedColors.length ? focusedColors : colors).every(other => tokens(value(other), /\s/).every(visibleColor)) &&
       widths.some(other => hasWidth(value(other))) && styles.some(other => hasStyle(value(other))) &&
-      !widths.some(other => /^(?:0(?:px)?\s*)+$/.test(value(other))) &&
+      // `border-0 border-b-[0.06em]`: a side's own width draws that side whatever the shorthand zeroed
+      (!widths.some(other => /^(?:0(?:px)?\s*)+$/.test(value(other))) || widths.some(other => !!borderParts(other)![1] && hasWidth(value(other)))) &&
       !styles.some(other => /^(none|hidden)$/.test(value(other)));
   };
   for (const d of eligible) {
@@ -201,6 +202,8 @@ export function judgeHabits(declarations: Declaration[], entries: (string | Cust
         case 'focus-outline': {
           // Primitive utility definitions need companions at their class sites.
           if (!isClass(d) && ['.outline-none', '.focus-visible\\:outline-none', '.focus-visible\\:outline-none:focus-visible'].includes(s)) break;
+          // `:focus:not(:focus-visible)` hides the ring for the mouse only: the keyboard still gets the browser's ring
+          if (/:not\(\s*:focus-visible\s*\)/.test(s)) break;
           const restored = (rings.get(focusKey(d)) ?? []).some(ring => covers(ring, d));
           broken = outline(d) && none(d) && !restored && !managedFocus.has(d);
           break;

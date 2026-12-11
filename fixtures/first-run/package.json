@@ -1,0 +1,8 @@
+{
+  "name": "plumber-fixture-first-run",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite" },
+  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },
+  "devDependencies": { "tailwindcss": "^4.0.0", "vite": "^6.0.0" }
+}

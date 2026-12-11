@@ -1,0 +1,2 @@
+:root { --ease-snappy: cubic-bezier(0.3, 0, 0, 1); }
+.proto { transition: opacity 200ms var(--ease-snappy); }

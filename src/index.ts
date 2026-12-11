@@ -159,7 +159,11 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   profileDuration('rule:existence/judge', performance.now() - stepStart); stepStart = performance.now();
   const hooks = await selectorHooks(files, new Set(deadNames));
   profileDuration('rule:existence/hooks', performance.now() - stepStart); stepStart = performance.now();
-  const findings = hooks.size ? unfiltered.filter(finding => finding.rule !== 'existence/dead-class' || !hooks.has(finding.declaration.value)) : unfiltered;
+  // a class built at runtime (`fr-b-${part}`) whose fixed start a script selects (`.fr-b-stand`) is a family of hooks
+  const prefixOf = (value: string) => value.split('${')[0]!;
+  const dynamicPrefixes = new Set(unfiltered.filter(finding => finding.rule === 'existence/dynamic-class').map(finding => prefixOf(finding.declaration.value)).filter(prefix => prefix.length >= 2));
+  const hookPrefixes = dynamicPrefixes.size ? await selectorHooks(files, dynamicPrefixes, true) : new Set<string>();
+  const findings = hooks.size || hookPrefixes.size ? unfiltered.filter(finding => finding.rule === 'existence/dead-class' ? !hooks.has(finding.declaration.value) : finding.rule !== 'existence/dynamic-class' || !hookPrefixes.has(prefixOf(finding.declaration.value))) : unfiltered;
   const reached = hooks.size ? deadNames.filter(value => !hooks.has(value)) : deadNames;
   const unreachable = await phase('unreachable', [root, graph, reached], () => unreachableClasses(root, new Set(graph.files.keys()), reached, runtime?.inventory));
   profileDuration('rule:existence/unreachable', performance.now() - stepStart);
@@ -226,7 +230,15 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
     finding.action = finding.fix = `Did you mean ${near.map(name => `\`${name}\``).join(' or ')}?`;
     // the choices the overlay and agents take are the ones the words name, not the spelling answers they replace
     const variants = splitVariants(finding.declaration.value).variants, site = finding.sites[0]!;
-    finding.choices = near.map(name => ({ family: 'existence' as Decision['family'], name, value: name, refs: [], origin: 'project', tier: 'semantic', why: 'A class Tailwind generates.', source: { file: site.file, line: site.line }, use: { class: name.slice(variants.length).replace(/^!/, ''), css: '' } }));
+    // each choice says the value it paints, so two token names can be told apart without opening the theme
+    const said = (name: string) => {
+      const body = name.slice(variants.length).replace(/^!/, '').replace(/\/[^/]*$/, ''), rest = body.slice(body.indexOf('-') + 1);
+      const token = record.decisions.find(item => item.name === `--color-${rest}` || item.name === `--spacing-${rest}`);
+      if (!token) return 'A class Tailwind generates.';
+      const value = token.value.trim(), resolved = token.resolved?.trim();
+      return `${token.name} is ${resolved && resolved !== value ? `${value} (${resolved})` : value}${token.why ? `: ${token.why}` : ''}.`;
+    };
+    finding.choices = near.map(name => ({ family: 'existence' as Decision['family'], name, value: name, refs: [], origin: 'project', tier: 'semantic', why: said(name), source: { file: site.file, line: site.line }, use: { class: name.slice(variants.length).replace(/^!/, ''), css: '' } }));
   }
   const decisionsMs = performance.now() - decisionsStart;
   const provenanceStart = performance.now();

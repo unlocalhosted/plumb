@@ -132,8 +132,11 @@ export function tokenClassBeside(d: Pick<Declaration, 'origin' | 'prop' | 'site'
  * class added beside it. A keyword is never swapped for a token of another utility.
  */
 export function classEdit(d: Pick<Declaration, 'origin' | 'prop' | 'site'> & Partial<Pick<Declaration, 'value'>>, use: NonNullable<Decision['use']>): { to: string; beside: boolean } | undefined {
-  const text = d.site.text;
+  // an opacity modifier (`bg-white/30`) is kept on the new class unless the token's class brings its own
+  const modifier = /\/(?:\d+(?:\.\d+)?|\[[^\]\s]+\]|\([^)\s]+\))$/.exec(d.site.text)?.[0] ?? '';
+  const text = modifier ? d.site.text.slice(0, -modifier.length) : d.site.text;
   if (!['class', 'arbitrary', 'apply'].includes(d.origin) || /[\s/]/.test(text)) return undefined;
+  if (modifier && !use.class) return undefined;
   if (!use.class) {
     const variableClass = tokenClass(d, use);
     if (variableClass) return { to: variableClass, beside: false };
@@ -153,7 +156,7 @@ export function classEdit(d: Pick<Declaration, 'origin' | 'prop' | 'site'> & Par
     else if (text[i] === ':' && depth === 0) colon = i;
   }
   const base = text.slice(colon + 1);
-  return { to: `${text.slice(0, colon + 1)}${base.startsWith('!') ? '!' : ''}${base.replace(/^!/, '').startsWith('-') ? '-' : ''}${use.class}${base.endsWith('!') ? '!' : ''}`, beside: false };
+  return { to: `${text.slice(0, colon + 1)}${base.startsWith('!') ? '!' : ''}${base.replace(/^!/, '').startsWith('-') ? '-' : ''}${use.class}${use.class.includes('/') ? '' : modifier}${base.endsWith('!') ? '!' : ''}`, beside: false };
 }
 /**
  * A token's value written in place of a negative amount keeps the sign: the steps offered are magnitudes, and
