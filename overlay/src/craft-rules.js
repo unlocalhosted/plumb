@@ -1753,9 +1753,32 @@ export const declaredGap = {
       unseenAt.set(n, out);
       return out;
     };
-    // what a box paints: a fill, an edge, a shadow, a picture (an empty box draws only that)
-    const paints = (n) => { const ns = facts.style(n); return (rgb(ns.backgroundColor)?.[3] ?? 0) > 0 || ns.backgroundImage !== 'none' || ns.boxShadow !== 'none' ||
-      ['Top', 'Right', 'Bottom', 'Left'].some((side) => px(ns[`border${side}Width`]) > 0 && ns[`border${side}Style`] !== 'none'); };
+    // what a box paints, as the stretches of the row it covers: a fill, a picture or a shadow covers the box; a border
+    // only its own side (a 2px bar on a title's left edge doesn't reach the button on its right). Only what can be seen:
+    // `shadow-none` and `ring-0` compute to a transparent shadow, `border-transparent` waits for a hover, gradient text
+    // paints only the glyphs, and a fill the colour of the ground behind it draws no edge (neon's review of 53c67b1d)
+    const seen = (c) => (rgb(c)?.[3] ?? 0) >= 0.05;
+    const layers = (v) => v === 'none' ? [] : v.split(/,(?![^()]*\))/);
+    const shadowShows = (v) => layers(v).some((l) => {
+      const colour = l.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/i)?.[0];
+      const sizes = (l.replace(colour ?? '', '').match(/-?[\d.]+px/g) ?? []).map(parseFloat);
+      return (!colour || seen(colour)) && sizes.some((x) => x !== 0);
+    });
+    const groundOf = (n) => { for (let a = n.parentElement; a; a = a.parentElement) { const c = rgb(facts.style(a).backgroundColor); if (c && c[3] >= 0.95) return c; } return [255, 255, 255, 1]; };
+    const painted = (n) => {
+      const ns = facts.style(n), q = n.getBoundingClientRect(), fill = rgb(ns.backgroundColor);
+      if ((ns.backgroundImage !== 'none' && !/text/.test(ns.backgroundClip)) || shadowShows(ns.boxShadow)) return [[q.left, q.right]];
+      if (fill && fill[3] >= 0.05) {
+        const g = groundOf(n);
+        if (fill[3] < 0.95 || Math.abs(fill[0] - g[0]) + Math.abs(fill[1] - g[1]) + Math.abs(fill[2] - g[2]) > 6) return [[q.left, q.right]];
+      }
+      const side = (s) => px(ns[`border${s}Width`]) > 0 && !/^(?:none|hidden)$/.test(ns[`border${s}Style`]) && seen(ns[`border${s}Color`]);
+      if (side('Top') || side('Bottom')) return [[q.left, q.right]];
+      const out = [];
+      if (side('Left')) out.push([q.left, q.left + px(ns.borderLeftWidth)]);
+      if (side('Right')) out.push([q.right - px(ns.borderRightWidth), q.right]);
+      return out;
+    };
     const inkOf = (k) => {
       let l = Infinity, r = -Infinity;
       const add = (q) => { if (q.width > 0 && q.height > 0) { l = Math.min(l, q.left); r = Math.max(r, q.right); } };
@@ -1764,7 +1787,9 @@ export const declaredGap = {
         if (n.nodeType === 3) { if (n.nodeValue.trim() && !unseen(n.parentElement, k)) { range.selectNodeContents(n); add(range.getBoundingClientRect()); } }
         // a box that paints is drawn whatever it holds: a switch's pill reaches its neighbour with its rim, not its
         // words (MetalUI 0.12.0-rc.10 review: the title met the colourway switch's rim at 390px, its words 12px further)
-        else if ((/^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName) || paints(n)) && !unseen(n, k)) add(n.getBoundingClientRect());
+        else if (unseen(n, k)) continue;
+        else if (/^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName)) add(n.getBoundingClientRect());
+        else for (const [pl, pr] of painted(n)) add({ left: pl, right: pr, width: pr - pl, height: 1 });
       }
       return l < r ? { left: l, right: r, width: r - l } : k.getBoundingClientRect();
     };

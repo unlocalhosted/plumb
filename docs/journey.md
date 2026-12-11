@@ -9896,6 +9896,14 @@ library whose code-card block styles its Button twice, `px-code-card-pad` is no 
 on both sides. The name has to be a whole part of the class, so `my-code-cards` or `codecard` don't count, and
 generic file names (index, page, theme, utils) never do.
 
+**Neon's review of it** found the first version far too eager: `Text.tsx` would have excused every `text-*` class,
+`Card.tsx` every `bg-card`, an ordinary app's components folder counted as a design system, and explicit contracts
+and variant conflicts were skipped. Now it applies only in a package built for other apps, only to classes, only
+when the name sits after a utility and has a part of its own after it (`-code-card-screen`), and never over a
+contract's deny or a variant conflict. `index.tsx` takes its folder's name and acronyms split (`AIComposer` is
+`ai-composer`). Checked: 14 class-and-file pairs give the expected answer, and in the scratch library `bg-card` in
+card.tsx and `text-red-500` in text.tsx are still reported.
+
 **Still open.** `security/dom-sink` on markup MetalUI escapes or generates: telling escaped markup from raw needs to
 follow the value back through the app's code, and the blind test rules out tuning that on MetalUI's source.
 
@@ -9925,6 +9933,13 @@ versions on the same header, is the comparison that counts.
 
 **Media hooks.** The tester's 6× zoom of the title meeting the pill (round 5's evidence, `header-390-zoom.png`); the
 test header at 390px.
+
+**Neon's review of it** found that "paints" was too loose: a box with Tailwind's `shadow-none` or `ring-0` (a
+transparent shadow), a transparent border waiting for a hover, gradient text, or a fill the colour of the ground
+behind it would have counted as drawn, so a stretched title could read as touching its button across 500px. A left
+accent bar counted as the whole box. Now only what can be seen counts, and a border covers only its own side. Five
+scratch rows built from neon's inputs all read as apart again, and the test header is still found at 390px. Left for
+later: outlines and outer shadow rims as edges, colours outside sRGB, and flush split panes.
 
 ### 283. MetalUI's round 5: a library's public tokens called unused (2026-12-11)
 

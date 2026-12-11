@@ -256,18 +256,30 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
   // A design system's own file that styles a part with a class or variable named for itself (`px-code-card-screen-pad-x`
   // on GlassFace.Screen in code-card.tsx, `recipe-toast-kbd` on Kbd in toast.tsx) has given that part's place in it a
   // decision of its own: composing on purpose, not reaching in (MetalUI 0.12.0-rc.6 to rc.10 reviews: 4 of 5 sampled
-  // override notes inside the library were this)
+  // override notes inside the library were this). Only in a package built for other apps (an app's own components
+  // folder is feature code), only classes, and only the composer's own token: its name after a utility and followed by
+  // a part of its own (`-code-card-screen`), never the utility itself (`text-` in Text.tsx), never a shared token
+  // alone (`bg-card` in Card.tsx) (neon's review of e2e51719).
+  const denied = (prop: string, family: string, component: ComponentIdentity): boolean => {
+    const matches = (item: string) => item === prop || item === family || item === 'spacing' && isSpacing(prop) || item !== 'color' && familiesFor(prop).some(value => value === item);
+    return componentConfigs(config, component).some(layer => [layer.components?.contracts?.[component.name.split('.')[0]!], layer.components?.contracts?.[component.name]]
+      .some(contract => contract?.deny?.some(matches)));
+  };
   const composedOnPurpose = (declaration: Declaration, component: ComponentIdentity): boolean => {
     const file = declaration.site.file;
-    if (file === component.source.file) return false;
+    if (file === component.source.file || !['class', 'arbitrary'].includes(declaration.origin)) return false;
     const home = packageOf(component.source.file);
-    if (!(file + sep).startsWith(home + sep) || !designFile(file, home)) return false;
-    const name = basename(file).replace(/\.[^.]+$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-    if (name.length < 3 || /^(?:index|main|app|page|layout|styles?|theme|tokens?|utils?)$/.test(name)) return false;
-    const named = new RegExp(`(?:^|[-_:(\\[])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[-_\\])]|$)`);
-    return named.test(declaration.site.text ?? '') || declaration.refs.some(ref => named.test(ref.replace(/^--/, '')));
+    if (!(file + sep).startsWith(home + sep) || !library(home)) return false;
+    let stem = basename(file).replace(/\.[^.]+$/, '');
+    if (/^(?:index|main|styles?)$/i.test(stem)) stem = basename(dirname(file));
+    const name = stem.replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+    if (name.length < 3 || /^(?:index|main|app|page|layout|styles?|theme|tokens?|utils?|src|components?|blocks?)$/.test(name)) return false;
+    const own = new RegExp(`[-_(\\[]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-[a-z0-9]`);
+    // the class without its variants (`hover:`, `md:`) and important marks
+    const cls = (declaration.site.text ?? '').replace(/^(?:[^:[\]]*(?:\[[^\]]*\])?)*:(?![^[]*\])/, '').replace(/^!|!$/g, '');
+    return own.test(cls) || declaration.refs.some(ref => own.test(ref));
   };
-  const slotKey = (component: ComponentIdentity, prop: string) => `${component.source.file}\0${component.name}\0${slotOf(prop)}`;
+    const slotKey = (component: ComponentIdentity, prop: string) => `${component.source.file}\0${component.name}\0${slotOf(prop)}`;
   const pending: [Declaration, ComponentIdentity, string, boolean, Parameters<typeof report>[4]?][] = [];
   function finding(...args: Parameters<typeof report>): void {
     const [declaration, component] = args;
@@ -331,7 +343,8 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
         // `className={className}` on the root and no variants: the caller's class is the whole interface (a drawing
         // primitive whose fill each use picks), not an override of a look the component decides
         if (component.styledByCaller && ['class', 'arbitrary'].includes(declaration.origin)) { counts.allowed++; continue; }
-        if (composedOnPurpose(declaration, component)) { counts.allowed++; continue; }
+        if (composedOnPurpose(declaration, component) && !denied(declaration.prop, family, component) &&
+          !(byVariants && !declaration.opaque && variantConflict(declaration, byVariants, propsOf))) { counts.allowed++; continue; }
         if (fails) { coverage.findings++; counts.findings++; finding(declaration, component, family, false); continue; }
         const conflict = byVariants && !declaration.opaque ? variantConflict(declaration, byVariants, propsOf) : undefined;
         if (conflict) { coverage.findings++; counts.findings++; finding(declaration, component, family, false, { ...conflict, selection: graph.selection(original) ?? {}, recipe: byVariants! }); }
