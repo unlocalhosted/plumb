@@ -14899,6 +14899,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- React Plumber 0.12.0: everything since 0.11.1 below, with MetalUI's round 7 fixes. The release check passed on
+  vm-agent at the release commit (25 tests, none failed or skipped, 5 minutes), and the package published is the one
+  that was tested (shasum 98c27193).
 - A design system's own blocks can clear a part's padding or background, and a sliding indicator can take its track's
   shape, without being called overrides. Markup the project escaped itself is no longer called unsafe HTML. Three taste
   notes stay quiet on round corners, tracked headings and cards of controls. The first page load does its scale work
