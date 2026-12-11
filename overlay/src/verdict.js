@@ -108,10 +108,12 @@ function compose(k, folded, el, halves, facts, theme) {
   for (const f of folded) {
     const asked = (halves.get(f.rule) ?? []).filter((r) => r.after?.includes(k.rule));
     if (!asked.length) continue;
-    const again = facts.with(el, { sets, classes: list.join(' ') }, (virtual) => asked.flatMap((rule) => { try { return rule.check({ el, facts: virtual }, theme) ?? []; } catch { return []; } }))
-      .find((x) => (x.confidence ?? 0) >= FLOOR && x.suggest?.kind === 'class' && words(x.suggest.from).every((c) => list.includes(c)));
+    const found = facts.with(el, { sets, classes: list.join(' ') }, (virtual) => asked.flatMap((rule) => { try { return rule.check({ el, facts: virtual }, theme) ?? []; } catch { return []; } }))
+      .filter((x) => (x.confidence ?? 0) >= FLOOR);
+    const again = found.find((x) => x.suggest?.kind === 'class' && words(x.suggest.from).every((c) => list.includes(c)));
     const note = k.also.find((a) => a.rule === f.rule);
-    if (!again) { if (note) note.settled = true; continue; } // the kept edit already answers it
+    // still there but with no class to stack (advice): neither answered nor written, it keeps its own words
+    if (!again) { if (note && !found.length) note.settled = true; continue; } // the kept edit already answers it
     list = applied(list, again.suggest);
     sets = { ...sets, ...(again.suggest.sets ?? {}) };
     for (const c of words(again.suggest.to)) by[c] = f.rule;

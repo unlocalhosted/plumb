@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path';
 import { parseSync, visitorKeys } from 'oxc-parser';
 import type { Node } from 'oxc-parser';
 
-/** `.name` as a CSS selector inside text: after a boundary or a bare tag (`svg.name`), not a path or property (`file.name`). */
+/** `.name` as a CSS selector inside text: after a boundary, a bare tag (`svg.name`), an id, or other classes of the same
+ *  compound selector (`.xr-shadow.is-drop`: MetalUI's tests, 0.12.0-rc.7 review), not a path or property. */
 function selects(text: string, name: string, prefix = false): boolean {
-  const pattern = new RegExp(`(^|[^\\w.-]|(?:^|[^\\w.-])[a-z][a-z0-9]*|\\*|\\]|\\))\\.${name.replace(/[-\\^$*+?.()|[\]{}]/g, '\\$&')}${prefix ? '[\\w-]*' : ''}(?![\\w-])`);
+  const pattern = new RegExp(`(^|[^\\w.-]|(?:^|[^\\w.-])(?:[a-z][a-z0-9]*|#[\\w-]+|\\*)?(?:\\.-?[_a-zA-Z][\\w-]*|\\[[^\\]]*\\])+|(?:^|[^\\w.-])[a-z][a-z0-9]*|\\*|\\]|\\))\\.${name.replace(/[-\\^$*+?.()|[\]{}]/g, '\\$&')}${prefix ? '[\\w-]*' : ''}(?![\\w-])`);
   return pattern.test(text);
 }
 

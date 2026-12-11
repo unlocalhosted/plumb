@@ -838,13 +838,17 @@ export const iconSide = {
     const less = b.pl - T.want.less >= 4 ? b.pl - T.want.less : b.pl - T.less;
     const cls = utility(el, 'px');
     const iconSide = recommend({ family: 'spacing', prefix: `p${side}`, job: 'icon', want: { max: b.pl - T.less, target: less }, round: 'down', from: cls ?? '', token: false, sets: (v) => ({ [lead ? 'paddingLeft' : 'paddingRight']: v }), theme });
-    const textSide = recommend({ family: 'spacing', prefix: `p${other}`, job: 'text', want: { min: b.pl - 0.5, max: b.pl + 0.5, target: b.pl }, from: '', token: false, theme });
+    const textSide = recommend({ family: 'spacing', prefix: `p${other}`, job: 'text', want: { min: b.pl - 0.5, max: b.pl + 0.5, target: b.pl }, from: '', token: false, sets: (v) => ({ [lead ? 'paddingRight' : 'paddingLeft']: v }), theme });
     const to = iconSide.kind === 'class' && textSide.kind === 'class' ? `${iconSide.to} ${textSide.to}` : null;
+    // the pixels the two classes write, said as they are: a side padded 15px (a 16px step less its border) takes the
+    // 16px step (MetalUI 0.12.0-rc.7 review: "11px by the icon, 15px by the text" for classes that write 12 and 16)
+    const iv = Object.values(iconSide.sets ?? {})[0] ?? less, tv = Object.values(textSide.sets ?? {})[0] ?? b.pl;
+    const why = `${fmt(iv)} by the icon, ${fmt(tv)} by the text${Math.abs(tv - b.pl) > 0.5 ? ` (${fmt(b.pl)} now; your nearest step)` : ''}`;
     return [{
       ...say(this.id, { side: b.pl, less }),
       key: this.id, text: cls ?? 'padding', props: [lead ? 'padding-left' : 'padding-right'], value: `${b.pl}px`, n: b.pl,
       evidence: { padding: b.pl, side: lead ? 'left' : 'right' }, confidence: 0.82,
-      suggest: cls && to ? { kind: 'class', from: cls, to, why: `${fmt(less)} by the icon, ${fmt(b.pl)} by the text`, sets: iconSide.sets ?? { [lead ? 'paddingLeft' : 'paddingRight']: less } } : { kind: 'advice', text: `Pad the icon side ${fmt(less)}, the text side ${fmt(b.pl)}.` },
+      suggest: cls && to ? { kind: 'class', from: cls, to, why, sets: { ...(iconSide.sets ?? { [lead ? 'paddingLeft' : 'paddingRight']: less }), ...(textSide.sets ?? {}) } } : { kind: 'advice', text: `Pad the icon side ${fmt(less)}, the text side ${fmt(b.pl)}.` },
     }];
   },
 };
@@ -1769,7 +1773,7 @@ export const declaredGap = {
     return [{
       ...say(this.id, { closest, touching, a, b }),
       key: this.id, text: utility(el, 'justify') ?? 'gap', props: ['column-gap'], value: '0px', n: closest,
-      evidence: { closest, want: gap.px, from: gap.from }, confidence: touching ? 0.9 : 0.84,
+      evidence: { closest, touching, want: gap.px, from: gap.from }, confidence: touching ? 0.9 : 0.84,
       suggest: { kind: 'class', from: '', to: gap.cls, why: 'keeps a set distance between the parts, whatever is left over', sets: { columnGap: gap.px } },
     }];
   },
@@ -2150,6 +2154,9 @@ export const capsCase = {
     if ((words(el).match(/[A-Za-z]/g) ?? []).length < 2) return [];
     // a middle dot already sits at the middle of the line; only marks that sit low (hyphens, dashes, brackets) move
     if (!/[-()@\[\]{}:—–]/.test(words(el)) || /"case"/.test(s.fontFeatureSettings)) return [];
+    // a monospace face draws its punctuation for code, at one height, and few carry the feature: on one the fix changed
+    // nothing (MetalUI 0.12.0-rc.7 review: a mono label, before and after the same picture)
+    if (/mono|code|courier|consol|menlo|monaco/i.test(s.fontFamily.split(',')[0] ?? '')) return [];
     return [{
       ...say(this.id, {}),
       key: this.id, text: 'font-feature-settings', props: ['font-feature-settings'], value: s.fontFeatureSettings, n: 0,
@@ -3243,6 +3250,20 @@ function scrollShadows(ground) {
   const v = `linear-gradient(${g} 30%, transparent) center top / 100% 40px no-repeat local, linear-gradient(transparent, ${g} 70%) center bottom / 100% 40px no-repeat local, radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.12), transparent) center top / 100% 12px no-repeat scroll, radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.12), transparent) center bottom / 100% 12px no-repeat scroll, ${g}`;
   return { kind: 'class', from: '', to: `[background:${v.replace(/ /g, '_')}]`, why: 'a shadow at the edge while more is hidden', sets: { background: v, backgroundAttachment: 'local, local, scroll, scroll' } };
 }
+// Whether the app has a second colourway: a dark-scheme media query, or a theme class or attribute in a selector.
+// One hex for the ground is right in one of them only (MetalUI 0.12.0-rc.7 review: the light page colour written
+// over a code block in the dark theme too).
+let WAYS = null;
+const colourways = () => {
+  if (WAYS?.n === document.styleSheets.length) return WAYS.yes;
+  const theme = /(?:^|[\s,(>+~])(?:\.dark\b|\.light\b|\[data-(?:theme|mode|color-scheme|colou?rway)\b|:root\.)/;
+  const walk = (rules) => { for (const r of rules) { if (r.media && /prefers-color-scheme/.test(r.media.mediaText)) return true; if (r.selectorText && theme.test(r.selectorText)) return true; if (r.cssRules && walk(r.cssRules)) return true; } return false; };
+  let yes = false;
+  for (const sh of document.styleSheets) { try { if (walk(sh.cssRules)) { yes = true; break; } } catch {} }
+  WAYS = { n: document.styleSheets.length, yes };
+  return yes;
+};
+const FADE = 'Fade the edge where more is hidden with a mask (mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent)): it fades whatever surface the area has, in every colourway.';
 export const scrollCue = {
   // after: on one scroll area this folds under the scrollbar-gutter finding (both own the scroll). Its fix is stacked
   // on that one, so taking the fix does not hand the person a second finding on the same list (found by
@@ -3265,7 +3286,10 @@ export const scrollCue = {
       ...say(this.id, { x }),
       key: this.id, text: utility(el, 'overflow') ?? 'overflow', props: [y ? 'overflow-y' : 'overflow-x'], value: y ? s.overflowY : s.overflowX, n: 0,
       evidence: { hidden: Math.round(y ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth) }, confidence: 0.8,
-      suggest: y ? scrollShadows(facts.ground(el)) : { kind: 'advice', text: 'Fade the sides where more is hidden: a mask-image gradient, or a background with background-attachment: local.' },
+      // the shadows are drawn on the ground's colour: only for an area on one flat ground in an app with one colourway.
+      // An area with its own picture or gradient (a code block on dark glass) or an app with a dark theme gets the mask.
+      suggest: y && s.backgroundImage === 'none' && !colourways() ? scrollShadows(facts.ground(el))
+        : { kind: 'advice', text: y ? FADE : 'Fade the sides where more is hidden: a mask-image gradient to the right, or a background with background-attachment: local.' },
     }];
   },
 };

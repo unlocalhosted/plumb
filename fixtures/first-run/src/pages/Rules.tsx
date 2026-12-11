@@ -42,6 +42,7 @@ export function Rules() {
       <div inert><button type="button" style={{ width: 16, height: 14, padding: 0, fontSize: 10 }}>z</button></div>
       {/* classes with no CSS that the end-to-end tests read (e2e/hooks.spec.ts): hooks, not broken */}
       <div className="is-drop row-hook">Drop here</div>
+      <div className="row-zone is-over">Drop zone, hovered: a test selects both classes at once</div>
       {/* a class built at runtime from a family the stylesheet writes out in full: not broken */}
       <Icon name="check" />
       {/* a button component drawn as a link through its render prop: the role is the component's, not the tag's */}
@@ -67,6 +68,13 @@ export function Rules() {
       <button type="button" aria-label="Close" style={{ opacity: 0, width: 16, height: 16, padding: 0 }}>×</button>
       {/* a class with no CSS whose name a Set holds is not a hook: still dead */}
       <div className={SEEN.has('qq-dead-one') ? 'qq-dead-one' : ''}>Seen</div>
+      {/* a header whose title and button are spread apart with no gap: apart on a desktop, touching on a phone, where
+          it is an error and its pictures are taken */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 600 }}><span style={{ fontSize: 20, whiteSpace: 'nowrap' }}>A page title that meets its neighbour here</span><button type="button" style={{ whiteSpace: 'nowrap' }}>Colourway</button></div>
+      {/* two scroll areas: one on the page's flat ground (its scroll shadows are drawn on that colour) and a code block
+          on its own dark gradient (never painted over with the page colour: told to use a mask) */}
+      <div style={{ height: 80, overflowY: 'auto', width: 240 }}>{Array.from({ length: 12 }, (_, i) => <p key={i} style={{ margin: 0 }}>Row {i + 1}</p>)}</div>
+      <pre style={{ height: 80, overflowY: 'auto', width: 240, margin: 0, color: '#d7d8db', background: 'radial-gradient(circle at 30% 20%, #3a3d42, #26282c)' }}>{Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n')}</pre>
       <Panel />
       <Plain />
       <Ticker />

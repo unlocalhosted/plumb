@@ -49,6 +49,9 @@ const JOB_WORDS = { caps: ['caps', 'label', 'eyebrow', 'overline'], display: ['d
 // a type job's words are the type scale's own; a role (a button, a card) is named as every pass names it (roles.js)
 const ROLE_JOB = { button: 'control', control: 'control', card: 'card', tag: 'tag', overlay: 'overlay' };
 const namedFor = (short, job) => !!job && (ROLE_JOB[job] ? tokenSays(short, ROLE_JOB[job]) : (JOB_WORDS[job] ?? [job]).some((w) => new RegExp(`(^|-)${w}(-|$)`).test(short)));
+// a plain step of the scale (`space-12`, `4`), against one named for another job (`related`, a gap between items): at
+// the same value the plain one is the padding's (MetalUI 0.12.0-rc.7 review: `pl-mu-related` for a button's side)
+const plain = (short, job) => (/\d/.test(short) || namedFor(short, job) ? 1 : 0);
 const within = (v, want) => (want.min === undefined || v >= want.min - 1e-9) && (want.max === undefined || v <= want.max + 1e-9);
 const range = (want, fmt) => want.min !== undefined && want.max !== undefined ? `${fmt(want.min)}–${fmt(want.max)}` : want.min !== undefined ? `at least ${fmt(want.min)}` : want.max !== undefined ? `at most ${fmt(want.max)}` : fmt(want.target);
 
@@ -91,16 +94,17 @@ export function recommend({ family, prefix, job, want, from = '', sets, round: d
   const target = want.target;
   const reason = label ? `, in the ${range(want, F.fmt)} ${label}` : '';
   // a. a step in range, nearest the target (the direction breaks a tie); else the nearest step the rule's way
-  const inRange = fitting.filter(({ v }) => within(v, want)).sort((a, b) => namedFor(b.s.short, job) - namedFor(a.s.short, job) || Math.abs(a.v - target) - Math.abs(b.v - target) || (dir === 'up' ? a.v - b.v : b.v - a.v));
+  const inRange = fitting.filter(({ v }) => within(v, want)).sort((a, b) => namedFor(b.s.short, job) - namedFor(a.s.short, job) || Math.abs(a.v - target) - Math.abs(b.v - target) || plain(b.s.short, job) - plain(a.s.short, job) || (dir === 'up' ? a.v - b.v : b.v - a.v));
   if (inRange.length) {
     const { s, v } = inRange[0];
     const same = Math.abs(v - target) <= (F.unit === 'px' ? exact : F.grain / 2);
     const forJob = namedFor(s.short, job) && inRange.some((x) => !namedFor(x.s.short, job));
     candidates.push({ kind: 'class', from, to: `${prefix}-${s.short}`, why: `${F.fmt(v)} (${s.short})${forJob ? ', your step for this' : same ? '' : reason}`, sets: setsOf(v), rank: 'theme' });
   } else if (fitting.length && F.unit === 'px') {
-    const pick = dir === 'down' ? fitting.filter(({ v }) => v <= target + 0.01).sort((a, b) => b.v - a.v)[0]
-      : dir === 'up' ? fitting.filter(({ v }) => v >= target - 0.01).sort((a, b) => a.v - b.v)[0]
-      : fitting.slice().sort((a, b) => Math.abs(a.v - target) - Math.abs(b.v - target))[0];
+    const tie = (a, b) => plain(b.s.short, job) - plain(a.s.short, job);
+    const pick = dir === 'down' ? fitting.filter(({ v }) => v <= target + 0.01).sort((a, b) => b.v - a.v || tie(a, b))[0]
+      : dir === 'up' ? fitting.filter(({ v }) => v >= target - 0.01).sort((a, b) => a.v - b.v || tie(a, b))[0]
+      : fitting.slice().sort((a, b) => Math.abs(a.v - target) - Math.abs(b.v - target) || tie(a, b))[0];
     if (pick) candidates.push({ kind: 'class', from, to: `${prefix}-${pick.s.short}`, why: `${F.fmt(pick.v)} (${pick.s.short}), your nearest step ${dir === 'down' ? 'under' : dir === 'up' ? 'over' : 'to'} ${F.fmt(target)}`, sets: setsOf(pick.v), rank: 'theme-near' });
   }
   // b. the numeric scale, when the theme names no steps of the family (spacing: `pl-5` means 5 × --spacing)

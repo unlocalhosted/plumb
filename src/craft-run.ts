@@ -12,7 +12,7 @@ import { FOCUS_RULE, walkFocus } from './craft-focus.js';
 import type { FocusWalk } from './craft-focus.js';
 import { docsUrl } from '../overlay/src/rule-docs.js';
 import { BOUND_RULES, boundInSource } from '../overlay/src/pack-tells.js';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { makeFinding } from './messages.js';
 import { isComponentJSX, jsxLocation } from './session/source-location.js';
@@ -524,8 +524,11 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           if (!reloaded(error)) throw error;
           throw new Error(`${url} kept reloading while Plumber was reading it, for 30 s (a file changing, or the dev server restarting). Run it again once the page is still.`);
         }
-        // folders the person left out (`exclude`) are left out here, before pictures, fixes, counts and the JSON see them
+        // folders the person left out (`exclude`) are left out here, before pictures, fixes, counts and the JSON see them;
+        // so is what an installed package draws in its own look
         if (options.left) result.findings = leaveOut(result.findings, options.root, options.left);
+        const packaged = new Map<string, number>();
+        result.findings = notTheApps(result.findings, options.root, packaged);
         await timed(page, 'photograph', () => photograph(page, result.findings, options.root));
         // what the page shows as loaded; other widths, states and the keyboard walk add to it
         const loaded = new Set(result.findings);
@@ -543,8 +546,16 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           // with every width that showed it
           const place = (record: CraftRecord) => `${record.rule}|${record.file}:${record.line}:${record.column}`;
           const seen = new Set(result.findings.map(place)), first = new Map<string, CraftRecord>();
+          // a place the main read found that a narrower window shows broken (two parts that touch only on a phone): the
+          // narrowest such window's record, and its pictures, stand for it (MetalUI 0.12.0-rc.7 review: a declared gap
+          // pictured at 1272px after the fix, "No visible change", where 390px showed 0px become 12px)
+          const worse = new Map<string, CraftRecord>();
           for (const record of await timed(page, 'states', () => takeStates(browser, url, options.timeout, options.root)).catch(quiet('states')) ?? []) {
-            if (seen.has(place(record))) continue;
+            if (seen.has(place(record))) {
+              const main = result.findings.find(found => place(found) === place(record)), had = worse.get(place(record));
+              if (main && pageSeverity(record) === 'error' && pageSeverity(main) !== 'error' && (!had || (record.evidence.width as number) < (had.evidence.width as number))) worse.set(place(record), record);
+              continue;
+            }
             const kept = first.get(place(record));
             if (!kept) first.set(place(record), { ...record, evidence: { ...record.evidence, widths: [record.evidence.width] } });
             else if (!(kept.evidence.widths as number[]).includes(record.evidence.width as number)) (kept.evidence.widths as number[]).push(record.evidence.width as number);
@@ -561,6 +572,19 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
             }
             result.findings.push({ ...record, title: record.title + when(record) });
           }
+          const shots = shotsDirectory(options.root);
+          for (const found of result.findings) {
+            if (!found.file || !found.path || !seen.has(place(found))) continue;
+            const key = fixKey(recordKey(found, options.root)), narrow = worse.get(place(found));
+            const width = narrow?.evidence.width as number | undefined;
+            if (narrow && width) {
+              if (await rename(join(shots, `${key}-before@${width}.png`), join(shots, `${key}-before.png`)).then(() => true, () => false)) pictured.set(key, width);
+              const at = { ...narrow, evidence: { ...narrow.evidence, widths: [width], ...(pictured.has(key) ? { pictured: pictured.get(key) } : {}) } };
+              result.findings[result.findings.indexOf(found)] = { ...at, title: at.title + when(at) };
+            }
+            // the other windows' pictures of a place the main read pictured are not used
+            for (const window of WINDOWS) if (window.width !== desktop.width) await rm(join(shots, `${key}-before@${window.width}.png`), { force: true }).catch(() => {});
+          }
         }
         // the keyboard walk: what shows when each place has focus, and who draws it (src/craft-focus.ts)
         let focus: FocusWalk | undefined;
@@ -575,12 +599,13 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         // report say one number; the overlay groups its own way and isn't claimed to match (0.12.0-rc.2 review). A
         // finding shared by several routes is counted on each route's line and once in the report
         if (options.left) result.findings = leaveOut(result.findings, options.root, options.left);
+        result.findings = notTheApps(result.findings, options.root, packaged);
         const read: CraftPage = { ...result, route, url, settled, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) };
         const count = craftFindings([read], options.root, { counting: true }).length;
         const atLoad = craftFindings([{ ...read, findings: read.findings.filter(record => loaded.has(record)) }], options.root, { counting: true }).length;
         pages[index] = { ...read, atLoad, count };
         const more = count - atLoad;
-        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}\n`);
+        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}${packaged.size ? `; left out, drawn by an installed package in its own look: ${[...packaged].map(([pkg, n]) => `${n} in ${pkg}`).join(', ')}` : ''}\n`);
       } finally { await page.close(); }
     };
     const routes = options.routes;
@@ -778,16 +803,22 @@ const DEV = String.raw`(?:import\.meta\.env\.DEV|import\.meta\.env\.MODE\s*===?\
  *  development on its first lines (`if (!import.meta.env.DEV) return null`). What only a developer sees is not the
  *  app's finding (MetalUI's docs site, 0.12.0-rc.6 review: a dev annotation toolbar reported as an error). */
 export function devOnly(source: string, component: string | null | undefined): boolean {
-  if (!source || !component || !/^[A-Z][\w$]*$/.test(component) || !new RegExp(DEV).test(source)) return false;
+  if (!source || !component || !/^[A-Z][\w$]*$/.test(component) || !new RegExp(DEV).test(source) && !/import\.meta\.env\.PROD|process\.env\.NODE_ENV/.test(source)) return false;
   const name = component.replace(/\$/g, '\\$');
+  // a name for the check (`const isDev = import.meta.env.DEV`) is the check
+  const aliases = [...source.matchAll(new RegExp(`\\b(?:const|let)\\s+([\\w$]+)\\s*=\\s*${DEV}\\s*;?\\s*$`, 'gm'))].map(m => m[1]!);
+  const DEV_OR = aliases.length ? `(?:${DEV}|\\b(?:${aliases.join('|')})\\b)` : DEV;
   const uses = [...source.matchAll(new RegExp(`<${name}[\\s/>]`, 'g'))].map(m => m.index!);
-  const guarded = new RegExp(`${DEV}\\s*(?:&&|\\?)\\s*\\(?\\s*$`);
+  const guarded = new RegExp(`${DEV_OR}\\s*(?:&&|\\?)\\s*\\(?\\s*$`);
   if (uses.length && uses.every(at => guarded.test(source.slice(Math.max(0, at - 160), at)))) return true;
   const def = new RegExp(`\\b(?:function\\s+${name}\\b|const\\s+${name}\\s*=)`).exec(source);
   if (!def) return false;
+  // defined only in development: `const X = import.meta.env.DEV ? lazy(…) : () => null`, or `DEV && …`
+  if (new RegExp(`^const\\s+${name}\\s*=\\s*\\(?\\s*${DEV_OR}\\s*(?:\\?|&&)`).test(source.slice(def.index, def.index + 300))) return true;
   const head = source.slice(def.index, def.index + 400);
-  const notDev = String.raw`(?:!\s*(?:import\.meta\.env\.DEV|__DEV__)|process\.env\.NODE_ENV\s*===?\s*['"]production['"]|import\.meta\.env\.PROD)`;
-  return new RegExp(`if\\s*\\(\\s*${notDev}\\s*\\)\\s*\\{?\\s*return\\s+null`).test(head);
+  const notDev = String.raw`(?:!\s*(?:import\.meta\.env\.DEV|__DEV__${aliases.map(a => `|${a}\b`).join('')})|process\.env\.NODE_ENV\s*===?\s*['"]production['"]|import\.meta\.env\.PROD)`;
+  // returns nothing outside development: `return null`, `return;` or an empty fragment
+  return new RegExp(`if\\s*\\(\\s*${notDev}\\s*\\)\\s*\\{?\\s*return\\b\\s*(?:null|false|undefined|<>\\s*</>)?\\s*[;}\\n]`).test(head);
 }
 
 /** An error is what is broken now, at a width or state the run looked at: people can't use it or can't read it
@@ -809,13 +840,20 @@ const BROKEN_NOW = new Set(['image-broken', 'box-overflow', 'content-size', 'too
 
 /** Whether the opening tag at line:column writes a role (or aria-required) itself. Unknown source: assume it does. */
 export function roleWritten(source: string, line: number, column: number): boolean {
+  const tag = openingTag(source, line, column);
+  // `aria-required` may stand alone (true), as `required` does
+  return !tag || /\s(?:role\s*=|aria-required(?:\s*=|[\s/]|$))/.test(tag.own);
+}
+
+/** The opening tag at line:column: its name and its own attributes (what sits inside braces, as `render={<a role="link"
+ *  />}`, is another element's). Null when no tag starts there. */
+function openingTag(source: string, line: number, column: number): { name: string; own: string } | null {
   const lines = source.split('\n');
-  if (!source || line > lines.length) return true;
+  if (!source || line > lines.length) return null;
   const from = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + Math.max(0, column - 1);
   const start = source.indexOf('<', from);
-  if (start < 0 || start - from > 2) return true;
+  if (start < 0 || start - from > 2) return null;
   // the opening tag ends at the first `>` outside braces and quotes
-  // the tag's own attributes only: what sits inside braces (`render={<a role="link" />}`) is another element's
   let depth = 0, quote = '', end = start + 1, own = '';
   for (; end < source.length && end - start < 4000; end++) {
     const c = source[end];
@@ -826,8 +864,39 @@ export function roleWritten(source: string, line: number, column: number): boole
     if (c === '>' && depth === 0) break;
     if (depth === 0) own += c;
   }
-  // `aria-required` may stand alone (true), as `required` does
-  return /\s(?:role\s*=|aria-required(?:\s*=|[\s/]|$))/.test(own);
+  return { name: /^[\w$.-]*/.exec(own)![0], own };
+}
+
+/** The package a tag at line:column draws from, when the tag is a component installed from a package (not a workspace
+ *  of the project's own) and the app gives it no class or style: what it draws is the package's look, and a fix at
+ *  the line that mounts it can't change it (MetalUI 0.12.0-rc.7 review: ten findings inside a third-party tuning panel,
+ *  each pointing at the line that mounts it). A package the app styles (`<Select.Trigger className=…>`) is the app's. */
+export function packageTag(source: string, file: string, line: number, column: number): string | null {
+  const tag = openingTag(source, line, column);
+  const name = tag && /^[A-Z][\w$]*/.exec(tag.name)?.[0];
+  if (!tag || !name || /\s(?:className|class|style|sx|css|tw)\s*=/.test(tag.own)) return null;
+  let spec: string | undefined;
+  for (const m of source.matchAll(/import\s+(?!type\b)([^;]*?)\s+from\s+['"]([^'"]+)['"]/g)) if (new RegExp(`(?:^|[\\s,{])${name.replace(/\$/g, '\\$')}(?:$|[\\s,}])`).test(m[1]!)) { spec = m[2]; break; }
+  if (!spec || /^(?:[./~#]|@\/)/.test(spec)) return null;
+  const pkg = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0]!;
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const at = join(dir, 'node_modules', pkg);
+    if (existsSync(at)) {
+      // a workspace package is linked to the project's own folder; an installed one lives in a node_modules
+      try { return /[\\/]node_modules[\\/]/.test(realpathSync(at)) ? pkg : null; } catch { return null; }
+    }
+    if (dir === dirname(dir)) return null;
+  }
+}
+
+/** Records drawn by an installed package's own look left out, counted by package. */
+export function notTheApps(records: CraftRecord[], root: string, gone: Map<string, number>): CraftRecord[] {
+  return records.filter(record => {
+    if (!record.file || record.places?.length) return true;
+    const file = resolve(root, record.file), pkg = packageTag(sourceOf(file), file, record.line ?? 1, record.column ?? 1);
+    if (pkg) gone.set(pkg, (gone.get(pkg) ?? 0) + 1);
+    return !pkg;
+  });
 }
 
 /** The page's records in the CLI's Finding shape: one per rule and source site, ready for SARIF. */

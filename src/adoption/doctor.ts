@@ -132,7 +132,10 @@ export async function doctor(root: string, configPath?: string): Promise<{ text:
   const hostRows = ['locate.host', 'locate.plugin', 'locate.order'].map(find).filter((item): item is Requirement => item !== undefined);
   const broken = hostRows.find(item => item.status === 'missing' || item.id === 'locate.host' && item.status === 'unknown'), unsure = hostRows.find(item => item.status === 'unknown');
   const where = find('locate.plugin')?.evidence[0]?.file ?? 'your dev config';
-  if (broken) {
+  // a package with no page of its own (a component library) isn't broken: its pages are the app's that uses it
+  const library = find('locate.host')?.title.startsWith('No page of its own');
+  if (library) text += row('–', 'Shows on your page', `${plain(find('locate.host')!.title)} → ${oneCommand(find('locate.host')!)}`);
+  else if (broken) {
     ok = false;
     const detail = broken.id === 'locate.plugin' ? `Plumber isn't in ${where}` : plain(broken.title);
     text += row('✗', 'Shows on your page', `${detail} → ${oneCommand(broken)}`);

@@ -6,4 +6,5 @@ test('the drop zone and its rows', async ({ page }) => {
   await expect(page.getByText('Drop here')).toHaveClass(/x/);
   await expect(page.getByText('Drop here')).toHaveClass('is-drop row-hook');
   await expect(page.locator('.row-hook')).toHaveCount(1);
+  await expect(page.locator('.row-zone.is-over')).toHaveCount(1);
 });

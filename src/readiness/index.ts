@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { onboardingPage } from '../flags.js';
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { check } from '../index.js';
@@ -216,8 +216,13 @@ export async function readiness(options: ReadinessOptions): Promise<ReadinessRep
   const declaredHost = facts.host.value?.id;
   const hostState: Status = runtime || host || declaredHost === 'vite' || declaredHost === 'next' ? 'ok' : declaredHost ? 'missing' : 'unknown';
   const hostEvidence = facts.host.evidence.length ? facts.host.evidence.map(item => ({ ...item, text: `${item.text}${facts.host.conflicts?.length ? `; also ${facts.host.conflicts.map(claim => claim.evidence[0]?.file ?? claim.detector).join(', ')}, ignored` : ''}` })) : evidence('plugin', 'No Vite or Next.js config found');
-  add('locate.host', 'locate', hostState, runtime ? `${runtime.host} dev server is running` : host ? `${host.host} config found; the running app is checked in the browser` : declaredHost ? `${declaredHost} is in package.json` : 'No dev server found', hostEvidence,
-    'Clicking an element may not find its place in your code.', step('Run the app with Vite or Next.js in development.', `${packageManager(root)} run dev`));
+  // a package with no dev script and no dev server (a component library) has no page of its own: the app that uses it
+  // is where it is seen (MetalUI 0.12.0-rc.6 and rc.7 reviews: "npm run dev" for a library with no dev script)
+  const scripts = (() => { try { return (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts ?? {}; } catch { return null; } })();
+  const noPage = !runtime && !host && !declaredHost && scripts !== null && !scripts.dev;
+  add('locate.host', 'locate', hostState, runtime ? `${runtime.host} dev server is running` : host ? `${host.host} config found; the running app is checked in the browser` : declaredHost ? `${declaredHost} is in package.json` : noPage ? 'No page of its own: no dev script here' : 'No dev server found', hostEvidence,
+    noPage ? 'Its components are seen on the pages of the app that uses them.' : 'Clicking an element may not find its place in your code.',
+    noPage ? step('Check the pages of the app that uses this package, with its dev server running.', 'plumber check --page --url http://localhost:5173/') : step('Run the app with Vite or Next.js in development.', `${packageManager(root)} run dev`));
   const plugin = runtime?.plugin ?? host?.plugin;
   const observed = await options.sourceEvidence?.() ?? [];
   const selected = loaded ? new Set(await sourcesOf(loaded.value).catch(() => [])) : new Set<string>();

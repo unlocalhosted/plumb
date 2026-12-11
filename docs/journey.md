@@ -9860,6 +9860,70 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 276. MetalUI's review of rc.7: fixes that write what they say (2026-12-11)
+**The itch.** MetalUI's second blind review rated rc.7 at 7.5 out of 10, up from 6. The points it still lost were
+mostly about fixes and pictures that didn't match what they said. One key press on a code block's scrollbar finding
+painted the block's dark glass with the light page colour, in both colourways, and left the code nearly unreadable. A
+gap that closes only on a phone was pictured after the fix at desktop width, with the note "No visible change", though
+the fix did open it from 0px to 12px. Ten findings sat on the line that mounts a third-party tuning panel, none of them
+fixable in the app. A dev-only toolbar was still judged. Icon-side fixes said "11px by the icon, 15px by the text" for
+classes that write 12 and 16. A class the tests select as `.xr-shadow.is-drop` was still called dead.
+
+**How we found it.** The same tester brief, run blind in MetalUI's own session on the installed rc.7, with before and
+after pictures for each fix it tried.
+
+**The system behind it.** Each of these came from a rule judging one thing and then writing or saying another:
+- The scroll-shadow fix is stacked onto the scrollbar-gutter fix, and it draws its shadows on one hex colour, the
+  ground the page had when it was read. Nothing asked whether the area had its own surface or whether the app had
+  a second colourway.
+- The width pass skipped every place the desktop read had already found, so a gap that is apart on a desktop and
+  touching on a phone kept the desktop record and the desktop picture. The rule also never recorded `touching`, so
+  the severity split made in rc.7 could never call it an error.
+- A component from a package draws its DOM with no stamp of its own, so the page check placed everything inside it
+  on the app line that mounts it.
+- The icon-side message quoted the measured padding, not the step the class writes.
+- The hook reader accepted `.name` only after a boundary or a tag, never after another class.
+
+**What we chose and why.**
+- The scroll shadows are written only for an area on one flat ground in an app with one colourway. Anywhere else the
+  advice is a mask-image fade, which works on any surface. A stacked finding that comes back as advice is no longer
+  marked as answered.
+- A narrower window that shows a place broken while the desktop doesn't now stands for it: its record, its
+  severity, and its before and after pictures at that width. Unused narrow pictures are removed.
+- A component imported from an installed package and given no class or style by the app is left out, and the
+  route line counts what was left out by package. A package the app styles (Base UI with a className) is the app's,
+  and a workspace package linked into node_modules is the project's own.
+- Dev-only now also covers a named check (`const isDev = import.meta.env.DEV`), a component defined only in
+  development (`DEV ? lazy(…) : () => null`), and an early `return` or `if (PROD) return null`.
+- Icon-side states the pixels of the steps it picked and says when the text side moves to the nearest step. At equal
+  value a plain numbered step wins over one named for another job (`mu-related` is a gap between items).
+- Hooks: classes in a compound selector count. caps-case skips monospace faces. A package with no dev script and no
+  dev server is told to check the pages of the app that uses it, not to run `npm run dev`.
+
+**The fix and the proof.** On the test app's rules page, with cases added for each:
+- A header whose title and button are 164px apart at 1280px and meet at 390px (measured in the browser) is now an
+  error, "Seen in a window 390px wide". Its before and after pictures are both 390px wide, and no narrow pictures are
+  left over. The after note says "No visible change" there, which is true: this test app's Tailwind doesn't compile
+  `gap-12`, so the real change can't be seen on it.
+- A scroll area on the page's flat ground keeps its scroll-shadow fix; a code block on its own dark gradient gets
+  the mask advice and no background.
+- A fake installed panel with an unnamed 11px field and a title-only button, added to a scratch copy of the test app
+  (not committed: the test app installs no such package): its 4 findings are left out, and the route line says "4 in
+  qq-panel". Checked on source alone: the same package tag given a className, a workspace package linked into
+  node_modules and a local component are all kept.
+- `.row-zone.is-over` in a Playwright spec makes both classes hooks; the class a `Set` holds is still dead.
+- Dev-only: six source shapes checked by hand, each with the expected answer (an alias, a lazy definition, an early
+  return, a production check, and two that aren't dev-only).
+- A package with no dev script: `--status` shows "No page of its own" with a neutral mark, pointing at the page check.
+- The page run took 160 s against 148 s for rc.7, with five more cases on the page.
+
+**Still open.** The parent session took the other three items: the generated theme's `@utility` values, `init` and
+`check` disagreeing about unrecorded broken places, and the dead-class suggestions. Overlay counts still differ from
+the page run's. A fix that rewrites a component's own padding from the page that uses it isn't flagged.
+
+**Media hooks.** The code block before and after the old fix, beside the advice it gets now; the phone-width before and
+after pair of the header gap.
+
 ### 275. MetalUI's review of rc.6: page scope, advice, severity and pictures (2026-12-11)
 
 **The itch.** Apart from the token items in entry 274, MetalUI's 6 out of 10 came from four places. Page checks
