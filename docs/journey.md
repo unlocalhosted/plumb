@@ -10076,6 +10076,11 @@ colour in the test app. Such colours now get no choices, as they already didn't 
 is unchanged by it.
 MetalUI's next run confirmed it: the page colour went from the first offer in 102 places to 16, all of them fills.
 Two gradients still got one colour, because a whole gradient reads as one word; gradients now count as longer values.
+That change did reach crafting-ui after all: rerun from clean builds, 18 gradient places there lost their single-colour
+fix and nothing else moved (the comparison that first said "unchanged" was wrong). MetalUI's next run sorted every
+place that lost its choices by kind: 164 gradients, 3 shadows, 1 named edge, and 14 plain fills that lost theirs by
+mistake, because a comment before the colour (`/* mu-recipe:menu:0 */`) read as a second word. Comments are now
+stripped first.
 
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
