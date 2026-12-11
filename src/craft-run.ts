@@ -743,6 +743,21 @@ export function leaveOut(records: CraftRecord[], root: string, left: (file: stri
   return kept;
 }
 
+// A development check: what's behind it never ships (an annotation toolbar, a debug panel).
+const DEV_CHECK = /import\.meta\.env\.DEV\b|import\.meta\.env\.MODE\s*[!=]==?\s*['"]development['"]|process\.env\.NODE_ENV\s*[!=]==?\s*['"](?:production|development)['"]|\b__DEV__\b/;
+/** Whether a component is mounted only in development: every place this file renders it sits behind a development
+ *  check (on its line or the two before), or it returns early outside development. What only a developer sees is not
+ *  the app's finding (MetalUI's docs site, 0.12.0-rc.6 review: a dev annotation toolbar reported as an error). */
+export function devOnly(source: string, component: string | null | undefined): boolean {
+  if (!source || !component || !/^[A-Z][\w$]*$/.test(component)) return false;
+  const lines = source.split('\n');
+  const used = new RegExp(`<${component}[\\s/>]`);
+  const uses = lines.flatMap((line, i) => (used.test(line) ? [i] : []));
+  if (uses.length && uses.every(i => DEV_CHECK.test(lines.slice(Math.max(0, i - 2), i + 1).join('\n')))) return true;
+  const def = lines.findIndex(line => new RegExp(`\\b(?:function\\s+${component}\\b|const\\s+${component}\\s*=)`).test(line));
+  return def >= 0 && lines.slice(def, def + 6).some(line => DEV_CHECK.test(line) && /\breturn\b/.test(line));
+}
+
 /** The page's records in the CLI's Finding shape: one per rule and source site, ready for SARIF. */
 export function craftFindings(pages: CraftPage[], root: string, options: { counting?: boolean } = {}): Finding[] {
   const found = new Map<string, Finding>();
@@ -753,6 +768,7 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
     // a habit found on several pages is one finding for the run: the same header is on every page
     if (record.places?.length) { const f = folds.get(record.rule) ?? { record, places: new Map<string, NonNullable<CraftRecord['places']>[number]>(), routes: [] as string[] }; for (const p of record.places) f.places.set(`${p.file}:${p.line}:${p.column}:${p.text}`, p); if (!f.routes.includes(page.route)) f.routes.push(page.route); folds.set(record.rule, f); continue; }
     const file = resolve(root, record.file);
+    if (devOnly(sourceOf(file), record.component)) continue;
     // a badge or a dot that renders only under a condition shows real state: the tells pack keeps it (pack-tells.js)
     if (BOUND_RULES.has(record.rule) && boundInSource(sourceOf(file), record.line ?? 1, record.column ?? 1)) continue;
     const site: Site = { file, line: record.line ?? 1, column: record.column ?? 1, text: record.text };

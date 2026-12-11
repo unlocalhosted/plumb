@@ -20,6 +20,7 @@
  *  cache      an element's findings are kept by its signature (its class and its parent's) until invalidate(); a
  *             page-wide rule's also by the page's signature; a late fact (an icon's ink) re-judges only who asked
  * ───────────────────────────────────────────────────────── */
+import { preview, previewsAgain } from './preview.js';
 import { isLive, restAt } from './live.js'; // what is moving right now, shared
 import { PACK_RULES, packOf } from './packs.js';
 import { rulesFor } from './kinds.js';
@@ -577,7 +578,8 @@ export class Craft {
       this.#theme.roles();
       const facts = new Facts();
       facts.asked = (x) => { const el = this.#judging; if (!el || !x) return; let set = this.#askers.get(x); if (!set) this.#askers.set(x, (set = new Set())); set.add(el); };
-      facts.items = items.filter((i) => i.checked !== false).map((i) => i.el);
+      previewsAgain();
+      facts.items = items.filter((i) => i.checked !== false && !preview(i.el)).map((i) => i.el);
       // the rules, then the hierarchy: one verdict per element: a kept mark per facet, its fix tried before it is offered (verdict.js)
       // craft judges what it can reach: an element outside the project's source has no line to fix, so it is left be
       // an element mid-animation (an entrance, a stroke drawing in) is judged at rest, not mid-flight: its craft waits
@@ -594,7 +596,7 @@ export class Craft {
         Promise.allSettled(ending.map((a) => a.finished)).then(() => { if (run !== this.#run) return; this.#send('settled'); this.#again?.(); });
       }
       const t1 = performance.now();
-      const still = items.map((item) => item.checked !== false && !moving(item.el));
+      const still = items.map((item) => item.checked !== false && !moving(item.el) && !preview(item.el));
       // an element skipped as moving is judged again once it is still, whatever moved it: JavaScript rewriting it (a
       // preview's styles put on and taken off) or an animation that just ended, which counts for a moment after; else
       // its notes stay away (U18: a fix opened and closed took the count from 80 to 78, then 79 after a click on a

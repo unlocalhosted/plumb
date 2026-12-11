@@ -707,6 +707,15 @@ export function drawn(el, s) {
   const at = s.display === 'contents' ? el.parentElement : el;
   return !at?.checkVisibility || at.checkVisibility({ contentVisibilityAuto: false, visibilityProperty: true }) !== false;
 }
+// a control no finger reaches: it ignores the pointer, it is hidden from everyone, or it is hidden from sight (a pixel
+// square clipped away, or faded out) while something drawn beside it takes the press
+export function untouchable(el, facts) {
+  const s = facts.style(el);
+  if (s.pointerEvents === 'none' || el.closest('[aria-hidden="true"], [inert]')) return true;
+  if ((parseFloat(s.opacity) || 0) < 0.05) return true;
+  const r = el.getBoundingClientRect();
+  return r.width <= 2 && r.height <= 2 && (s.overflow !== 'visible' || s.clipPath !== 'none' || (s.clip && s.clip !== 'auto') || s.position === 'absolute');
+}
 // The elements with a running or paused animation or transition, read once per pass.
 const animatedMemo = new WeakMap();
 function animated(facts) {
@@ -1315,6 +1324,9 @@ export const hitTarget = {
     const job = roleOf(el, facts.style(el));
     if (!(job.role === 'control' && job.kind !== 'group' || job.role === 'link' && job.kind === 'nav') || disabled(el)) return [];
     if (el.matches('input[type="checkbox"], input[type="radio"]') && el.closest('label')) return []; // its label is the target
+    // nothing a finger presses: deaf to the pointer, hidden from everyone, or hidden from sight (a toggle group's native
+    // radio, a pixel square clipped away, while its drawn root takes the press: MetalUI, 0.12.0-rc.6 review)
+    if (untouchable(el, facts)) return [];
     const T = theme.spec(this.id);
     const r = facts.rect(el), { min, long } = T;
     // a field drawn by the box around it (a select's search input, 4px wide while empty): the drawn box is what is pressed
@@ -2192,7 +2204,7 @@ export const inputZoom = {
   id: 'craft/input-zoom', family: 'craft', number: [70], owns: ['font-size'], once: 'ancestor', reads: ['style'],
   check({ el, facts }, theme) {
     const T = theme.spec(this.id);
-    if (!el.matches('input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select') || disabled(el)) return [];
+    if (!el.matches('input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea, select') || disabled(el) || untouchable(el, facts)) return [];
     const fs = px(facts.style(el).fontSize);
     if (fs >= T.min) return [];
     // the zoom happens on a phone: a field 16px at phone width (text-base, then smaller from md up) is the fix, on any

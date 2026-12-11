@@ -16,6 +16,7 @@
  * Reads only, through facts (rect, style, kids, text) and the first line box of a text node.
  * ───────────────────────────────────────────────────────── */
 import { rgb } from './craft-read.js';
+import { preview } from './preview.js';
 
 const px = (v) => parseFloat(v) || 0;
 const CONTROL = 'a, button, [role="button"]';
@@ -117,9 +118,20 @@ export function edgesOf(card, facts, { tolerance = 1.5 } = {}) {
   const width = r.right - px(b.borderRightWidth) - px(b.paddingRight) - left;
   const items = [], boxes = [];
   const ICON = 'svg, img, input, [role="switch"]';
+  // a thing centred in a box wider than it (one button on a demo stage) is placed by the centring, not on an edge
+  const centred = (n, nr) => {
+    const p = n.parentElement;
+    if (!p || p === card) return false;
+    const ps = facts.style(p), pr = facts.rect(p), ns = facts.style(n);
+    const inL = pr.left + px(ps.borderLeftWidth) + px(ps.paddingLeft), inR = pr.right - px(ps.borderRightWidth) - px(ps.paddingRight);
+    if (inR - inL - nr.width <= 8 || Math.abs((nr.left - inL) - (inR - nr.right)) > 2) return false;
+    return /center/.test(`${ps.justifyContent} ${ps.justifyItems} ${ps.placeItems} ${ps.textAlign}`) || (ps.display.includes('flex') && ps.flexDirection.startsWith('column') && /center/.test(ps.alignItems)) || (ns.marginLeft === ns.marginRight && px(ns.marginLeft) > 0);
+  };
   for (const n of card.querySelectorAll('*')) {
     if (!visible(n, facts) || boxes.some((bx) => bx.contains(n))) continue;
     const s = facts.style(n), nr = facts.rect(n);
+    // a thumbnail of a whole screen has its own lines, drawn small; a centred thing has none of the card's
+    if (preview(n) || centred(n, nr)) { boxes.push(n); continue; }
     // a small drawn box with no words (a switch's track, a status dot) leads its line the way an icon does
     const glyph = n.matches(ICON) || (drawn(s) && !n.textContent.trim() && nr.width <= 48 && nr.height <= 48);
     if (n.matches(CONTROL) || (drawn(s) && nr.width < width * 0.98 && n.textContent.trim()) || glyph) {

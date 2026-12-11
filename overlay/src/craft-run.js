@@ -29,6 +29,7 @@ import { locate, pageFiles } from './locate.js';
 import { PAIRS, pairIn, pairsReset, resetKeys, snapshot, otherData, hasDarkStyles, scrollers, skeletons, heightsAt, fromKey, pathKey, candidates, probesIn, sourcesIn, wantedSources } from './craft-headless.js';
 import { request, post } from './api.js';
 import { Facts, Theme, spec } from './craft.js';
+import { preview, previewsAgain } from './preview.js';
 import { RULES, textCollision } from './craft-rules.js';
 import { lawsOf } from './laws.js';
 import { say } from './words.js';
@@ -59,7 +60,8 @@ async function operate(options) {
   if (op === 'spacing') return RULES.filter((rule) => rule.owns?.length && rule.owns.every((own) => /^(gap|margin|padding)/.test(own))).map((rule) => rule.id);
   if (op === 'collisions') {
     const facts = new Facts();
-    facts.items = [...document.body.querySelectorAll(STAMPED)].filter((el) => !el.closest('plumb-overlay'));
+    previewsAgain();
+    facts.items = [...document.body.querySelectorAll(STAMPED)].filter((el) => !el.closest('plumb-overlay') && !preview(el));
     const found = [];
     for (const el of facts.items) { try { for (const f of textCollision.check({ el, facts }) ?? []) found.push({ el, f }); } catch { /* a rule's error is its own */ } }
     const sites = await Promise.all(found.map(({ el }) => locate(el, { explain: true, batch: true }).catch(() => null)));

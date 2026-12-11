@@ -12,6 +12,33 @@ export function Rules() {
       <Command />
       {/* a panel that opens and closes at one speed (exit-faster speaks), and a toggle with no motion of its own beside
           a ticker that swaps its words on a timer (the ticker isn't the toggle's) */}
+      {/* a gallery card: a whole screen drawn at 40% under the card's link. Its tiny button and small field are the
+          screen's, shown small: not judged. The bare tiny button after it is live: judged */}
+      <a href="#screen" style={{ display: 'block', position: 'relative', width: 320, height: 160, overflow: 'hidden', border: '1px solid #ddd' }}>
+        <span style={{ display: 'block', width: 800, transform: 'scale(0.4)', transformOrigin: '0 0' }}>
+          <button type="button" style={{ width: 16, height: 14, padding: 0, fontSize: 10 }}>x</button>
+          <input aria-label="Preview search" style={{ fontSize: 12 }} />
+        </span>
+      </a>
+      <button type="button" style={{ width: 16, height: 14, padding: 0, fontSize: 10 }}>y</button>
+      {/* a debug strip mounted only in development, with a control that shows no focus: not the app's finding */}
+      {import.meta.env.DEV && <DebugStrip />}
+      <div><button type="button" style={{ outline: 'none', border: 0, background: '#eee' }}>Live</button></div>
+      {/* a demo stage: a caption on the left, one button centred: the button isn't on a second edge */}
+      <div style={{ background: '#f4f4f4', border: '1px solid #ddd', borderRadius: 12, padding: 16, width: 360 }}>
+        <p style={{ margin: 0, fontSize: 14 }}>Primary button</p>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: 24 }}><button type="button" style={{ padding: '8px 16px' }}>New Canvas</button></div>
+      </div>
+      {/* a toggle group drawn by its labels' boxes, each native radio hidden from sight: not a 1×1 target */}
+      <div role="radiogroup" aria-label="Size" style={{ display: 'flex', gap: 4 }}>
+        {['S', 'M', 'L'].map((s) => (
+          <span key={s} style={{ position: 'relative', display: 'inline-grid', placeItems: 'center', width: 32, height: 32, border: '1px solid #ccc' }}>
+            <input type="radio" name="size" aria-label={s} style={{ position: 'absolute', width: 1, height: 1, margin: -1, overflow: 'hidden', clipPath: 'inset(50%)', opacity: 0 }} />{s}
+          </span>
+        ))}
+      </div>
+      {/* an inert block (not scaled): its tiny button can't be used */}
+      <div inert><button type="button" style={{ width: 16, height: 14, padding: 0, fontSize: 10 }}>z</button></div>
       <Panel />
       <Plain />
       <Ticker />
@@ -127,4 +154,8 @@ function Ticker() {
       {words.map((w, k) => <span key={w} style={{ gridArea: '1 / 1', opacity: k === i ? 1 : 0, transition: 'opacity 250ms ease-out' }}>{w}</span>)}
     </p>
   );
+}
+
+function DebugStrip() {
+  return <div><button type="button" style={{ outline: 'none', border: 0, background: '#eee' }}>Debug</button></div>;
 }
