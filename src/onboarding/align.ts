@@ -207,8 +207,8 @@ export function formatAlignment(a: Alignment): string {
     out.push(`  Fitted to ${k.anchors}:`);
     k.offers.forEach((o, i) => {
       const kept = o.cost.places ? Math.round((o.cost.unchanged / o.cost.places) * 100) : 0, small = o.cost.places ? Math.round((o.cost.small / o.cost.places) * 100) : 0;
-      const largest = o.cost.largest ? `, largest move ${o.cost.largest.from} to ${o.cost.largest.to} (${o.cost.largest.places} places)` : '';
-      out.push(`  ${i + 1}. ${o.name}: ${o.says}.`, `     keeps ${kept}% of places as they are, moves ${small}% by a little${largest}; ${o.cost.files} files touched.`);
+      const largest = o.cost.largest ? `, largest move ${o.cost.largest.from} to ${o.cost.largest.to} (${o.cost.largest.places === 1 ? '1 place' : `${o.cost.largest.places} places`})` : '';
+      out.push(`  ${i + 1}. ${o.name}: ${o.says}.`, `     keeps ${kept}% of places as they are, moves ${small}% by a little${largest}; ${o.cost.files === 1 ? '1 file' : `${o.cost.files} files`} touched.`);
       out.push(`     ${o.steps.slice(0, 14).join(' ')}${o.steps.length > 14 ? ' …' : ''}`);
       if (o.brandShift !== undefined) out.push(`     your brand colour moves by ΔE ${o.brandShift} to sit in the ramp${o.brandShift < 0.02 ? ' (not visible)' : ''}.`);
     });
