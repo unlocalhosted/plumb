@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+## 0.12.0 · 2026-12-12
+
+- **`plumber system`.** `system --state` says whether your spacing, type, colours, corners, motion and layers hold
+  together. `system --align` offers two or three systems fitted to your app, ranked by how little moves, written into
+  your theme with one undo. A system that already holds together is never replaced.
+- **Layered design systems are read as they're built.** On a system like MetalUI's (namespaced variables,
+  colourways, per-component recipes, a hub page that reads everything), plumber reads each token's owner from its
+  name, keeps a component's or group's values to the files that use them, and rates the system on its shared steps
+  only. It never offers a single colour for a shadow or a gradient.
+- **Tokens are offered for the job they do.** Plumber knows whether a token is for words, a fill or an edge:
+  `bg-white` gets your surface, not the colour of the words on your brand button. New checks catch a border colour
+  used on words, words that don't go with their fill, and one component's private token read in another file.
+- **A published library's tokens are its API.** A package that ships the file defining them no longer hears "never
+  used in your source" for each one.
+- **Upgrading doesn't turn a clean check red.** Places a newer plumber finds on lines nobody has touched since the
+  ledger was written are counted apart, with the reason. They never fail the check, and `ledger --record` keeps them.
+- **Plumber reads the right part of a value.** An outline's width is no longer a raw colour, a gradient token read
+  whole is on tokens, a fully clear colour is no colour, and a design system's named springs aren't raw. A class
+  nothing styles is a leftover to tidy, never a broken style, and `init` and `check` count broken places the same way.
+- **Composition is not an override.** Inside a published library, a block clearing a part's padding, background or
+  shadow (`px-0`, `bg-transparent`, `shadow-none`) or applying a plain `@utility` the library makes is composing on
+  purpose. A part given the same corners as the element it sits in is matched to its track. A new value of its own,
+  a shared token on a part, and a cleared focus ring are still reported.
+- **Markup you escaped is not called unsafe HTML.** The check follows imports into your own files, counts an imported
+  asset (`?raw`, `.svg`, `.json`) as fixed, and counts a helper as escaping when everything it returns went through
+  an escape of every `<`.
+- **Page checks on phones.** A gap that closes only on a phone is found where a title meets a painted control (a
+  switch's pill, a chip), with both pictures taken at that width. What draws nothing (a transparent radio) no longer
+  counts as content. Parts an installed package draws with its own internal components are left out.
+- **Fewer taste notes that aren't faults.** Continuous corners are suggested only where your page already shapes
+  corners somewhere (the `strict` preset asks everywhere). A heading may track to −0.03em. A busy card counts greys
+  by level and skips the words in its controls. Slightly tightened body text isn't called squeezed. A palette opened
+  by a shortcut is judged by when it can be read; how long its spring takes to settle no longer counts.
+- **Faster, and honest when it isn't done.** A check added in rc.11 took exponential time on long class names; it is
+  linear again. The first page load after the dev server starts does its scale work in about half the time. A fix
+  that times out can't write later, and a page that wasn't read to the end says so.
+
 ## 0.11.1 · 2026-12-11
 
 - **Upgrading keeps your recorded debt.** When a new version renames, splits or merges a check, debt recorded under
