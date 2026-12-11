@@ -1,0 +1,445 @@
+{
+ "0.1.0": {
+  "commits": 183,
+  "files": 568,
+  "added": 68228,
+  "removed": 0,
+  "areas": {
+   "engine": {
+    "added": 15084,
+    "removed": 0,
+    "files": 111
+   },
+   "docs": {
+    "added": 19978,
+    "removed": 0,
+    "files": 184
+   },
+   "tests": {
+    "added": 27343,
+    "removed": 0,
+    "files": 246
+   },
+   "overlay": {
+    "added": 5823,
+    "removed": 0,
+    "files": 27
+   }
+  },
+  "data": {
+   "added": 1720767,
+   "removed": 0
+  }
+ },
+ "0.2.0": {
+  "commits": 250,
+  "files": 422,
+  "added": 37488,
+  "removed": 2211,
+  "areas": {
+   "docs": {
+    "added": 9165,
+    "removed": 63,
+    "files": 76
+   },
+   "tests": {
+    "added": 9318,
+    "removed": 566,
+    "files": 155
+   },
+   "engine": {
+    "added": 7938,
+    "removed": 507,
+    "files": 134
+   },
+   "overlay": {
+    "added": 11067,
+    "removed": 1075,
+    "files": 57
+   }
+  },
+  "data": {
+   "added": 10042,
+   "removed": 102
+  }
+ },
+ "0.3.0": {
+  "commits": 199,
+  "files": 416,
+  "added": 47563,
+  "removed": 1772,
+  "areas": {
+   "docs": {
+    "added": 15941,
+    "removed": 17,
+    "files": 94
+   },
+   "tests": {
+    "added": 12198,
+    "removed": 394,
+    "files": 135
+   },
+   "overlay": {
+    "added": 11153,
+    "removed": 731,
+    "files": 60
+   },
+   "engine": {
+    "added": 8271,
+    "removed": 630,
+    "files": 127
+   }
+  },
+  "data": {
+   "added": 10809,
+   "removed": 18
+  }
+ },
+ "0.4.0": {
+  "commits": 343,
+  "files": 490,
+  "added": 47323,
+  "removed": 2031,
+  "areas": {
+   "engine": {
+    "added": 2606,
+    "removed": 672,
+    "files": 60
+   },
+   "docs": {
+    "added": 27154,
+    "removed": 701,
+    "files": 204
+   },
+   "tests": {
+    "added": 5962,
+    "removed": 195,
+    "files": 115
+   },
+   "overlay": {
+    "added": 11601,
+    "removed": 463,
+    "files": 111
+   }
+  },
+  "data": {
+   "added": 2231,
+   "removed": 9
+  }
+ },
+ "0.5.0": {
+  "commits": 397,
+  "files": 264,
+  "added": 21728,
+  "removed": 5434,
+  "areas": {
+   "engine": {
+    "added": 775,
+    "removed": 165,
+    "files": 20
+   },
+   "docs": {
+    "added": 10620,
+    "removed": 417,
+    "files": 87
+   },
+   "tests": {
+    "added": 2516,
+    "removed": 2635,
+    "files": 62
+   },
+   "overlay": {
+    "added": 7817,
+    "removed": 2217,
+    "files": 95
+   }
+  },
+  "data": {
+   "added": 15019,
+   "removed": 26
+  }
+ },
+ "0.6.0": {
+  "commits": 623,
+  "files": 698,
+  "added": 48354,
+  "removed": 8461,
+  "areas": {
+   "engine": {
+    "added": 17947,
+    "removed": 566,
+    "files": 293
+   },
+   "docs": {
+    "added": 14885,
+    "removed": 128,
+    "files": 217
+   },
+   "tests": {
+    "added": 2062,
+    "removed": 7220,
+    "files": 87
+   },
+   "overlay": {
+    "added": 13460,
+    "removed": 547,
+    "files": 101
+   }
+  },
+  "data": {
+   "added": 279831,
+   "removed": 7
+  }
+ },
+ "0.6.1": {
+  "commits": 3,
+  "files": 6,
+  "added": 142,
+  "removed": 53,
+  "areas": {
+   "docs": {
+    "added": 41,
+    "removed": 8,
+    "files": 3
+   },
+   "tests": {
+    "added": 1,
+    "removed": 1,
+    "files": 1
+   },
+   "overlay": {
+    "added": 13,
+    "removed": 1,
+    "files": 1
+   },
+   "engine": {
+    "added": 87,
+    "removed": 43,
+    "files": 1
+   }
+  },
+  "data": {
+   "added": 3,
+   "removed": 3
+  }
+ },
+ "0.7.0": {
+  "commits": 85,
+  "files": 175,
+  "added": 8157,
+  "removed": 3810,
+  "areas": {
+   "engine": {
+    "added": 1908,
+    "removed": 69,
+    "files": 47
+   },
+   "docs": {
+    "added": 4247,
+    "removed": 2055,
+    "files": 86
+   },
+   "tests": {
+    "added": 757,
+    "removed": 21,
+    "files": 16
+   },
+   "overlay": {
+    "added": 1245,
+    "removed": 1665,
+    "files": 26
+   }
+  },
+  "data": {
+   "added": 34631,
+   "removed": 521
+  }
+ },
+ "0.8.0": {
+  "commits": 194,
+  "files": 163,
+  "added": 14129,
+  "removed": 577,
+  "areas": {
+   "engine": {
+    "added": 1386,
+    "removed": 139,
+    "files": 36
+   },
+   "docs": {
+    "added": 6449,
+    "removed": 166,
+    "files": 36
+   },
+   "tests": {
+    "added": 3896,
+    "removed": 57,
+    "files": 50
+   },
+   "overlay": {
+    "added": 2398,
+    "removed": 215,
+    "files": 41
+   }
+  },
+  "data": {
+   "added": 21347,
+   "removed": 7
+  }
+ },
+ "0.9.0": {
+  "commits": 306,
+  "files": 586,
+  "added": 23488,
+  "removed": 49053,
+  "areas": {
+   "engine": {
+    "added": 4693,
+    "removed": 1706,
+    "files": 87
+   },
+   "docs": {
+    "added": 5143,
+    "removed": 45676,
+    "files": 357
+   },
+   "tests": {
+    "added": 2841,
+    "removed": 482,
+    "files": 80
+   },
+   "overlay": {
+    "added": 10811,
+    "removed": 1189,
+    "files": 62
+   }
+  },
+  "data": {
+   "added": 9874,
+   "removed": 1547338
+  }
+ },
+ "0.10.0": {
+  "commits": 82,
+  "files": 91,
+  "added": 10090,
+  "removed": 560,
+  "areas": {
+   "docs": {
+    "added": 775,
+    "removed": 43,
+    "files": 16
+   },
+   "tests": {
+    "added": 823,
+    "removed": 12,
+    "files": 29
+   },
+   "overlay": {
+    "added": 6295,
+    "removed": 239,
+    "files": 22
+   },
+   "engine": {
+    "added": 2197,
+    "removed": 266,
+    "files": 24
+   }
+  },
+  "data": {
+   "added": 187,
+   "removed": 16
+  }
+ },
+ "0.11.0": {
+  "commits": 72,
+  "files": 114,
+  "added": 6998,
+  "removed": 412,
+  "areas": {
+   "docs": {
+    "added": 1276,
+    "removed": 79,
+    "files": 14
+   },
+   "tests": {
+    "added": 1200,
+    "removed": 40,
+    "files": 27
+   },
+   "overlay": {
+    "added": 2288,
+    "removed": 113,
+    "files": 22
+   },
+   "engine": {
+    "added": 2234,
+    "removed": 180,
+    "files": 51
+   }
+  },
+  "data": {
+   "added": 53,
+   "removed": 21
+  }
+ },
+ "0.11.1": {
+  "commits": 11,
+  "files": 19,
+  "added": 546,
+  "removed": 38,
+  "areas": {
+   "docs": {
+    "added": 97,
+    "removed": 1,
+    "files": 3
+   },
+   "tests": {
+    "added": 215,
+    "removed": 1,
+    "files": 5
+   },
+   "engine": {
+    "added": 234,
+    "removed": 36,
+    "files": 11
+   }
+  },
+  "data": {
+   "added": 3,
+   "removed": 3
+  }
+ },
+ "0.12.0": {
+  "commits": 103,
+  "files": 192,
+  "added": 6803,
+  "removed": 365,
+  "areas": {
+   "docs": {
+    "added": 1343,
+    "removed": 3,
+    "files": 6
+   },
+   "tests": {
+    "added": 1215,
+    "removed": 0,
+    "files": 93
+   },
+   "overlay": {
+    "added": 828,
+    "removed": 80,
+    "files": 24
+   },
+   "engine": {
+    "added": 3417,
+    "removed": 282,
+    "files": 69
+   }
+  },
+  "data": {
+   "added": 41,
+   "removed": 4
+  }
+ }
+}

@@ -40,7 +40,7 @@ function Marked({ text, find }) {
 }
 
 // a number that counts up to itself once, when the page opens (numbers roll, they don't swap)
-function Count({ to }) {
+function Count({ to, format }) {
   const [n, setN] = useState(to);
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -52,7 +52,7 @@ function Count({ to }) {
     const done = setTimeout(() => { cancelAnimationFrame(raf); setN(to); }, 1000);
     return () => { cancelAnimationFrame(raf); clearTimeout(done); };
   }, [to]);
-  return <span className="n">{n}</span>;
+  return <span className="n">{format ? n.toLocaleString('en-GB') : n}</span>;
 }
 
 function Copy({ text, label }) {
@@ -96,7 +96,7 @@ function Change({ item, kind, toy, open, onToggle, find, version }) {
   );
 }
 
-export function Changelog({ releases, kinds, toys }) {
+export function Changelog({ releases, kinds, toys, diffs = {} }) {
   const byId = useMemo(() => Object.fromEntries(kinds.map((k) => [k.id, k])), [kinds]);
   const [find, setFind] = useState('');
   const [only, setOnly] = useState(() => new Set());
@@ -119,6 +119,7 @@ export function Changelog({ releases, kinds, toys }) {
   const all = releases.reduce((n, r) => n + r.items.length, 0);
   const first = releases.at(-1);
   const span = Math.round((Date.parse(releases[0].date) - Date.parse(first.date)) / 86400000);
+  const written = releases.reduce((n, r) => n + (diffs[r.version]?.added ?? 0), 0);
 
   const key = (r, i) => `${r.version}/${i.id}`;
   const toggle = (k) => setOpen((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
@@ -170,7 +171,10 @@ export function Changelog({ releases, kinds, toys }) {
         <div><dt>releases</dt><dd><Count to={releases.length} /></dd></div>
         <div><dt>changes</dt><dd><Count to={all} /></dd></div>
         <div><dt>days since 0.1.0</dt><dd><Count to={span} /></dd></div>
+        {written ? <div><dt>lines written</dt><dd><Count to={written} format /></dd></div> : null}
       </dl>
+
+      <Sizes releases={releases} diffs={diffs} here={here} go={go} />
 
       <div className="tools" role="search">
         <label className="find">
@@ -218,6 +222,7 @@ export function Changelog({ releases, kinds, toys }) {
                 {ri === 0 && !narrowed ? <span className="latest">Latest</span> : null}
                 <p className="meta">{when(r.date)} · {plural(r.items.length, 'change')}{r.after ? ` · ${plural(r.after, 'day')} after ${releases[ri + 1]?.version}` : ''}</p>
               </header>
+              {diffs[r.version] && !narrowed ? <DiffLine diff={diffs[r.version]} /> : null}
               {r.intro && !narrowed ? <p className="intro"><Inline text={r.intro} /></p> : null}
               {ri === 0 && !narrowed ? (
                 <div className="install">
@@ -261,4 +266,94 @@ function groups(items) {
     if (last && last[0] === i.group) last[1].push(i); else out.push([i.group, [i]]);
   }
   return out;
+}
+
+// ---- how much each release changed (diffs.json, measured from git between release tags) ----
+
+const AREAS = [
+  { id: 'engine', label: 'Engine', says: 'The checks, the CLI and the dev-server plugin (src/)' },
+  { id: 'overlay', label: 'Overlay', says: 'What draws on your page (overlay/)' },
+  { id: 'tests', label: 'Tests', says: 'Tests, test apps and benchmarks' },
+  { id: 'docs', label: 'Docs', says: 'This site, the docs and the journey' },
+];
+const num = (n) => n.toLocaleString('en-GB');
+const sizeOf = (d, on) => {
+  let added = 0, removed = 0, files = 0;
+  for (const [k, x] of Object.entries(d.areas)) if (on.has(k)) { added += x.added; removed += x.removed; files += x.files ?? 0; }
+  return { added, removed, files };
+};
+const areaWords = (d) => AREAS.filter((a) => d.areas[a.id]).map((a) => `${a.label.toLowerCase()} +${num(d.areas[a.id].added)} −${num(d.areas[a.id].removed)}`).join(' · ');
+
+// Every release side by side, by how many lines it added (up) and took away (down). A bar's height grows with the
+// square root of its lines, so a patch release still shows beside a first release of sixty thousand; the numbers
+// on hover are the real ones. Pink is the release you're reading; a bar takes you to its release.
+function Sizes({ releases, diffs, here, go }) {
+  const [on, setOn] = useState(() => new Set(AREAS.map((a) => a.id)));
+  const [point, setPoint] = useState(null);
+  const row = useRef(null);
+  const list = useMemo(() => [...releases].reverse().filter((r) => diffs[r.version]), [releases, diffs]);
+  const sizes = list.map((r) => sizeOf(diffs[r.version], on));
+  const top = Math.max(1, ...sizes.map((s) => s.added)), bottom = Math.max(1, ...sizes.map((s) => s.removed));
+  const UP = 150, k = UP / Math.sqrt(top), DOWN = Math.max(24, Math.sqrt(bottom) * k);
+  if (!list.length) return null;
+  const shown = point ?? list.findIndex((r) => r.version === here);
+  const say = shown >= 0 ? list[shown] : null, d = say && diffs[say.version], s = say && sizes[shown];
+  const move = (e, i) => {
+    const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : null;
+    if (to === null || to < 0 || to >= list.length) return;
+    e.preventDefault();
+    row.current?.querySelectorAll('button.col')[to]?.focus();
+  };
+  return (
+    <section className="sizes" aria-label="How much each release changed">
+      <div className="sizes-head">
+        <h2>How much each release changed</h2>
+        <div className="areas" role="group" aria-label="Count lines in">
+          {AREAS.map((a) => (
+            <button key={a.id} type="button" className="chip" aria-pressed={on.has(a.id)} title={a.says}
+              onClick={() => setOn((x) => { const n = new Set(x); if (n.has(a.id) && n.size === 1) return n; n.has(a.id) ? n.delete(a.id) : n.add(a.id); return n; })}>
+              <i className="tick" aria-hidden="true" />{a.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="readout" aria-live="polite">
+        {say ? (<>
+          <b>{say.version}</b>
+          <span className="plus">+{num(s.added)}</span><span className="minus">−{num(s.removed)}</span>
+          <span>lines · {plural(s.files, 'file')} · {plural(d.commits, 'commit')}</span>
+          {d.data.added + d.data.removed > 20000 ? <span className="aside">and {num(d.data.added + d.data.removed)} lines of data not counted</span> : null}
+        </>) : <span>Point at a release</span>}
+      </p>
+      <div className="chart" ref={row} style={{ '--up': `${UP}px`, '--down': `${DOWN}px` }} onMouseLeave={() => setPoint(null)}>
+        {list.map((r, i) => {
+          const z = sizes[i];
+          return (
+            <button key={r.version} type="button" className="col" data-here={here === r.version} data-pointed={shown === i}
+              style={{ '--i': i, '--a': `${Math.max(z.added ? 3 : 0, Math.sqrt(z.added) * k)}px`, '--r': `${Math.max(z.removed ? 2 : 0, Math.sqrt(z.removed) * k)}px` }}
+              aria-label={`${r.version}: ${num(z.added)} lines added, ${num(z.removed)} taken away, ${plural(z.files, 'file')}, ${plural(diffs[r.version].commits, 'commit')}`}
+              onMouseEnter={() => setPoint(i)} onFocus={() => setPoint(i)} onBlur={() => setPoint(null)} onKeyDown={(e) => move(e, i)} onClick={go(r.version)}>
+              <span className="up"><i /></span>
+              <span className="down"><i /></span>
+              <small>{r.version}</small>
+            </button>
+          );
+        })}
+      </div>
+      <p className="key"><span><i className="k-up" />added</span><span><i className="k-down" />taken away</span><span>Heights grow with the square root of lines, so the small releases still show.</span></p>
+    </section>
+  );
+}
+
+// a release's size, under its date: lines added and taken away, files, commits, and where the lines went on hover
+function DiffLine({ diff }) {
+  const total = diff.added + diff.removed || 1;
+  return (
+    <div className="diff" title={areaWords(diff)}>
+      <span className="plus">+{num(diff.added)}</span>
+      <span className="minus">−{num(diff.removed)}</span>
+      <span className="blocks" aria-hidden="true">{[0, 1, 2, 3, 4].map((b) => <i key={b} data-on={b < Math.round((diff.added / total) * 5) ? 'add' : 'remove'} />)}</span>
+      <span className="rest">{plural(diff.files, 'file')} · {plural(diff.commits, 'commit')}</span>
+    </div>
+  );
 }

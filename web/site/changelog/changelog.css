@@ -14,6 +14,49 @@
 .log .tally dd { margin: 0; font: var(--pl-round-w, 600) 40px/44px var(--pl-round); font-variant-numeric: tabular-nums; }
 .log .tally dt { font: 600 14px/18px var(--pl-sans); color: var(--pl-ink-2); }
 
+/* how much each release changed: one bar a release, lines added up from the line, taken away below it in the same
+   hue gone pale (pale is for what is not there). Mint is written work; pink is the release you're reading. */
+.log .sizes { margin: 0 0 40px; padding: 22px 24px 18px; border-radius: 22px; background: var(--pl-paper-2); }
+.log .sizes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.log .sizes h2 { margin: 0; font: var(--pl-round-w, 600) 20px/26px var(--pl-round); }
+.log .areas { display: flex; flex-wrap: wrap; gap: 2px; }
+.log .areas .chip[aria-pressed="true"] { background: var(--pl-paper); color: var(--pl-ink); }
+.log .areas .chip[aria-pressed="false"] { color: var(--pl-ink-2); }
+.log .areas .tick { width: 12px; height: 12px; border-radius: 4px; background: var(--pl-mint); transition: scale 380ms var(--pl-spring-pop), background-color 160ms var(--pl-ease-out); }
+.log .areas .chip[aria-pressed="false"] .tick { background: var(--pl-mint-soft); scale: .8; }
+.log .areas .chip:focus-visible, .log .col:focus-visible { outline: 2px solid var(--pl-pink); outline-offset: 2px; }
+
+.log .readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-height: 30px; margin: 14px 0 6px; font: 600 15px/22px var(--pl-sans); color: var(--pl-ink-2); font-variant-numeric: tabular-nums; }
+.log .readout b { font: var(--pl-round-w, 600) 22px/26px var(--pl-round); color: var(--pl-ink); }
+.log .plus { color: var(--pl-mint-ink); font-weight: 700; }
+.log .minus { color: var(--pl-ink-2); font-weight: 700; }
+.log .readout .aside { font-weight: 500; font-size: 13.5px; }
+
+.log .chart { display: flex; align-items: stretch; gap: 6px; }
+.log .col { position: relative; display: flex; flex-direction: column; align-items: stretch; flex: 1 1 0; min-width: 0; padding: 0; border: 0; border-radius: 10px; background: none; cursor: pointer; }
+.log .col .up { display: flex; align-items: flex-end; height: var(--up); border-bottom: 2px solid var(--pl-desk); }
+.log .col .down { display: flex; align-items: flex-start; height: var(--down); }
+.log .col .up i, .log .col .down i { display: block; width: 100%; border-radius: 6px 6px 3px 3px; background: var(--pl-mint);
+  height: var(--a); transform-origin: bottom; animation: log-rise 700ms var(--pl-spring-pop) both; animation-delay: calc(var(--i) * 35ms);
+  transition: height 420ms var(--pl-spring-pop), background-color 160ms var(--pl-ease-out), scale 380ms var(--pl-spring-pop); }
+.log .col .down i { height: var(--r); border-radius: 3px 3px 6px 6px; background: var(--pl-mint-soft); transform-origin: top; }
+.log .col small { margin-top: 6px; font: 600 12px/14px var(--pl-sans); color: var(--pl-ink-2); text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.log .col:hover .up i, .log .col[data-pointed="true"] .up i { scale: 1.06 1.02; }
+.log .col[data-here="true"] .up i { background: var(--pl-pink); }
+.log .col[data-here="true"] .down i { background: var(--pl-pink-soft); }
+.log .col[data-here="true"] small, .log .col[data-pointed="true"] small { color: var(--pl-ink); font-weight: 800; }
+.log .key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 12px 0 0; font: 500 13px/18px var(--pl-sans); color: var(--pl-ink-2); }
+.log .key span { display: inline-flex; align-items: center; gap: 6px; }
+.log .key i { width: 12px; height: 12px; border-radius: 4px; background: var(--pl-mint); }
+.log .key .k-down { background: var(--pl-mint-soft); }
+@keyframes log-rise { from { scale: 1 0; } }
+
+/* a release's size, under its date */
+.log .diff { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 8px 0 0; font: 600 14.5px/20px var(--pl-sans); color: var(--pl-ink-2); font-variant-numeric: tabular-nums; cursor: default; }
+.log .diff .blocks { display: inline-flex; gap: 2px; }
+.log .diff .blocks i { width: 9px; height: 9px; border-radius: 3px; background: var(--pl-mint); }
+.log .diff .blocks i[data-on="remove"] { background: var(--pl-mint-soft); }
+
 /* find, show only, open all: one row that stays under the bar */
 .log .tools { position: sticky; top: 64px; z-index: 5; display: flex; flex-wrap: nowrap; align-items: center; gap: 10px 14px; margin: 0 -28px; padding: 12px 28px; background: var(--pl-desk); }
 .log .find { position: relative; display: flex; align-items: center; flex: 1 1 200px; max-width: 320px; height: 44px; padding: 0 12px 0 40px; border-radius: 14px; background: var(--pl-paper-2); transition: box-shadow 160ms var(--pl-ease-out); }
@@ -121,9 +164,14 @@
   .log .tools { gap: 10px; }
 }
 @media (max-width: 820px) {
+  .log .sizes { padding: 18px 14px 14px; margin: 0 -8px 32px; }
+  .log .chart { gap: 3px; }
+  .log .col small { visibility: hidden; }
+  .log .col:first-child small, .log .col:last-child small, .log .col[data-pointed="true"] small { visibility: visible; }
+  .log .col:first-child small { text-align: left; } .log .col:last-child small { text-align: right; }
   .log .log-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .log .rail { display: none; }
-  .log .tally { gap: 28px; }
+  .log .tally { flex-wrap: wrap; gap: 14px 28px; }
   .log .tally dd { font-size: 32px; line-height: 36px; }
   .log .release h2 { font-size: 38px; line-height: 42px; }
   .log .kind { display: none; }
