@@ -9860,6 +9860,70 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 269. Token jobs and fitted design systems (2026-12-11)
+
+**The itch.** MetalUI's reports and the crafting-ui reviews kept showing the same kind of bad advice. `bg-white` was
+offered `bg-on-accent`, the colour of words on the brand button. `text-black` was offered `text-line`, a border
+colour. A 13px padding was offered another component's 15px nudge. To plumber a token was only a value, so the
+nearest value won whatever the token was for. The owner also asked for the other half: "it should inbuiltly
+understand the concept of design system how to layout a design system ... so when someone doesn't have a good design
+system it can offer to align their app to one of the suggested system which aligns well with their app".
+
+**How we found it.** A test app built from the reported cases (`fixtures/token-jobs`): every wrong suggestion
+reproduced before any code changed. Two specs, one by us and one by neon, compared by Fable and merged into one,
+then checked by neon again (`docs/briefs/token-jobs.md`, kept local).
+
+**The system behind it.** Suggestions ranked tokens by distance alone, in four places, each with its own partial guard:
+an `edgeToken` regex in one and nothing in the others. Nothing recorded what a token is for, so nothing
+could refuse a token for the wrong place, and no check could say a token was used for the wrong job.
+
+**What we chose and why.**
+- Each token gets a *job* (words, a fill, an edge, or any), read from the config first, then from its name, then from
+  how the whole project uses it. Use alone never makes a strong job: a border colour used on words 4 times is still a
+  border colour. Pairs (a fill and the words that go on it), a layer for spacing and z (a scale step, a page measure,
+  one component's part) and a private scope (a component's own nudge) are read the same way.
+- One gate, `compatible()`, that every suggestion passes: provenance, dead classes, causes, the element card on the
+  page, the overlay's colour roles and its spacing steps. It turns away only known misfits; an unknown token is
+  still offered.
+- Three checks, silent unless sure of both sides, because an agent obeys a wrong finding and breaks working UI: a
+  border or scrim colour on words (svg, icons and hidden marks exempt), the brand's words used as a fill, a page
+  measure as padding or a gap, words that don't go with the fill under them in the same state, and a component's
+  private token read outside it.
+- The other half, a catalogue of design systems kept as data, each pattern with a source opened today (Tailwind,
+  Atlassian, Carbon, Radix, Tim Brown; Material 3's pages wouldn't load, so those stay leads). `system --state` now
+  rates each kind as missing, not holding together, or holding together, judged on the declared tokens, with
+  coverage beside it. Only a kind that is missing or doesn't hold together gets offers, so a good system with half
+  its places off it is sent to the fix path, never replaced. `system --align` fits two or three systems to the app's
+  own anchors (spacing unit, body size, brand colour, grey tint) and ranks them by what moves. `--pick N --write`
+  writes one into the theme as one undo entry, with each token's job in a comment that plumber reads back as declared.
+- Dead ends: widening a token's job from use took jobs from misuses (`line` gained words, `on-accent` gained fills),
+  so widening is limited to adding an edge or a fill and never applies to line, ring, scrim or on-accent. A first cut
+  of the rating called crafting-ui's colours copies (a page white and a surface white a step apart) and its type
+  incoherent (Material-style roles 1px apart). Both were wrong, and the rules now judge role-named type by its order
+  and count copies only within one job.
+
+**The fix and the proof.**
+- The test app: all 9 planted mistakes are found, and none of the correct cases next to them are flagged (`plumber
+  check --rule token-job` in `fixtures/token-jobs`). `bg-white` now gets `bg-surface`, `text-black` gets `text-fg`,
+  and `bg-[#ffffff]` gets `bg-surface`.
+- crafting-ui, before and after on the same code (the build before this work built in a scratch folder): no new
+  token-job findings, and every misuse-shaped class checked by hand (12 `text-line-strong`, all on svg; 39
+  `text-on-accent`, all on the brand, a dark fill, or a hover over the brand). 60 suggestions changed: `bg-white`
+  no longer gets the brand's words, grey text is no longer offered the green success colour (8 places), a 12%
+  black fill now gets `line` again rather than `transparent`. One finding changed kind: `border-[#ffffff]` was a
+  "copy" of the brand's word colour and is now a plain hard-coded white, because no edge token is white.
+- crafting-ui rates as holding together in all six kinds, so `system --align` offers it nothing.
+- `fixtures/system-messy` (near-duplicate steps, five text greys) gets offers for spacing, type and colour; writing
+  each one, reading the jobs back as declared, and `plumber fix --undo` restoring the file byte for byte were each
+  run on a scratch copy.
+- Reading crafting-ui also showed a stale cache: the result cache was keyed on plumber's built files only, so an
+  edit to the shared gate in the overlay served old results. The key now covers those files.
+- MetalUI: rerun by its own session from this build (results below when they land).
+
+**Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
+`bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
+makes, with a job comment on each line.
+
 ### 268. Third first-run review of 0.12.0-rc.2 (2026-12-11)
 
 **The itch.** The third test on the same site rated 0.12.0-rc.2 at 8 out of 10, up from 7. Wrong advice had nearly
@@ -13811,6 +13875,13 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
+- **Fitted systems, what is not built** (2026-12-11, [entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)):
+  the preview on the running page (the spec says it needs its own design first: injecting a candidate's variables
+  shows nothing when no place reads them); colour offers built from the light and dark pairs `system --propose
+  --roles` finds; the hue names in `init`'s colour ladder (`ladder.ts`) still stand; offers for radius, motion and z
+  (rated, not offered); the rating thresholds are first guesses measured on two apps; Material 3's sources stay
+  leads until its pages are read. After `--align --write` the old tokens stay and the kind still rates as not
+  holding together until places move.
 - **Project shape** (2026-12-10, [entry 253](#253-metalui-showed-plumber-assumes-one-shape-of-project-2026-12-10)): designed, not built. Plumber's fixer can silently write a different value; it judges a design system's token files, public part names and published tokens as debt; and a consumer app's ledger holds the design system's debt. Eleven layers are planned, the fixer first. The fixer and the small tool bugs shipped ([entry 254](#254-the-fixer-stops-changing-values-without-saying-so-2026-12-10)); next are the two parser bugs.
 - **Breaking requests, after the third Twenty run's fixes** (2026-12-07, [entry 250](#250-what-a-third-twenty-run-found-the-wrong-component-a-kind-word-for-silence-and-a-setup-asked-for-once-2026-12-07)):
   not yet run on Twenty itself; that Twenty skips `ObjectMetadataItems` on a reload is read from request counts in
@@ -13910,6 +13981,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- Plumber knows what each token is for (words, a fill, an edge) and never suggests one for the wrong job: `bg-white`
+  gets your surface, not the colour of words on your brand button. New checks catch a border colour on words, words
+  that don't go with their fill, and one component's private token read elsewhere. [Entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)
+- `plumber system --state` says whether your spacing, type, colours, corners, motion and layers hold together, and
+  `plumber system --align` offers two or three systems fitted to your app, ranked by how little moves, written into
+  your theme with one undo. A system that holds together is never replaced. [Entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)
 - MetalUI's and neon's faults in 0.11, fixed from their reports alone: an upgrade keeps its recorded debt when a check is renamed; `fix` never writes a generated file and leaves nothing half done on an error; `fix` writes what the agent list says it can; filtered JSON filters; installed components keep their variants; a library's rules file and its components' private tokens stay with the library; parts that take their text colour from where they sit may be given one. [Entry 265](#265-fourteen-faults-metalui-and-neon-found-in-011-2026-12-11) Shipped as 0.11.1: the full suite on vm-agent at the release commit passed 1,034 tests with none failing (31 skipped, 45 minutes), and the package published is the one that was tested (checksum 8f0963ee); installing it from npm into an empty folder reports 0.11.1.
 - React Plumber 0.11.0: everything above in one release, with today's own regressions and five older bugs the red tests were guarding fixed before it went out, the overlay not starting in Vite apps among them. [Entry 264](#264-getting-0110-ready-to-install-2026-12-10)
 - `plumber check --page` walks each page with the Tab key and reports any place where focus shows nothing,
