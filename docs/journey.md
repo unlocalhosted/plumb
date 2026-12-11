@@ -10067,6 +10067,14 @@ name says its job, the candidate's name is now compared too. The stricter scales
 clean to 192 new findings. Nearly all of them are drift that was there all along, hidden while component sizes
 padded the scale; MetalUI's session asked for release notes that say so.
 
+**Sixth pass.** The lip was still offered the page colour, in the light colourway only. The name check had been
+right all along; it was never asked. The lip is a variable read by a utility as a background, and plumber picked
+candidates for that background, then wrote the answer into the variable. Candidates now have to fit the variable
+they would be written into. The same pass found that a colour inside a longer definition (a shadow, the LED's
+gradient) was offered a token as if it were the whole value: the engraved label's highlight was offered a red text
+colour in the test app. Such colours now get no choices, as they already didn't in a plain declaration. crafting-ui
+is unchanged by it.
+
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
 makes, with a job comment on each line.
