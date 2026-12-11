@@ -73,3 +73,5 @@
 .recipe-toolbar-edge { background: linear-gradient(100deg, rgba(0,0,0,0) 20%, var(--mu-r-toolbar-sheen-ink) 50%, rgba(0,0,0,0) 80%); }
 .recipe-glass { background: var(--glass-wash); }
 .recipe-menu { background: var(--mu-r-menu-self-background); }
+.recipe-screen { background: var(--mu-r-toolbar-screen); }
+.recipe-glass-screen { background: var(--glass-screen); }

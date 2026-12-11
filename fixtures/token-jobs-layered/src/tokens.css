@@ -76,3 +76,5 @@
 .mu-type-body { font: 400 12.5px/18px var(--mu-sans); }
 
 .mu-switcher { --mu-switcher-focus-width: 1.5px; }
+
+:root { --glass-screen: light-dark(#EEEDE8, #121317); }

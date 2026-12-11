@@ -63,7 +63,10 @@ export function attribution(family: JudgedFamily, index: ReturnType<typeof index
     return [...definitions.get(name)?.values() ?? []].some(entry => {
       if (entry.opaque) return false;
       const refs = references(entry.value);
-      return refs.length ? refs.some(ref => nondecisions.has(ref) && reachesLiteral(ref, new Set([...seen, name]))) : resolveValue(entry.value, new Map()) !== undefined;
+      // a value with no variable in it is the literal, even when it isn't one plain value (`light-dark(#EEEDE9, #121316)`,
+      // `env(…)`): it belongs to the definition, never to each line that reads the token (MetalUI rc.9: "`#EEEDE9` is a
+      // raw colour" at `background: var(--mu-r-link-card-screen-background)`)
+      return refs.length ? refs.some(ref => nondecisions.has(ref) && reachesLiteral(ref, new Set([...seen, name]))) : true;
     });
   }
   function staticValue(part: string, variables: ReadonlyMap<string, Variable>): string | undefined {
