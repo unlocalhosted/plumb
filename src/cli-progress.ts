@@ -81,6 +81,7 @@ if (!isMainThread) {
   let previous = '', lastDraw = -Infinity;
   let activePhase = '';
   const counted = new Map<string, number>();
+  let passes = 0, passBase = 0, passRaw = 0;
   // Non-overlapping execution steps; parse/inline are nested inside collection,
   // and provenance families/components are nested inside their parent timings.
   // Calibration and cold-run measurements live in cli-progress-bar-fixups.result.md.
@@ -154,9 +155,13 @@ if (!isMainThread) {
     if (step) {
       const fraction = message.current === undefined || message.total === undefined ? 0 :
         message.total === 0 ? 1 : Math.min(1, Math.max(0, message.current / message.total));
-      // Entering a later step grants every preceding (possibly cached) step.
-      // Nested CLI checks may restart phases; the outer operation never regresses.
-      percent = Math.max(percent, Math.min(99, Math.floor(step[0] + (step[1] - step[0]) * fraction)));
+      // A nested check reading the project again (init checks, then checks with your answers) is a new pass: it fills
+      // the rest of the bar from where the last one stopped, so the bar never stalls at 70% while the words start over
+      const raw = Math.floor(step[0] + (step[1] - step[0]) * fraction);
+      if (raw < passRaw - 20) { passes++; passBase = percent; }
+      passRaw = raw;
+      const scaled = passes ? passBase + Math.floor((99 - passBase) * raw / 100) : raw;
+      percent = Math.max(percent, Math.min(99, scaled));
     }
     // A nested check reading the project again restarts a step's count ("2 of 2", then "0 of 2"). The bar holds its
     // percentage; the words hold too: the step is named without numbers until its count passes what was shown.
@@ -204,6 +209,7 @@ if (!isMainThread) {
       case 'phase:cache-json-write': text = 'Writing report cache'; break;
       case 'phase:cache-publish': text = 'Finishing cache'; break;
     }
+    if (passes && step && !text.startsWith('Checking again: ')) text = `Checking again: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
     render();
   });
   const timer = setInterval(render, 70);

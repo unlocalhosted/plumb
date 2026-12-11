@@ -8,6 +8,14 @@
       "type": "string",
       "minLength": 1
     },
+    "exclude": {
+      "description": "Folders or globs left out of the check, on top of what source selects.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "source": {
       "type": "array",
       "items": {

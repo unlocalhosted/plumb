@@ -143,7 +143,8 @@ export async function projectSourceFiles(root: string, config: PlumbConfig, know
   // with no `source`, the rule decides (a git-ignored or installed file under the root is not yours); a configured
   // selection is the override and is taken as written
   const owned = await Promise.all(files.map(async file => await ownSourcePath(root, file) && (config.source !== undefined || await sourceIdentity(root, file) !== null)));
-  const yours = files.filter((_, index) => owned[index]);
+  const excluded = (config.exclude ?? []).map(pattern => pattern.replace(/^\.\//, '').replace(/\/+$/, ''));
+  const yours = files.filter((file, index) => owned[index] && !excluded.some(pattern => { const path = relative(root, file).replaceAll('\\', '/'); return matchesPath(path, pattern) || matchesPath(path, `${pattern}/**`); }));
   return (config.source === undefined ? defaultSelection(root, yours) : yours).sort();
 }
 
@@ -152,7 +153,9 @@ export async function projectSourceFiles(root: string, config: PlumbConfig, know
 // (.storybook/, .theme/, .github/…) is a tool's too, until the app's own import graph reaches a file in it: that file is
 // yours then, the way a linked package's are. `source` in the config is the override and never comes here.
 const toolConfig = /(?:^|\/)[^/]*\.config\.[cm]?[jt]s$/;
-const dotted = (path: string) => path.split('/').some(segment => segment !== '..' && segment !== '.' && segment.startsWith('.'));
+// `public/` and `static/` hold files served as they are (a prototype's kit.js, a copied stylesheet): not the app's source,
+// and Tailwind never reads them, until the app's own imports reach one
+const dotted = (path: string) => /^(?:public|static)\//.test(path) || path.split('/').some(segment => segment !== '..' && segment !== '.' && segment.startsWith('.'));
 const moduleFile = (file: string) => /\.[cm]?[jt]sx?$/.test(file) && !/\.d\.[cm]?ts$/.test(file);
 function defaultSelection(root: string, files: string[]): string[] {
   const path = (file: string) => relative(root, file).replaceAll('\\', '/');

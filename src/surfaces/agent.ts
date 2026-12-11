@@ -105,7 +105,10 @@ export function formatAgent(report: Report, top: number = AGENT_TOP, debt = fals
   const drift = report.ledger?.new ?? all.filter(f => !['ledger', 'decisions'].includes(f.finding.family)).reduce((n, f) => n + f.sites.length, 0);
   const left = all.length - findings.length;
   const more = left ? `## ${left} more\n\nThese are the first ${findings.length} of ${all.length}, the most urgent first. Fix them and run the same command again: the next ones come up. \`--top all\` lists every one.\n\n` : '';
-  if (debt) return `${all.reduce((n, f) => n + f.sites.length, 0)} recorded as debt\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${renderLoop()}` +
+  // the same count plumber check and init print: places recorded as debt, values computed at runtime said apart
+  const recorded = report.ledger?.debt ?? all.reduce((n, f) => n + f.sites.length, 0), unjudged = report.ledger?.unjudged ?? 0;
+  if (debt) return `${recorded} recorded as debt${unjudged ? ` (and ${unjudged} values computed at runtime, which can't be judged)` : ''}\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${renderLoop()}` +
     '- Each fix here pays down recorded debt. After fixing, run `plumber ledger --ratchet` so the ledger drops what is paid.\n';
-  return `${drift + diagnostics} new\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${decisionsForPerson(report)}${renderLoop()}`;
+  const pointer = drift + diagnostics === 0 && (report.ledger?.debt ?? 0) > 0 ? ` (${report.ledger!.debt} recorded as debt: plumber check --agent --debt lists them with their fixes)` : '';
+  return `${drift + diagnostics} new${pointer}\n\n${sections.join('\n\n')}${sections.length ? '\n\n' : ''}${more}${decisionsForPerson(report)}${renderLoop()}`;
 }

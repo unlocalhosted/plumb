@@ -33,6 +33,26 @@ import type { Asker } from '../onboarding/ask.js';
 import { familyFor } from '../decisions/index.js';
 
 const defaults = ['hover-gate', 'focus-outline', 'transition-named', 'no-ease-in'];
+
+// Folder names that hold code made to look like something else on purpose: demos, examples, specimens, copies of other
+// products, video frames, fixtures and planted bad pages. Its values follow what it copies, not the app's system.
+const showcaseName = /^(?:demos?|examples?|samples?|stories|storybook|fixtures?|__fixtures__|playgrounds?|prototypes?|specimens?|harness(?:es)?|sandbox(?:es)?|remotion|videos?|compositions|mocks?|__mocks__|clones?|sloppy|scratch)$/i;
+export function noisyFolders(root: string, report: Report): { folders: { folder: string; places: number }[]; total: number } {
+  const places = new Map<string, number>();
+  let total = 0;
+  for (const finding of report.findings) {
+    if (finding.family === 'config' || finding.rule.startsWith('dead/')) continue;
+    for (const site of finding.sites) {
+      total++;
+      const parts = pathFrom(root, site.file).split('/').slice(0, -1);
+      const at = parts.findIndex((part, index) => index < 4 && showcaseName.test(part));
+      if (at < 0 || parts[0] === '..') continue;
+      const folder = parts.slice(0, at + 1).join('/');
+      places.set(folder, (places.get(folder) ?? 0) + 1);
+    }
+  }
+  return { folders: [...places].map(([folder, n]) => ({ folder, places: n })).sort((a, b) => b.places - a.places || a.folder.localeCompare(b.folder)), total };
+}
 const pathFrom = (root: string, file: string) => relative(root, file).replaceAll('\\', '/');
 
 function decisionSources(report: Report): NonNullable<PlumbConfig['decisions']> {
@@ -131,8 +151,11 @@ export async function initProject(root: string, options: InitOptions, print: (te
       const shadcn = JSON.parse(await readFile(shadcnFile, 'utf8')) as { aliases?: { ui?: string; components?: string } };
       from = shadcn.aliases?.ui ?? shadcn.aliases?.components ?? 'directory:src/components/ui';
     }
+    // Folders that look like demos, examples, copies of other products or video frames: their values are on purpose,
+    // and on a showcase app they held more than half of the findings (crafting-ui, 56%). Offered once, by name.
+    const noisy = noisyFolders(root, report);
     // The questions, one at a time.
-    const asking = (hasShadcn ? 1 : 0) + (proposal?.families.length ?? 0);
+    const asking = (hasShadcn ? 1 : 0) + (proposal?.families.length ?? 0) + (noisy.folders.length ? 1 : 0);
     let number = 0;
     const answer = async (text: string, flag: boolean | undefined, show?: () => string): Promise<boolean> => {
       const question = { n: ++number, of: asking, text, ...(show ? { show } : {}) };
@@ -144,6 +167,14 @@ export async function initProject(root: string, options: InitOptions, print: (te
     if (hasShadcn) {
       const flag = options.preset === undefined ? undefined : options.preset !== 'none';
       useShadcn = await answer(`Treat shadcn's tokens and the ${componentList.length} ${componentList.length === 1 ? 'component' : 'components'} under ${typeof from === 'string' ? from.replace(/^directory:/, '') : 'src/components'} as your system?`, flag);
+    }
+    let exclude: string[] = [];
+    if (noisy.folders.length) {
+      const listed = noisy.folders.map(item => `${item.folder} (${count(item.places, 'place')})`).join(', ');
+      const share = Math.round(100 * noisy.folders.reduce((sum, item) => sum + item.places, 0) / Math.max(1, noisy.total));
+      const leave = await answer(`${noisy.folders.length === 1 ? 'A folder looks' : `${noisy.folders.length} folders look`} like demos, examples or copies, and ${noisy.folders.length === 1 ? 'holds' : 'hold'} ${share}% of the findings: ${listed}. Leave ${noisy.folders.length === 1 ? 'it' : 'them'} out of the check?`,
+        options.unattended ? false : undefined);
+      if (leave) exclude = noisy.folders.map(item => item.folder);
     }
     const kept: JudgedFamily[] = [], skippedFamilies: string[] = [], skippedIds: string[] = [];
     for (const item of proposal?.families ?? []) {
@@ -175,7 +206,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
       ...(linked.length ? [`${linked.length} more from ${[...new Set(linked.map(component => packageNameOf(component.source.file)))].join(', ')}`] : [])].join(', ');
     // no `source`: your code is what the rule says (src/source-identity.ts), with its installed, generated and
     // git-ignored filters; a `source` written here would replace that rule with a glob
-    const config: PlumbConfig = { ...(report.tailwind.entry ? { css: pathFrom(root, report.tailwind.entry) } : {}),
+    const config: PlumbConfig = { ...(report.tailwind.entry ? { css: pathFrom(root, report.tailwind.entry) } : {}), ...(exclude.length ? { exclude } : {}),
       ...(!useShadcn ? { presets: [{ shadcn: false }] } : {}),
       decisions: sources, ...(from && useShadcn ? { components: { from } } : {}), habits: defaults };
     const parts = inferredMarkers(report);
@@ -186,6 +217,8 @@ export async function initProject(root: string, options: InitOptions, print: (te
       // one line: a list of every component found pushed the rules a person chose below the fold (39 lines on crafting-ui)
       `// Components: ${componentsSaid}.\n` +
       `export default ${serialized};\n`;
+    // folders offered and kept: the line that leaves them out is written, ready to be switched on
+    if (!exclude.length && noisy.folders.length) text = text.replace('export default {\n', `export default {\n  // "exclude": ${JSON.stringify(noisy.folders.map(item => item.folder))}, // demos, examples or copies: uncomment to leave them out of the check\n`);
     // each token source says how its tokens were read, so a wrong reading is seen here and fixed by moving the line
     const readings = new Map<string, string[]>();
     for (const [family, source] of Object.entries(sources)) for (const pattern of (Array.isArray(source?.from) ? source.from : []) as string[]) {
@@ -219,7 +252,14 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const accepted = new Map(ledger.entries.map(entry => [entry.key, entry]));
     for (const decision of currentDecisions(adopted)) accepted.set(`decision:${decision.family}:${decision.name}`, { ...decisionEntry(decision), ...stamp, why: decision.why, inferred: true });
     // A family with no tokens is a setup step (read.tokens.<family>), never debt to carry.
-    const debt = [...findingGroups(adopted).values()].filter(group => group.finding.rule !== 'config/no-tokens').map(group => group.entry);
+    // A class or variable that compiles to nothing is a bug on the page today, not drift to pay down later: it is left
+    // out of the baseline, so the first plumber check shows it and fails until it is fixed.
+    const brokenRules = new Set(['existence/dead-class', 'existence/dead-var']);
+    const groups = [...findingGroups(adopted).values()].filter(group => group.finding.rule !== 'config/no-tokens');
+    const broken = groups.filter(group => brokenRules.has(group.finding.rule)).reduce((sum, group) => sum + group.sites.length, 0);
+    const debt = groups.filter(group => !brokenRules.has(group.finding.rule)).map(group => group.entry);
+    // places computed at runtime stay in the ledger but are counted apart, as plumber check counts them
+    const runtimeKeys = new Set(groups.filter(group => group.finding.rule === 'provenance/opaque-inline').map(group => group.entry.key));
     for (const entry of debt) {
       const previous = accepted.get(entry.key);
       // Init can propose config again, but cannot silently grow an adopted baseline.
@@ -241,7 +281,9 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const left = !skippedFamilies.length ? '' : options.unattended && !options.families?.size
       ? `\nLeft your theme as it is (no terminal to ask): ${skippedFamilies.join(', ')}. To add them: ${skippedIds.map(id => `plumber system --propose --family ${id} --write`).join(' · ')}.`
       : `\nLeft for later: ${skippedFamilies.join(', ')}. plumber system --propose --family <name> shows what would be written.`;
-    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${written ? `${written}\n` : ''}Components: ${componentsSaid}.\nBaseline: ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}.\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
+    const scoped = exclude.length ? `Left out of the check: ${exclude.join(', ')} (exclude in ${pathFrom(root, destination)}).\n`
+      : noisy.folders.length ? `Still checked: ${noisy.folders.map(item => item.folder).join(', ')}, which ${noisy.folders.length === 1 ? 'looks' : 'look'} like demos, examples or copies. To leave them out, uncomment exclude in ${pathFrom(root, destination)}.\n` : '';
+    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${scoped}${written ? `${written}\n` : ''}Components: ${componentsSaid}.\nBaseline: ${count(debt.filter(entry => !runtimeKeys.has(entry.key)).reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}${runtimeKeys.size ? `, and ${count(debt.filter(entry => runtimeKeys.has(entry.key)).reduce((sum, entry) => sum + entryCount(entry), 0), 'value')} computed at runtime, which can't be judged` : ''}.${broken ? `\nNot recorded: ${count(broken, 'place')} where a class or variable compiles to no CSS. That is broken on the page today, so plumber check shows it and fails until it is fixed; plumber check --broken lists each with its fix.` : ''}\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
   } catch (error) { throw withRollback(error, (await undoTheme?.())?.failed ?? []); }
   finally { await rm(scratch, { recursive: true, force: true }); }
 }

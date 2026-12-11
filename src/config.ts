@@ -39,6 +39,8 @@ export interface PlumbConfig {
   presets?: PresetSelection;
   css?: string;
   source?: string[];
+  /** Folders or globs left out of the check (`src/demos`, a stories glob), on top of what `source` selects. */
+  exclude?: string[];
   markers?: string[];
   classHelpers?: ClassHelperInput[];
   /** Published decision names or source-file globs; consumers may live outside source. */
@@ -69,7 +71,7 @@ export function defineConfig(config: PlumbConfig): PlumbConfig {
   return config;
 }
 
-const allowedKeys = ['css', 'source', 'decisions', 'components', 'habits', 'imitation', 'markers', 'classHelpers', 'exported', 'presets', 'craft', 'system'];
+const allowedKeys = ['css', 'source', 'exclude', 'decisions', 'components', 'habits', 'imitation', 'markers', 'classHelpers', 'exported', 'presets', 'craft', 'system'];
 const families = ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'size', 'z', 'opacity'];
 const filenames = allConfigNames;
 
@@ -117,6 +119,7 @@ export function validateConfig(value: unknown): PlumbConfig {
   if ('presets' in config) validatePresetSelection(config.presets);
   if ('css' in config) string(config.css, 'css');
   if ('source' in config) strings(config.source, 'source');
+  if ('exclude' in config) strings(config.exclude, 'exclude');
   if ('markers' in config) strings(config.markers, 'markers');
   if ('system' in config) {
     const system = object(config.system, 'system'); keys(system, ['exclude', 'type'], 'system');

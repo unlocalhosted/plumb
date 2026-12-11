@@ -204,6 +204,13 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   // a framework name the project sets itself in its own theme (`@theme inline { --font-sans: var(--mu-sans) }`) holds the
   // project's value, so it is not Tailwind's default (entry 15)
   const ownedFramework = new Set(record.definitions.filter(item => item.theme && item.origin === 'project').map(item => item.name));
+  // Tailwind's default in a scale the theme never set (`font-medium` reads `--font-weight-medium`; the theme set
+  // `--font-*` and `--text-*`, not weights) is the system's own value, not drift from a decision: a framework name is
+  // judged only when the project defined tokens in its namespace
+  const projectNames = record.definitions.filter(item => item.theme && item.origin === 'project').map(item => item.name).concat(decisions.filter(d => d.origin === 'project').map(d => d.name));
+  const namespaceOf = (name: string) => tailwindNamespaces.find(space => name.startsWith(space)) ?? name.slice(0, name.lastIndexOf('-') + 1);
+  // the default transition's timing and duration are decided by the theme's own easings and durations
+  const decidedNamespace = (name: string) => { const space = namespaceOf(name); return space === '--default-transition-' ? projectNames.some(own => /^--(?:ease|dur|duration|transition|motion)-/.test(own)) : projectNames.some(own => own.startsWith(space) && namespaceOf(own) === space); };
   // A local name for a token is the token (entry 13): `--raise: var(--mu-raise)` used as `var(--raise)` reaches the same
   // variable as the theme's `--shadow-raise: var(--mu-raise)`. Only the variable the token names directly is the token;
   // one further down (`--color-x: var(--alias)`, `--alias: var(--ink)`) is a raw value the token happens to read, and
@@ -397,7 +404,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         const refs = references(part).map(name => refIndex.get(`var(${name})`)).filter((decision): decision is Decision => decision !== undefined);
         if (!refs.length && whole && !whole.startsWith('--tw-')) { const alias = aliasOf(whole); if (alias) refs.push(alias); }
         if (refs.length && (family !== 'elevation' || /^var\(--[\w-]+\)$/.test(part))) {
-          const wrongOrigin = refs.find(decision => !origins.includes(decision.origin) && !(decision.origin === 'framework' && ownedFramework.has(decision.name)));
+          const wrongOrigin = refs.find(decision => !origins.includes(decision.origin) && !(decision.origin === 'framework' && ownedFramework.has(decision.name)) && !(decision.origin === 'framework' && !decidedNamespace(decision.name)));
           const wrongTier = refs.find(decision => decision.family === family && !callers.allows(decision));
           if (wrongOrigin) { rule = `provenance/${family}/framework`; adopt = adoptable(wrongOrigin.name); title = `\`${declaration.site.text}\` uses Tailwind's default ${frameworkThing(family, declaration.prop)} (\`${wrongOrigin.name}\`), not your theme`; because = `Your theme defines its own ${scales[family]}; Tailwind's defaults sit outside it.`; nearest = wrongOrigin.resolved === undefined ? [] : closest(wrongOrigin.resolved, declaration.prop); break; }
           if (wrongTier) {
@@ -649,6 +656,8 @@ export function groupByValue(family: string, findings: Finding[]): Finding[] {
   return [...findings.filter(f => !copies.includes(f)), grouped];
 }
 
+// Tailwind v4's theme namespaces, longest first so `--font-weight-` wins over `--font-`
+const tailwindNamespaces = ['--default-transition-', '--default-font-', '--font-weight-', '--inset-shadow-', '--drop-shadow-', '--text-shadow-', '--perspective-', '--container-', '--breakpoint-', '--tracking-', '--leading-', '--animate-', '--spacing-', '--radius-', '--shadow-', '--color-', '--blur-', '--ease-', '--font-', '--text-', '--aspect-'];
 function frameworkThing(family: string, prop: string): string {
   return family === 'color' ? 'palette' : family === 'type' ? prop === 'font-weight' ? 'weight' : prop === 'font-family' ? 'font' : 'type scale' : family === 'elevation' ? 'shadow' : family === 'motion' ? 'timing' : family === 'z' ? 'z-index' : family;
 }
