@@ -126,7 +126,9 @@ export function roleOf(short, lab, alpha) {
   if (/(^|-)info(-|$)/.test(n)) return 'status';
   if (/(^|-)(line|border|divider|rule|outline|separator|hairline|stroke)(-|$)/.test(n)) return 'line';
   if (/(^|-)on(-|$)/.test(n)) return 'text'; // on-accent: the words on the accent
-  if (/(^|-)(accent|primary|brand|draw|link|highlight|ink)(-|$)/.test(n)) return 'accent';
+  // ink is the colour of marks drawn (words, icons, pen strokes), never the brand: `ink-2` is quieter words
+  if (/(^|-)ink(-?\d)?(-|$)/.test(n) && !/(^|-)(accent|primary|brand)(-|$)/.test(n)) return chroma(lab) > 0.06 ? 'accent' : 'text';
+  if (/(^|-)(accent|primary|brand|draw|link|highlight)(-|$)/.test(n)) return 'accent';
   if (/(^|-)(bg|background|surface|sunken|canvas|paper|card|panel|page|ground|well|inset|raised|hover|pressed|elevated|popover|overlay)(-|$)/.test(n)) return 'surface';
   if (/(^|-)(fg|foreground|text|muted|faint|subtle|secondary|tertiary|placeholder|disabled|body|heading|on)(-|$)/.test(n)) return 'text';
   if (/(^|-)(scrim|shadow|grid|ring|focus|selection)(-|$)/.test(n)) return 'other';

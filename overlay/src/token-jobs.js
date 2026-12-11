@@ -23,13 +23,13 @@ const CATEGORY = [
 // One word with one job, wherever it appears: `--color-line`, `--color-line-strong`, `--color-ring`.
 const EDGE = /^(?:border|line|lines|divider|separator|outline|stroke|edge|rule|hairline|ring|focus-ring)$/;
 const FILL = /^(?:bg|background|ground|paper|canvas|surface|sunken|raised|elevated|well|scrim|backdrop|overlay|shade|wash)$/;
-const TEXT = /^(?:fg|foreground|text|ink-?1|body-text|heading|placeholder)$/;
+const TEXT = /^(?:fg|foreground|text|body-text|heading|placeholder)$/;
 // Words whose job depends on the library: in shadcn `muted` is a fill with a `muted-foreground`; in a flat theme it is
 // grey words. Read as moderate, confirmed or overruled by the code.
 const MODERATE_TEXT = /^(?:muted|subtle|faint|dim|quiet|secondary|tertiary|soft|weak|disabled|caption|label|meta|hint)$/;
 const MODERATE_FILL = /^(?:card|panel|popover|sheet|tile|well|chip|sidebar|header|footer|nav|toolbar|menu|tooltip|dialog|modal|hover|selected|highlight|input)$/;
 // A brand or status colour paints anything: words, a fill, an edge.
-const ANY = /^(?:primary|accent|brand|link|ink|ink-?2|destructive|danger|error|warning|warn|caution|success|ok|positive|info|notice|negative|critical|highlight|chart|focus)$/;
+const ANY = /^(?:primary|accent|brand|link|destructive|danger|error|warning|warn|caution|success|ok|positive|info|notice|negative|critical|highlight|chart|focus)$/;
 
 /**
  * The job a colour token's name says, and how sure the name is.
@@ -41,6 +41,15 @@ export function colourName(short, all = new Set()) {
   const w = words(short);
   if (!w.length) return { jobs: [], strength: 'none', why: '' };
   const last = w[w.length - 1], first = w[0], name = w.join('-');
+  // a line number is words (a code gutter's), not a line: `line-number`, `code-line-numbers`
+  const at = w.indexOf('line');
+  if (at >= 0 && /^(?:number|numbers|num|no|nr)$/.test(w[at + 1] ?? '')) return { jobs: ['text'], strength: 'moderate', role: 'muted', why: `named ${name}: the words of line numbers` };
+  // ink: the colour of marks drawn (words, icons, pen strokes) in an ink-and-paper theme; `ink-2`, `ink-3` are quieter
+  // levels and `red-ink` a coloured pen. Never a fill by name. Moderate: a theme that fills with its ink says so in use
+  if (first === 'ink' && (w.length === 1 || /^\d+$/.test(w[1]) && w.length === 2) || /^ink\d$/.test(name) || last === 'ink' && w.length > 1) {
+    const level = Number(/^ink-?(\d)$/.exec(name)?.[1] ?? (w.length === 1 ? 1 : 0));
+    return { jobs: ['text'], strength: 'moderate', ...(level ? { role: level === 1 ? 'fg' : level === 2 ? 'muted' : 'faint' } : {}), why: `named ${name}: the colour of words and marks` };
+  }
   // a palette step (`gray-3`, `blue-500`, `white`) serves every job
   if (/^\d+$/.test(last) && w.length <= 2 && !CATEGORY.some(([re]) => re.test(first))) return { jobs: [], strength: 'none', why: 'a palette step' };
   if (/^(?:white|black|transparent|current)$/.test(name)) return { jobs: [], strength: 'none', why: 'a plain colour' };
@@ -67,7 +76,7 @@ export function colourName(short, all = new Set()) {
   const paired = all.has(`${name}-foreground`) ? `${name}-foreground` : all.has(`on-${name}`) ? `on-${name}` : all.has(`${name}-on`) ? `${name}-on` : undefined;
   if (FILL.test(name)) return { jobs: ['fill'], strength: 'strong', role: /sunken|well/.test(name) ? 'sunken' : /scrim|backdrop|overlay|shade/.test(name) ? 'scrim' : /^(?:bg|background|ground|paper|canvas)$/.test(name) ? 'ground' : 'surface', ...(paired ? { pairOf: paired, stem: true } : {}), why: 'named as a fill' };
   if (TEXT.test(name)) return { jobs: ['text'], strength: 'strong', role: 'fg', why: 'named as words' };
-  if (ANY.test(first) || ANY.test(name)) return { jobs: ['any'], strength: 'moderate', role: /destructive|danger|error|warning|warn|caution|success|ok|positive|info|notice|negative|critical/.test(first) ? 'status' : /^ink-?2$/.test(name) ? 'ink2' : /chart/.test(first) ? 'chart' : 'accent', ...(paired ? { pairOf: paired, stem: true } : {}), why: 'named as a brand or status colour' };
+  if (ANY.test(first) || ANY.test(name)) return { jobs: ['any'], strength: 'moderate', role: /destructive|danger|error|warning|warn|caution|success|ok|positive|info|notice|negative|critical/.test(first) ? 'status' : /chart/.test(first) ? 'chart' : 'accent', ...(paired ? { pairOf: paired, stem: true } : {}), why: 'named as a brand or status colour' };
   if (paired) return { jobs: ['fill'], strength: 'strong', role: 'surface', pairOf: paired, stem: true, why: `named with its words (${paired})` };
   if (MODERATE_TEXT.test(name) || (w.length === 2 && MODERATE_TEXT.test(last) && TEXT.test(first))) return { jobs: ['text'], strength: 'moderate', role: /faint|dim|disabled|hint|tertiary/.test(name) ? 'faint' : 'muted', why: `named ${name}, which is words in some themes and a fill in others` };
   if (MODERATE_FILL.test(first)) return { jobs: ['fill'], strength: 'moderate', role: 'surface', why: `named ${name}, usually a fill` };
@@ -108,7 +117,11 @@ export function layerName(family, short) {
   const w = words(short), name = w.join('-');
   if (!w.length) return { layer: undefined, why: '' };
   if (family === 'spacing') {
-    if (LAYOUT.test(name) || (LAYOUT.test(w[0]) && w.length <= 2 && !PART.test(w[w.length - 1]))) return { layer: 'layout', why: `named as a page measure (${name})` };
+    // a measure: a part of the page by itself (`sidebar`, `content`), or any part's width or height (`tab-width`).
+    // A part's padding or gap (`toolbar-x`, `sidebar-gap`) is a space inside it, not a measure of it
+    const last = w[w.length - 1];
+    if (LAYOUT.test(name) || w.length > 1 && /^(?:width|height|size|w|h|max|min|measure|length)$/.test(last)) return { layer: 'layout', why: `named as a measure (${name})` };
+    if (LAYOUT.test(w[0]) && /^(?:x|y|px|py|pt|pb|pl|pr|pad|padding|inset|gap|gutter|space|spacing)$/.test(last)) return { layer: undefined, why: `named as the space inside ${w[0]}` };
     const part = w.slice(1).find(x => PART.test(x));
     if (part) return { layer: 'component', part, why: `named as one part of ${w[0]} (-${part})` };
     return { layer: 'scale', why: '' };

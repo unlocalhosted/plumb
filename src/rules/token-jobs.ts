@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Decision, Declaration, Finding, Site } from '../report.js';
 import type { ClassSite } from '../collect/classes.js';
 import { makeFinding } from '../messages.js';
@@ -49,7 +50,15 @@ export function judgeTokenJobs(declarations: readonly Declaration[], decisions: 
     groups.set(key, group);
   };
   const choice = (d: Decision, prefix: string, prop: string): Decision => ({ ...d, use: { class: classFor(prefix, d), css: `${prop}: var(${d.name})` } });
-  const judged = declarations.filter(d => ['class', 'arbitrary', 'inline', 'stylesheet', 'apply'].includes(d.origin) && d.sourceOrigin !== 'framework');
+  // uses only: a token defined from another (`--color-code-gutter: var(--ink-3)`) is the theme deciding, not a place using it
+  const judged = declarations.filter(d => ['class', 'arbitrary', 'inline', 'stylesheet', 'apply'].includes(d.origin) && d.sourceOrigin !== 'framework' && !d.prop.startsWith('--'));
+  // a component built from another (a date picker that renders Field) may use that component's own tokens
+  const texts = new Map<string, string>();
+  const imports = (file: string, owner: string) => {
+    if (!texts.has(file)) { try { texts.set(file, readFileSync(file, 'utf8')); } catch { texts.set(file, ''); } }
+    const pattern = new RegExp(`(?:from|import)\\s*\\(?\\s*['"][^'"]*(?:^|[/@-])${owner.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[/'"-]|\\.)`, 'i');
+    return pattern.test(texts.get(file)!);
+  };
   // one element (or one stylesheet rule): its declarations, by state
   const elementOf = (declaration: Declaration) => contexts.get(declaration) ?? (declaration.origin === 'stylesheet' || declaration.origin === 'apply' ? `${declaration.site.file}#${declaration.site.anchor ?? declaration.site.line}` : undefined);
   const elements = new Map<string, Declaration[]>();
@@ -110,6 +119,8 @@ export function judgeTokenJobs(declarations: readonly Declaration[], decisions: 
     for (const family of ['spacing', 'z', 'color'] as const) {
       const token = tokenOf(declaration, family);
       if (!token?.scope || !sure(token.scope.confidence) || inUnit(declaration.site.file, token.scope.owner)) continue;
+      // the theme that defines it, and a component built from its owner, are not outside it
+      if (declaration.site.file === token.source?.file || token.scope.confidence !== 'declared' && imports(declaration.site.file, token.scope.owner)) continue;
       if (/(?:^|[\\/])(?:__tests__|stories|tests?)[\\/]|\.(?:test|spec|stories)\.[jt]sx?$/.test(declaration.site.file)) continue;
       const owner = token.scope.owner.replace(/^./, c => c.toUpperCase());
       add(`token-job/private-scope:${token.name}`, 'token-job/private-scope', family, declaration, {

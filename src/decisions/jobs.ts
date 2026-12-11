@@ -171,7 +171,10 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
     for (const d of tokens) {
       const reading = layerName(family, names.get(d)!);
       const fromConfig = declaredJobs(d.name)?.find(j => j === 'scale' || j === 'layout' || j === 'component');
-      const layer = (fromConfig as Decision['layer']) ?? reading.layer;
+      let layer = (fromConfig as Decision['layer']) ?? reading.layer;
+      // a page measure is large: a 12px token named after the toolbar is the toolbar's padding, whatever its name says
+      const size = /^([\d.]+)(px|rem)$/.exec((d.resolved ?? d.value).trim());
+      if (!fromConfig && layer === 'layout' && size && Number(size[1]) * (size[2] === 'rem' ? 16 : 1) < 32) layer = undefined;
       if (layer) d.layer = layer;
       if (family === 'spacing' && !layer) {
         const px = /^([\d.]+)(px|rem)$/.exec((d.resolved ?? d.value).trim());
