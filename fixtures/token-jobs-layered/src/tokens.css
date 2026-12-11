@@ -44,12 +44,17 @@
   --mu-r-cue-chip-ink: #E9E9EB; --mu-r-draw-ink-red: #D8453B; --mu-r-draw-ink-blue: #2F6FD6;
   --mu-r-spinner-self-turn: 900ms; --mu-r-icon-button-tool-ink: #1B1B1D;
   --mu-lip-hi: rgb(255 255 255 / 0.95);
+  --mu-presence-ring-width: 1.5px; --mu-presence-guide: #3FB97A; --mu-presence-dot: #3FB97A;
+  --mu-provenance-dim: #E7E6E2; --mu-provenance-ink: #6C6C6F; --mu-provenance-line: rgb(0 0 0 / 0.1);
+  --mu-r-file-card-name-ink: #1B1B1D; --mu-r-file-card-meta-ink: #6D6E73;
+  --mu-r-drop-zone-result-pause: 1800ms;
   --mu-r-icon-button-tool-transition: translate 50ms linear, box-shadow 90ms cubic-bezier(.3,0,.2,1);
   --mu-r-folder-back-tab-width: 32px; --mu-r-chip-suggestion-height: 84px;
   --mu-r-checkbox-self-background: #E6E5E1;
   --mu-r-file-card-tile-background: #2A2A2D;
   --mu-r-file-card-tag-ink: #6C6C6F;
 }
+[data-mu-colorway="bone"] { --mu-lip: rgb(250 250 248 / 0.95); --mu-lip-shadow: 0 1px 0 rgb(250 250 248 / 0.95); }
 [data-mu-colorway="graphite"] {
   --mu-page: #1E1E20; --mu-surface: #262628; --mu-ink: #F2F2F0; --mu-ink2: #A6A6A9; --mu-ink3: #939397;
   --mu-r-code-card-tint-line: #C4C5C9;

@@ -176,7 +176,8 @@ export function compatible(decision, place) {
     // a keyword (`transparent`, `currentColor`) is not a colour of the theme: never an answer for a painted value
     if (/^(?:transparent|currentcolor|inherit|initial|unset)$/i.test(String(decision.resolved ?? decision.value).trim())) return false;
     // a custom property's value has the job its own name says: `--mu-lip` is an edge, so the page colour is no answer
-    const named = prop.startsWith('--') ? colourName(prop.replace(/^--(?:[a-z]{1,2}-)*(?:color-)?/, '')) : undefined;
+    // (`--mu-lip-shadow` is the lip's: a shadow or glow word at the end says how it is drawn, not what it is)
+    const named = prop.startsWith('--') ? colourName(prop.replace(/^--(?:[a-z]{1,2}-)*(?:color-)?/, '').replace(/-(?:shadow|glow|highlight)$/, '')) : undefined;
     const want = propertyJob(prop) ?? (named?.jobs.length === 1 && named.jobs[0] !== 'any' ? named.jobs[0] : undefined), jobs = decision.job?.jobs;
     if (!want || !jobs?.length || jobs.includes('any') || jobs.includes(want)) return true;
     // a divider is often drawn as a 1px fill: an edge colour may paint a background, never words
@@ -190,7 +191,7 @@ export function compatible(decision, place) {
   }
   if (decision.family === 'z') return !(decision.layer === 'component' && !decision.scope);
   // a wait (how long "Copied" stays, the pause before a scrollbar hides) is a delay, never how long a motion lasts
-  if (/(?:^|-)(?:hold|idle|delay|wait|dwell|linger|timeout|stay|ttl|debounce|throttle|copied|shown|visible)(?:-|$)/.test(decision.name.slice(2).toLowerCase())
+  if (/(?:^|-)(?:hold|idle|delay|wait|pause|dwell|linger|timeout|stay|ttl|debounce|throttle|copied|shown|visible)(?:-|$)/.test(decision.name.slice(2).toLowerCase())
     && /^(?:transition|animation)(?:-duration)?$|^--.*-d$/.test(prop)) return false;
   // A Tailwind companion (`--text-2xl--line-height`) is part of its step, offered only for its own property
   if (decision.family === 'type' && /^--.+--/.test(decision.name)) return decision.name.endsWith(`--${prop}`);

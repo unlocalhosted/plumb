@@ -195,13 +195,41 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   // property: crafting-ui has a Weight component that took every `--text-*--font-weight` (0.12 rc.4). A Tailwind
   // companion (`--x--y`) is its step's, never a component's
   const ownerOf = new Map<Decision, string>();
+  // the namespace words lead the name (`--color-`, `--mu-r-`); later on they are the name's own words (`drop-zone`)
+  const saidOf = (d: Decision) => { const w = d.name.slice(2).toLowerCase().split('-').filter(Boolean); while (w.length && kinds.test(w[0]!)) w.shift(); return w; };
+  // A group: a leading word (or two) that three or more tokens share and that names no job, step or hue
+  // (MetalUI's `--mu-presence-*`, `--mu-file-card-*`, `--mu-cue-*`): it is a component's or a feature's, even with no
+  // folder of its own. Type roles and motion are left out: `title-large`, `title-small` are a scale's names
+  const HUE = /^(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|grey|zinc|neutral|stone|black|white|ink|brand|base|mono)$/;
+  const leads = new Map<string, Set<string>>();
+  const groupable = (d: Decision) => d.family !== 'type' && d.family !== 'motion' && !/^--.+--/.test(d.name);
+  // members are counted across every variable the project declares: a group's siblings often live outside the theme
+  const declaredNames = new Set([...project.map(d => d.name), ...declarations.filter(x => x.prop.startsWith('--') && x.sourceOrigin !== 'framework').map(x => x.prop)]);
+  for (const name of declaredNames) {
+    if (/^--.+--/.test(name)) continue;
+    const said = saidOf({ name } as Decision);
+    if (said.length < 2) continue;
+    for (const span of [said.slice(0, 2).join('-'), said[0]!]) { let set = leads.get(span); if (!set) leads.set(span, set = new Set()); set.add(said.join('-')); }
+  }
+  const groupOf = (d: Decision): string | undefined => {
+    if (!groupable(d)) return undefined;
+    const said = saidOf(d);
+    if (said.length < 3 && !(said.length === 2 && !/^\d/.test(said[1]!))) return undefined;
+    for (const span of said.length >= 3 ? [said.slice(0, 2).join('-'), said[0]!] : [said[0]!]) {
+      const first = span.split('-')[0]!;
+      if (first.length < 3 || /^\d/.test(first) || HUE.test(first) || (leads.get(span)?.size ?? 0) < 3) continue;
+      if (d.family === 'color' && colourName(first).strength !== 'none') continue;
+      return span;
+    }
+    return undefined;
+  };
   for (const d of project) {
-    const said = d.name.slice(2).toLowerCase().split('-').filter(w => w && !kinds.test(w));
+    const said = saidOf(d);
     if (said.length < 2 || /^--.+--/.test(d.name)) continue;
     const spans = said.map((_, j) => said.slice(0, said.length - j).join('-'));
     // a part word (`spinner`, `chip`, `badge`) is also a component's name when it leads the token's name and a file
     // is named so: `--mu-r-spinner-self-turn` is Spinner's
-    const owner = spans.find(span => span.length >= 3 && units.has(span) && span !== said.join('-'));
+    const owner = spans.find(span => span.length >= 3 && units.has(span) && span !== said.join('-')) ?? groupOf(d);
     if (owner) ownerOf.set(d, owner);
   }
   // A file that reads many components' tokens (a generated token index, a specimen page) is no reader of any one of
