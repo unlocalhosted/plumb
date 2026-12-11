@@ -3,6 +3,9 @@
 // anything but fixed text, or has visibly been through a sanitiser: reading source cannot know whether a value is
 // trusted, so a finding says "this can run markup or code; make sure it cannot be someone else's", never "this is a hole".
 import type { Node } from 'oxc-parser';
+import { parseSync } from 'oxc-parser';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import type { Said, SourceContext, SourceRule } from './source.js';
 
 type N = Node & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -33,6 +36,160 @@ function constantsOf(context: SourceContext): Map<string, N | null> {
   constants.set(program, found);
   return found;
 }
+/** Names a file imports, by local name: where from and which export. */
+const importTables = new WeakMap<object, Map<string, { from: string; name: string }>>();
+function importsOf(context: SourceContext): Map<string, { from: string; name: string }> {
+  const program = context.ancestors[0] as N | undefined;
+  if (!program) return new Map();
+  let found = importTables.get(program);
+  if (found) return found;
+  found = new Map();
+  for (const st of (program.body ?? []) as N[]) if (st.type === 'ImportDeclaration' && st.importKind !== 'type') for (const sp of st.specifiers as N[]) {
+    const name = sp.type === 'ImportDefaultSpecifier' ? 'default' : sp.type === 'ImportNamespaceSpecifier' ? '*' : (sp.imported?.name ?? sp.imported?.value);
+    found.set(sp.local.name, { from: String(st.source.value), name });
+  }
+  importTables.set(program, found);
+  return found;
+}
+/** A file the project wrote, opened as a context of its own, so its constants are read as this file's are. Kept while
+ * the file is unchanged: a dev-server session runs the rule again after each edit. */
+const modules = new Map<string, { stamp: string; context: SourceContext | null }>();
+const isFile = (f: string): boolean => { try { return statSync(f).isFile(); } catch { return false; } };
+function moduleAt(from: string, spec: string): SourceContext | null {
+  if (!spec.startsWith('.')) return null;
+  const base = resolve(dirname(from), spec.replace(/\?.*$/, ''));
+  // TypeScript's ESM imports name the built file (`./tint.js` for tint.ts)
+  const stem = base.replace(/\.[mc]?js$/, '');
+  const file = [base, ...['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'].map(e => stem + e), ...['ts', 'tsx', 'js', 'jsx'].map(e => `${base}/index.${e}`)]
+    .find(f => /\.[mc]?[jt]sx?$/.test(f) && isFile(f));
+  if (!file) return null;
+  let stamp = '';
+  try { const info = statSync(file); stamp = `${info.mtimeMs}:${info.size}`; } catch { return null; }
+  const kept = modules.get(file);
+  if (kept?.stamp === stamp) return kept.context;
+  let context: SourceContext | null = null;
+  try {
+    const text = readFileSync(file, 'utf8'), parsed = parseSync(file, text);
+    if (!parsed.errors.length) context = { file, text, ancestors: [parsed.program as Node] };
+  } catch { /* unreadable: not known */ }
+  if (modules.size > 500) modules.delete(modules.keys().next().value!);
+  modules.set(file, { stamp, context });
+  return context;
+}
+const ASSET = /\?(?:raw|url|inline)$|\.(?:svg|json|html?|txt|md|png|jpe?g|webp|gif|avif)(?:\?.*)?$/i;
+/** What an export of a module is: its value and the module it is read in. */
+function exported(context: SourceContext, name: string, depth: number): { node: N; context: SourceContext } | 'fixed' | null {
+  if (depth > 4) return null;
+  const program = context.ancestors[0] as N;
+  for (const st of (program.body ?? []) as N[]) {
+    if (name === 'default' && st.type === 'ExportDefaultDeclaration') {
+      const d = st.declaration as N;
+      return d.type === 'Identifier' ? bindingOf(d.name, context, depth + 1) : { node: d, context };
+    }
+    if (st.type === 'ExportAllDeclaration' && !st.exported && name !== 'default') {
+      const other = moduleAt(context.file, String(st.source.value)), found = other ? exported(other, name, depth + 1) : null;
+      if (found) return found;
+      continue;
+    }
+    if (st.type !== 'ExportNamedDeclaration') continue;
+    const d = st.declaration as N | null;
+    if (d?.type === 'VariableDeclaration' && d.kind === 'const') for (const v of d.declarations as N[]) if (v.id.type === 'Identifier' && v.id.name === name) return v.init ? { node: v.init, context } : null;
+    if (d?.type === 'FunctionDeclaration' && d.id?.name === name) return { node: d, context };
+    for (const sp of (st.specifiers ?? []) as N[]) if ((sp.exported?.name ?? sp.exported?.value) === name) {
+      const local = sp.local?.name ?? sp.local?.value;
+      if (st.source) {
+        const spec = String(st.source.value);
+        if (spec.startsWith('.') && ASSET.test(spec)) return 'fixed';
+        const other = moduleAt(context.file, spec); return other ? exported(other, local, depth + 1) : null;
+      }
+      return bindingOf(local, context, depth + 1);
+    }
+  }
+  return null;
+}
+/** A name's value where it can be read: one of the file's own constants, or what it imports from a file of the project.
+ * An imported asset (`./icon.svg?raw`, `./copy.json`, `./mark.svg`) is text or an address the build made from the
+ * project's own file, so fixed. */
+function bindingOf(name: string, context: SourceContext, depth = 0): { node: N; context: SourceContext } | 'fixed' | null {
+  const init = constantsOf(context).get(name);
+  if (init) return { node: init, context };
+  const imported = importsOf(context).get(name);
+  if (!imported || imported.name === '*') return null;
+  if (imported.from.startsWith('.') && ASSET.test(imported.from)) return 'fixed';
+  const other = moduleAt(context.file, imported.from);
+  return other ? exported(other, imported.name, depth + 1) : null;
+}
+/** Text that escapes markup: `&lt;` (or its number) written as a replacement. */
+const ESCAPED = /&(?:lt|#0*60|#x0*3c);/i;
+/** A replace that turns every `<` into an entity (`s.replace(/</g, '&lt;')`, `s.replaceAll('<', '&lt;')`,
+ * `s.replace(/[&<>]/g, c => MAP[c])`): what comes out can't open a tag. Only every `<` (a `g` regex or replaceAll), and
+ * only a bare one: `/<script>/g` leaves `<img onerror>` through (neon's review, turn 13). */
+function escapesHere(node: N, context: SourceContext): boolean {
+  if (node.type !== 'CallExpression' || node.callee.type !== 'MemberExpression') return false;
+  const method = (node.callee as N).property?.name ?? '';
+  if (!/^replace(?:All)?$/.test(method)) return false;
+  const [pattern, replacement] = node.arguments as N[];
+  if (!pattern || !replacement) return false;
+  const every = method === 'replaceAll' || (pattern.regex?.flags ?? '').includes('g');
+  const source: string = pattern.regex ? pattern.regex.pattern : typeof pattern.value === 'string' ? pattern.value : '';
+  const bare = pattern.regex ? /^(?:<|\[[^\]^]*<[^\]]*\])$/.test(source) : source === '<';
+  if (!every || !bare) return false;
+  if (replacement.type === 'Literal') return ESCAPED.test(String(replacement.value));
+  // a callback: the entity is written in it, or in a table of the project's it reads (`ENTITIES[c]`)
+  if (ESCAPED.test(context.text.slice(replacement.start, replacement.end))) return true;
+  const names = new Set<string>();
+  const collect = (n: unknown): void => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { for (const item of n) collect(item); return; }
+    const m = n as N; if (typeof m.type !== 'string') return;
+    if (m.type === 'Identifier') names.add(m.name);
+    for (const key in m) if (key !== 'type' && key !== 'start' && key !== 'end') collect(m[key]);
+  };
+  collect(replacement);
+  return [...names].some(name => { const bound = bindingOf(name, context); return !!bound && bound !== 'fixed' && ESCAPED.test(bound.context.text.slice(bound.node.start, bound.node.end)); });
+}
+/** A function that makes its words safe on the way through: every value it returns is fixed once each escape it makes
+ * counts as fixed and its parameters don't (a highlighter that escapes the code, then wraps pieces in spans). A
+ * parameter that reaches a return unescaped, or a branch returning it raw, fails it. */
+const escaping = new WeakMap<object, boolean>();
+function escapingFunction(given: N, context: SourceContext, depth = 0): boolean {
+  const fn = unwrap(given);
+  if (!/Function/.test(fn.type) || depth > 4) return false;
+  const known = escaping.get(fn);
+  if (known !== undefined) return known;
+  escaping.set(fn, false);
+  // its parameters are the words coming in: a constant elsewhere in the file with the same name is not them
+  const before = blocked, params = new Set<string>();
+  const bind = (p: N | null | undefined): void => { if (!p) return; if (p.type === 'Identifier') params.add(p.name); else if (p.type === 'ObjectPattern') for (const q of p.properties as N[]) bind(q.value ?? q.argument); else if (p.type === 'ArrayPattern') for (const q of p.elements as N[]) bind(q); else if (p.type === 'AssignmentPattern') bind(p.left); else if (p.type === 'RestElement') bind(p.argument); };
+  for (const p of fn.params as N[]) bind(p);
+  blocked = new Set([...before, ...params]);
+  let result: boolean;
+  if (fn.body.type !== 'BlockStatement') result = fixed(fn.body, context, new Set(), depth + 1);
+  else {
+    const names = new Set<string>(), returns: N[] = [];
+    for (const st of fn.body.body as N[]) if (st.type === 'VariableDeclaration' && st.kind === 'const') for (const d of st.declarations as N[]) if (d.id.type === 'Identifier' && fixed(d.init, context, names, depth + 1)) names.add(d.id.name);
+    const walk = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { for (const item of n) walk(item); return; }
+      const m = n as N; if (typeof m.type !== 'string' || /Function/.test(m.type)) return;
+      if (m.type === 'ReturnStatement') returns.push(m);
+      for (const key in m) if (key !== 'type' && key !== 'start' && key !== 'end') walk(m[key]);
+    };
+    walk(fn.body.body);
+    result = returns.length > 0 && returns.every(r => fixed(r.argument, context, names, depth + 1));
+  }
+  blocked = before;
+  escaping.set(fn, result);
+  return result;
+}
+let blocked = new Set<string>();
+const unwrap = (n: N): N => /^(?:TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|ParenthesizedExpression)$/.test(n.type) ? unwrap(n.expression) : n;
+/** Whether a name at the sink is a parameter of a function around it (a prop named like an import is the prop). */
+function shadowed(name: string, context: SourceContext): boolean {
+  const binds = (p: N | null | undefined): boolean => !!p && (p.type === 'Identifier' ? p.name === name : p.type === 'ObjectPattern' ? (p.properties as N[]).some(q => binds(q.value ?? q.argument))
+    : p.type === 'ArrayPattern' ? (p.elements as N[]).some(binds) : p.type === 'AssignmentPattern' ? binds(p.left) : p.type === 'RestElement' ? binds(p.argument) : false);
+  return context.ancestors.some(a => /Function/.test((a as N).type) && ((a as N).params as N[]).some(binds));
+}
 const PURE = /^(?:map|filter|join|slice|flatMap|concat|reverse|sort|toString|toFixed|toPrecision|trim|trimStart|trimEnd|toUpperCase|toLowerCase|padStart|padEnd|repeat|replace|replaceAll|split|at|find|keys|values|entries|includes|indexOf|charAt|substring)$/;
 const NUMERIC = /^(?:Math\.\w+|Number|parseInt|parseFloat|String|Boolean|Object\.(?:keys|values|entries)|Array\.from|JSON\.stringify)$/;
 /**
@@ -58,8 +215,10 @@ function fixed(given: N | null | undefined, context: SourceContext, safe: Readon
     case 'ObjectExpression': return (node.properties as N[]).every(p => p.type === 'Property' && ok(p.value));
     case 'Identifier': {
       if (safe.has(node.name) || node.name === 'undefined') return true;
-      const init = constantsOf(context).get(node.name);
-      return init ? ok(init) : false;
+      if (blocked.has(node.name)) return false;
+      if (depth === 0 || context.ancestors.length > 1) { if (shadowed(node.name, context)) return false; }
+      const bound = bindingOf(node.name, context);
+      return bound === 'fixed' || !!bound && (bound.context === context ? ok(bound.node) : fixed(bound.node, bound.context, new Set(), depth + 1));
     }
     case 'MemberExpression': return node.property?.name === 'length' || ok(node.object) && (!node.computed || ok(node.property) || true);
     case 'ArrowFunctionExpression': case 'FunctionExpression': case 'FunctionDeclaration': {
@@ -77,6 +236,11 @@ function fixed(given: N | null | undefined, context: SourceContext, safe: Readon
       const name = calleeName(node.callee);
       // a piece that has visibly been escaped or sanitised on its way in (`${esc(name)}`) is as good as fixed
       if (CLEANER.test(name)) return true;
+      // an id React or the browser made (`useId()`, `crypto.randomUUID()`), never someone else's text
+      if (/^(?:React\.)?useId$|^crypto\.randomUUID$/.test(name)) return true;
+      // a remembered value is what its function returns (`useMemo(() => ICONS[name], [name])`)
+      if (/^(?:React\.)?useMemo$/.test(name)) { const fn = (node.arguments as N[])[0]; return !!fn && /Function/.test(fn.type) && (fn.params as N[]).length === 0 && ok(fn); }
+      if (escapesHere(node as N, context)) return true;
       if (NUMERIC.test(name)) return (node.arguments as N[]).every(a => ok(a)) || /^(?:Math\.|Number$|parseInt$|parseFloat$|Boolean$)/.test(name);
       if (node.callee.type === 'MemberExpression' && !node.callee.computed) {
         const method = node.callee.property.name as string;
@@ -84,7 +248,16 @@ function fixed(given: N | null | undefined, context: SourceContext, safe: Readon
         if (PURE.test(method)) return ok(node.callee.object) && (node.arguments as N[]).every(a => ok(a));
       }
       // one of the file's own functions, called with fixed things, whose body is fixed given them
-      if (node.callee.type === 'Identifier') { const fn = constantsOf(context).get(node.callee.name); if (fn && /Function(?:Expression|Declaration)$/.test(fn.type) && (node.arguments as N[]).every(a => ok(a))) return ok(fn); }
+      // one of the project's own functions (in this file or imported from one): one that escapes markup on the way
+      // through makes it safe; otherwise, called with fixed things, it is fixed if its body is
+      if (node.callee.type === 'Identifier') {
+        const bound = bindingOf(node.callee.name, context);
+        const fn = bound && bound !== 'fixed' ? unwrap(bound.node) : undefined;
+        if (bound && bound !== 'fixed' && fn && /Function(?:Expression|Declaration)$/.test(fn.type)) {
+          if (escapingFunction(fn, bound.context, depth)) return true;
+          if ((node.arguments as N[]).every(a => ok(a))) return fixed(fn, bound.context, new Set(), depth + 1);
+        }
+      }
       return false;
     }
     default: return false;

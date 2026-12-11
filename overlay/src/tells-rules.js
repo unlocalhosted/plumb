@@ -403,6 +403,10 @@ export const negativeTracking = rule('negative-tracking', 'letter-spacing', null
   // display headings are set tighter on purpose: craft/tracking asks for about -0.025em there. Only body sizes, or
   // spacing past -0.05em at any size, read as squeezed
   if (size >= 24 && em >= -0.05) return;
+  // a heading at text sizes is tracked in a little too: Apple's SF Pro sets 17pt at -0.43pt and 20pt at -0.45pt
+  // (about -0.025em, HIG typography). MetalUI's section h2 at -0.024em was its one note left (0.12 review, rounds 4-7)
+  // a heading's words in a link or a span inside it are the heading's (neon's review, turn 12)
+  if (size >= 16 && em >= -0.03 && el.closest('h1, h2, h3, h4, h5, h6, [role="heading"]')) return;
   return found(this, el, { em }, { value: `letter-spacing: ${em}em`, confidence: 0.8, advice: 'Leave letter spacing at normal. The face was spaced for its sizes.' });
 });
 
@@ -500,14 +504,26 @@ export const tagRow = rule('tag-row', 'badge', 'div,ul,p,span,li,footer', functi
 
 // a card that talks in too many voices: six or more text styles in one box
 const surface = (s) => (rgb(s.backgroundColor)?.[3] ?? 0) > 0.05 || s.boxShadow !== 'none' || ringed(s);
+// A voice is the type (size, weight, style, case) and how loud its colour is: greys at five levels of lightness, any
+// colour with a hue as one. A colour specimen's names in their own colours, or a status word in green, are not more
+// voices of the card's writing (MetalUI's colour cards counted 8, 0.12 review rounds 3-7).
+// A see-through grey (`text-black/60`) is its own level: its strength is in its alpha. A colour that can't be read
+// (display-p3) counts with the hues.
+const tone = (c) => { const o = lch(c, 0.03); if (!o) return 'hue'; const a = rgb(c)?.[3] ?? 1; return o.C < 0.04 ? `g${Math.round(o.L * 5)}a${Math.round(a * 4)}` : 'hue'; };
+// the controls whose words are set where the control is made; a link or a label is often the card itself, or its title
+const OWN_VOICE = 'button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [role="slider"], select, option, input, textarea';
+const voice = (s) => `${Math.round(px(s.fontSize))}|${s.fontWeight}|${tone(s.color)}|${s.fontStyle}|${s.textTransform}`;
 const voices = (el, facts) => {
   const set = new Set();
   for (const k of el.querySelectorAll('*')) {
     if (!ownText(k) || k.closest(CODE)) continue;
-    const s = facts.style(k);
-    set.add(`${Math.round(px(s.fontSize))}|${s.fontWeight}|${s.color}|${s.fontStyle}|${s.textTransform}`);
+    // words inside a control in the card (a button, a link, a tab) speak in the control's voice, set where the control
+    // is made: a box of controls is not a card written in many styles (MetalUI's button controls panel, 6-7 counted)
+    const control = k.closest(OWN_VOICE);
+    if (control && control !== el && el.contains(control)) continue;
+    set.add(voice(facts.style(k)));
   }
-  if (ownText(el)) { const s = facts.style(el); set.add(`${Math.round(px(s.fontSize))}|${s.fontWeight}|${s.color}|${s.fontStyle}|${s.textTransform}`); }
+  if (ownText(el)) set.add(voice(facts.style(el)));
   return set.size;
 };
 export const busyCard = rule('busy-card', 'detail', 'div,section,article,li,aside,a', function (el, facts) {

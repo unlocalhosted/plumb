@@ -2428,13 +2428,33 @@ export const textWrapRole = {
   },
 };
 
+// Whether the page's own styles shape any corner continuously (`corner-shape: squircle`, or a superellipse rounder
+// than a circle's): the project has chosen continuous corners somewhere. Read once per pass (a pass's facts), so an
+// edit, a route or a fix is seen by the next pass. Imported sheets are followed; a sheet from another origin can't be
+// read and says nothing; the overlay's own sheets are not the page's.
+const SHAPED = new WeakMap();
+const continuous = (v) => { v = String(v ?? '').trim().toLowerCase(); const k = /^superellipse\(\s*([\d.]+)\s*\)$/.exec(v); return v === 'squircle' || !!k && +k[1] > 1; };
+const cornersShaped = (facts) => {
+  if (SHAPED.has(facts)) return SHAPED.get(facts);
+  let yes = false;
+  for (const el of document.querySelectorAll('[style*="corner-shape"]')) if (!el.closest('plumb-overlay') && continuous(el.style.getPropertyValue('corner-shape'))) { yes = true; break; }
+  const walk = (rules) => { for (const r of rules) { if (yes) return; if (r.styleSheet) { try { walk(r.styleSheet.cssRules); } catch { /* another origin */ } } if (r.cssRules) walk(r.cssRules); if (continuous(r.style?.getPropertyValue?.('corner-shape'))) yes = true; } };
+  for (const sheet of [...document.styleSheets, ...(document.adoptedStyleSheets ?? [])]) { if (yes) break; if (sheet.ownerNode?.closest?.('plumb-overlay')) continue; try { walk(sheet.cssRules); } catch { /* another origin */ } }
+  SHAPED.set(facts, yes);
+  return yes;
+};
+
 // #40. Continuous corners, where the browser draws them: an advisory (taste), on large surfaces only.
+// Said only where the project has already chosen continuous corners and this surface missed them. A system of round
+// corners is a choice, not a fault at each surface: MetalUI's 7 notes on its 18-30px cards were all judged noise in
+// four rounds (0.12 review). The strict preset asks it of every large surface.
 export const continuousCorners = {
   id: 'craft/continuous-corners', family: 'craft', number: [40], owns: ['radius'], once: 'ancestor', reads: ['style', 'rect'],
   judge: true,
   check({ el, facts }, theme) {
     const T = theme.spec(this.id);
     if (!globalThis.CSS?.supports?.('corner-shape', 'squircle')) return [];
+    if (!T.everywhere && !cornersShaped(facts)) return [];
     const s = facts.style(el), r = facts.rect(el);
     const rad = px(s.borderTopLeftRadius);
     if (r.width < T.size * 0.75 || r.height < T.size * 0.75 || rad < T.radius * 0.75) return [];

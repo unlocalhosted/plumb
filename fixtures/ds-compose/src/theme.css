@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@import "./utilities.css";
+@theme {
+  --color-*: initial;
+  --color-ink: #16181d; --color-paper: #fbfaf7; --color-line: #d9d6cf;
+  --radius-key: 6px; --radius-well: 12px;
+  --shadow-key: 0 1px 2px rgb(0 0 0 / .2);
+  --spacing-mu-space-16: 16px;
+}
+.mu-indicator { background: var(--color-line); transition: translate .2s; }
+.mu-pad { border-radius: 8px; padding: 4px 8px; }
+.track { position: relative; border-radius: 12px; }
+.track .glide { border-radius: 12px; }
+.rail { position: relative; border-radius: 12px; }
+.rail .glide { border-radius: 4px; }

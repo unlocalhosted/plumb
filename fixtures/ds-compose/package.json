@@ -1,0 +1,1 @@
+{ "name": "@fixture/ds-compose", "version": "1.0.0", "type": "module", "exports": { ".": "./src/index.ts", "./theme.css": "./src/theme.css" }, "peerDependencies": { "react": ">=18" } }

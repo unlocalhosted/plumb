@@ -9860,6 +9860,69 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 288. MetalUI's round 7: a slow first load and four kinds of noise (2026-12-12)
+
+**The itch.** MetalUI rated rc.12 at 9.5 out of 10 and left two things. The first page load after the dev server starts
+took about 30 seconds with the CPU at 100%. And four kinds of note kept coming back that they judged noise in every
+round: the library's own blocks clearing a part's padding or background were called overrides; markup that was
+already escaped was called unsafe HTML; three page notes about taste (continuous corners on 7 cards, a busy card, and
+an h2 tracked at −0.024em); and the site giving its sliding indicator the shape of its track. The owner: "fix the slow
+first page load and the noise too".
+
+**How we found it.** For the load, a generated app of 300 components on vm-agent, timed with and without the plugin and
+profiled thread by thread. Without the plugin the page settled in 1.1s; with it, 5.6s. The main thread spent about a
+second fitting spacing scales for the setup check the overlay asks for at page load: the same value sets were fitted
+twice, and each fit tried every step size against 60 random samples. Each fit also built a small array per value. For the noise,
+MetalUI's round-7 output, rebuilt as cases in two test apps and two test pages (their code stays unread).
+
+**The system behind it.** Each kind of noise had one cause.
+- Ownership treated every class a library file put on its own part as reaching in. Clearing a part's value so it
+  fits its container (`px-0` in a tool strip, `bg-transparent` where an island is flush) is how a design system
+  composes. And a sliding indicator given the pill shape of the strip it sits in is matched to its track.
+- The unsafe-HTML check knew only the file it was reading. A highlighter imported from another file that escapes the
+  code before wrapping it, or an icon read from the project's own table of SVG strings, looked like someone else's text.
+- The taste notes spoke on every page. Continuous corners are a house style, so they now speak only where the page
+  shapes corners somewhere itself. Display tracking at −0.024em is normal for a heading (Apple's SF Pro tables track
+  17 and 20pt type by about −0.02em; recalled, not reopened today). A card's "voices" were split by every grey and
+  counted the words inside its buttons.
+
+**What we chose and why.** The fitting returns the same answers, faster: a result kept per value set, logarithms
+taken once per set, no array per value. Ownership allows a clearing value, or a utility the package's own stylesheet
+makes (`@utility focus-ring`), inside a published library. It still reports a new value of its own, raw corners or a raw
+red, and never lets a focus ring be cleared. A shared token put on a part (`p-mu-space-16` on a Well) also stays
+reported, after neon's review of the rc.11 rule. Corners the same as the element a part sits in (in its JSX, or
+`.track .glide` beside `.track` in a stylesheet) are the track's shape. The unsafe-HTML check now follows imports into
+the project's own files, counts an imported asset (`?raw`, `.svg`, `.json`) as fixed, and counts a function as
+escaping only when everything it returns has been through an escape of every `<`. It also knows `useId` and `useMemo`.
+
+Neon read the batch twice and changed two parts. My first rule for the indicator said a part owns only the families its
+styles set. Neon showed why that's wrong: a flat button that never writes a shadow has still decided on no shadow,
+so it went, and the track match replaced it. And my first escape test trusted a replace without `g`, a `<script>`
+blocklist, any escape anywhere in a function, and a prop named like an import; each is now a case in the test app that
+must stay reported.
+
+**The fix and the proof.**
+- Scale fitting: on 106 recorded value sets the output before and after is the same, compared byte for byte. A 65-value fit went from
+  975ms to 425ms. On the 300-component app the setup check's slowest step went from 1.28s to about 0.5s, and the main
+  thread's busy time in the first load from 3.5s to 2.7s. The page settled in 5.3 to 5.5s, from 5.6s.
+- Ownership: a test library with MetalUI's shapes (fixtures/ds-compose) went from 14 places to the 6 intended: raw
+  corners, a raw red, a shared token, a part given corners other than its own, and an indicator in a track of another
+  shape, by class and by stylesheet. The ones that went are the clearing values, the focus-ring utility and the matched
+  tracks.
+- Unsafe HTML: a test app (fixtures/dom-sink-escaped) went from flagging all 13 sinks to flagging the 8 unsafe ones;
+  the 5 safe ones are quiet.
+- Taste: each test page reports only the faults it was built with, and the version with a squircle on it gets its
+  round cards reported again. That was looked at before neon's review; the later changes (a heading's link, a card
+  wrapped in a link, see-through greys) are checked in the release run.
+- crafting-ui: 1509 findings before and after, its ownership notes unchanged (4).
+
+**Still open.** Most of a cold first load is the session's first read of the app's files in its worker, and nothing is
+kept between dev-server starts for a page-first session. That is a bigger piece, in the backlog. How much of MetalUI's
+30 seconds the scale fix removes is a guess until their next round: their site is far larger than the test app.
+
+**Media hooks.** The before and after timings of the 300-component app; the taste test page with and without the
+squircle; the test library's ownership notes before and after.
+
 ### 287. MetalUI's round 6: a slow regex and the failures it caused (2026-12-12)
 
 **The itch.** MetalUI rated rc.11 at 6 out of 10, down from 9.5. The findings were the best yet, but the tool had
@@ -14836,6 +14899,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A design system's own blocks can clear a part's padding or background, and a sliding indicator can take its track's
+  shape, without being called overrides. Markup the project escaped itself is no longer called unsafe HTML. Three taste
+  notes stay quiet on round corners, tracked headings and cards of controls. The first page load does its scale work
+  in about half the time. [Entry 288](#288-metaluis-round-7-a-slow-first-load-and-four-kinds-of-noise-2026-12-12)
 - Checks are fast again on design systems with long class names: one check added in rc.11 took exponential time, and
   with it the dev server stayed busy, fixes timed out and pages came back empty. A fix that times out can no longer
   write later, and a page that wasn't read to the end says so. [Entry 287](#287-metaluis-round-6-a-slow-regex-and-the-failures-it-caused-2026-12-12)

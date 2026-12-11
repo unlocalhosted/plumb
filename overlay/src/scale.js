@@ -20,7 +20,22 @@ const NEAR_SHARE = 0.25; // a used position within a quarter of the value is pre
 const HALVES = 4; // half steps stop below four units, as Tailwind's do (0.5 … 3.5): an 18 on a 4px grid is drift
 const rng = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-export function detectScale(items, { snap = 1, relTol = 0.02, trials = 8 } = {}) {
+// One answer per value set and settings: the same set is read again for each of a system's questions (health asks
+// twice per kind, each readiness answer asks again), and a search takes up to a second on a large set.
+const DETECTED = new Map();
+// Kept only for plain settings (a number or left out, read as detect() reads them), keyed by each value as written
+// (`Infinity` and `NaN` apart), the most recently asked kept longest; each caller gets its own copy.
+export function detectScale(items, options = {}) {
+  const plain = ['snap', 'relTol', 'trials'].every((k) => options[k] === undefined || typeof options[k] === 'number');
+  if (!plain) return detect(items, options);
+  const key = `${items.map((i) => `${i.v}:${i.n ?? 1}`).join(',')}|${options.snap ?? 1}|${options.relTol ?? 0.02}|${options.trials ?? 8}`;
+  let found = DETECTED.get(key);
+  if (found) DETECTED.delete(key);
+  else { found = detect(items, options); if (DETECTED.size >= 256) DETECTED.delete(DETECTED.keys().next().value); }
+  DETECTED.set(key, found);
+  return structuredClone(found);
+}
+function detect(items, { snap = 1, relTol = 0.02, trials = 8 } = {}) {
   const total = items.reduce((a, b) => a + (b.n ?? 1), 0), counted = items.some((i) => (i.n ?? 1) !== 1);
   let pts = items.filter((i) => i.v > 0).map((i) => ({ v: i.v, n: i.n ?? 1 })).sort((a, b) => a.v - b.v);
   if (pts.length < 2) return { kind: 'none', distinct: pts.length, dropped: [], linear: { unit: null, score: 0 }, geometric: { ratio: null, score: 0 }, shares: {}, ladder: null, hybrid: null };
@@ -31,20 +46,34 @@ export function detectScale(items, { snap = 1, relTol = 0.02, trials = 8 } = {})
   }
   const tol = (s) => snap / 2 + relTol * s;
   const wt = (p) => (counted ? Math.log(1 + p.n) : 1);
-  const linN = (u) => (v) => { const i = Math.max(1, Math.round(v / u)); return [i, i * u, true]; };
-  const geoN = (r, ph) => { const lr = Math.log(r); return (v) => { const i = Math.round(Math.log(v) / lr - ph); const s = Math.exp((i + ph) * lr); return [i, s, s * (r - 1) >= snap + 2 * relTol * s]; }; };
+  // A model gives the index of the step nearest v (from v and ln v), and leaves that step's value in S and whether its
+  // steps can be told apart there in OK. A search fits thousands of models to one set: the logarithms of its values and
+  // of its chance samples are taken once per set (prep), not once per model, and no array is made per value.
+  let S = 0, OK = true;
+  const linN = (u) => (v) => { const i = Math.max(1, Math.round(v / u)); S = i * u; OK = true; return i; };
+  // sorted values fall on the same step many times in a row: its value is worked out once per run of them
+  const geoN = (r, ph) => { const lr = Math.log(r); let last = NaN, ls = 0, lok = true;
+    return (v, lnv = Math.log(v)) => { const i = Math.round(lnv / lr - ph); if (i !== last) { last = i; ls = Math.exp((i + ph) * lr); lok = ls * (r - 1) >= snap + 2 * relTol * ls; } S = ls; OK = lok; return i; }; };
+  const prepared = new WeakMap();
+  const prep = (set) => {
+    let p = prepared.get(set); if (p) return p;
+    const lo = set[0].v, hi = set.at(-1).v, xs = new Float64Array(60), lxs = new Float64Array(60), lv = new Float64Array(set.length);
+    for (let k = 0; k < 60; k++) { xs[k] = lo * (hi / lo) ** ((k + 0.5) / 60); lxs[k] = Math.log(xs[k]); }
+    for (let j = 0; j < set.length; j++) lv[j] = Math.log(set[j].v);
+    p = { xs, lxs, lv }; prepared.set(set, p); return p;
+  };
   // coverage of a point set by a model: share of weight that sits on a step (one value per step), minus what chance gives
   function fit(nearest, set) {
-    const best = new Map(); let W = 0, used = 0;
-    for (const p of set) {
-      const [i, s, ok] = nearest(p.v), d = Math.abs(p.v - s);
-      if (!ok) continue; // steps closer together than the snapping noise cannot be told apart
+    const { xs, lxs, lv } = prep(set), best = new Map(); let W = 0, used = 0;
+    for (let j = 0; j < set.length; j++) {
+      const p = set[j], i = nearest(p.v, lv[j]), s = S, d = Math.abs(p.v - s);
+      if (!OK) continue; // steps closer together than the snapping noise cannot be told apart
       W += wt(p); used++;
       if (d <= tol(s) && (!best.has(i) || d < best.get(i).d)) best.set(i, { d, p, s });
     }
     let hit = 0; for (const { d, p, s } of best.values()) hit += wt(p) * (1 - d / tol(s)); // closer to a step counts more
-    const lo = set[0].v, hi = set.at(-1).v; let c = 0, n = 0;
-    for (let k = 0; k < 60; k++) { const x = lo * (hi / lo) ** ((k + 0.5) / 60), [, s, ok] = nearest(x); if (ok) { n++; const d = Math.abs(x - s); if (d <= tol(s)) c += 1 - d / tol(s); } }
+    let c = 0, n = 0;
+    for (let k = 0; k < 60; k++) { const x = xs[k]; nearest(x, lxs[k]); const s = S; if (OK) { n++; const d = Math.abs(x - s); if (d <= tol(s)) c += 1 - d / tol(s); } }
     const cov = W ? hit / W : 0, base = n ? c / n : 1;
     return { cov, base, raw: used < 5 || base > 0.75 ? 0 : Math.max(0, (cov - base) / (1 - base)) };
   }
@@ -79,7 +108,7 @@ export function detectScale(items, { snap = 1, relTol = 0.02, trials = 8 } = {})
   else if (strong(sG)) kind = 'geometric';
   else if (H && H.lowRaw >= 0.7 && H.hiRaw >= 0.7) kind = 'hybrid';
   else kind = Math.max(sL, sG) < 0.5 ? 'none' : `weak ${sL >= sG ? 'linear' : 'geometric'}`;
-  const anchorOf = (r, ph) => { const top = pts.reduce((a, b) => (b.n > a.n ? b : a)), [, s] = geoN(r, ph)(top.v); return +s.toFixed(1); };
+  const anchorOf = (r, ph) => { const top = pts.reduce((a, b) => (b.n > a.n ? b : a)); geoN(r, ph)(top.v); return +S.toFixed(1); };
   const f = (x) => +x.toFixed(2), named = (r) => Object.entries({ ...NAMED, 'sqrt(golden)': 1.272 }).sort((a, b) => Math.abs(Math.log(a[1] / r)) - Math.abs(Math.log(b[1] / r)))[0][0];
   const share = (u) => f(pts.reduce((a, p) => a + (Math.abs(p.v / u - Math.round(p.v / u)) * u < 0.05 ? wt(p) : 0), 0) / pts.reduce((a, p) => a + wt(p), 0));
   return { kind, distinct: pts.length, dropped,

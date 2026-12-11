@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { makeFinding } from '../messages.js';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
+import { parseSync } from 'oxc-parser';
 import type { PlumbConfig } from '../config.js';
 import type { Declaration, Finding } from '../report.js';
 import { familiesFor, isSpacing } from '../rules/families.js';
@@ -242,6 +243,64 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     return known;
   };
   const ownedHere = (prop: string, family: string, component: ComponentIdentity) => owned(prop, family, component, config) && (prop !== 'color' || decidesTextColour(component));
+  // A part given the same corners as the element it sits in is matched to its track (a sliding indicator taking the
+  // pill shape of its tab strip): the container's shape, carried in, not an override of the part's own (MetalUI's site,
+  // rc.11 and rc.12 reviews). Only corners, only the same value, only the element right around it.
+  const value = (declaration: Declaration) => String(declaration.resolved ?? declaration.value).replace(/\s*!important\s*$/, '').trim();
+  // each JSX element's opening, by where it starts → where its parent element's opening starts (an element's record
+  // covers only its opening tag, so the nesting is read from the file)
+  const parents = new Map<string, Map<number, number>>();
+  const parentsIn = (file: string): Map<number, number> => {
+    let found = parents.get(file);
+    if (found) return found;
+    found = new Map();
+    try {
+      const walk = (node: unknown, parent: number | undefined): void => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) { for (const item of node) walk(item, parent); return; }
+        const n = node as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+        if (typeof n.type !== 'string') return;
+        let here = parent;
+        if (n.type === 'JSXElement') { here = n.openingElement.start; if (parent !== undefined) found!.set(here!, parent); }
+        for (const key in n) if (key !== 'type' && key !== 'start' && key !== 'end') walk(n[key], here);
+      };
+      walk(parseSync(file, readFileSync(file, 'utf8')).program, undefined);
+    } catch { /* unreadable: no parents known */ }
+    parents.set(file, found);
+    return found;
+  };
+  let cornersByElement: Map<object, Declaration[]> | undefined, elementsIn: Map<string, typeof graph.elements> | undefined;
+  const matchesTrack = (declaration: Declaration): boolean => {
+    const element = graph.element(declaration.site);
+    if (!element) return false;
+    if (!cornersByElement || !elementsIn) {
+      cornersByElement = new Map(); elementsIn = new Map();
+      for (const item of graph.elements) { const list = elementsIn.get(item.site.file) ?? []; list.push(item); elementsIn.set(item.site.file, list); }
+      for (const other of declarations) if (ownershipFamily(other.prop) === 'radius' && ['class', 'arbitrary'].includes(other.origin)) {
+        const at = graph.element(other.site); if (!at) continue;
+        const list = cornersByElement.get(at) ?? []; list.push(other); cornersByElement.set(at, list);
+      }
+    }
+    const parent = parentsIn(declaration.site.file).get(element.start);
+    const container = parent === undefined ? undefined : (elementsIn.get(declaration.site.file) ?? []).find(item => item.start === parent);
+    return !!container && (cornersByElement.get(container) ?? []).some(other => other.prop === declaration.prop && value(other) === value(declaration));
+  };
+  // the same in a stylesheet: `.track .glide { border-radius: 12px }` beside `.track { border-radius: 12px }`
+  let sheetCorners: Map<string, Declaration[]> | undefined;
+  const matchesTrackInSheet = (declaration: Declaration): boolean => {
+    if (!sheetCorners) {
+      sheetCorners = new Map();
+      for (const other of declarations) if (ownershipFamily(other.prop) === 'radius' && other.origin === 'stylesheet')
+        for (const condition of other.when) if (condition.kind === 'selector') { const key = `${other.site.file}\0${condition.text.trim()}`; const list = sheetCorners.get(key) ?? []; list.push(other); sheetCorners.set(key, list); }
+    }
+    const selectors = declaration.when.filter(condition => condition.kind === 'selector').map(condition => condition.text.trim());
+    return selectors.length > 0 && selectors.every(selector => {
+      const parts = selector.split(/\s*[\s>]\s*(?![^()]*\))/).filter(Boolean);
+      if (parts.length < 2) return false;
+      const track = selector.slice(0, selector.lastIndexOf(parts[parts.length - 1]!)).replace(/[\s>]+$/, '').trim();
+      return (sheetCorners!.get(`${declaration.site.file}\0${track}`) ?? []).some(other => other.prop === declaration.prop && value(other) === value(declaration));
+    });
+  };
   const composers = new Map<string, Set<string>>();
   const sources = graph.designSources ?? graph.components.map(component => component.source.file);
   // A package built for other apps declares React as a peer dependency (the app brings its own React): every file in
@@ -277,11 +336,44 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
     return componentConfigs(config, component).some(layer => [layer.components?.contracts?.[component.name.split('.')[0]!], layer.components?.contracts?.[component.name]]
       .some(contract => contract?.deny?.some(matches)));
   };
+  // The plain utilities a package's own stylesheets make (`@utility focus-ring { … }`), read from the stylesheets the
+  // analysis took from inside it and the files they import. Never a functional one (`@utility recipe-*`) or a plain
+  // class: those name other parts' recipes, and one part wearing another's is an override (neon's review, turn 12).
+  const made = new Map<string, Set<string>>();
+  const madeBy = (home: string) => {
+    let found = made.get(home);
+    if (found) return found;
+    found = new Set();
+    const queue = [...new Set(declarations.map(d => d.site.file).filter(f => /\.css$/i.test(f) && (f + sep).startsWith(home + sep) && !f.includes(`${sep}node_modules${sep}`)))];
+    const seen = new Set(queue);
+    while (queue.length && seen.size < 200) {
+      const sheet = queue.shift()!;
+      let text = ''; try { text = readFileSync(sheet, 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''); } catch { continue; }
+      for (const m of text.matchAll(/@utility\s+([\w-]+)\s*\{/g)) if (!m[1]!.endsWith('-')) found.add(m[1]!);
+      for (const m of text.matchAll(/@import\s+(?:url\()?["'](\.{1,2}\/[^"']+\.css)["']/g)) {
+        const next = join(dirname(sheet), m[1]!);
+        if (!seen.has(next) && (next + sep).startsWith(home + sep) && existsSync(next)) { seen.add(next); queue.push(next); }
+      }
+    }
+    made.set(home, found);
+    return found;
+  };
   const composedOnPurpose = (declaration: Declaration, component: ComponentIdentity): boolean => {
     const file = declaration.site.file;
     if (file === component.source.file || !['class', 'arbitrary'].includes(declaration.origin)) return false;
     const home = packageOf(component.source.file);
     if (!(file + sep).startsWith(home + sep) || !library(home)) return false;
+    const bare = withoutVariants(declaration.site.text ?? '').replace(/^!|!$/g, '');
+    // Clearing the part's own value where the design system places it (`px-0` on the Button in a tool strip or a button
+    // group, `data-flush:not-hover:bg-transparent` in an island) makes room for the part in its container: composing,
+    // not reaching in. A new value of its own (`rounded-[2px]`, `bg-[#e11d48]`) is still an override (MetalUI 0.12
+    // reviews, rounds 5-7, fixtures/ds-compose).
+    // (Never a focus ring: `outline-none` or `ring-0` on a part takes away what shows where the keyboard is.)
+    if (/^-?(?:p[xytrblse]?|m[xytrblse]?|gap(?:-[xy])?|rounded(?:-[a-z]{1,2})?|border(?:-[xytrblse])?|shadow|inset-shadow|bg|drop-shadow)-(?:0|none|transparent)$/.test(bare)) return true;
+    // A utility the package makes for this (`focus-ring`, `type-readout`, defined by its own stylesheet) applies the
+    // system's own recipe to the part. A shared token alone on it (`p-mu-space-16` on a Well, `bg-card`) is a competing
+    // value and stays reported (neon's review of e2e51719).
+    if (bare && madeBy(home).has(bare)) return true;
     let stem = basename(file).replace(/\.[^.]+$/, '');
     if (/^(?:index|main|styles?)$/i.test(stem)) stem = basename(dirname(file));
     const name = stem.replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
@@ -358,6 +450,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
         if (component.styledByCaller && ['class', 'arbitrary'].includes(declaration.origin)) { counts.allowed++; continue; }
         if (composedOnPurpose(declaration, component) && !denied(declaration.prop, family, component) &&
           !(byVariants && !declaration.opaque && variantConflict(declaration, byVariants, propsOf))) { counts.allowed++; continue; }
+        if (fails && family === 'radius' && matchesTrack(declaration)) { counts.allowed++; continue; }
         if (fails) { coverage.findings++; counts.findings++; finding(declaration, component, family, false); continue; }
         const conflict = byVariants && !declaration.opaque ? variantConflict(declaration, byVariants, propsOf) : undefined;
         if (conflict) { coverage.findings++; counts.findings++; finding(declaration, component, family, false, { ...conflict, selection: graph.selection(original) ?? {}, recipe: byVariants! }); }
@@ -394,7 +487,7 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
         }
         for (const declaration of properties(original)) {
           const family = ownershipFamily(declaration.prop);
-          const fails = ownedHere(declaration.prop, family, identity);
+          const fails = ownedHere(declaration.prop, family, identity) && !(family === 'radius' && matchesTrackInSheet(declaration));
           if (heuristic) { if (fails) { coverage.heuristicFindings++; finding(declaration, identity, family, true); } }
           else {
             const counts = coverage.byFamily[family] ??= { total: 0, allowed: 0, findings: 0 };

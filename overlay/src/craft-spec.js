@@ -162,7 +162,7 @@ export const STANDARD = {
     'spinner-timing': { flash: 200, slow: 1000, press: 150 },
   },
   taste: {
-    'continuous-corners': { size: 160, radius: 16 },
+    'continuous-corners': { size: 160, radius: 16, everywhere: false },
     overshoot: { set: 3, over: 1.04 },
     'dark-weight': { weight: 500, size: 20, grey: 14, ink: 0.8, ground: 0.3 },
     overdrag: {},
@@ -176,6 +176,7 @@ export const PRESETS = {
     values: {
       legibility: { measure: { max: 75, want: { max: 70 } }, leading: { loose: 1.35, tight: 1.4 } },
       access: { contrast: { small: 75, bold: 60, large: 60 }, 'hit-target': { min: 44 } },
+      taste: { 'continuous-corners': { everywhere: true } },
     },
     rules: { 'craft/continuous-corners': { tier: 'craft' }, 'craft/overshoot': { tier: 'craft' }, 'craft/dark-weight': { tier: 'craft' }, 'craft/overdrag': { tier: 'craft' }, 'craft/interruptible': { tier: 'craft' } },
   },

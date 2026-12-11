@@ -225,6 +225,15 @@ reserved.)
   stays on for 5 minutes between checks (journey entry 213). Still open from it: the first check still pays the
   start (about 24 s on cal.com), and the four extra views share one slow Next dev server (37 s together).
 
+- **A cold first load still costs about 4 seconds on a 300-component app (2026-12-12, journey 288).** MetalUI's round 7
+  timed their first page load after a dev-server start at about 30 s at 100% CPU. On the generated app on vm-agent the
+  page settles in 5.3 to 5.5 s with the plugin against 1.1 s without. What is left: the session's first read of the
+  app's files in its worker (2.4 s for 302 files, most of it statting and hashing each once), which the setup check
+  waits on; and nothing kept between starts, because a page-first session neither keeps its readings nor uses kept
+  ones (`keepLater` and `checkKept` return early when a page is in focus). Next: let a page-first session keep and
+  trust its readings across starts (the warm-start questions under Decided by Claude still apply), and let the setup
+  check answer without waiting on the focus read. How much of MetalUI's 30 s is which part is a guess until their
+  next round.
 - **Page-first on apps whose pages need most of the code (2026-12-01).** Twenty's people page needs 78% of the app,
   so a page-first first check is slower (117 s against 95 s): the reading moves from start-up to the first visit.
   Reading the rest in a second worker beside the first was tried and gave nothing back (journey entry 215). A
