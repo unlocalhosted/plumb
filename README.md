@@ -62,7 +62,7 @@
 
 ```sh
 npm install -D @unlocalhosted/react-plumber
-npx plumber init                        # choose your rules: spacing, colours, text, corners
+npx plumber init                        # your rules: reads your tokens, asks what's missing and which demo folders to leave out
 npx plumber install --overlay --write   # put it on your page, in Vite or Next.js
 ```
 
@@ -71,6 +71,7 @@ Start your dev server and press **Alt+B**. In the terminal and in CI:
 ```sh
 npx plumber check        # the report; once set up, only new problems fail
 npx plumber check --page # the running page's craft problems, headless (needs Playwright: npm i -D playwright)
+npx plumber fix <key>    # take a fix: keys come from check --agent (--debt for recorded debt) and check --page (p…)
 npx plumber install --ci # add the GitHub Action
 ```
 

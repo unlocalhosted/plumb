@@ -40,6 +40,8 @@ export interface ApplyCommand { root: string; config?: string; key: string; toke
  * again (a page check takes most of a minute). The newest run wins; each fix is guarded again when it is written.
  */
 interface PageFix { file: string; line: number; column: number; from: string; to: string; title: string; rule: string; url?: string; path?: string; surface?: string;
+  /** the finding's own key, as `check --page --json` prints it: `plumber fix` takes either */
+  finding?: string;
   /** the other places this fix is written (a habit found across a page): all go in one apply, and come out in one undo */
   more?: { file: string; line: number; column: number; from: string; to: string; chain?: { file: string; line: number; column: number }[] }[] }
 const pageFixesFile = (root: string) => join(cacheDirectory(root), 'page-fixes.json');
@@ -62,7 +64,7 @@ export async function keepPageFixes(root: string, findings: readonly Finding[], 
     const site = finding.apply?.at ?? finding.sites[0];
     if (!finding.apply || !site) continue;
     delete kept[finding.apply.key];
-    kept[finding.apply.key] = { file: relative(root, site.file).replaceAll('\\', '/'), line: site.line, column: site.column, from: finding.apply.from, to: finding.apply.to, title: finding.title, rule: finding.rule, ...(finding.apply.surface ? { surface: finding.apply.surface } : {}), ...places.get(finding.apply.key),
+    kept[finding.apply.key] = { file: relative(root, site.file).replaceAll('\\', '/'), line: site.line, column: site.column, from: finding.apply.from, to: finding.apply.to, title: finding.title, rule: finding.rule, finding: finding.key, ...(finding.apply.surface ? { surface: finding.apply.surface } : {}), ...places.get(finding.apply.key),
       ...(finding.apply.more?.length ? { more: finding.apply.more.map(m => ({ ...m, file: relative(root, m.file).replaceAll('\\', '/') })) } : {}) };
   }
   const entries = Object.entries(kept).slice(-500);
@@ -229,8 +231,18 @@ async function pictures(root: string, key: string, fix: PageFix): Promise<string
   }
 }
 
+// the families of checks that read the running page: their keys name a page finding, not a group of the static check
+const pageRule = /^(?:craft|a11y|tells|html|experience|components|forms|focus|security)\/[\w-]+:/;
 export async function applyGroup(command: ApplyCommand): Promise<string> {
   if (isPageKey(command.key)) return applyPageFix(command);
+  // a page finding's own key (from check --page --json) names its saved fix as well as p… does
+  if (pageRule.test(command.key)) {
+    let kept: Record<string, PageFix> = {};
+    try { kept = JSON.parse(await readFile(pageFixesFile(command.root), 'utf8')) as Record<string, PageFix>; } catch { /* no page check yet */ }
+    const saved = Object.entries(kept).find(([, fix]) => fix.finding === command.key);
+    if (saved) return applyPageFix({ ...command, key: saved[0] });
+    throw new UsageError(`${command.key} is a page finding with no edit saved for it. When plumber can write a page fix, the page check prints it as "Apply: plumber fix p…" (fixKey in --json); this one is advice only, or its page wasn't read by the last page check.\n  → plumber check --page --agent`, 'not-found');
+  }
   const { root, config, key, token } = command;
   // the pages the last page check read: their dev server may be running plumber already
   let pages: string[] = [];

@@ -32,7 +32,7 @@ export function sayCause(cause: Cause, report: Report): string {
       : far ? ` Nothing in ${stepOf[cause.family] ?? 'your theme'} is near it.`
       : ` The closest in ${stepOf[cause.family] ?? 'your theme'} is ${cause.suggestion.name}${value ? ` (${value})` : ''}.`;
   }
-  if (cause.rendersNothing) text += ` ${cause.rendersNothing === cause.count ? 'All of them render' : cause.rendersNothing === 1 ? '1 renders' : `${cause.rendersNothing} render`} nothing.`;
+  if (cause.rendersNothing) text += ` ${cause.rendersNothing === cause.count ? (cause.count === 1 ? 'Its class compiles' : 'All of their classes compile') : cause.rendersNothing === 1 ? '1 class compiles' : `${cause.rendersNothing} classes compile`} to no CSS.`;
   return text;
 }
 

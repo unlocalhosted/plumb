@@ -2,7 +2,8 @@
 import './native-memory.js';
 import { onboardingPage } from './flags.js';
 import { printWith, runnable, runnerOf } from './runner.js';
-import { migrationNotice, statePath } from './paths.js';
+import { cacheDirectory, ignoreCache, migrationNotice, statePath } from './paths.js';
+import { existsSync as cacheExists } from 'node:fs';
 import { CheckCache } from './check-cache.js';
 import { count } from './messages.js';
 import { createReadStream } from 'node:fs';
@@ -43,13 +44,13 @@ import { publicCommands, route, said, sayCommand } from './cli-commands.js';
 
 const help = `React Plumber ${tool.version}: design decisions, habits and ledger
 
-${onboardingPage() ? "New here? Run plumber in your app's folder, with nothing after it: it opens a page that sets you up." : "New here? Run plumber init in your app's folder: it asks about your spacing, colours, text and corners, and your answers become your rules."}
+${onboardingPage() ? "New here? Run plumber in your app's folder, with nothing after it: it opens a page that sets you up." : "New here? Run plumber init in your app's folder: it reads the tokens your theme already has, asks about any family that has none and about folders of demos or copies to leave out, and records today's state."}
 
 Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about your project; --yes sets it up here instead' : 'plumber [--yes]               Your project in a few lines; --yes sets it up here'}
        plumber --status [--verbose]  What is set up, and the one command for what isn't
 
        plumber init [--yes] [--family <name>=keep|skip] [--preset <name>|none] [--force]
-                                     Your rules: asks about spacing, colours, text and corners, and records today's state
+                                     Your rules: reads your tokens, asks about families with none and folders to leave out, records today's state
        plumber install [--ci] [--list] [--agent <name> ...] [--hooks] [--docs]
        plumber install --overlay [--write]
                                      Plumber on your page, in CI, for your coding agents (--docs writes PLUMBER.md)
@@ -60,7 +61,7 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
                                      The check an agent's edit hook runs: the report as the JSON that agent reads
        plumber check [--all | --broken | --new | --debt | --family <name> | --file <path> | --rule <id>]
                                      Your code against your rules; once set up, new problems fail
-       plumber check --page [--url <dev server>] [--routes / /settings] [--only <check,...>] [--sarif <file>] [--json]
+       plumber check --page [--url <dev server>] [--routes / /settings] [--only <check,...>] [--sarif <file>] [--json | --agent]
                                      Your running page, in a headless browser: every finding at its line of JSX
        plumber check --stdin [--lang tsx|css] [--as <path>] [--json|--agent] < snippet
                                      A snippet, judged without touching a file
@@ -88,7 +89,8 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
                                      that has its own config. Debt under a check an upgrade renamed is kept
                                      without any of these, and --record writes it under the new name
 
-       plumber fix <key> [--token <name>]  Take a fix from check --agent, as the fix bar would
+       plumber fix <key> [--token <name>]  Take a fix: a key from check --agent (with --debt for recorded debt),
+                                           or a page fix, p…, from check --page (fixKey in its --json)
        plumber fix --undo [<id>]           Take back the last fix (or that one)
        plumber fix --notes [--done <id>]   The notes the person left for their agent on the page
        plumber fix <setup check> [--yes]   Make one setup change --status names
@@ -110,7 +112,7 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
   --file <path>    Show findings at a path or glob (quote globs)
   --rule <id>      Show one rule or rule category
   --new            Show only new sites
-  --debt           Show only recorded debt sites
+  --debt           Show only recorded debt; with --agent, the fix list for paying it down
   --root <dir>     Project directory (default: current directory)
   --config <path>  Config file (relative to root, or absolute)
   --version        Print the package version
@@ -227,6 +229,9 @@ async function main(): Promise<void> {
   // craft reads a running page, not the project: no workspace to choose, the root only shortens paths
   const project = bare ? await (await import('./onboarding/gates.js')).chooseProject(args.values.root) : command === 'craft' || command === 'census' || command === 'shape' ? { root: resolve(args.values.root ?? process.cwd()), notice: '' } : command === 'undo' ? await (await import('./undo-root.js')).undoProject(args.values.root) : await cliProject(args.values.root, command === 'state');
   if (project.notice) process.stderr.write(project.notice);
+  // whatever wrote the cache (the bare look, a check, the compile cache), it is never committed: its .gitignore is there
+  // when the command ends, even when no check cache was written (crafting-ui: 70 MB left for git add .)
+  process.once('exit', () => { if (cacheExists(cacheDirectory(project.root))) ignoreCache(project.root); });
   const options = {
     // Agent edits need a single matching value, not a family's token inventory.
     // `why <key>` (run as `show`) names a finding as `check --agent` prints it, one per copied value
@@ -327,7 +332,7 @@ async function main(): Promise<void> {
     if (!args.values.url?.trim()) {
       const { findDevServer } = await import('./dev-server.js');
       const servers = await findDevServer(options.root);
-      if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (npm run dev), then run this again, or pass its address: plumber check --url http://localhost:5173/`);
+      if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (${(await import('./runner.js')).devCommand(options.root)}), then run this again, or pass its address: plumber check --page --url http://localhost:5173/`);
       args.values.url = servers[0]!.url;
       process.stderr.write(`Checking ${servers[0]!.url}, the dev server running in this project${servers.length > 1 ? ` (also running: ${servers.slice(1).map(s => s.url).join(', ')}; --url picks one)` : ''}.\n`);
     }
@@ -359,7 +364,10 @@ async function main(): Promise<void> {
     }
     // the spec every route was judged against is one object: said once, not per route
     const spec = pages.find(page => page.spec)?.spec ?? null;
-    process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, root: options.root, spec, routes: pages.map(({ spec: _s, ...page }) => page), findings }, null, 2)}\n` : formatCraft(pages, findings, options.root));
+    // each finding plumber can write says the key `plumber fix` takes (it was only in the text report)
+    const keyed = findings.map(finding => finding.apply ? { ...finding, fixKey: finding.apply.key } : finding);
+    process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, root: options.root, spec, routes: pages.map(({ spec: _s, ...page }) => page), findings: keyed }, null, 2)}\n`
+      : args.values.agent ? (await import('./craft-agent.js')).formatCraftAgent(findings, options.root) : formatCraft(pages, findings, options.root));
     process.exitCode = findings.some((finding) => finding.severity === 'error') ? 1 : 0;
     return;
   }
@@ -371,7 +379,7 @@ async function main(): Promise<void> {
     if (!args.values.url?.trim()) {
       const { findDevServer } = await import('./dev-server.js');
       const servers = await findDevServer(options.root);
-      if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (npm run dev), then run this again, or pass its address: plumber shape --url http://localhost:5173/`);
+      if (!servers.length) throw new UsageError(`No dev server is running for this project: nothing started in ${options.root} serves a page.\n  → start it (${(await import('./runner.js')).devCommand(options.root)}), then run this again, or pass its address: plumber shape --url http://localhost:5173/`);
       args.values.url = servers[0]!.url;
       found = servers.map(s => s.url);
     }

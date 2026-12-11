@@ -34,6 +34,16 @@ export function runnerOf(root: string): string {
   }
 }
 
+/** How this project starts its dev server, by its lockfile: `pnpm dev`, `yarn dev`, `bun run dev`, else `npm run dev`. */
+export function devCommand(root: string): string {
+  for (let dir = resolve(root); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'pnpm-lock.yaml'))) return 'pnpm dev';
+    if (existsSync(join(dir, 'yarn.lock'))) return 'yarn dev';
+    if (existsSync(join(dir, 'bun.lock')) || existsSync(join(dir, 'bun.lockb'))) return 'bun run dev';
+    if (existsSync(join(dir, 'package-lock.json')) || dirname(dir) === dir) return 'npm run dev';
+  }
+}
+
 /** Text with every `plumber <command>` written the way this project runs it (`pnpm exec plumber init`). */
 export function runnable(text: string, runner: string): string {
   // a command, or bare `plumber` (the page) at the end of a line or before a flag; one a runner already starts is left
