@@ -671,7 +671,11 @@ const alpha = (c) => c?.[3] ?? 0;
 const over = (a, b) => [0, 1, 2].map((i) => a[i] * alpha(a) + b[i] * (1 - alpha(a))).concat(1);
 const PALETTE = /^(?:black|white|transparent|current|inherit|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})(?:\/[\d.]+)?$|^\[(?:#|rgb|hsl|oklch|oklab|color-mix|var\(--color)/;
 // whether `prefix-rest` names a colour: one of the theme's, Tailwind's palette, or an arbitrary colour
-const isColour = (rest, theme) => PALETTE.test(rest) || (theme?.colors?.() ?? []).some((c) => rest === c.short || rest.startsWith(`${c.short}/`));
+const isColour = (rest, theme) => {
+  if (PALETTE.test(rest)) return true;
+  const names = theme?.colourNames?.() ?? new Set((theme?.colors?.() ?? []).map((c) => c.short));
+  return names.has(rest) || names.has(rest.split('/')[0]);
+};
 // the classes of an element whose prefix sets a colour, e.g. border-ink-muted (not border, border-2, border-t)
 export function colourClass(el, prefix, theme) {
   for (const c of classesOf(el).split(/\s+/)) {
@@ -2766,7 +2770,9 @@ function textLines(facts) {
       if (n.nodeType !== 3 || !/\S/.test(n.nodeValue)) continue;
       const range = document.createRange(); range.selectNodeContents(n);
       const clip = clipOf(el);
-      for (const q of range.getClientRects()) {
+      const rects = range.getClientRects();
+      for (let at = 0; at < rects.length; at++) {
+        const q = rects[at];
         if (q.width <= 2 || q.height <= 2) continue;
         // more than half of it cut away by a box that clips: not something anyone reads
         // and only the part left in sight is measured: a name cut with an ellipsis ends at its cell's edge, not where its
@@ -2778,7 +2784,7 @@ function textLines(facts) {
           left = Math.max(q.left, clip.left); right = Math.min(q.right, clip.right);
         }
         const base = q.top + (q.height - (m.ascent + m.descent)) / 2 + m.ascent;
-        all.push({ el, block, surface, placed, left, right, capTop: base - m.capHeight, base, space, size, words: n.nodeValue.trim().replace(/\s+/g, ' ') });
+        all.push({ el, block, surface, placed, left, right, capTop: base - m.capHeight, base, space, size, words: n.nodeValue.trim().replace(/\s+/g, ' '), node: n, at, m, cut: { left: left - q.left, right: q.right - right } });
       }
     }
   }
@@ -2818,6 +2824,24 @@ function boxedControl(node, facts) {
   const st = facts.style(box);
   return ['Top', 'Right', 'Bottom', 'Left'].some((k) => px(st[`border${k}Width`]) > 0 && st[`border${k}Style`] !== 'none') || (rgb(st.backgroundColor)?.[3] ?? 0) > 0.05 || px(st.paddingLeft) + px(st.paddingRight) > 0;
 }
+// how two lines of words meet, if they do: drawn over each other, run together, or set too tight
+const meet = (a, b) => {
+  const across = Math.min(a.right, b.right) - Math.max(a.left, b.left), ink = Math.min(a.base, b.base) - Math.max(a.capTop, b.capTop);
+  // words run together when less than about half a word space parts them: a typed space between two inline boxes
+  // (a copy chip, then "trim paths") is the gap a sentence has, and reads as two words
+  const how = across > 1 && ink > 1 ? 'over' : ink > 1 && across <= 1 && across > -Math.min(a.space, b.space) * 0.6 ? 'run' : across > 1 && Math.abs(a.base - b.base) < Math.min(a.size, b.size) ? 'tight' : null;
+  return { how, across, ink };
+};
+// a line measured again now, where its text's box of the same index is (with the same part cut by a clipping box);
+// null when the text is gone or wraps differently
+const now = (line) => {
+  if (!line.node?.isConnected) return null;
+  const range = document.createRange(); range.selectNodeContents(line.node);
+  const q = range.getClientRects()[line.at];
+  if (!q || q.width <= 2 || q.height <= 2) return null;
+  const base = q.top + (q.height - (line.m.ascent + line.m.descent)) / 2 + line.m.ascent;
+  return { ...line, left: q.left + line.cut.left, right: q.right - line.cut.right, base, capTop: base - line.m.capHeight };
+};
 export const textCollision = {
   id: 'craft/text-collision', family: 'craft', number: [], owns: [], once: 'element', reads: ['rect', 'style', 'text', 'metrics', 'census'],
   check({ el, facts }) {
@@ -2827,14 +2851,15 @@ export const textCollision = {
       if (b.el === el || b.block === a.block || b.surface !== a.surface || (b.el.parentElement === el.parentElement && !a.placed && !b.placed) || el.contains(b.el) || b.el.contains(el)) continue;
       // said once, at the text that comes later in the page
       if (!(b.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left), ink = Math.min(a.base, b.base) - Math.max(a.capTop, b.capTop);
-      // words run together when less than about half a word space parts them: a typed space between two inline boxes
-      // (a copy chip, then "trim paths") is the gap a sentence has, and reads as two words
-      const how = across > 1 && ink > 1 ? 'over' : ink > 1 && across <= 1 && across > -Math.min(a.space, b.space) * 0.6 ? 'run' : across > 1 && Math.abs(a.base - b.base) < Math.min(a.size, b.size) ? 'tight' : null;
+      const { how, across } = meet(a, b);
       if (!how) continue;
       // words inside a drawn control (a bordered or filled button, a chip) are held apart by its box
       if (how === 'run' && (boxedControl(a.el, facts) || boxedControl(b.el, facts))) continue;
       if (how === 'run' && oneWord(a, b, facts)) continue;
+      // both measured again now, together, and kept only if they still meet the same way: a page that moved since its
+      // lines were read (a card mounting its content as it comes near) was read in two states, and two texts from
+      // different states can seem to meet (0.12.0-rc.2 review, 6px apart). Two that moved together still meet
+      { const a2 = now(a), b2 = now(b); if (!a2 || !b2 || meet(a2, b2).how !== how) continue; }
       const other = b.words.length > 28 ? `${b.words.slice(0, 27)}…` : b.words;
       return [{
         ...say(this.id, { how, other }),

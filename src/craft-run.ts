@@ -51,7 +51,9 @@ export interface CraftPage { route: string; url: string; read: number; complete:
   focus?: FocusWalk }
 export interface CraftRunOptions { url: string; routes: string[]; root: string; timeout: number; viewport?: { width: number; height: number }; pairs?: boolean; probe?: boolean; probeBudget?: number; probeDrag?: boolean; judge?: boolean; scope?: string; recordProbe?: string; proof?: { without: string[] };
   /** a narrow run: only these checks, with only the readings and gestures they ask for */
-  only?: string[] }
+  only?: string[];
+  /** the folders the config's `exclude` leaves out: what the page draws from them is not judged */
+  left?: (file: string) => boolean }
 
 const missing = `The headless run needs Playwright, an optional dependency.
   → npm i -D playwright && npx playwright install chromium
@@ -515,13 +517,15 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           if (!reloaded(error)) throw error;
           throw new Error(`${url} kept reloading while Plumber was reading it, for 30 s (a file changing, or the dev server restarting). Run it again once the page is still.`);
         }
+        // folders the person left out (`exclude`) are left out here, before pictures, fixes, counts and the JSON see them
+        if (options.left) result.findings = leaveOut(result.findings, options.root, options.left);
         await timed(page, 'photograph', () => photograph(page, result.findings, options.root));
-        // what the page shows as loaded, the overlay's own reading; other widths, states and the keyboard walk add to it
-        const atLoad = result.findings.length;
+        // what the page shows as loaded; other widths, states and the keyboard walk add to it
+        const loaded = new Set(result.findings);
         if (process.env.PLUMBER_DEBUG && result.grey) process.stderr.write(`craft: grey ${JSON.stringify(result.grey)?.slice(0, 800)}\n`);
         if (result.grey) {
           // a model is never asked when CI is set: the answers kept in the project are all there is
-          result.findings.push(...await judge(page, result.grey, { root: options.root, asking: asking && !process.env.CI }));
+          for (const record of await judge(page, result.grey, { root: options.root, asking: asking && !process.env.CI })) { result.findings.push(record); loaded.add(record); }
           delete result.grey;
         }
         // a narrow run reads the other widths only when one of its checks owns spacing there, is the one about words
@@ -549,9 +553,16 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         const thrown = options.proof ? await page.evaluate(() => (globalThis as unknown as { __plumbProof?: { thrown: { rule: string; error: string }[] } }).__plumbProof?.thrown ?? []).catch(() => []) : undefined;
         // a row drawn by a map over a set whose length is written in the code is not a list that grows (read in source)
         result.findings = result.findings.filter((r) => !(FIXED_SET_RULES.has(r.rule) && r.file && mapsFixedSet(sourceOf(resolve(options.root, r.file)), r.line ?? 1, r.column ?? 1)));
-        pages[index] = { ...result, route, url, settled, atLoad, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) };
-        const count = result.findings.length, more = count - atLoad;
-        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${atLoad} on the page as loaded, as the overlay shows it; ${more} from other widths, states and the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}\n`);
+        // counted as the report groups them (one colour on one ground is one finding), so on one route the line and the
+        // report say one number; the overlay groups its own way and isn't claimed to match (0.12.0-rc.2 review). A
+        // finding shared by several routes is counted on each route's line and once in the report
+        if (options.left) result.findings = leaveOut(result.findings, options.root, options.left);
+        const read: CraftPage = { ...result, route, url, settled, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) };
+        const count = craftFindings([read], options.root, { counting: true }).length;
+        const atLoad = craftFindings([{ ...read, findings: read.findings.filter(record => loaded.has(record)) }], options.root, { counting: true }).length;
+        pages[index] = { ...read, atLoad };
+        const more = count - atLoad;
+        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}\n`);
       } finally { await page.close(); }
     };
     const routes = options.routes;
@@ -709,8 +720,31 @@ function refusal(root: string, file: string, line: number, column: number, from:
   catch (error) { return error instanceof Error ? error.message : 'refused'; }
 }
 
+/**
+ * The records with the folders a person left out (`exclude`) taken away. A record found across the page keeps its
+ * places outside them, and is anchored on the first of those when its own place is inside; with none left it goes. A
+ * fix written on another element is dropped when that element is in a left-out folder (0.12.0-rc.2 review).
+ */
+export function leaveOut(records: CraftRecord[], root: string, left: (file: string) => boolean): CraftRecord[] {
+  const out = (file: string | null | undefined) => !!file && left(resolve(root, file));
+  const kept: CraftRecord[] = [];
+  for (const record of records) {
+    if (record.places?.length) {
+      const places = record.places.filter(place => !out(place.file));
+      if (!places.length) continue;
+      const first = places[0]!;
+      kept.push(out(record.file) ? { ...record, places, file: first.file, line: first.line, column: first.column } : { ...record, places });
+      continue;
+    }
+    if (out(record.file)) continue;
+    if (record.suggest?.kind === 'class-at' && out(record.suggest.site?.file)) { const { suggest: _gone, ...rest } = record; kept.push(rest as CraftRecord); continue; }
+    kept.push(record);
+  }
+  return kept;
+}
+
 /** The page's records in the CLI's Finding shape: one per rule and source site, ready for SARIF. */
-export function craftFindings(pages: CraftPage[], root: string): Finding[] {
+export function craftFindings(pages: CraftPage[], root: string, options: { counting?: boolean } = {}): Finding[] {
   const found = new Map<string, Finding>();
   const folds = new Map<string, { record: CraftRecord; places: Map<string, NonNullable<CraftRecord['places']>[number]>; routes: string[] }>();
   const shared = new Map<string, { record: CraftRecord; sites: Map<string, Site>; routes: string[]; lcs: number[]; sizes: number[] }>();
@@ -747,13 +781,14 @@ export function craftFindings(pages: CraftPage[], root: string): Finding[] {
     const elsewhere = record.suggest?.kind === 'class-at' && record.suggest.site?.file ? record.suggest.site : undefined;
     const offered = (record.suggest?.kind === 'class' || elsewhere) && record.suggest!.to?.trim() ? record.suggest! : undefined;
     // a fix on the element's own line is offered only when the writer would write it (one on another line is pinned there)
-    const why = offered && !elsewhere ? refusal(root, file, site.line, site.column, offered.from ?? '', offered.to!) : null;
+    // only counting (a route's line): whether a fix can be written doesn't change the count, and asking parses the source
+    const why = offered && !elsewhere && !options.counting ? refusal(root, file, site.line, site.column, offered.from ?? '', offered.to!) : null;
     const fix = offered && (why === null || writtenElsewhere(why)) ? offered : undefined;
     const apply = fix ? { key: fixKey(key), from: fix.from ?? '', to: fix.to!, ...(fix.why ? { why: fix.why } : {}), ...(record.surface ? { surface: record.surface } : {}), ...(elsewhere ? { at: { file: resolve(root, elsewhere.file), line: elsewhere.line, column: elsewhere.column } } : {}) } : undefined;
     const held = offered && !fix && why ? { held: { from: offered.from ?? '', to: offered.to!, why } } : {};
     const made: Finding = { ...(apply ? { apply } : {}), ...held, ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
       title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}), routes: [page.route] };
-    if (apply && why !== null) fixesToConfirm.set(made, why);
+    if (apply && why !== null && !options.counting) fixesToConfirm.set(made, why);
     found.set(key, made);
   }
   for (const [rule, { record, places, routes }] of folds) {

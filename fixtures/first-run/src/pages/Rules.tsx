@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Sheet } from '../demos/Sheet';
 
 // Page cases from the 0.12.0-rc.1 review, each beside a control the check should still catch.
 export function Rules() {
@@ -47,6 +48,13 @@ export function Rules() {
       <p style={{ color: '#b0b0b0' }}>Synced</p>
       {/* dark text on a dark panel: the advice is to lighten it */}
       <div style={{ background: '#111', padding: 8 }}><p style={{ color: '#3a3a3a' }}>Draft</p><p style={{ color: '#3a3a3a' }}>Shared</p></div>
+      {/* a translucent theme colour at a small size: the finding names the class, text-faint (the fixture builds no
+          Tailwind, so the token's colour is also set inline) */}
+      <p className="text-faint" style={{ color: 'oklch(0% 0 0 / 0.42)', fontSize: 11 }}>Last synced a minute ago</p>
+      {/* a demo from a folder a person may leave out (exclude: src/demos): drawn here, judged only when it isn't left out */}
+      <Sheet />
+      {/* cards that mount their words as they come near, a moment late: nothing here meets, the layout only moves */}
+      <div style={{ display: 'grid', gap: 12 }}>{['Ease', 'Spring', 'Stagger', 'Overshoot', 'Anticipation', 'Follow-through'].map(name => <Late key={name} name={name} />)}</div>
     </main>
   );
 }
@@ -54,4 +62,21 @@ export function Rules() {
 // a command in a box that scrolls sideways once the window is narrow, its scrollbar hidden: nothing says more is there
 export function Command() {
   return <pre style={{ overflowX: 'auto', scrollbarWidth: 'none', margin: 0, padding: 8, background: '#f4f4f4' }}>npx plumber check --page --url http://localhost:5173</pre>;
+}
+
+// a card that draws its body when it comes within 1000px of the window, 300 ms later (as a lazy list does)
+function Late({ name }: { name: string }) {
+  const at = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const seen = new IntersectionObserver(([entry]) => { if (entry?.isIntersecting) { setTimeout(() => setNear(true), 300); seen.disconnect(); } }, { rootMargin: '1000px' });
+    if (at.current) seen.observe(at.current);
+    return () => seen.disconnect();
+  }, []);
+  return (
+    <div ref={at} style={{ minHeight: 40, border: '1px solid #ddd', padding: 8 }}>
+      <h3 style={{ margin: 0, fontSize: 15 }}>{name}</h3>
+      {near && <p style={{ margin: '4px 0 0', fontSize: 13 }}>A dashed outline (3 px, 12% ink) shows where {name.toLowerCase()} lands, and the words under it say how long it takes.</p>}
+    </div>
+  );
 }

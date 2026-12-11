@@ -369,7 +369,11 @@ async function main(): Promise<void> {
     if (asked.some(name => name !== 'drag')) throw new UsageError('--probe takes drag, the one gesture that is not tried unless asked (a drag can move things).\n  → plumber check --url <address> --probe drag');
     const budget = args.values['probe-budget'] === undefined ? 24 : Number(args.values['probe-budget']);
     if (!Number.isInteger(budget) || budget < 1) throw new UsageError('--probe-budget is how many elements to try per kind of gesture, at least 1.\n  → plumber check --url <address> --probe-budget 24');
-    const pages = await craftRun({ url: args.values.url, routes: routes.length ? routes : ['/'], root: options.root, timeout, pairs: !args.values['no-pairs'], probe: !args.values['no-probe'], ...(args.values.only?.length ? { only: args.values.only.flatMap(v => v.split(',')).filter(Boolean) } : {}), probeBudget: budget, probeDrag: (args.values.probe ?? []).includes('drag'), judge: !!args.values.judge, ...(args.values.scope ? { scope: args.values.scope } : {}), ...(args.values['record-probe'] ? { recordProbe: resolve(args.values['record-probe']) } : {}) });
+    // the config's `exclude`: folders the person left out are left out of the page check too (0.12.0-rc.2 review)
+    let left: ((file: string) => boolean) | undefined;
+    try { left = (await import('./project.js')).excludedBy(options.root, (await loadConfig(options.root, options.config)).value); }
+    catch (error) { process.stderr.write(`The config couldn't be read, so nothing is left out of the page check: ${String((error as Error).message ?? error).split('\n')[0]}\n`); }
+    const pages = await craftRun({ url: args.values.url, routes: routes.length ? routes : ['/'], root: options.root, timeout, ...(left ? { left } : {}), pairs: !args.values['no-pairs'], probe: !args.values['no-probe'], ...(args.values.only?.length ? { only: args.values.only.flatMap(v => v.split(',')).filter(Boolean) } : {}), probeBudget: budget, probeDrag: (args.values.probe ?? []).includes('drag'), judge: !!args.values.judge, ...(args.values.scope ? { scope: args.values.scope } : {}), ...(args.values['record-probe'] ? { recordProbe: resolve(args.values['record-probe']) } : {}) });
     await (await import('./session/styled-css.js')).loadClassCss();
     const findings = craftFindings(pages, options.root);
     await confirmWhereWritten(findings, pages, options.root);

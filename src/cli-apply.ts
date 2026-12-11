@@ -86,7 +86,7 @@ async function applyPageFix({ root, config, key }: ApplyCommand): Promise<string
   let kept: Record<string, PageFix> = {};
   try { kept = JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>; } catch { /* none yet */ }
   const fix = kept[key];
-  if (!fix) throw new UsageError(`No page fix is called ${key}. Page fixes come from the last page check; run it again.\n  → plumber check --url <your dev server>`, 'not-found');
+  if (!fix) throw new UsageError(`No page fix is called ${key}. Page fixes come from the last page check; run it again.\n  → plumber check --page --url <your dev server>`, 'not-found');
   const from = performance.now(), lap = (what: string) => { if (process.env.PLUMBER_TIME) process.stderr.write(`time fix ${what} ${Math.round(performance.now() - from)} ms\n`); };
   const session = await fixSession(root, config, [fix.url]);
   lap(`session (${session.constructor.name})`);
@@ -226,10 +226,40 @@ async function pictures(root: string, key: string, fix: PageFix): Promise<string
     const browser = await launchChromium();
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-      // the dev server's hot update lands in well under this; a full reload is waited for by goto itself
-      await new Promise(done => setTimeout(done, 800));
-      await page.goto(fix.url, { waitUntil: 'load', timeout: 20000 });
-      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+      // the page as the fix left it: loaded again until the written classes are on the element and each has CSS. One
+      // load 800 ms after the write came back before the dev server had built the new class's CSS, so the after
+      // picture looked like the before (0.12.0-rc.2 review, a hanging quote)
+      const words = (text: string) => text.split(/\s+/).filter(Boolean);
+      const added = words(fix.to).filter(name => !words(fix.from).includes(name)), removed = words(fix.from).filter(name => !words(fix.to).includes(name));
+      const { pathSelector } = await import('./craft-run.js');
+      for (let tries = 0; tries < 4; tries++) {
+        await new Promise(done => setTimeout(done, tries ? 1200 : 800));
+        await page.goto(fix.url, { waitUntil: 'load', timeout: 20000 });
+        await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+        const state = await page.locator(pathSelector(fix.path)).first().evaluate((el, [added, removed]) => {
+          // the class may be written on another element (a tooltip's fix, said on its trigger): any element carrying it
+          const carrier = (name: string) => el.classList.contains(name) ? el : document.querySelector(`.${CSS.escape(name)}`);
+          if (added.length && !added.some(carrier)) return 'none';
+          if (removed.some(name => el.classList.contains(name) && added.every(add => el.classList.contains(add)))) return 'waiting';
+          const read = (cls: string, under: Element) => {
+            const probe = document.createElement(el.tagName); probe.className = cls; probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+            under.append(probe); const style = getComputedStyle(probe); let all = ''; for (let i = 0; i < style.length; i++) all += style.getPropertyValue(style[i]!) + ';'; probe.remove();
+            return all;
+          };
+          return added.every(name => {
+            const at = carrier(name);
+            if (!at) return false;
+            // a variant (hover:, md:, [&>svg]:) shows only in its state, width or child, so only its presence is checked;
+            // a colon inside brackets is an arbitrary property ([scrollbar-gutter:stable]), whose CSS is checked
+            if (name.replace(/\[[^\]]*\]/g, '').includes(':')) return true;
+            // a class has CSS when an element carrying it computes differently from one without, in the same parent
+            const under = at.parentElement ?? document.body;
+            return read(name, under) !== read('', under);
+          }) ? 'ready' : 'waiting';
+        }, [added, removed] as const, { timeout: 2000 }).catch(() => 'waiting');
+        // ready; or a fix that writes no class on the page (CSS in a styled block), seen after one reload more
+        if (state === 'ready' || state === 'none' && tries > 0) break;
+      }
       await shoot(page, fix.path, after);
     } finally { await browser.close(); }
     return [...had ? [`Before: ${before}`] : [], `After:  ${after}`];
@@ -379,7 +409,11 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
     if (!applied && byHand.size) throw new UsageError(hand.join('\n'));
     if (!applied) throw new UsageError(`None of the places of ${key} can be rewritten automatically. Change them by hand (plumber check --agent shows each one).`);
     await keep(root, [...await history(root), kept]);
-    return [`Applied ${token ?? (finding.rule.startsWith('existence/') ? 'the class that was meant' : 'the token that holds each value')} for “${finding.title || key}” in ${applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
+    // the command's list counted uses (each element the class reaches); the edits are the strings written, so say both
+    const uses = jobs.reduce((sum, job) => sum + job.sites.length, 0);
+    // only when every place was written: then fewer strings means strings shared, not places left out
+    const shared = uses > applied && !generated.length && !notEditable.length && !skipped.length && !asks.size && !byHand.size;
+    return [`Applied ${token ?? (finding.rule.startsWith('existence/') ? 'the class that was meant' : 'the token that holds each value')} for “${finding.title || key}” in ${shared ? `${uses} places, written in ${applied} class strings` : applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
       ...asking, ...hand, ...fromGenerator, ...refusedFiles,
       ...alsoFits.size ? ['The same colour is dead in other utilities. The same choice fits each, if it plays the same part there:',
         ...[...alsoFits.values()].map(fit => `  plumber fix ${quote(fit.key)}${command.debt ? ' --debt' : ''} --token=${fit.token}   ${fit.places === 1 ? '1 place' : `${fit.places} places`}`)] : [],

@@ -9860,6 +9860,59 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 268. Third first-run review of 0.12.0-rc.2 (2026-12-11)
+
+**The itch.** The third test on the same site rated 0.12.0-rc.2 at 8 out of 10, up from 7. Wrong advice had nearly
+gone (1% of the sampled static places, 2% of the page findings), `init --force` worked, the page check ran in 8 min 44 s
+instead of 14 min 51 s, and fixing a dead `white` took five commands instead of about twelve. Four things kept it from 9.
+The route line said "18 on the page as loaded, as the overlay shows it" while the overlay showed 16; on another route it
+said 58 and the overlay showed 26. Two text-collision findings named texts that were 6px apart. The page check judged
+folders the person had left out with `exclude`. And the contrast finding for a translucent text colour named the hex,
+`#919191`, rather than the class that sets it.
+
+**How we found it.** The review's samples, each judged on the page; the overlay opened on two routes and its count
+read off; the colliding texts measured at 390px after load with nothing animating. This round's test was not blind:
+the same session wrote the round-2 fixes and tested them.
+
+**What was behind them, and the fixes.**
+- *Counts.* The route line counted raw readings before grouping, the report counted grouped findings, and the overlay
+  groups its own way, so there were three units. The line now counts as the report does and makes no claim about the
+  overlay. On the fixture, rc.2's line said 16 while its report listed 14; the new line and report both say 13.
+- *Collisions from a page that moved.* The site's cards mount their content when they come near the window, so the
+  layout shifts while the check reads it, and two texts get compared from either side of the shift. Nothing is
+  animating, so round 2's "skip what is moving" can't see it. Before a collision is reported, both lines are now
+  measured again together and the same overlap test runs on the fresh boxes, so two texts that moved together still
+  count and two that only met across the shift don't. The fixture's late-mounting cards gave no false collision under
+  rc.2 either, so this fix waits for the next test on the site.
+- *Exclude on the page.* The page check never read the config's `exclude`. Now each page's records lose their places
+  in those folders as soon as they are read, before pictures, fixes, counts and the JSON see them; a finding found
+  across the page keeps its other places. On the fixture, a pale caption in `src/demos` is reported by rc.2 and not by
+  the new build.
+- *Translucent colour tokens.* The overlay kept only opaque theme colours, so a class naming a translucent one
+  (`text-faint`, 42% ink) wasn't taken for a colour class. The fixture's finding now carries `text-faint` where
+  rc.2 had `color`.
+- *Smaller mismatches.* `init --force` counted the runtime values in "what it held before" but not in the new count,
+  so an unchanged baseline read as a drop. `fix` listed uses ("19 places") and then counted the strings it wrote
+  (15); it now says "19 places, written in 15 class strings" when every place was written. A page fix's after
+  picture could be taken before the dev server had built the new class, so it looked like the before; it now reloads
+  until the class is on the page and has CSS. The hint for a used page fix now includes `--page`.
+
+**A second reader.** Neon reviewed the first version of these fixes cold, from the feedback and the diff, and found
+faults in most of them. Exclude could leave a grouped finding with no places, which crashes the report, and dropped a
+page-wide finding's other places when its first one was in a left-out folder. The collision check asked whether both
+lines stayed in place, which hides a real collision that moved down with the page. The after-picture wait took any
+colon for a variant and waited six reloads on fixes that write CSS rather than a class. `init` still counted an old
+runtime value whose key a new `exclude` had removed, and the "uses" wording gave a false reason when places were
+skipped. Each was reworked as above; the full list and what changed is kept with the loop's notes.
+
+**Still open.** A class built from a list of names in the code (`${ease}` over a const array) doesn't count as a use
+of its token, so the token is reported unused; it needs the class collector, which another session is changing. The
+dark-on-black controls of a film player, a tab row that wraps at 390px and a stray separator row are still missed,
+and link findings still point at a shared `<Link>` wrapper.
+
+**Media hooks.** The fixture's `/rules` page: the late-mounting cards, the pale demo caption, the faint 11px line. The
+rc.2 and new route lines side by side (16 against 14 listed, 13 and 13).
+
 ### 267. Second first-run review of 0.12.0-rc.1 (2026-12-11)
 
 **The itch.** The same reviewer tested 0.12.0-rc.1 on the same site and rated it 7 out of 10, up from 6. Setup did

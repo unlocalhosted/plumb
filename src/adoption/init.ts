@@ -271,8 +271,10 @@ export async function initProject(root: string, options: InitOptions, print: (te
     // reasons, stay. Without --force a re-run may only keep or shrink the baseline.
     let recordedBefore: number | undefined;
     if (options.force && ledger.exists) {
+      // counted as the new baseline is: places, not the runtime values said apart from them (0.12.0-rc.2 review). Read
+      // from the old entry itself, since a new `exclude` can leave an old runtime value with no key in this run
       recordedBefore = 0;
-      for (const [key, entry] of accepted) if (entry.kind === 'debt') { recordedBefore += entryCount(entry); accepted.delete(key); }
+      for (const [key, entry] of accepted) if (entry.kind === 'debt') { if (!(entry.rule ?? entry.key).startsWith('provenance/opaque-inline')) recordedBefore += entryCount(entry); accepted.delete(key); }
     }
     for (const entry of debt) {
       const previous = accepted.get(entry.key);

@@ -320,6 +320,8 @@ export const spec = { get loaded() { return SPEC.loaded; }, get value() { return
 // makes to the page, and it runs before any element is read in a pass.
 // type steps are measured at 100px, so a relative value reads back as its em (0.05em → 5px → 0.05) and a unitless line
 // height as its ratio; `own` says whether the project's theme names the step (a framework default is not the project's)
+// a translucent colour's short name, unless it is also a size or a shadow step (`--color-sm` would make text-sm a colour)
+const TINT_NAME = /^(?!(?:\d*xs|sm|md|base|\d*xl|lg|none|inner|px|full)$)/;
 const MEASURE = {
   radius: { prop: 'border-top-left-radius', keep: /^--radius-/ }, spacing: { prop: 'padding-left', keep: /^--spacing-/ }, color: { prop: 'color', keep: /^--color-/ },
   tracking: { prop: 'letter-spacing', keep: /^--tracking-[a-z0-9-]+$/, family: 'type', font: 100 },
@@ -365,6 +367,12 @@ export class Theme {
     return (this.#unit = n > 0 ? n : null);
   }
   colors() { return this.scale('color'); }
+  // every colour token's short name, the translucent ones too (text-faint at 42% ink): colors() keeps only opaque ones,
+  // the ones a colour can be compared with, but a class naming a translucent one still names a colour
+  colourNames() {
+    const m = this.#measure();
+    return (m.names ??= new Set([...this.colors().map((c) => c.short), ...(m.tints ?? [])]));
+  }
   #measure() {
     const d = this.#decisions();
     if (!Array.isArray(d)) return {};
@@ -383,7 +391,7 @@ export class Theme {
         if (!probe.style.getPropertyValue(m.prop)) probe.style.setProperty(m.prop, `var(${dec.name})`);
         const got = getComputedStyle(probe).getPropertyValue(m.prop);
         const short = dec.name.replace(/^--(?:radius|spacing|color|tracking|leading|text|font-weight)-/, ''), own = dec.origin !== 'framework';
-        if (key === 'color') { const c = rgb(got); if (c && c[3] > 0.99) out.color.push({ name: dec.name, short, rgb: c.slice(0, 3), own }); }
+        if (key === 'color') { const c = rgb(got); if (c && c[3] > 0.99) out.color.push({ name: dec.name, short, rgb: c.slice(0, 3), own }); else if (c && TINT_NAME.test(short) && !/^\s*(initial|unset|inherit)\s*$/.test(String(dec.value))) (out.tints ??= []).push(short); }
         else if (key === 'weight') { const n = parseInt(got, 10); if (Number.isFinite(n)) out.weight.push({ name: dec.name, short, n, own }); }
         else { const n = parseFloat(got); if (Number.isFinite(n)) out[key].push({ name: dec.name, short, px: n, own, ...(m.font ? { em: n / m.font, unitless: !/px|r?em|%|calc/.test(String(dec.value)) } : {}) }); }
       }
