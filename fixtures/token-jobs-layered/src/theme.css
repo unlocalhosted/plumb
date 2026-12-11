@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./kit-theme.css";
+@import "./kit-tokens.css";
 @theme {
   --color-*: initial;
   --font-sans: "Inter", sans-serif;
@@ -67,3 +68,8 @@
 @utility tip-layer { z-index: var(--mu-tooltip-zz); font: var(--mu-type-statt); }
 @utility knob-lift { translate: 0 calc(var(--mu-r-slider-knob-rise) * -1); opacity: var(--mu-r-slider-knob-rise); }
 @utility type-doc-title { font: 600 30px/36px var(--mu-sans); letter-spacing: -0.026em; }
+.recipe-toolbar-sheen { background: var(--mu-r-toolbar-sheen); }
+.recipe-toolbar-glow { background: var(--mu-r-toolbar-lamp-background); }
+.recipe-toolbar-edge { background: linear-gradient(100deg, rgba(0,0,0,0) 20%, var(--mu-r-toolbar-sheen-ink) 50%, rgba(0,0,0,0) 80%); }
+.recipe-glass { background: var(--glass-wash); }
+.recipe-menu { background: var(--mu-r-menu-self-background); }

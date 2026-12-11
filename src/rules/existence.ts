@@ -160,9 +160,9 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
     const meant = site.opaque || alternatives.length > 0 || /[[\]():/]/.test(site.token) || !!prefixProperty(words[0]!) || words.length > 1 && !!prefixProperty(`${words[0]}-${words[1]}`);
     return makeFinding({ key, rule: site.opaque ? 'existence/dynamic-class' : 'existence/dead-class', family: 'existence', severity: meant ? 'error' : 'warn', ...(meant ? {} : { leftover: true as const }),
       sites: uniqueSites, declaration: classDeclaration(site), occurrences: [...uniqueClasses.values()].map(classDeclaration), decisions: [], ...(choices.length ? { choices } : {}),
-      title: site.opaque ? `\`${site.token}\` is assembled at runtime, so Tailwind never generates it` : `\`${site.token}\` does nothing: no CSS is generated for it`,
-      because: site.opaque ? 'Tailwind only generates classes it can read as complete strings in your source.' : 'The style it was meant to apply is missing, and nothing warns you.',
-      action: site.opaque ? `Map each value to a complete class, e.g. { a: '${prefixText}a', b: '${prefixText}b' }.` : alternatives.length ? `Did you mean ${alternatives.map(name => `\`${name}\``).join(' or ')}?` : `Remove it, or define \`.${site.token}\` in a stylesheet.`,
+      title: site.opaque ? `\`${site.token}\` is assembled at runtime, so Tailwind never generates it` : meant ? `\`${site.token}\` does nothing: no CSS is generated for it` : `\`${site.token}\` is a leftover class name: nothing styles or selects it`,
+      because: site.opaque ? 'Tailwind only generates classes it can read as complete strings in your source.' : meant ? 'The style it was meant to apply is missing, and nothing warns you.' : 'No stylesheet, script or test reads it. Removing it tidies the markup; nothing on the page changes.',
+      action: site.opaque ? `Map each value to a complete class, e.g. { a: '${prefixText}a', b: '${prefixText}b' }.` : alternatives.length ? `Did you mean ${alternatives.map(name => `\`${name}\``).join(' or ')}?` : meant ? `Remove it, or define \`.${site.token}\` in a stylesheet.` : 'Remove it.',
     });
   };
   return { groups: [...groups].sort(([a], [b]) => a.localeCompare(b)), finding };

@@ -5,3 +5,5 @@
 @utility lamp-face { background: var(--mu-r-toolbar-lamp-background); }
 @utility lamp-move { transition: opacity var(--mu-spring-part-d) var(--mu-spring-part); }
 @utility field-text { font-size: max(16px, 1em); }
+@utility lamp-sheen { background: var(--mu-r-toolbar-sheen); }
+@utility lamp-glow { background: var(--mu-r-toolbar-lamp-background); }
