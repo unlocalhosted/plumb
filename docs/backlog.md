@@ -90,6 +90,11 @@ reserved.)
 
 ### Fitted design systems, after the first build (2026-12-11, journey 269)
 
+- **A size offered as a position** (MetalUI's docs site, 2026-12-11): `--spacing-folder-flap-height` is offered for
+  `top: 110` in Folder's own docs page. The owner is right, the job isn't: a height or width token answers a size,
+  not a top or left. Needs a spacing job (size, gap, inset) the way colours have fill, text and edge.
+- **The result cache missed on MetalUI's library** in its fourth run (token-job 41.9s, check --all 35.7s after a check
+  had just run), while the docs site reused it (1.8s). Cause not looked at.
 - **Corners computed in drawing code** (MetalUI's docs site, 2026-12-11): `borderRadius: m.radius * S` in an x-ray
   drawing scales a component's corner; plumber judges the number it comes to (2px, 3px, 10px) against the scale. A
   value computed from a scale factor in script isn't a choice of corner.
