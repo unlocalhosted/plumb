@@ -10059,6 +10059,14 @@ found that `drop` was dropped from anywhere in a name as a namespace word, which
 Built from the previous commit with only this change, crafting-ui gives the same findings and choices, and no token
 of its gains an owner.
 
+**Fifth pass.** Every rating now matches MetalUI on both apps (13 spacing steps, 15 type roles, 7 corners, 8 springs),
+and the library is offered no component token anywhere: 0 of 224 suggestions. The last wrong offer had a cause
+worth keeping. MetalUI uses its page colour for both words and fills. Mixed use drops a token's job, so the page
+colour could answer anything, a 1px highlight edge (`--mu-lip`) included. When the place is a variable whose own
+name says its job, the candidate's name is now compared too. The stricter scales also turned MetalUI's docs site from
+clean to 192 new findings. Nearly all of them are drift that was there all along, hidden while component sizes
+padded the scale; MetalUI's session asked for release notes that say so.
+
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
 makes, with a job comment on each line.
