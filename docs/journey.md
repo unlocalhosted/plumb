@@ -9951,7 +9951,10 @@ class named after the role, and a second set of `.type-doc-*` utilities), and pl
 scale they themselves make up, reading the weight 500 as a size and the font stack as a size of `-apple-system` on the
 way. A role's own definition, a class named as a role and the project's font stack are now the type system; a one-off
 font in a component is still judged. Test app: 25 type findings to 3 (the one-off). crafting-ui: 12 go, all in the
-utilities its stylesheet names as its type roles.
+utilities its stylesheet names as its type roles. That change first dropped the places that read a role out of the
+type rating (the test app fell from 100% to 57%); they now count as on tokens. Next from the backlog: a height or width
+token is no longer offered for `top` or `left` because it is near (MetalUI's folder tab at 110 was offered the flap's
+108px height), while a place holding exactly that value still matches it, as a sticky bar under a header does.
 
 ### 273. An upgrade that finds more in untouched code (2026-12-11)
 

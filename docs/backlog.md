@@ -102,7 +102,7 @@ reserved.)
 - **A one-off font isn't offered the role it nearly is** (2026-12-11): `font: 600 17px/22px var(--mu-sans)` is
   judged off the scale with no choices, though `--mu-type-*` roles hold whole shorthands. Offering the nearest role
   as one `font: var(--role)` edit needs choices to compare shorthands, not single sizes.
-- **A size offered as a position** (MetalUI's docs site, 2026-12-11): `--spacing-folder-flap-height` is offered for
+- **Built 2026-12-11 (aada53be), kept for the record. A size offered as a position** (MetalUI's docs site, 2026-12-11): `--spacing-folder-flap-height` is offered for
   `top: 110` in Folder's own docs page. The owner is right, the job isn't: a height or width token answers a size,
   not a top or left. Needs a spacing job (size, gap, inset) the way colours have fill, text and edge.
 - **The result cache missed on MetalUI's library** in its fourth run (token-job 41.9s, check --all 35.7s after a check
