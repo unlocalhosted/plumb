@@ -138,13 +138,22 @@ export async function discoverProject(root: string, config: PlumbConfig, known?:
   return { diagnostics, inputs: [...new Set(inputs)], tailwind: { entry, version: await tailwindVersion(entry) }, files: counts, entryGraph: [...graph] };
 }
 
-export async function projectSourceFiles(root: string, config: PlumbConfig, known?: readonly string[]): Promise<string[]> {
+/** Whether a file sits in a folder `exclude` leaves out of the check. */
+export function excludedBy(root: string, config: PlumbConfig): ((file: string) => boolean) | undefined {
+  const excluded = (config.exclude ?? []).map(pattern => pattern.replace(/^\.\//, '').replace(/\/+$/, ''));
+  if (!excluded.length) return undefined;
+  return file => { const path = relative(root, file).replaceAll('\\', '/'); return excluded.some(pattern => matchesPath(path, pattern) || matchesPath(path, `${pattern}/**`)); };
+}
+
+/** `withExcluded`: keep the files `exclude` names. The check reads them, so a token, class or variable used or set only
+ * there still counts as used, and drops only the places found inside them (index.ts). */
+export async function projectSourceFiles(root: string, config: PlumbConfig, known?: readonly string[], options: { withExcluded?: boolean } = {}): Promise<string[]> {
   const files = await matchProjectFiles(root, sourceSelectors(root, config.source ?? await defaultSourceSelectors(root)), known);
   // with no `source`, the rule decides (a git-ignored or installed file under the root is not yours); a configured
   // selection is the override and is taken as written
   const owned = await Promise.all(files.map(async file => await ownSourcePath(root, file) && (config.source !== undefined || await sourceIdentity(root, file) !== null)));
-  const excluded = (config.exclude ?? []).map(pattern => pattern.replace(/^\.\//, '').replace(/\/+$/, ''));
-  const yours = files.filter((file, index) => owned[index] && !excluded.some(pattern => { const path = relative(root, file).replaceAll('\\', '/'); return matchesPath(path, pattern) || matchesPath(path, `${pattern}/**`); }));
+  const excluded = options.withExcluded ? undefined : excludedBy(root, config);
+  const yours = files.filter((file, index) => owned[index] && !excluded?.(file));
   return (config.source === undefined ? defaultSelection(root, yours) : yours).sort();
 }
 

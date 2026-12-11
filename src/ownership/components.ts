@@ -25,6 +25,9 @@ export interface ComponentIdentity {
   variants: Record<string, string[]>;
   roots: { elements: string[]; classes: string[] };
   recipes?: ClassRecipe[];
+  /** the root's class list is the caller's `className` as given (`className={className}`, a default at most): styling it
+   * from outside is how it is meant to be used, so a caller's class is never an override */
+  styledByCaller?: boolean;
 }
 /** Where a declaration sits in its file: the top-level statement, and the declarator in it (-1: the declaration itself). */
 type At = readonly [statement: number, declarator: number];
@@ -475,7 +478,23 @@ export function discoverComponents(root: string, files: string[], config: PlumbC
     visited.clear();
     dependency(node, false);
     const at = sourceSite(value, node.start, name);
-    const identity: ComponentIdentity = { name, source: { file: value.file, line: at.line }, variants, roots: { elements: [...elements].sort(), classes: [...classes].sort() } };
+    const classAttrs = rootOpenings.flatMap(item => item.type === 'JSXOpeningElement' ? item.attributes.filter(attr => attr.type === 'JSXAttribute' && ['className', 'class'].includes(nodeName(attr.name))) : []);
+    // only the prop as given: the first parameter destructures it (a default at most), nothing in the body binds or
+    // assigns it again (`className = cn('bg-surface', className)` is a look the component decides), the root is a host
+    // tag (a wrapped <Surface> has a look of its own), and no class of the component's own is on the root
+    const param = fn && 'params' in fn ? (fn.params as Node[])[0] : undefined;
+    const fromProps = (name: string) => param?.type === 'ObjectPattern' && param.properties.some(p => p.type === 'Property' && nodeName(p.key) === name &&
+      (p.value.type === 'Identifier' && p.value.name === name || p.value.type === 'AssignmentPattern' && p.value.left.type === 'Identifier' && p.value.left.name === name));
+    let rebound = false;
+    if (fn) walk(fn, part => {
+      if (part.type === 'VariableDeclarator' && part.id.type === 'Identifier' && ['className', 'class'].includes(part.id.name)) rebound = true;
+      if (part.type === 'AssignmentExpression' && part.left.type === 'Identifier' && ['className', 'class'].includes(part.left.name)) rebound = true;
+    });
+    const styledByCaller = !Object.keys(variants).length && !classes.size && !rebound && classAttrs.length > 0
+      && rootOpenings.every(item => item.type === 'JSXOpeningElement' && /^[a-z]/.test(nodeName(item.name)))
+      && classAttrs.every(attr => attr.type === 'JSXAttribute' && attr.value?.type === 'JSXExpressionContainer' &&
+        attr.value.expression.type === 'Identifier' && ['className', 'class'].includes(attr.value.expression.name) && fromProps(attr.value.expression.name));
+    const identity: ComponentIdentity = { name, source: { file: value.file, line: at.line }, variants, roots: { elements: [...elements].sort(), classes: [...classes].sort() }, ...(styledByCaller ? { styledByCaller } : {}) };
     rootRanges.set(identity, rootOpenings.flatMap(item => item.type === 'JSXOpeningElement' ? item.attributes.flatMap(attr =>
       attr.type === 'JSXAttribute' && ['className', 'class', 'style'].includes(nodeName(attr.name)) ? [{ file: value.file, start: attr.start, end: attr.end }] : []) : []));
     const fingerprint = new Set<string>(), recipes: ClassRecipe[] = [];

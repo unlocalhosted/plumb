@@ -267,9 +267,30 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
     const choices = [...new Set([...editChoices(finding).map(d => d.name), ...(finding.edits ?? []).map(edit => edit.token)])];
     if (!choices.length) throw new UsageError(`${key} has no token close enough to write. A person has to decide it; tell them the places and the value you wanted.`);
     if (token !== undefined && !choices.includes(token)) throw new UsageError(`${token} isn't one of the choices for ${key}: ${choices.join(', ')}.\n  → plumber fix ${quote(key)} --token=${choices[0]}`);
+    // one colour chosen for a dead class is chosen for its variants too: `text-white` → `text-on-accent` also writes
+    // `hover:text-white`, `text-white/80` and `text-white!`, where each is offered. A video player's controls were about
+    // 12 commands with the same choice in each (0.12.0-rc.1 review). Another utility on the same colour (`bg-white`)
+    // can play another part (a card's background), so it is never written along: it is named with its own command.
+    const jobs: { finding: Finding; sites: Finding['sites']; token: string | undefined }[] = [{ finding, sites, token }];
+    // other utilities, one command each: its own fix carries that utility's variants and opacities along
+    const alsoFits = new Map<string, { key: string; token: string; places: number; plain: boolean }>();
+    const swap = token !== undefined && finding.rule === 'existence/dead-class' ? colourSwap(finding.declaration.value, token) : undefined;
+    if (swap) for (const other of report.findings) {
+      if (other === finding || other.rule !== 'existence/dead-class') continue;
+      const to = swapColour(other.declaration.value, swap);
+      if (!to) continue;
+      const offered = [...editChoices(other).map(d => d.name), ...(other.edits ?? []).map(edit => edit.token)];
+      const otherSites = command.debt ? other.sites.filter(decided) : newSites(other);
+      if (!offered.includes(to.name) || !otherSites.length) continue;
+      if (to.sameUtility) { jobs.push({ finding: other, sites: otherSites, token: to.name }); continue; }
+      // the plainest class of the utility names the command (`bg-white` before `hover:bg-white/30`)
+      const plain = !/[:/!]/.test(other.declaration.value), was = alsoFits.get(to.utility);
+      if (!was || plain && !was.plain) alsoFits.set(to.utility, { key: other.key, token: to.name, places: (was?.places ?? 0) + otherSites.length, plain });
+      else was.places += otherSites.length;
+    }
     // the file and lines each place is written at: the literal, when the class is read through a variable
     const byFile = new Map<string, Set<number>>();
-    for (const site of sites) { const at = site.defined ?? site; byFile.set(at.file, (byFile.get(at.file) ?? new Set()).add(at.line)); }
+    for (const job of jobs) for (const site of job.sites) { const at = site.defined ?? site; byFile.set(at.file, (byFile.get(at.file) ?? new Set()).add(at.line)); }
     const label = token ?? 'the token that keeps each value';
     const kept: Kept = { id: randomBytes(4).toString('hex'), at: new Date().toISOString(), label: `${label} for “${finding.title || key}”`, files: [] };
     const lines: string[] = [], skipped: string[] = [], asks = new Map<string, string>(), byHand = new Set<string>();
@@ -298,18 +319,20 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
         });
         if (!found) break;
         if (found.hash !== before.hash) throw new UsageError(staleFile);
-        // the session may group copies of a value under one key: an edit is this finding's when it is at one of its places
-        const here = (edit: { rule: string; line: number; column: number }) => edit.rule === finding.rule && sites.some(site => { const at = site.defined ?? site; return at.file === path && at.line === edit.line && at.column === edit.column; });
-        const all = found.edits.filter(edit => edit.findingKey === finding.key || here(edit));
-        // an expression the value was read out of is edited by hand: a token would replace every branch of it
-        for (const edit of all.filter(edit => edit.expression)) byHand.add(`  ${name}:${line}  ${edit.was ?? ''} is read out of an expression; edit it by hand`);
-        const mine = all.filter(edit => !edit.expression);
-        // a person's pick is written as picked; with no pick, only what keeps the page as it is
-        const take = token !== undefined ? mine.filter(edit => edit.token === token) : mine.filter(edit => edit.keeps);
-        for (const edit of take) if (![...ids.values()].some(e => e.start < edit.end && edit.start < e.end)) { ids.set(edit.id, edit); written.push(`  ${name}:${line}  ${said(edit)}`); }
-        if (token === undefined && !take.length) {
-          const open = mine.filter(edit => !edit.keeps), same = open.filter(edit => edit.was !== undefined && edit.was === edit.becomes);
-          for (const edit of open) asks.set(`${name}:${line}\0${edit.token}`, `  ${name}:${line}  ${said(edit)}${same.length > 1 && same.includes(edit) ? ': one of several tokens with this value' : ''}`);
+        for (const job of jobs) {
+          // the session may group copies of a value under one key: an edit is this finding's when it is at one of its places
+          const here = (edit: { rule: string; line: number; column: number }) => edit.rule === job.finding.rule && job.sites.some(site => { const at = site.defined ?? site; return at.file === path && at.line === edit.line && at.column === edit.column; });
+          const all = found.edits.filter(edit => edit.findingKey === job.finding.key || here(edit));
+          // an expression the value was read out of is edited by hand: a token would replace every branch of it
+          for (const edit of all.filter(edit => edit.expression)) byHand.add(`  ${name}:${line}  ${edit.was ?? ''} is read out of an expression; edit it by hand`);
+          const mine = all.filter(edit => !edit.expression);
+          // a person's pick is written as picked; with no pick, only what keeps the page as it is
+          const take = job.token !== undefined ? mine.filter(edit => edit.token === job.token) : mine.filter(edit => edit.keeps);
+          for (const edit of take) if (![...ids.values()].some(e => e.start < edit.end && edit.start < e.end)) { ids.set(edit.id, edit); written.push(`  ${name}:${line}  ${job === jobs[0] ? said(edit) : `${job.finding.declaration.value} → ${edit.token}`}`); }
+          if (job.token === undefined && !take.length) {
+            const open = mine.filter(edit => !edit.keeps), same = open.filter(edit => edit.was !== undefined && edit.was === edit.becomes);
+            for (const edit of open) asks.set(`${name}:${line}\0${edit.token}`, `  ${name}:${line}  ${said(edit)}${same.length > 1 && same.includes(edit) ? ': one of several tokens with this value' : ''}`);
+          }
         }
       }
       if (refused) { notEditable.push(`  ${name}  ${refused.replace(/\.$/, '')}`); continue; }
@@ -351,9 +374,28 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
     await keep(root, [...await history(root), kept]);
     return [`Applied ${token ?? (finding.rule.startsWith('existence/') ? 'the class that was meant' : 'the token that holds each value')} for “${finding.title || key}” in ${applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
       ...asking, ...hand, ...fromGenerator, ...refusedFiles,
+      ...alsoFits.size ? ['The same colour is dead in other utilities. The same choice fits each, if it plays the same part there:',
+        ...[...alsoFits.values()].map(fit => `  plumber fix ${quote(fit.key)}${command.debt ? ' --debt' : ''} --token=${fit.token}   ${fit.places === 1 ? '1 place' : `${fit.places} places`}`)] : [],
       ...skipped.length ? [`Not written (change these by hand): ${skipped.join(', ')}`] : [],
       `Undo: plumber fix --undo ${kept.id}`, 'Next: plumber check --changed --agent', ''].join('\n');
   } finally { await session.close(); }
+}
+
+// A dead class and the class chosen for it, read as one colour swapped for another: `text-white` and `text-on-accent`
+// are `white` → `on-accent` under `text-`. Undefined when the two differ in more than the colour.
+// Groups: 1 variants, 2 utility, 3 colour, 4 opacity, 5 Tailwind 4's trailing `!`. Sizes and named shadows share these
+// prefixes (`text-base`, `shadow-sm`); they are never dead colours, and a swap only starts from a dead class.
+const colourUtility = /^((?:[^\s:]+:)*!?-?)((?:bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|inset-ring|outline|from|via|to|fill|stroke|decoration|divide|placeholder|caret|accent|shadow|inset-shadow)-)([a-z][\w-]*?)(\/[\w.[\]%-]+)?(!?)$/;
+function colourSwap(dead: string, chosen: string): { utility: string; from: string; to: string } | undefined {
+  const a = colourUtility.exec(dead), b = colourUtility.exec(chosen);
+  if (!a || !b || a[1] !== b[1] || a[2] !== b[2] || (a[4] ?? '') !== (b[4] ?? '') || a[3] === b[3]) return undefined;
+  return { utility: a[2]!, from: a[3]!, to: b[3]! };
+}
+/** The same swap on another dead class built on the dead colour (any variant or opacity), and whether it is the same
+ *  utility (written along) or another (named with its own command); undefined when it isn't that colour. */
+function swapColour(cls: string, swap: { utility: string; from: string; to: string }): { name: string; utility: string; sameUtility: boolean } | undefined {
+  const m = colourUtility.exec(cls);
+  return m && m[3] === swap.from ? { name: `${m[1]}${m[2]}${swap.to}${m[4] ?? ''}${m[5] ?? ''}`, utility: m[2]!, sameUtility: m[2] === swap.utility } : undefined;
 }
 
 /** Put back the files of one apply (the last one by default), each only if it still holds what the apply wrote. */

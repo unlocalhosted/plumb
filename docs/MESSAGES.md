@@ -268,7 +268,7 @@ A token's reason is shown only when it is about that token. A reason string atta
 
 **existence/dead-var**
 - Title: `` `var({name})` is never defined `` (with fallback: `` `var({name})` is never defined, so it always uses `{fallback}` ``)
-- Because: The browser drops a declaration whose variable is undefined, so this {property} is not applied.
+- Because: with no fallback, `` With no definition and no fallback, the browser treats this {property} as unset, as if it were never written. ``; with a fallback, `` The browser uses the fallback every time, so this {property} never changes from `{fallback}`. ``
 - Action: close names as above; else `` Define {name}, or use a token instead. ``
 
 **existence/dynamic-class**

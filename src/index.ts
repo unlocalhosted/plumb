@@ -22,7 +22,7 @@ import { selectorStates } from './collect/states.js';
 import { adapterOf, projectFacts } from './project-facts/index.js';
 import type { SourceProgram } from './collect/source.js';
 import { containsPath } from './source-boundary.js';
-import { discoverProject, judgedElsewhereFolders, projectSourceFiles } from './project.js';
+import { discoverProject, excludedBy, judgedElsewhereFolders, projectSourceFiles } from './project.js';
 import { readDecisions } from './decisions/index.js';
 import { provenance } from './rules/provenance.js';
 import { cachedComponents, discoverComponents } from './ownership/components.js';
@@ -32,7 +32,7 @@ import { realQuotes } from './habits/quotes.js';
 import { activeSourceRules, judgeSource } from './packs/source.js';
 import { judgeImitation, suggestImitation } from './imitation/index.js';
 import { tool } from './report.js';
-import type { Decision, Declaration, Report } from './report.js';
+import type { Decision, Declaration, Finding, Report } from './report.js';
 import { applyLedger } from './ledger/check.js';
 import type { LedgerOptions } from './ledger/types.js';
 import { deadDecisions } from './rules/dead.js';
@@ -104,7 +104,9 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   if (input) project.files = { tsx: input.lang === 'tsx' ? 1 : 0, jsx: 0, css: input.lang === 'css' ? 1 : 0, other: 0 };
   const filesStart = performance.now();
   profileProgress('phase:source-files', { files: Object.values(project.files).reduce((sum, count) => sum + count, 0) });
-  const files = await phase('files', [root, config.value], () => projectSourceFiles(root, config.value, runtime?.inventory));
+  // excluded folders are read like the rest (a token or variable used only there is still used) and judged nowhere:
+  // their places leave the report below
+  const files = await phase('files', [root, config.value], () => projectSourceFiles(root, config.value, runtime?.inventory, { withExcluded: true }));
   profileDuration('phase:source-files', performance.now() - filesStart);
   if (input && !files.includes(input.file)) files.push(input.file);
   // a page-first session reads its working set, not the whole app (runtime focus); stylesheets are always read
@@ -399,14 +401,23 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   let elsewhereDropped = 0;
   if (elsewhere.length) {
     const theirs = (file: string) => elsewhere.some(folder => containsPath(folder, file));
-    let dropped = 0;
-    report.findings = report.findings.flatMap(finding => {
-      const sites = finding.sites.filter(site => !theirs(site.file));
-      dropped += finding.sites.length - sites.length;
-      return sites.length === finding.sites.length ? [finding] : sites.length ? [{ ...finding, sites }] : [];
-    });
+    const { findings: kept, dropped } = withoutPlaces(report.findings, theirs);
+    report.findings = kept;
     if (dropped) report.notes.push(...elsewhere.map(folder => `${relative(root, folder) || '.'} has its own React Plumber config, so its places are judged there, not here (${dropped} left out).`));
     elsewhereDropped = dropped;
+  }
+  // `exclude`: read above, never judged. Places inside an excluded folder leave the report; definitions there (a
+  // token's declaration) stay, since the rest of the app reads them.
+  const left = excludedBy(root, config.value);
+  if (left) {
+    const { findings: kept, dropped } = withoutPlaces(report.findings, file => !!file && left(file));
+    report.findings = kept;
+    if (dropped) report.notes.push(`${dropped} places in folders exclude leaves out were not judged; what they use and set still counts.`);
+  }
+  if (elsewhere.length || left) {
+    // the dead counts are of places judged here, as the findings now are
+    const placesOf = (rule: string) => report.findings.filter(finding => finding.rule === rule).reduce((n, finding) => n + finding.sites.length, 0);
+    report.coverage.existence = { ...report.coverage.existence, dead: placesOf('existence/dead-class'), deadVars: placesOf('existence/dead-var') };
   }
   // What wasn't judged, counted apart from debt and never as findings to fix: values computed at runtime, class names
   // built at runtime, variables only code sets, and places another config judges (12a, 17; layer 3).
@@ -475,3 +486,20 @@ export { Session, createSession } from './session/index.js';
 export type { SessionOptions, SiteResult, EditsResult, ClassesResult, ApplyOptions, ApplyTextOptions, ApplyResult, TextRun, TextResult } from './session/index.js';
 export { serve, serveStdio, createHandler, createWebHandler } from './session/server.js';
 export type { HandlerOptions, WebHandlerOptions, ServeInfo } from './session/server.js';
+
+/** A report's findings without the places `out` names: each finding's sites, the declarations behind them (which the
+ *  ledger keys are read from) and its per-place edits. A finding left with no places goes. */
+function withoutPlaces(findings: Finding[], out: (file: string) => boolean): { findings: Finding[]; dropped: number } {
+  let dropped = 0;
+  const kept = findings.flatMap(finding => {
+    const sites = finding.sites.filter(site => !out(site.file));
+    dropped += finding.sites.length - sites.length;
+    if (sites.length === finding.sites.length) return [finding];
+    if (!sites.length) return [];
+    const occurrences = finding.occurrences?.filter(declaration => !out(declaration.site.file));
+    const edits = finding.edits?.filter(edit => !out(edit.site.file));
+    const declaration = out(finding.declaration.site.file) ? occurrences?.[0] ?? { ...finding.declaration, site: sites[0]! } : finding.declaration;
+    return [{ ...finding, sites, declaration, ...(occurrences ? { occurrences } : {}), ...(edits ? { edits } : {}) }];
+  });
+  return { findings: kept, dropped };
+}

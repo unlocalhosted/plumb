@@ -158,6 +158,12 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
   return { groups: [...groups].sort(([a], [b]) => a.localeCompare(b)), finding };
 }
 
+// What the browser really does with `var(--x)` when --x is defined nowhere: with a fallback it uses the fallback, every
+// time; with none the declaration is invalid at computed-value time and the property falls back to inherited or initial.
+const undefinedBecause = (prop: string, fallback: string | undefined) => fallback === undefined
+  ? `With no definition and no fallback, the browser treats this ${prop} as unset, as if it were never written.`
+  : `The browser uses the fallback every time, so this ${prop} never changes from \`${fallback}\`.`;
+
 // The variable registry proves existence, not scope/cascade or runtime value.
 export function deadVariables(declarations: Declaration[], defined: ReadonlySet<string>, theme: ReadonlySet<string>): Finding[] {
   const groups = new Map<string, Finding>();
@@ -169,7 +175,7 @@ export function deadVariables(declarations: Declaration[], defined: ReadonlySet<
       const severity = use.fallback === undefined ? 'error' : 'warn';
       if (previous) {
         previous.occurrences!.push(declaration);
-        if (severity === 'error') { previous.severity = 'error'; previous.title = `\`var(${use.name})\` is never defined`; }
+        if (severity === 'error') { previous.severity = 'error'; previous.title = `\`var(${use.name})\` is never defined`; previous.because = undefinedBecause(declaration.prop, undefined); }
         if (!previous.sites.some(s => s.file === declaration.site.file && s.line === declaration.site.line && s.column === declaration.site.column && s.text === declaration.site.text)) previous.sites.push(declaration.site);
         continue;
       }
@@ -179,7 +185,7 @@ export function deadVariables(declarations: Declaration[], defined: ReadonlySet<
       const ranked = existence([site], new Map([...defined].filter(name => !name.startsWith('--tw-')).map(name => [name, { css: 'defined', declarations: [], notes: [] }])), new Set(), [], [...theme].filter(token => !token.startsWith('--tw-')).map(token => ({ token, prefix: token.lastIndexOf('-') > 1 ? token.slice(0, token.lastIndexOf('-') + 1) : token })))[0];
       groups.set(use.name, makeFinding({ key: `existence/dead-var:${use.name}`, rule: 'existence/dead-var', family: 'existence', severity, sites: [declaration.site], declaration, occurrences: [declaration], decisions: [],
         title: `\`var(${use.name})\` is never defined${use.fallback === undefined ? '' : `, so it always uses \`${use.fallback}\``}`,
-        because: `The browser drops a declaration whose variable is undefined, so this ${declaration.prop} is not applied.`,
+        because: undefinedBecause(declaration.prop, use.fallback),
         action: ranked?.action?.startsWith('Did you mean') ? ranked.action : `Define ${use.name}, or use a token instead.` }));
     }
   }

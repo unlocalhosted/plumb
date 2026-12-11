@@ -18,7 +18,7 @@ export const radix: LibraryAdapter = {
   // `--radix-accordion-content-height`, `--radix-select-trigger-width`); the providers and Themes' `Theme` configure it.
   owned: { variables: /^--radix-[\w-]+$/, providers: /^(?:Theme|DirectionProvider|TooltipProvider|ToastProvider|Tooltip\.Provider|Toast\.Provider|\w+\.Provider)$/ },
   // `Popover.Portal` renders under body; `asChild` (and `Slot`) merge the library's props onto the user's element.
-  structure: { portal: /^Portal$/, render: ['asChild'], focus: /^(?:Dialog|AlertDialog)\.Content$/, role(component, part) {
+  structure: { portal: /^Portal$/, render: ['asChild'], focus: /^(?:Dialog|AlertDialog|Popover|DropdownMenu|ContextMenu|Menubar|Select)\.Content$/, role(component, part) {
     const last = part ?? component;
     if (component === 'Tooltip') return /Provider$/.test(last) ? 'tooltip-provider' : 'tooltip';
     if (/^(?:DropdownMenu|ContextMenu|Menubar)$/.test(component)) return /Sub/.test(last) ? 'submenu' : 'menu';

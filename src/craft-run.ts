@@ -1,3 +1,4 @@
+import { availableParallelism, totalmem } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { cacheDirectory, environment, ignoreCache } from './paths.js';
@@ -42,6 +43,8 @@ export interface CraftRecord {
 export interface CraftPage { route: string; url: string; read: number; complete: boolean; findings: CraftRecord[]; spec?: unknown;
   /** false when the page was still loading or changing at the time limit and was read as it stood */
   settled?: boolean;
+  /** findings on the page as loaded (what the overlay reads), before other widths, states and the keyboard walk */
+  atLoad?: number;
   /** a proof run only: the errors checks threw on this page (the engine hides them, so a broken check looks like a quiet one) */
   thrown?: { rule: string; error: string }[];
   /** the keyboard walk: places walked, how many showed focus, and each whose ring an element around it draws */
@@ -281,7 +284,9 @@ async function takeStates(browser: Browser, url: string, timeout: number): Promi
       await settle(page);
       const note = (list: CraftRecord[], hover: boolean) => { for (const record of list) out.push({ ...record, evidence: { ...record.evidence, width, hover } }); };
       if (width !== desktop.width) {
-        const spacing = new Set(await ask<string[]>(page, { op: 'spacing' }));
+        // what changes with the width: spacing, and a box that only scrolls once the window is narrow (a command line
+        // cut mid-word at 390px with no cue that more is there, 0.12.0-rc.1 review)
+        const spacing = new Set([...await ask<string[]>(page, { op: 'spacing' }), 'craft/scroll-cue']);
         const found = (await ask<{ findings: CraftRecord[] }>(page, { timeout, grey: false, scope: null })).findings.filter(record => spacing.has(record.rule));
         if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: spacing at ${width}px ${JSON.stringify(found.map(record => `${record.rule} ${record.file}:${record.line}`))}\n`);
         note(found, false);
@@ -428,6 +433,15 @@ function proofRun(browser: Browser, without: string[], only: string[] = []): voi
 }
 
 /** Open every route in headless Chromium and run the craft engine over the whole page. */
+/** How many routes to read at once after the first: PLUMBER_JOBS, else about a third of the cores and one per 6 GB of
+ * memory, at most 3. A route opens four or five pages at its busiest (its widths and paired views beside it), all
+ * asking one dev server, so 16 GB reads two at a time. */
+function routeJobs(): number {
+  const asked = Number(process.env.PLUMBER_JOBS);
+  if (Number.isInteger(asked) && asked >= 1) return asked;
+  return Math.max(1, Math.min(3, Math.floor(availableParallelism() / 3), Math.floor(totalmem() / 6e9)));
+}
+
 export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
   const browser = await launchChromium();
   shareFiles(browser);
@@ -450,7 +464,11 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
     // one line per page on stderr as it is done: a check of ten routes was fifteen silent minutes, read as a hang (first-run
     // review, round 0). stdout stays the report alone, so --json and --agent are unchanged
     let done = 0;
-    for (const route of options.routes) {
+    // pages are read a few at a time, each in its own context: ten routes one after another took about 15 minutes on a
+    // site of ten pages (0.12.0-rc.1 review). The first is read alone, since it decides whether the check carries its own
+    // overlay; PLUMBER_JOBS sets how many after it (1 reads them one by one).
+    let carrying: Promise<() => Promise<void>> | undefined;
+    const readRoute = async (route: string, index: number): Promise<void> => {
       const url = new URL(route, base).href, began = Date.now();
       // motion on: a page loaded with reduced motion hides every animation from every rule
       let page = await browser.newPage({ reducedMotion: 'no-preference', viewport: options.viewport ?? desktop });
@@ -466,8 +484,10 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           let loads = false;
           try { await open(page, url, options.timeout, true); loads = true; } catch { /* still none: the check's own copy */ }
           if (!loads) {
-            process.stderr.write('Plumber isn\'t set up in this app\'s pages, so the check brings its own copy into its own browser. Your app isn\'t changed.\n');
-            stopOwn = await timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base));
+            if (!carrying) process.stderr.write('Plumber isn\'t set up in this app\'s pages, so the check brings its own copy into its own browser. Your app isn\'t changed.\n');
+            // routes read side by side wait on one carrying; one that fails is forgotten, so the next route tries again
+            carrying ??= timed(null, 'carry-overlay', () => carryOverlay(browser, options.root, base)).catch(error => { carrying = undefined; throw error; });
+            stopOwn = await carrying;
             await page.close().catch(() => {});
             page = await browser.newPage({ reducedMotion: 'no-preference', viewport: options.viewport ?? desktop });
             tag(page, 'main');
@@ -496,14 +516,17 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           throw new Error(`${url} kept reloading while Plumber was reading it, for 30 s (a file changing, or the dev server restarting). Run it again once the page is still.`);
         }
         await timed(page, 'photograph', () => photograph(page, result.findings, options.root));
+        // what the page shows as loaded, the overlay's own reading; other widths, states and the keyboard walk add to it
+        const atLoad = result.findings.length;
         if (process.env.PLUMBER_DEBUG && result.grey) process.stderr.write(`craft: grey ${JSON.stringify(result.grey)?.slice(0, 800)}\n`);
         if (result.grey) {
           // a model is never asked when CI is set: the answers kept in the project are all there is
           result.findings.push(...await judge(page, result.grey, { root: options.root, asking: asking && !process.env.CI }));
           delete result.grey;
         }
-        // a narrow run reads the other widths only when one of its checks owns spacing there, or is the one about words meeting
-        const widths = !options.only?.length || options.only.includes('craft/text-collision') || (await ask<string[]>(page, { op: 'spacing' })).some(id => options.only!.includes(id));
+        // a narrow run reads the other widths only when one of its checks owns spacing there, is the one about words
+        // meeting, or the one about a box that only scrolls once the window is narrow
+        const widths = !options.only?.length || options.only.includes('craft/text-collision') || options.only.includes('craft/scroll-cue') || (await ask<string[]>(page, { op: 'spacing' })).some(id => options.only!.includes(id));
         if (options.probe !== false && !options.scope && widths) {
           // one finding per place: the main read's, else the first state that shows it (widest first, at rest first),
           // with every width that showed it
@@ -526,11 +549,16 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         const thrown = options.proof ? await page.evaluate(() => (globalThis as unknown as { __plumbProof?: { thrown: { rule: string; error: string }[] } }).__plumbProof?.thrown ?? []).catch(() => []) : undefined;
         // a row drawn by a map over a set whose length is written in the code is not a list that grows (read in source)
         result.findings = result.findings.filter((r) => !(FIXED_SET_RULES.has(r.rule) && r.file && mapsFixedSet(sourceOf(resolve(options.root, r.file)), r.line ?? 1, r.column ?? 1)));
-        pages.push({ ...result, route, url, settled, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) });
-        const count = result.findings.length;
-        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${settled ? '' : ' (still loading when read)'}\n`);
+        pages[index] = { ...result, route, url, settled, atLoad, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) };
+        const count = result.findings.length, more = count - atLoad;
+        process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${atLoad} on the page as loaded, as the overlay shows it; ${more} from other widths, states and the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}\n`);
       } finally { await page.close(); }
-    }
+    };
+    const routes = options.routes;
+    if (routes.length) await readRoute(routes[0]!, 0);
+    let next = 1;
+    const lanes = Math.max(1, Math.min(routes.length - 1, routeJobs()));
+    await Promise.all(Array.from({ length: lanes }, async () => { while (next < routes.length) { const index = next++; await readRoute(routes[index]!, index); } }));
     return pages;
   } finally { await browser.close(); await stopOwn?.(); }
 }
@@ -589,6 +617,7 @@ export async function shoot(page: Page, path: string, file: string, hideOverlay 
 }
 
 /** A picture of each element the page check has a fix for, as it is now: the "before" of `plumber fix`. */
+const photographed = new Set<string>();
 async function photograph(page: Page, records: CraftRecord[], root: string): Promise<void> {
   const writable = records.filter(r => r.file && r.path && r.suggest?.kind === 'class' && r.suggest.to?.trim());
   if (!writable.length) return;
@@ -598,7 +627,11 @@ async function photograph(page: Page, records: CraftRecord[], root: string): Pro
   await overlayHidden(page, true);
   try {
     for (const record of writable.slice(0, 60)) {
-      await shoot(page, record.path!, join(shotsDirectory(root), `${fixKey(recordKey(record, root))}-before.png`), false).catch(() => {});
+      // routes read side by side share a header: its picture is taken once, never written by two at a time
+      const path = join(shotsDirectory(root), `${fixKey(recordKey(record, root))}-before.png`);
+      if (photographed.has(path)) continue;
+      photographed.add(path);
+      await shoot(page, record.path!, path, false).catch(() => {});
     }
   } finally { await overlayHidden(page, false); }
 }
@@ -679,18 +712,33 @@ function refusal(root: string, file: string, line: number, column: number, from:
 /** The page's records in the CLI's Finding shape: one per rule and source site, ready for SARIF. */
 export function craftFindings(pages: CraftPage[], root: string): Finding[] {
   const found = new Map<string, Finding>();
-  const folds = new Map<string, { record: CraftRecord; places: Map<string, NonNullable<CraftRecord['places']>[number]> }>();
+  const folds = new Map<string, { record: CraftRecord; places: Map<string, NonNullable<CraftRecord['places']>[number]>; routes: string[] }>();
+  const shared = new Map<string, { record: CraftRecord; sites: Map<string, Site>; routes: string[]; lcs: number[]; sizes: number[] }>();
   for (const page of pages) for (const record of page.findings) {
     if (!record.file) continue; // an element Plumb cannot place has no line to name
     // a habit found on several pages is one finding for the run: the same header is on every page
-    if (record.places?.length) { const f = folds.get(record.rule) ?? { record, places: new Map<string, NonNullable<CraftRecord['places']>[number]>() }; for (const p of record.places) f.places.set(`${p.file}:${p.line}:${p.column}:${p.text}`, p); folds.set(record.rule, f); continue; }
+    if (record.places?.length) { const f = folds.get(record.rule) ?? { record, places: new Map<string, NonNullable<CraftRecord['places']>[number]>(), routes: [] as string[] }; for (const p of record.places) f.places.set(`${p.file}:${p.line}:${p.column}:${p.text}`, p); if (!f.routes.includes(page.route)) f.routes.push(page.route); folds.set(record.rule, f); continue; }
     const file = resolve(root, record.file);
     // a badge or a dot that renders only under a condition shows real state: the tells pack keeps it (pack-tells.js)
     if (BOUND_RULES.has(record.rule) && boundInSource(sourceOf(file), record.line ?? 1, record.column ?? 1)) continue;
     const site: Site = { file, line: record.line ?? 1, column: record.column ?? 1, text: record.text };
+    // one colour on one ground, short of the floor in many places, is one decision (a quiet text token): one finding with
+    // every place, not one per element (58 for one token on a 10-page site, 0.12.0-rc.1 review)
+    const ink = record.rule === 'craft/contrast' ? record.evidence?.color : undefined, under = record.evidence?.ground;
+    if (typeof ink === 'string' && typeof under === 'string') {
+      // the class too, so two tokens that composite to one hex stay two decisions; the floor too, so "where N is needed" holds
+      const group = `${record.text ?? ''}|${ink}|${under}|${record.evidence.need ?? ''}`, held = shared.get(group) ?? { record, sites: new Map<string, Site>(), routes: [] as string[], lcs: [] as number[], sizes: [] as number[] };
+      held.sites.set(`${site.file}:${site.line}:${site.column}`, site);
+      if (!held.routes.includes(page.route)) held.routes.push(page.route);
+      if (typeof record.evidence.lc === 'number') held.lcs.push(record.evidence.lc);
+      if (typeof record.evidence.fontSize === 'number') held.sizes.push(record.evidence.fontSize);
+      shared.set(group, held);
+      continue;
+    }
     const key = recordKey(record, root);
     const hit = found.get(key);
-    if (hit) continue; // a list's rows share one site
+    // a list's rows share one site; the same place on another page adds that page
+    if (hit) { if (!hit.routes!.includes(page.route)) hit.routes!.push(page.route); continue; }
     const declaration: Declaration = { prop: record.rule, value: record.text, refs: [], when: [], site, owner: { kind: 'element', name: record.component ?? record.tag }, origin: 'class' };
     // an advisory finding (a judgement of taste) is a note: shown, never failing the run
     const docs = docsUrl(record.rule);
@@ -704,11 +752,11 @@ export function craftFindings(pages: CraftPage[], root: string): Finding[] {
     const apply = fix ? { key: fixKey(key), from: fix.from ?? '', to: fix.to!, ...(fix.why ? { why: fix.why } : {}), ...(record.surface ? { surface: record.surface } : {}), ...(elsewhere ? { at: { file: resolve(root, elsewhere.file), line: elsewhere.line, column: elsewhere.column } } : {}) } : undefined;
     const held = offered && !fix && why ? { held: { from: offered.from ?? '', to: offered.to!, why } } : {};
     const made: Finding = { ...(apply ? { apply } : {}), ...held, ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
-      title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}) };
+      title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}), routes: [page.route] };
     if (apply && why !== null) fixesToConfirm.set(made, why);
     found.set(key, made);
   }
-  for (const [rule, { record, places }] of folds) {
+  for (const [rule, { record, places, routes }] of folds) {
     const all = [...places.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
     const sites: Site[] = all.map(p => ({ file: resolve(root, p.file), line: p.line, column: p.column, text: p.to ? `${p.from} → ${p.to}` : p.text }));
     const written = all.filter(p => p.to).map(p => ({ file: resolve(root, p.file), line: p.line, column: p.column, from: p.from ?? '', to: p.to!, ...(p.chain?.length ? { chain: p.chain } : {}) }));
@@ -716,7 +764,25 @@ export function craftFindings(pages: CraftPage[], root: string): Finding[] {
     const apply = first ? { key: fixKey(key), from: first.from, to: first.to, ...(record.suggest?.why ? { why: record.suggest.why } : {}), at: { file: first.file, line: first.line, column: first.column }, more: written } : undefined;
     const declaration: Declaration = { prop: rule, value: record.text, refs: [], when: [], site: sites[0]!, owner: { kind: 'element', name: record.component ?? record.tag }, origin: 'class' };
     found.set(key, { ...(apply ? { apply } : {}), ...makeFinding({ key, rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites, declaration, decisions: [],
-      title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}) });
+      title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}), routes });
+  }
+  for (const [group, { record, sites: held, routes, lcs, sizes }] of shared) {
+    const sites = [...held.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
+    const [cls, ink, ground] = group.split('|') as [string, string, string];
+    const named = cls && cls !== 'color' ? cls : '';
+    const key = sites.length === 1 ? recordKey(record, root) : `craft/contrast:${named || ink}:on:${ground}`, docs = docsUrl(record.rule);
+    const need = record.evidence.need, low = Math.min(...lcs), high = Math.max(...lcs), small = Math.min(...sizes), big = Math.max(...sizes);
+    const span = (a: number, b: number, unit = '') => a === b ? `${a}${unit}` : `${a} to ${b}${unit}`;
+    const title = sites.length === 1 ? record.title
+      : `${named ? `\`${named}\` (${ink})` : ink} text on ${ground} is short of the contrast floor in ${sites.length} places: ${span(low, high)} on the APCA scale at ${span(small, big, 'px')}, where ${need} is needed.`;
+    // on a dark ground the text needs lightening, on a light one darkening (the rule's own test: luminance under half)
+    const rgb = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(ground)?.slice(1).map(h => parseInt(h, 16));
+    const way = !rgb ? 'change' : (0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!) / 255 < 0.5 ? 'lighten' : 'darken';
+    const action = sites.length === 1 ? record.action
+      : `It is one colour${named ? `, \`${named}\`` : ''}: ${way} it where it is defined, or use a stronger one where the text is small, and every place follows.`;
+    const declaration: Declaration = { prop: record.rule, value: record.text, refs: [], when: [], site: sites[0]!, owner: { kind: 'element', name: record.component ?? record.tag }, origin: 'class' };
+    found.set(key, { ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites, declaration, decisions: [],
+      title, because: record.because, ...(action ? { action } : {}) }), ...(docs ? { docs } : {}), routes });
   }
   return [...found.values()].sort((a, b) => a.sites[0]!.file.localeCompare(b.sites[0]!.file) || a.sites[0]!.line - b.sites[0]!.line || a.rule.localeCompare(b.rule));
 }
@@ -757,6 +823,10 @@ export function formatCraft(pages: CraftPage[], findings: Finding[], root: strin
   for (const finding of findings) {
     const site = finding.sites[0]!, named = (laws.get(finding.rule) ?? []).map(law => law.name);
     lines.push('', `${relative(root, site.file)}:${site.line}:${site.column}  ${finding.rule}`, `  ${finding.title}`, `  ${finding.because}`, ...(named.length ? [`  Law: ${named.join(', ')}`] : []), ...(finding.docs ? [`  Read more: ${finding.docs}`] : []), ...(finding.action ? [`  → ${finding.action}`] : []),
+      // a finding with several places (one colour, one habit) lists the rest, and the routes when more than one
+      ...finding.sites.slice(1, 12).map(other => `  also ${relative(root, other.file)}:${other.line}:${other.column}`),
+      ...(finding.sites.length > 12 ? [`  and ${finding.sites.length - 12} more (--json lists every one)`] : []),
+      ...((finding.routes?.length ?? 0) > 1 ? [`  Seen on ${finding.routes!.join(', ')}`] : []),
       ...(finding.apply ? [`  Apply: plumber fix ${finding.apply.key}${finding.action ? '' : `  (${finding.apply.from ? `${finding.apply.from} → ${finding.apply.to}` : `adds ${finding.apply.to}`})`}`] : []));
   }
   return lines.join('\n') + '\n';

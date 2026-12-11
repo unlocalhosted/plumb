@@ -98,6 +98,8 @@ export interface Finding {
     surface?: string;
     /** the other places the same fix is written, each with its own classes: one apply, one undo */
     more?: { file: string; line: number; column: number; from: string; to: string; chain?: { file: string; line: number; column: number }[] }[] };
+  /** A page check's finding: the routes it was seen on, in the order they were read. */
+  routes?: string[];
   /** A class fix the page check has for this element but that plumber's writer would refuse, with the writer's reason. */
   held?: { from: string; to: string; why: string };
   accept: string;

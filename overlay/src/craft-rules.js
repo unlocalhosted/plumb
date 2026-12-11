@@ -239,6 +239,17 @@ export const innerOuterSpacing = {
     // the same direction only: a row's gap between an avatar and its words is not the gap between the rows, and a
     // grid's column gutter is not the space between the sections stacked above and below it
     if (facts.kids(parent).length < 2) return [];
+    // a title and the thing it names (a section's <h2> over its grid of cards, a short label over a row of tabs): the
+    // title sits closer to its group than the group's parts sit to each other, which is the point. Only groups placed
+    // beside other groups are judged here.
+    // a title comes before what it names and is words: a button, a link, a field, a picture or a rule beside the group is
+    // a part of the layout, and the spacing between it and the group is judged
+    const words = (k) => (k.textContent ?? '').trim();
+    const titleOnly = (k) => !!(k.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && !!words(k) &&
+      !/^(button|a|input|select|textarea|img|svg|video|canvas|iframe|hr)$/.test(k.localName) && !k.matches('[role=button],[role=link],[tabindex]') &&
+      (/^h[1-6]$/.test(k.localName) || k.getAttribute('role') === 'heading' || /^(legend|caption|label)$/.test(k.localName) ||
+        !facts.kids(k).length && words(k).split(/\s+/).length <= 6);
+    if (facts.kids(parent).filter((k) => k !== el).every(titleOnly)) return [];
     // space left over decides the distance, not the gap: in a `justify-between` row the gap is only a floor
     if (/space-(?:between|around|evenly)/.test(s.justifyContent) || /space-(?:between|around|evenly)/.test(ps.justifyContent)) return [];
     // cards in a grid of two or more columns are peers: the row gutter is between cards, not inside a group
@@ -327,6 +338,10 @@ export const halfPixel = {
     if ((s.scale && s.scale !== 'none' && !/^1(?:\s+1)?$/.test(s.scale)) || (s.rotate && s.rotate !== 'none' && parseFloat(s.rotate) !== 0)) return [];
     if (e === 0 && f === 0) return [];
     if (s.animationName !== 'none') return [];
+    // caught mid-move: a transition still running (a rail sliding to its next step) is somewhere between two resting
+    // places; the place it comes to rest is what lands on pixels or not. Nothing seen at opacity 0 blurs either.
+    if (moving(facts).has(el)) return [];
+    for (let n = el; n && n !== document.body; n = n.parentElement) if (parseFloat(facts.style(n).opacity) === 0) return [];
     // inside a drawing scaled as a whole (a mock shown at 75%), every pixel of it lands between screen pixels: its
     // fractions are the drawing's scale, not a slip of this part
     for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
@@ -673,6 +688,20 @@ const animatedMemo = new WeakMap();
 function animated(facts) {
   let v = animatedMemo.get(facts);
   if (!v) animatedMemo.set(facts, (v = new Set(document.getAnimations().filter((a) => a.playState === 'running' || a.playState === 'paused').map((a) => a.effect?.target).filter(Boolean))));
+  return v;
+}
+// The elements moving now: a running animation or transition on the page's clock (not paused, not driven by a scroll
+// position, which rests wherever the scroll left it) that changes where or how big a thing is. A colour or opacity
+// fade moves nothing. Read once per pass.
+const MOVES = /^(transform|translate|rotate|scale|top|left|right|bottom|inset|margin|width|height|offset-)/; // offset-path, never a keyframe's own `offset`
+const movingMemo = new WeakMap();
+function moving(facts) {
+  let v = movingMemo.get(facts);
+  if (!v) movingMemo.set(facts, (v = new Set(document.getAnimations().filter((a) => {
+    if (a.playState !== 'running' || a.timeline !== document.timeline) return false;
+    const props = a.transitionProperty ? [a.transitionProperty] : (a.effect?.getKeyframes?.() ?? []).flatMap((k) => Object.keys(k));
+    return props.some((p) => MOVES.test(p.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)));
+  }).map((a) => a.effect?.target).filter(Boolean))));
   return v;
 }
 // The pictures drawn inside an element, with their boxes, found once per pass: every line of text asks this of each
@@ -2723,8 +2752,12 @@ function textLines(facts) {
     clips.set(el, v);
     return v;
   };
+  // words still moving (a card sliding in as it scrolls near, a list staggering in) are somewhere between two resting
+  // places: where they meet mid-move is not where they sit (a card's label over its text, 390px, 0.12.0-rc.1)
+  const going = moving(facts), still = new Map();
+  const atRest = (el) => { if (!el || el === document.body) return true; let v = still.get(el); if (v === undefined) { v = !going.has(el) && atRest(el.parentElement); still.set(el, v); } return v; };
   for (const el of facts.items ?? []) {
-    if (!el.isConnected || !facts.text(el) || el.closest('svg') || !shown(el)) continue;
+    if (!el.isConnected || !facts.text(el) || el.closest('svg') || !shown(el) || !atRest(el)) continue;
     const st = facts.style(el), ink = rgb(st.color);
     if (ink && ink[3] < 0.05) continue;
     const m = facts.metrics(el);

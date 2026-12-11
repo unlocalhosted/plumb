@@ -162,6 +162,15 @@ export const tabindexRedundant = rule('tabindex-redundant', 'tabindex', function
   // on a page whose JSX is stamped, an element without a stamp was drawn by a library (Base UI's Popover.Trigger sets
   // tabindex="0" itself): there is no tabIndex in the app's source to remove
   if (!el.hasAttribute('data-plumb-source') && document.querySelector('[data-plumb-source]')) return;
+  // a roving tab order with no roles (a row of plain buttons where arrow keys move focus): one is 0 and the rest -1, and
+  // the 0 moves. Its siblings (or, when each sits alone in an <li>, the other items' buttons) carry -1; removing this
+  // one breaks the arrows.
+  // its own siblings only, of any tag (a toolbar mixes buttons and links); a -1 deeper inside (a dialog, a carousel
+  // somewhere below) belongs to another widget
+  const minus = (other) => other !== el && other.getAttribute('tabindex') === '-1';
+  const item = el.parentElement?.children.length === 1 && el.parentElement.matches('li, [role="listitem"], [role="presentation"], [role="none"]') ? el.parentElement : null;
+  if (el.parentElement && [...el.parentElement.children].some(minus)) return;
+  if (item?.parentElement && [...item.parentElement.children].some(other => other !== item && other.children.length === 1 && minus(other.children[0]))) return;
   return found(this, el, { tag: el.localName }, { value: 'tabindex="0"', confidence: 0.85, advice: 'Remove tabindex: it is focusable already.' });
 });
 // §2 ARIA: "Mandatory - Don't hide interactive elements from screen readers" (aria-hidden on what takes focus, 4.1.2)

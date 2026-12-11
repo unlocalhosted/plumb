@@ -53,7 +53,7 @@ export const shadcn: LibraryAdapter = {
     if (['size', 'variant', 'orientation', 'state', 'side'].includes(name)) return value === null ? name : name === 'state' ? value : `${name}=${value}`;
     return ['active', 'disabled', 'selected', 'checked', 'placeholder'].includes(name) ? name : null;
   },
-  structure: { portal: /^Portal$/, render: ['asChild'], focus: /^(?:Dialog|AlertDialog|Sheet)\.Content$/, role: (component, part) => roles[component]?.(part, component) ?? null },
+  structure: { portal: /^Portal$/, render: ['asChild'], focus: /^(?:Dialog|AlertDialog|Sheet|Popover|DropdownMenu|ContextMenu|Menubar|Select)\.Content$/, role: (component, part) => roles[component]?.(part, component) ?? null },
   owned: { variables: /^$/, providers: /Provider$/ },
   owns: (specifier, ctx) => generated(specifier, ctx) !== null,
   meaning(specifier, imported, ctx) {

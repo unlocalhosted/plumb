@@ -20,6 +20,17 @@ interface DisplayOptions {
 }
 
 /** One CLI operation, including nested checks (init/doctor). Never changes stdout. */
+// The bar of the run in progress, held while a question waits for an answer (init asks in the middle of its analysis;
+// the bar kept drawing under the question, 0.12.0-rc.1 review).
+let shown: Int32Array | undefined;
+/** Runs `ask` with the progress bar erased and still, then lets it draw again. */
+export async function holdProgress<T>(ask: () => Promise<T>): Promise<T> {
+  const bar = shown, was = bar ? Atomics.load(bar, 0) : 0;
+  if (bar && was) { Atomics.store(bar, 0, 0); writeSync(2, '\r\x1b[2K'); }
+  try { return await ask(); }
+  finally { if (bar && was && shown === bar) Atomics.store(bar, 0, 1); }
+}
+
 export async function withCliProgress<T>(root: string, disabled: boolean, run: () => Promise<T>): Promise<T> {
   if (disabled || !process.stderr.isTTY || process.env.CI !== undefined) return run();
   const cache = cacheDirectory(root);
@@ -32,6 +43,7 @@ export async function withCliProgress<T>(root: string, disabled: boolean, run: (
   };
   const active = new Int32Array(new SharedArrayBuffer(4));
   Atomics.store(active, 0, 1);
+  shown = active;
   const color = process.env.NO_COLOR === undefined;
   const locale = process.env.LC_ALL || process.env.LC_CTYPE || process.env.LANG || '';
   const display: DisplayOptions = { root, columns: process.stderr.columns || 80, color, unicode: color && /utf-?8/i.test(locale),
@@ -42,7 +54,7 @@ export async function withCliProgress<T>(root: string, disabled: boolean, run: (
   let worker: Worker | undefined, exited: Promise<void> | undefined;
   const unsubscribe = onProgress(progress => {
     if (!worker) {
-      worker = new Worker(new URL(import.meta.url), { workerData: display });
+      worker = new Worker(new URL(import.meta.url), { workerData: { ...display, progressBar: true } });
       worker.on('error', () => { /* Progress cannot fail analysis. */ });
       exited = new Promise<void>(done => worker!.once('exit', () => done()));
     }
@@ -70,11 +82,13 @@ export async function withCliProgress<T>(root: string, disabled: boolean, run: (
     worker?.postMessage({ stop: true, complete });
     await exited;
     Atomics.store(active, 0, 0);
+    if (shown === active) shown = undefined;
     process.off('SIGINT', interrupt);
   }
 }
 
-if (!isMainThread) {
+// Only in the bar's own worker: other workers (the page server) load this module too, through init's asker.
+if (!isMainThread && (workerData as { progressBar?: boolean } | undefined)?.progressBar === true) {
   const options = workerData as DisplayOptions;
   const active = new Int32Array(options.active);
   let text = 'Reading your project', visible = false, noticed = false, percent = 0;

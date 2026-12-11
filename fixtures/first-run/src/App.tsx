@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Film } from './Film';
 import { Focus } from './Focus';
+import { Share } from './components/Drawing';
+import { Fan, Sketch } from './Sketch';
 
 const kinds = ['a', 'b'];
 
@@ -17,6 +19,13 @@ export function App({ width }: { width: number }) {
       <div style={{ width }} className="h-2" />
       <Film />
       <Focus />
+      <Sketch />
+      <Share />
+      <Fan />
+      <div className="inset-card" />
+      {/* one quiet grey on white, here and on /rules: one decision, one finding */}
+      <p style={{ color: '#b0b0b0' }}>Updated a minute ago</p>
+      <p className="text-[#e5484d]">Two left</p>
     </main>
   );
 }

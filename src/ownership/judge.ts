@@ -314,6 +314,9 @@ export function judgeOwnership(declarations: Declaration[], graph: ComponentGrap
         const family = ownershipFamily(declaration.prop), fails = ownedHere(declaration.prop, family, component);
         const counts = coverage.byFamily[family] ??= { total: 0, allowed: 0, findings: 0 };
         coverage.callerDeclarations++; counts.total++;
+        // `className={className}` on the root and no variants: the caller's class is the whole interface (a drawing
+        // primitive whose fill each use picks), not an override of a look the component decides
+        if (component.styledByCaller && ['class', 'arbitrary'].includes(declaration.origin)) { counts.allowed++; continue; }
         if (fails) { coverage.findings++; counts.findings++; finding(declaration, component, family, false); continue; }
         const conflict = byVariants && !declaration.opaque ? variantConflict(declaration, byVariants, propsOf) : undefined;
         if (conflict) { coverage.findings++; counts.findings++; finding(declaration, component, family, false, { ...conflict, selection: graph.selection(original) ?? {}, recipe: byVariants! }); }

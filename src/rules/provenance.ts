@@ -444,6 +444,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
           const numericUtility = declaration.origin === 'class' && utility && (declaration.site.text === utility || declaration.site.text.endsWith(`:${utility}`));
           if (numericMultiple || numericUtility) numericSpacing.push(match.name);
         }
+        // an angle or a time is never a length: a `--r` set to `4.2deg` for a rotation, read through a stylesheet where
+        // another `--r` feeds border-radius, is not a radius (0.12.0-rc.1)
+        if ((family === 'spacing' || family === 'radius') && /^[-+]?(?:\d*\.)?\d+(?:deg|rad|grad|turn|m?s)$/.test((value ?? part).trim())) continue;
         if ((family === 'spacing' || family === 'radius') && length === 0) continue;
         // under a pixel is a device pixel (a hairline's 0.5px), not a step of a scale: left alone, as the verdict already
         // does, so a craft fix (h-[0.5px] for a line too heavy) isn't then called hard-coded (owner, 2026-11-20, U42)

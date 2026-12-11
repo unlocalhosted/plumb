@@ -250,7 +250,12 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const adopted = await check({ root, config: proposedPath, ledger: false });
     const by = author(root), stamp = { on: new Date().toISOString().slice(0, 10), ...(by ? { by } : {}) };
     const accepted = new Map(ledger.entries.map(entry => [entry.key, entry]));
-    for (const decision of currentDecisions(adopted)) accepted.set(`decision:${decision.family}:${decision.name}`, { ...decisionEntry(decision), ...stamp, why: decision.why, inferred: true });
+    for (const decision of currentDecisions(adopted)) {
+      const key = `decision:${decision.family}:${decision.name}`, previous = accepted.get(key);
+      // a reason a person wrote (ledger accept --decisions --why) is theirs: kept, with who and when
+      const written = previous?.kind === 'decision' && !previous.inferred && previous.why ? { why: previous.why, ...(previous.on ? { on: previous.on } : {}), ...(previous.by ? { by: previous.by } : {}) } : undefined;
+      accepted.set(key, written ? { ...decisionEntry(decision), ...stamp, ...written } : { ...decisionEntry(decision), ...stamp, why: decision.why, inferred: true });
+    }
     // A family with no tokens is a setup step (read.tokens.<family>), never debt to carry.
     // A class or variable that compiles to nothing is a bug on the page today, not drift to pay down later: it is left
     // out of the baseline, so the first plumber check shows it and fails until it is fixed.
@@ -260,11 +265,19 @@ export async function initProject(root: string, options: InitOptions, print: (te
     const debt = groups.filter(group => !brokenRules.has(group.finding.rule)).map(group => group.entry);
     // places computed at runtime stay in the ledger but are counted apart, as plumber check counts them
     const runtimeKeys = new Set(groups.filter(group => group.finding.rule === 'provenance/opaque-inline').map(group => group.entry.key));
+    // `init --force` sets the project up again (new answers, a new exclude): its debt is recorded again from what this
+    // config finds, and what was recorded before is said beside it. Exceptions and decisions, which carry a person's
+    // reasons, stay. Without --force a re-run may only keep or shrink the baseline.
+    let recordedBefore: number | undefined;
+    if (options.force && ledger.exists) {
+      recordedBefore = 0;
+      for (const [key, entry] of accepted) if (entry.kind === 'debt') { recordedBefore += entryCount(entry); accepted.delete(key); }
+    }
     for (const entry of debt) {
       const previous = accepted.get(entry.key);
       // Init can propose config again, but cannot silently grow an adopted baseline.
-      if (ledger.exists && (previous?.kind !== 'debt' && previous?.kind !== 'exception' || previous && entryCount(entry) > entryCount(previous))) {
-        throw new UsageError('Init refuses new debt in an existing ledger.\n  Fix new findings, or review them before recording debt.\n  → plumber ledger --record --force');
+      if (ledger.exists && !options.force && (previous?.kind !== 'debt' && previous?.kind !== 'exception' || previous && entryCount(entry) > entryCount(previous))) {
+        throw new UsageError('Init refuses new debt in an existing ledger.\n  Fix new findings, or review them before recording debt. To set the project up again and record its debt afresh, run init with --force.\n  → plumber init --force');
       }
       if (previous?.kind !== 'exception') accepted.set(entry.key, { ...entry, ...stamp });
     }
@@ -283,7 +296,7 @@ export async function initProject(root: string, options: InitOptions, print: (te
       : `\nLeft for later: ${skippedFamilies.join(', ')}. plumber system --propose --family <name> shows what would be written.`;
     const scoped = exclude.length ? `Left out of the check: ${exclude.join(', ')} (exclude in ${pathFrom(root, destination)}).\n`
       : noisy.folders.length ? `Still checked: ${noisy.folders.map(item => item.folder).join(', ')}, which ${noisy.folders.length === 1 ? 'looks' : 'look'} like demos, examples or copies. To leave them out, uncomment exclude in ${pathFrom(root, destination)}.\n` : '';
-    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${scoped}${written ? `${written}\n` : ''}Components: ${componentsSaid}.\nBaseline: ${count(debt.filter(entry => !runtimeKeys.has(entry.key)).reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}${runtimeKeys.size ? `, and ${count(debt.filter(entry => runtimeKeys.has(entry.key)).reduce((sum, entry) => sum + entryCount(entry), 0), 'value')} computed at runtime, which can't be judged` : ''}.${broken ? `\nNot recorded: ${count(broken, 'place')} where a class or variable compiles to no CSS. That is broken on the page today, so plumber check shows it and fails until it is fixed; plumber check --broken lists each with its fix.` : ''}\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
+    return { message: `Wrote ${pathFrom(root, destination)} with your token sources.\n${scoped}${written ? `${written}\n` : ''}Components: ${componentsSaid}.\nBaseline: ${count(debt.filter(entry => !runtimeKeys.has(entry.key)).reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} recorded as known debt in ${pathFrom(root, statePath(root, 'ledger.jsonl'))}${recordedBefore !== undefined ? ` (recorded again; it held ${count(recordedBefore, 'place')} before)` : ''}${runtimeKeys.size ? `, and ${count(debt.filter(entry => runtimeKeys.has(entry.key)).reduce((sum, entry) => sum + entryCount(entry), 0), 'value')} computed at runtime, which can't be judged` : ''}.${broken ? `\nNot recorded: ${count(broken, 'place')} where a class or variable compiles to no CSS. That is broken on the page today, so plumber check shows it and fails until it is fixed; plumber check --broken lists each with its fix.` : ''}\nYour ${count(accepts, 'token')} are taken as your design decisions as they are; give each a reason when you can.${left}\nNext:\n  plumber install --overlay --write   see and fix drift on the page, in dev (Vite or Next.js)\n  plumber install --ci                fail CI only on new drift`, entries: [...accepted.values()], moves: [] };
   } catch (error) { throw withRollback(error, (await undoTheme?.())?.failed ?? []); }
   finally { await rm(scratch, { recursive: true, force: true }); }
 }

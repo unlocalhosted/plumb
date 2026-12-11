@@ -1,3 +1,4 @@
+import { holdProgress } from '../cli-progress.js';
 import { createInterface } from 'node:readline';
 
 /** docs/briefs/onboarding.md section 5.2: one question at a time. Enter keeps the recommended answer. */
@@ -21,7 +22,7 @@ export function terminalAsker(print: (text: string) => void): Asker {
   input.on('close', () => { ended = true; if (waiting) { const done = waiting; waiting = undefined; done(''); } });
   const next = () => new Promise<string>(done => { if (lines.length) done(lines.shift()!); else if (ended) done(''); else waiting = done; });
   return {
-    async ask(question) {
+    async ask(question) { return holdProgress(async () => {
       for (;;) {
         process.stdout.write(`${question.n}/${question.of}  ${question.text}\n     Enter: yes${question.show ? ' · s: show the steps' : ''} · n: skip  `);
         const answer = (await next()).trim().toLowerCase();
@@ -30,7 +31,7 @@ export function terminalAsker(print: (text: string) => void): Asker {
         if (answer === 's' && question.show) { print('\n' + question.show() + '\n'); continue; }
         print('Press Enter to keep, or n to skip.\n');
       }
-    },
+    }); },
     close() { input.close(); },
   };
 }

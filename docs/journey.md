@@ -9860,6 +9860,69 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 267. Second first-run review of 0.12.0-rc.1 (2026-12-11)
+
+**The itch.** The same reviewer tested 0.12.0-rc.1 on the same site and rated it 7 out of 10, up from 6. Setup did
+what it said and the worst bug on the site now failed the check first. What still cost points was advice given with
+confidence and wrong, and most of it came from one new feature: folders left out with `exclude` stopped counting as
+uses, so a colour used only in a demo page was "never used" and the advice was to delete it. The rest: a focus
+finding on every popover, an "ask for a variant" on a drawing primitive whose fill is chosen by each use, "remove
+tabindex" on a row of buttons where arrow keys move focus, a spacing fix that would crowd a block under its title, a
+rotation in degrees read as a border radius. The page check still took 15 minutes for 10 routes, 58 contrast
+errors came from one colour, and fixing a dead `white` took about 12 commands, one per variant.
+
+**How we found it.** The review's samples again, each judged on the page or in the source. Two of my own verdicts in
+the round-one review turned out wrong while fixing (an eyebrow I'd called a breadcrumb, and a missing spacing
+question when the site does set a spacing scale); both were corrected in the review before the fixes were judged.
+Every case was rebuilt in `fixtures/first-run` and run with the rc.1 build and the new one on the same copy.
+
+**What was behind them, and the fixes.**
+- *Exclude.* It removed the files before anything was read, so their uses and definitions went with them. Now the
+  files are read like the rest and only their places leave the report. On the fixture, a scrim colour, a type step
+  and two variables used or set only in a demo folder stop being reported.
+- *`why` on a variable with a fallback* said the browser drops the declaration. It uses the fallback, and now says so.
+- *Popovers, menus and selects* from Radix, Base UI and shadcn move focus inside when they open, like dialogs, so
+  their container's `outline-none` isn't a missing ring.
+- *A component that hands `className` straight to its root*, with no variants, is styled by its callers: their
+  classes aren't overrides.
+- *A roving tab order* without roles (one button 0, the rest -1) is left alone by `tabindex-redundant`; a lone
+  `tabindex="0"` is still found.
+- *A title over its group* (a section heading over a grid of cards) sits closer than the group's own items, which is
+  right: the inner-outer spacing rule now compares only groups beside other groups.
+- *An angle or a time* is never judged as a radius or spacing.
+- *Measured mid-move.* Half-pixel and text-collision skip elements still animating. Neither case reproduced on the
+  fixture, so this one waits for the next review to show it.
+- *One choice, every variant.* `fix existence/dead-class:text-white --token=text-on-accent` also writes
+  `hover:text-white`, `text-white/80` and `text-white!` under the same undo. The same white in another utility
+  (`bg-white`) may play another part, so it is never written along: the output gives one ready command per utility,
+  with its count. On the fixture, the `bg-white` command it named wrote exactly the 5 places it said.
+- *One colour, one finding.* Page contrast findings with the same colour class, ink, ground and floor are one
+  finding that names the class and lists every place. It says to lighten the colour on a dark ground and to darken
+  it on a light one.
+- *Routes side by side.* After the first route (which decides whether the check carries its own overlay), routes are
+  read two at a time on a 16 GB machine; `PLUMBER_JOBS` sets it. Six fixture routes took 232 s against 368 s of route
+  time read one by one (with three lanes; two is the default now, since each route opens four or five pages).
+- *Counts.* Each route's line says how many findings the page shows as loaded (what the overlay reads) and how many
+  came from other widths, states and the keyboard walk. Page findings in `--json` carry `routes`.
+- *Narrow screens.* `scroll-cue` is kept from the narrow-width reads, so a box that only scrolls on a phone is found.
+- *`init --force`* after an earlier init records the debt again from the new answers and says what it held before,
+  instead of refusing. The progress bar no longer draws under init's question.
+
+**A second reader.** Neon reviewed the change cold, from the report and the diff, and found real faults in it.
+Excluded places still reached the ledger, through the declarations a finding keeps beside its places; the older
+filter for packages judged elsewhere had the same leak, and both now use one helper. The colour swap crossed roles,
+as described above. The contrast group said "darken" on dark grounds. `init --force` replaced a reason a person had
+written for a decision. The rule changes skipped too much: any short leaf counted as a title, a paused or colour-only
+animation counted as moving, and the roving check looked through a whole subtree. Each is narrowed and checked
+against a control case on the fixture.
+
+**Still open.** A route that carries plumber's own overlay while other routes are being read (only a half-wired app
+does this) changes how those routes read stamps. Link findings point at a shared `<Link>` wrapper rather than where each link is used; contrast over
+video, a tab row that wraps, and an orphan row are not detected yet.
+
+**Media hooks.** The fixture's `/rules` page, each case beside its control; the one-command dead-colour fix and its
+undo in a terminal.
+
 ### 266. What a first-run review found wrong in 0.11.1 (2026-12-11)
 
 **The itch.** A reviewer who had never used plumber installed 0.11.1 on a real design-system site, followed the

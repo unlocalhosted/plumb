@@ -7,7 +7,7 @@
 //   a kept no, or no answer at all   is silence
 //   a model is only asked with --judge, and never when CI is set: determinism is the cache, honesty is the tier, cost is the opt-in
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { UsageError } from './errors.js';
 import { ask } from './craft-page.js';
@@ -17,6 +17,7 @@ import type { CraftRecord } from './craft-run.js';
 export interface Grey extends CraftRecord { at: string }
 interface Answer { verdict: 'yes' | 'no'; sentence: string; rule: string; evidence: unknown; model: string }
 const DIR = '.plumber/judge';
+const asking = new Map<string, Promise<Answer>>();
 
 /** Whether the project keeps any answers: the only reason to look for grey findings without being asked. */
 export async function hasAnswers(root: string): Promise<boolean> {
@@ -66,9 +67,19 @@ export async function judge(page: Page, grey: Grey[], options: { root: string; a
     let answer: Answer | null = null;
     try { answer = JSON.parse(await readFile(file, 'utf8')) as Answer; } catch { /* none kept */ }
     if (!answer && options.asking) {
-      answer = await consult(png, { ...finding, at } as Grey);
-      await mkdir(join(options.root, DIR), { recursive: true });
-      await writeFile(file, `${JSON.stringify(answer, null, 2)}\n`);
+      // one question per picture: routes read side by side show the same header, and a second ask would be paid twice
+      let asked = asking.get(file);
+      if (!asked) {
+        asked = (async () => {
+          const got = await consult(png, { ...finding, at } as Grey);
+          await mkdir(join(options.root, DIR), { recursive: true });
+          await writeFile(`${file}.${process.pid}`, `${JSON.stringify(got, null, 2)}\n`);
+          await rename(`${file}.${process.pid}`, file);
+          return got;
+        })();
+        asking.set(file, asked);
+      }
+      answer = await asked;
     }
     if (answer?.verdict !== 'yes') continue;
     lifted.push({ ...finding, confidence: 0.8, ...(answer.sentence ? { because: answer.sentence } : {}), soft: true, judged: true } as CraftRecord);
