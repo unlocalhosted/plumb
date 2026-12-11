@@ -1734,13 +1734,28 @@ export const declaredGap = {
     const range = document.createRange(), k1 = el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1;
     // what each part draws: its words (each run of text, measured where it is laid out) and its leaf boxes (an icon, a
     // dot, a control); a wrapper's own box can be wider than anything in it
+    // what draws nothing is not ink: a transparent radio stretched over the whole header behind a colourway switch
+    // (`absolute inset-0 opacity-0` in a label that isn't positioned) made the switch reach the title at every width
+    // (MetalUI 0.12.0-rc.9 review); screen-reader text clipped to a pixel; anything hidden
+    const unseenAt = new Map();
+    const unseen = (n, k) => {
+      if (!n || n === k.parentElement) return false;
+      if (unseenAt.has(n)) return unseenAt.get(n);
+      const ns = facts.style(n), q = n.getBoundingClientRect();
+      const gone = parseFloat(ns.opacity) === 0 || /^(?:hidden|collapse)$/.test(ns.visibility) ||
+        /^rect\(0(?:px)?,? 0(?:px)?,? 0(?:px)?,? 0(?:px)?\)$/.test(ns.clip) || /^inset\(50%\)$/.test(ns.clipPath) ||
+        (q.width <= 1 && q.height <= 1 && ns.overflowX !== 'visible');
+      const out = gone || (n !== k && unseen(n.parentElement, k));
+      unseenAt.set(n, out);
+      return out;
+    };
     const inkOf = (k) => {
       let l = Infinity, r = -Infinity;
       const add = (q) => { if (q.width > 0 && q.height > 0) { l = Math.min(l, q.left); r = Math.max(r, q.right); } };
       const walker = document.createTreeWalker(k, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       for (let n = walker.currentNode, i = 0; n && i < 80; n = walker.nextNode(), i++) {
-        if (n.nodeType === 3) { if (n.nodeValue.trim()) { range.selectNodeContents(n); add(range.getBoundingClientRect()); } }
-        else if (!n.firstElementChild && !n.textContent.trim() || /^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName)) add(n.getBoundingClientRect());
+        if (n.nodeType === 3) { if (n.nodeValue.trim() && !unseen(n.parentElement, k)) { range.selectNodeContents(n); add(range.getBoundingClientRect()); } }
+        else if ((!n.firstElementChild && !n.textContent.trim() || /^(?:svg|img|input|button|select|canvas|video)$/.test(n.localName)) && !unseen(n, k)) add(n.getBoundingClientRect());
       }
       return l < r ? { left: l, right: r, width: r - l } : k.getBoundingClientRect();
     };
@@ -1750,7 +1765,14 @@ export const declaredGap = {
     if (shown.length < 2) return [];
     const drawn = shown.map((k) => ({ ...inkOf(k), k })).sort((a, b) => a.left - b.left);
     if (drawn.some((r) => r.width <= 0) || el.clientWidth <= 0) return []; // not laid out (a closed sheet, a hidden tab)
-    const apart = drawn.slice(1).map((r, n) => (r.left - drawn[n].right) / k1), at = apart.indexOf(Math.min(...apart));
+    // parts laid side by side in a row don't overlap: ink that does is something the measure misread (drawn outside
+    // its part's place), so those two are measured by their own boxes
+    const apart = drawn.slice(1).map((r, n) => {
+      const ink = r.left - drawn[n].right;
+      if (ink >= -1) return ink / k1;
+      const p = drawn[n].k.getBoundingClientRect(), q = r.k.getBoundingClientRect();
+      return Math.max(q.left - p.right, p.left - q.right) / k1;
+    }), at = apart.indexOf(Math.min(...apart));
     const closest = Math.max(0, Math.round(apart[at]));
     // the two parts it is about, by their first words, so the note says between what (U3, 2026-11-20)
     const called = (k) => { const t = (k.textContent ?? '').replace(/\s+/g, ' ').trim(); if (!t) return null; const w = t.split(' '); return w.length > 3 ? `${w.slice(0, 3).join(' ')}…` : t; };

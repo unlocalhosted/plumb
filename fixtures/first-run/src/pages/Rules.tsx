@@ -68,9 +68,11 @@ export function Rules() {
       <button type="button" aria-label="Close" style={{ opacity: 0, width: 16, height: 16, padding: 0 }}>×</button>
       {/* a class with no CSS whose name a Set holds is not a hook: still dead */}
       <div className={SEEN.has('qq-dead-one') ? 'qq-dead-one' : ''}>Seen</div>
-      {/* a header whose title and button are spread apart with no gap: apart on a desktop, touching on a phone, where
-          it is an error and its pictures are taken */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 600 }}><span style={{ fontSize: 20, whiteSpace: 'nowrap' }}>A page title that meets its neighbour here</span><button type="button" style={{ whiteSpace: 'nowrap' }}>Colourway</button></div>
+      {/* a header whose title and colourway switch are spread apart with no gap: apart on a desktop, touching on a phone,
+          where it is an error and its pictures are taken. Each choice's radio is transparent and stretched over the
+          header (its label isn't positioned), so it draws nothing: it is not where the switch's words are (MetalUI
+          0.12.0-rc.9 review) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 600, position: 'relative' }}><span style={{ fontSize: 20, whiteSpace: 'nowrap' }}>A page title that meets its neighbour here</span><span style={{ display: 'flex', whiteSpace: 'nowrap' }}><label>Bone<input type="radio" name="colourway" style={{ position: 'absolute', inset: 0, opacity: 0, margin: 0 }} /></label><label>Graphite<input type="radio" name="colourway" style={{ position: 'absolute', inset: 0, opacity: 0, margin: 0 }} /></label></span></div>
       {/* two scroll areas: one on the page's flat ground (its scroll shadows are drawn on that colour) and a code block
           on its own dark gradient (never painted over with the page colour: told to use a mask) */}
       <div style={{ height: 80, overflowY: 'auto', width: 240 }}>{Array.from({ length: 12 }, (_, i) => <p key={i} style={{ margin: 0 }}>Row {i + 1}</p>)}</div>

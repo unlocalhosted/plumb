@@ -9860,6 +9860,36 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 281. MetalUI's review of rc.9: an invisible radio that closed the header (2026-12-11)
+**The itch.** MetalUI's fourth blind review rated rc.9 at 9 out of 10. One of my items from round 3 still hadn't
+landed: the home header's gap, which only closes on a phone, was still pictured at 1272px with "No visible change",
+and its title named no width. The tester measured the two parts 882px apart at 1280px and touching at 390px.
+
+**How we found it.** The finding was an error at desktop width, and its title said the parts "touch", the opposite of
+what the tester measured. rc.9's narrow-window re-check only asks about places the desktop read found apart, so it
+never ran here. The title also named the colourway switch before the brand, although the brand sits on the left.
+The measure had placed something of the switch's at the header's left edge.
+
+**The system behind it.** declared-gap measures how close two neighbours are by what each draws: its words and its
+leaf boxes, such as icons and inputs. It counted an input's box as drawn whether or not anything showed. A segmented
+switch often stretches a transparent radio over its label (`absolute inset-0 opacity-0`); when the label isn't
+positioned, the radio covers the whole header. The switch then "drew" from the header's left edge, overlapped the
+brand, and read as touching at every width. This is inferred from the output alone, because the plumb side never
+reads MetalUI's code. A test app header built that way reproduced it exactly: an error at desktop, "touch", no width,
+and touching even at 1920px.
+
+**The fix and the proof.**
+- What draws nothing is no longer content: anything transparent, hidden, or clipped to nothing (screen-reader text
+  clipped to a pixel included).
+- Two parts laid side by side in a row can't overlap, so if their content still does, the measure was misled and
+  their own boxes are measured instead.
+- On the test app header, the finding is now an error "Seen in a window 390px wide" and counted as only at other
+  widths. `fix` printed "being taken at 390px", and both pictures are 390 by 71 pixels. The test app doesn't compile
+  Tailwind, so the class the fix adds changes nothing there; on MetalUI it will.
+
+**Media hooks.** MetalUI's header at 1280px beside Plumber's 1272px pictures of it (round 4's evidence); the test
+header at 390px.
+
 ### 280. MetalUI's review of rc.9: gradient tokens and leftover words (2026-12-11)
 
 **The itch.** MetalUI's fourth blind review rated rc.9 9 out of 10, the loop's target. The library's off-token
@@ -14575,6 +14605,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W50
 
+- A phone-only gap beside a switch built on transparent radios is found on the phone, with pictures at that width:
+  what draws nothing no longer counts as a part's content. [Entry 281](#281-metaluis-review-of-rc9-an-invisible-radio-that-closed-the-header-2026-12-11)
 - A token whose value is a gradient, read whole, counts as on tokens instead of having its stops blamed at every line
   that reads it; a fully clear colour like `rgba(0,0,0,0)` is no colour; and a class nothing styles says it is a leftover
   and comes last in an agent's list. [Entry 280](#280-metaluis-review-of-rc9-gradient-tokens-and-leftover-words-2026-12-11)
