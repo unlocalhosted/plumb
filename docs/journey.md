@@ -9925,6 +9925,18 @@ takes `color-mix(in oklch longer hue, …)` for a colour. Checked: expired, 5ms 
 check's server; a real `plumber fix` and its undo; 12 colour inputs; the layered-token fixture unchanged. Left: the
 host's own writes (setup, notes) carry no deadline, and `init`'s exact MetalUI case isn't reproduced.
 
+**Round 7 (rc.12).** MetalUI rated rc.12 at 9.5 out of 10, up from 6. Their run, on a loaded laptop: a cold library check
+took 5.0s, where rc.11 took 127.5s. Both fixes that failed in rc.11 applied in 8s and 10s, and their undos left the
+source clean 2 minutes later. The four pages gave the same 101 findings as rc.10. With the plugin on, the dev server
+settled at 3 to 13% CPU, and the Alt+B overlay showed 5 concerns on the home page and 64 on the button page, the same
+as round 5. The gradient findings went from 5 to 0, `init` and `check` both counted 2 broken places on both apps, and
+the tool-strip notes went from 2 to 0. Neither "NOT finished" nor "timed out" came up, so neither was tested there.
+They took off 0.25 for the first page visit after the dev server starts, which holds it at full CPU for about 30s, and
+0.25 for the same noise as round 5. They also found the guard's blind spot. The laptop slept on a 1% battery in the
+middle of a page read, and Plumber marked the home page complete after 5174s with 56 elements read and one finding
+missing; a rerun read 60. The read stopped early without running out of its time, so nothing said it was short. This
+cost nothing in the rating and is in Open gaps.
+
 ### 286. A spring judged by its tail: the ⌘K palette on MetalUI (2026-12-11)
 
 **The itch.** MetalUI's rounds 4 and 5 both named "⌘k opens it with a 500ms entrance" as noise: that is their surface
@@ -14713,6 +14725,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 ## Open gaps
 
+- **A page read that stops early without running out of time** (2026-12-12, [entry 287](#287-metaluis-round-6-a-slow-regex-and-the-failures-it-caused-2026-12-12)):
+  MetalUI's laptop slept during a page read, and Plumber marked the home page complete with 56 of its 60 elements read
+  and one finding missing. "NOT finished" only fires when the read runs out of its time. Also open: the first page visit
+  after the dev server starts holds it at full CPU for about 30s, and the noise from deliberate composition (`px-0` on
+  Button, `data-flush`, SlidingIndicator's corner radius) stays.
 - **Fitted systems, what is not built** (2026-12-11, [entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)):
   the preview on the running page (the spec says it needs its own design first: injecting a candidate's variables
   shows nothing when no place reads them); colour offers built from the light and dark pairs `system --propose
