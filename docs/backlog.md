@@ -90,6 +90,13 @@ reserved.)
 
 ### Fitted design systems, after the first build (2026-12-11, journey 269)
 
+- **A token read as the next declaration's text** (MetalUI, 2026-12-11): one finding showed
+  `--mu-r-file-card-tile-background = --mu-r-file-card-tag-ink: #C4C4C7`, in a colourway block. The layered fixture
+  doesn't reproduce it; it needs the exact declaration text.
+- **Words that only Tailwind's scanner turns into a class** (`term="ease-in"` on crafting-ui) count as a use: the
+  rule ships in the CSS. Whether a prop that never reaches `className` should count is open.
+- **Waits named by their state, not as a wait** (`--mu-presence-copied-ms`) can still be offered as a motion's
+  length; only hold, idle, delay and similar words are recognised.
 - **A preview on the page.** The spec asks to see a fitted system on the running app before writing it. Putting the
   candidate's variables on the page shows nothing while no place reads them, so the preview needs its own design:
   which places it swaps, how before and after sit side by side.

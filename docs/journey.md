@@ -9956,7 +9956,29 @@ could refuse a token for the wrong place, and no check could say a token was use
   run on a scratch copy.
 - Reading crafting-ui also showed a stale cache: the result cache was keyed on plumber's built files only, so an
   edit to the shared gate in the overlay served old results. The key now covers those files.
-- MetalUI: rerun by its own session from this build (results below when they land).
+- MetalUI: rerun by its own session from this build. All 9 wrong-job findings were false alarms, about 190 fill
+  suggestions offered a component's `-ink` colour, 4 of 6 ratings were wrong, and both `--align` offers would have
+  been steps backwards (it took the focus ring's green for the brand). The follow-up below fixes these.
+
+**Follow-up, the same day: a system laid out in layers.** MetalUI keeps its tokens in layers: foundations
+(`--mu-space-8`, `--mu-spring-part`), each component's own values (`--mu-r-toolbar-self-pad`), Tailwind aliases of
+both, and generated `@utility` rules that read the component values. Plumber treated every component's own size as
+part of the app's scale (470 spacing steps where there are 14), read a toolbar's own padding as a page measure, and
+offered the cue chip's words to a checkbox's well. We never read MetalUI's code: its session described the layout,
+names and values, and `fixtures/token-jobs-layered` rebuilds it. The system behind the faults was one idea:
+plumber knew a token was private only when the code proved one component alone read it, while the name alone already
+said whose it was. Now a token named after a component (two words or more, one of them a component's name) is never
+offered to another component's places and is left out of the app's scales. A rule named after its owner is the
+owner's home, and a place that wears the owner's recipe (Field's ink, gap and height beside its caret) is one of
+its family. Type kept as font shorthands (`600 24px/28px`) reads as named type roles. Colours that change with a
+colourway are judged on their default value, and a focus, caret or presence colour is never the brand. A wait
+(how long "Copied" stays) is never offered as a motion's length. On the fixture: no token-job findings, every
+kind it has holds together, and no component's ink, cue or pen colour is offered anywhere else. The first
+token-jobs fixture still finds its 9 cases. crafting-ui still holds together in all six kinds with no token-job
+findings, and `--container-prose` is unused again, as crafting-ui's reviewer said: a class now counts as a use only
+if Tailwind's CSS for it reads the token, and words that are data (ids, keys, comparisons, function arguments) are
+not taken for classes. One read stays: `term="ease-in"`, which Tailwind's scanner turns into a real `.ease-in` rule.
+MetalUI's own rerun of this build is next.
 
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
