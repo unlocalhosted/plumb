@@ -28,6 +28,7 @@
   --color-icon-button-tool-ink: var(--mu-r-icon-button-tool-ink);
   --color-provenance-dim: var(--mu-provenance-dim); --color-file-card-tag-ink: var(--mu-r-file-card-tag-ink);
   --spacing-presence-ring-width: var(--mu-presence-ring-width);
+  --color-button-face-tint: var(--mu-r-button-face-tint); --color-button-destructive-ink: var(--mu-destructive-ink);
   --color-cue-chip-ink: var(--mu-r-cue-chip-ink); --color-draw-ink-red: var(--mu-r-draw-ink-red); --color-draw-ink-blue: var(--mu-r-draw-ink-blue);
   --spacing-folder-back-tab-width: var(--mu-r-folder-back-tab-width); --spacing-chip-suggestion-height: var(--mu-r-chip-suggestion-height);
 }

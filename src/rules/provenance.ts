@@ -1,4 +1,4 @@
-import { compatible, inUnit } from '../../overlay/src/token-jobs.js';
+import { compatible, inUnit, statusToken } from '../../overlay/src/token-jobs.js';
 import { ownedVariables } from '../decisions/jobs.js';
 import { generatedBy } from '../shape/check.js';
 const generatedFiles = new Map<string, boolean>();
@@ -329,7 +329,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
       const key = JSON.stringify([value, prop]);
       // a grey, black or white value gets neutral tokens: white words are never offered a pale blue
       const neutral = !!lab && Math.hypot(lab[1], lab[2]) < 0.03;
-      if (!nearestColors.has(key)) nearestColors.set(key, lab ? pool.filter(d => colorLabs.get(d) && (!neutral || Math.hypot(colorLabs.get(d)![1], colorLabs.get(d)![2]) < 0.03) && colorDistance(lab, colorLabs.get(d)!) + Math.abs(lab[3] - colorLabs.get(d)![3]) <= .15).sort((a, b) => colorDistance(lab, colorLabs.get(a)!) + Math.abs(lab[3] - colorLabs.get(a)![3]) - colorDistance(lab, colorLabs.get(b)!) - Math.abs(lab[3] - colorLabs.get(b)![3]) || a.name.localeCompare(b.name)).slice(0, 2) : []);
+      if (!nearestColors.has(key)) nearestColors.set(key, lab ? pool.filter(d => colorLabs.get(d) && (!neutral || Math.hypot(colorLabs.get(d)![1], colorLabs.get(d)![2]) < 0.03 && !statusToken(d.name)) && colorDistance(lab, colorLabs.get(d)!) + Math.abs(lab[3] - colorLabs.get(d)![3]) <= .15).sort((a, b) => colorDistance(lab, colorLabs.get(a)!) + Math.abs(lab[3] - colorLabs.get(a)![3]) - colorDistance(lab, colorLabs.get(b)!) - Math.abs(lab[3] - colorLabs.get(b)![3]) || a.name.localeCompare(b.name)).slice(0, 2) : []);
       return nearestColors.get(key)!;
     }
     const n = comparable(value, prop);
@@ -446,7 +446,10 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         let match = value === undefined ? undefined : matching(value, declaration.prop);
         // another component's private token is right by value and wrong by meaning: a public token of the same value
         // takes its place, or there is no match
-        if (match && !resolution.offeredIn(match.name, declaration.site.file)) match = project.find(d => fits(d, declaration.prop) && equal(value!, d.resolved!, declaration.prop) && resolution.offeredIn(d.name, declaration.site.file));
+        // the match must also fit the place's job, and a status token is no answer for a plain white or grey
+        const plain = family === 'color' && value !== undefined && (() => { const lab = oklab(value); return !!lab && Math.hypot(lab[1], lab[2]) < 0.03; })();
+        const answers = (d: Decision) => fits(d, declaration.prop) && resolution.offeredIn(d.name, declaration.site.file) && !(plain && statusToken(d.name));
+        if (match && !answers(match)) match = project.find(d => answers(d) && equal(value!, d.resolved!, declaration.prop));
         // Tailwind folds step zero to a literal. Reuse the actionable utility
         // mapping to distinguish that use from an equal raw CSS/inline value.
         if (match && numericUse(match) && callers.allows(match) && identityFor(declaration.prop) === 'value') {
@@ -467,7 +470,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
           if (!callers.allows(match)) { rule = `provenance/${family}/tier`; title = `\`${match.name}\` is a raw ${familyNames[family]} token; use a named one`; because = "A named token says what a value is for, so it changes with the design; a raw one doesn't."; nearest = source?.callers === undefined ? callers.semanticsFor(match).filter(suggestible) : project.filter(decision => fits(decision, declaration.prop) && callers.allows(decision) && equal(decision.resolved!, match.resolved!, declaration.prop)); break; }
           if (identityFor(declaration.prop) === 'reference') { rule = `provenance/${family}/by-value`; severity = 'warn'; because = 'If the token changes, this copy stays behind.';
             // every token that holds this value is a choice: which one is meant is the person's call, never the first found
-            const same = [match, ...project.filter(d => d !== match && fits(d, declaration.prop) && callers.allows(d) && equal(value!, d.resolved!, declaration.prop) && resolution.offeredIn(d.name, declaration.site.file))];
+            const same = [match, ...project.filter(d => d !== match && answers(d) && callers.allows(d) && equal(value!, d.resolved!, declaration.prop))];
             title = same.length === 1 ? `${value} matches \`${match.name}\` but doesn't use it` : `${value} matches ${same.length} tokens (${same.map(d => `\`${d.name}\``).join(', ')}) but uses none`;
             nearest = same; break; }
           continue;

@@ -1,5 +1,6 @@
 import './theme.css';
 import './icons-life.generated.css';
+import './docs/button-workbench.css';
 import { Field } from './components/field/Field';
 import { DatePicker } from './components/date-picker/DatePicker';
 import { Toolbar } from './components/toolbar/Toolbar';

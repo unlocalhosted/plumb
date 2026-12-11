@@ -1,4 +1,4 @@
-import { compatible, prefixProperty } from '../overlay/src/token-jobs.js';
+import { compatible, prefixProperty, privateToken, statusToken } from '../overlay/src/token-jobs.js';
 import type { Declaration, Decision, Finding, Report, Site } from './report.js';
 import { oklab } from './rules/families.js';
 
@@ -224,6 +224,9 @@ function suggestColour(report: Report, cause: Cause, entries: Raw[]): void {
     const base = /^(#[0-9a-f]{6})\/\d+$/.exec(cause.value)?.[1];
     if (base) { exact = exactTokens(report, base); alpha = true; }
   }
+  // a plain white or grey is never a status's words (a delete button's white): those tokens are left out here
+  const plain = (() => { const hex = colour(cause.value.replace(/\/\d+$/, ''))?.hex; if (!hex) return false; const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return Math.max(...rgb) - Math.min(...rgb) <= 8; })();
+  if (plain) exact = exact.filter(d => !statusToken(d.name));
   if (!exact.length) return;
   // one white is the page's surface on `bg-white` and the brand's words on `text-white`: each place takes a token whose
   // job fits its own property (docs/briefs/token-jobs.md §5), never the first token that happens to be white
@@ -235,8 +238,9 @@ function suggestColour(report: Report, cause: Cause, entries: Raw[]): void {
   const votes = new Map<string, number>();
   for (const entry of entries) if (entry.token) votes.set(entry.token, (votes.get(entry.token) ?? 0) + 1);
   const fits = (d: Decision) => entries.filter(entry => fitting.get(entry)!.includes(d)).length;
-  const chosen = [...exact].sort((a, b) => fits(b) - fits(a) || (votes.get(b.name) ?? 0) - (votes.get(a.name) ?? 0))[0]!;
-  if (!fits(chosen)) return;
+  // one component's own token heads the run only if it fits every place: else a public one, else none
+  const chosen = [...exact].filter(d => !privateToken(d) || fits(d) === entries.length).sort((a, b) => fits(b) - fits(a) || (votes.get(b.name) ?? 0) - (votes.get(a.name) ?? 0))[0];
+  if (!chosen || !fits(chosen)) return;
   const name = short(chosen.name);
   cause.suggestion = { token: chosen.name, name, exact: !alpha, alternatives: exact.filter(d => d !== chosen && fits(d)).map(d => d.name) };
   const fixes = new Map<string, CauseFix>();

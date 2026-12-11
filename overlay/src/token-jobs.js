@@ -148,17 +148,27 @@ export function layerName(family, short) {
 }
 
 /** A file's component unit: its name in kebab case, or its folder's for `index` and `styles` files. */
+/** A token named for a status (`--color-button-destructive-ink`, `--success-bg`): its white or grey is the words or
+ * ground of that status, never the answer for a plain white or grey elsewhere (MetalUI rc.6: #fff → a delete
+ * button's words, offered as a one-key Apply). */
+export const statusToken = (name) => /(?:^|-)(?:destructive|danger|error|warning|warn|caution|success|positive|negative|critical|info|notice)(?:-|$)/.test(String(name).replace(/^--/, '').toLowerCase());
+/** One component's own token, named after it or declared private: never a headline or a scale step for others. */
+export const privateToken = (decision) => !!(decision.namedFor || decision.scope);
 export function unitOf(file) {
   const parts = file.split(/[\\/]/), base = parts[parts.length - 1] ?? '', dir = parts[parts.length - 2] ?? '';
   const stem = base.replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
   return { stem: /^(?:index|styles?|main)$/.test(stem) ? dir.toLowerCase() : stem, dir: dir.toLowerCase() };
 }
+const SHOWCASE = /(?:^|-)(?:workbench|demos?|docs?|examples?|stories|story|specimens?|playground|page|preview|tests?|spec|sandbox|gallery|showcase)$/;
 /** Whether a file belongs to a component unit named `owner`: `card/CardHeader.tsx` and `Card.tsx` belong to `card`. */
 export function inUnit(file, owner) {
   const { stem, dir } = unitOf(file);
   // `ToolStrip.tsx` is the toolstrip's, written either way (MetalUI's `--mu-toolstrip-*` group)
   const flat = (s) => s.replace(/-/g, '');
-  return stem === owner || stem.startsWith(`${owner}-`) || dir === owner || flat(stem) === flat(owner) || flat(dir) === flat(owner);
+  // a file named after the unit and a part of it is the unit's (`card-header.tsx`); one that shows it off is not
+  // (`button-workbench.css`, `card-demo.tsx`, `field.stories.tsx`): a docs page took the button's tokens (MetalUI rc.6)
+  const part = stem.startsWith(`${owner}-`) && !SHOWCASE.test(stem.slice(owner.length + 1));
+  return stem === owner || part || dir === owner || flat(stem) === flat(owner) || flat(dir) === flat(owner);
 }
 
 /**

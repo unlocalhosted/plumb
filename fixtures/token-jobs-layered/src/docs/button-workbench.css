@@ -1,0 +1,3 @@
+/* the docs page's workbench: its own chrome, not the button */
+.workbench-stage { background: #D7E4F7; }
+.workbench-note { color: #fff; }

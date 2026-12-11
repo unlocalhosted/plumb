@@ -11,3 +11,5 @@ export function layerName(family: string, short: string): { layer: 'scale' | 'la
 export function unitOf(file: string): { stem: string; dir: string };
 export function inUnit(file: string, owner: string): boolean;
 export function compatible(decision: { family: string; name: string; job?: { jobs: string[]; confidence: string }; scope?: { owner: string }; layer?: string }, place: { prop: string; file?: string }): boolean;
+export declare const statusToken: (name: string) => boolean;
+export declare const privateToken: (decision: { namedFor?: string; scope?: unknown }) => boolean;
