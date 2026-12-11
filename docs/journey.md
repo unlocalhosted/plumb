@@ -9986,7 +9986,28 @@ token-jobs fixture still finds its 9 cases. crafting-ui still holds together in 
 findings, and `--container-prose` is unused again, as crafting-ui's reviewer said: a class now counts as a use only
 if Tailwind's CSS for it reads the token, and words that are data (ids, keys, comparisons, function arguments) are
 not taken for classes. One read stays: `term="ease-in"`, which Tailwind's scanner turns into a real `.ease-in` rule.
-MetalUI's own rerun of this build is next.
+
+**Second pass, after MetalUI's rerun.** The rerun confirmed the wrong-job findings were gone, but the first pass had
+made new false alarms. Component tokens had left the scale, so a role's own definition (`font: var(--mu-type-body)`,
+its tracking) and a concentric corner worked out from a switcher's sizes were called off the scale. The rerun also
+showed what the first pass missed:
+- the toolstrip's tokens were still offered elsewhere, because `ToolStrip.tsx` read as "tool-strip";
+- ratings still counted 35 spacing steps where there are 14;
+- the 8 springs weren't read as the motion system;
+- with no colourful brand, `--align` took a scrubber's green for one.
+
+Meanwhile crafting-ui's reviewer found my first pass had made every `--text-*--font-weight` belong to a component
+called Weight, so 400, 500 and 600 read as off the scale.
+
+The rules now:
+- a component's name must start a token's name, and a token other components read is shared;
+- a scale named by step is judged on its steps;
+- named `linear()` springs are a motion system;
+- a primary key with no hue is a brand with nothing to build a palette from.
+
+A rule that over-reached showed up in a side-by-side run against the previous build on crafting-ui: `calc(var(--z) *
+13px)` hid real findings until the rule required a calc made only of tokens and plain numbers. The final build gives
+crafting-ui the same 1,503 findings as before, and the layered fixture has no false alarms.
 
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`

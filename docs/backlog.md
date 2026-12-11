@@ -90,9 +90,10 @@ reserved.)
 
 ### Fitted design systems, after the first build (2026-12-11, journey 269)
 
-- **A token read as the next declaration's text** (MetalUI, 2026-12-11): one finding showed
-  `--mu-r-file-card-tile-background = --mu-r-file-card-tag-ink: #C4C4C7`, in a colourway block. The layered fixture
-  doesn't reproduce it; it needs the exact declaration text.
+- **Catch a custom property with no value** (MetalUI, 2026-12-11): MetalUI's generator wrote
+  `--mu-r-file-card-tile-background:` with nothing after it, so the value ran on into the next declaration and that
+  one was never set. A browser reads it the same way plumber did. A value that starts with `--name:` is almost always
+  a missing value; worth its own check.
 - **Words that only Tailwind's scanner turns into a class** (`term="ease-in"` on crafting-ui) count as a use: the
   rule ships in the CSS. Whether a prop that never reaches `className` should count is open.
 - **Waits named by their state, not as a wait** (`--mu-presence-copied-ms`) can still be offered as a motion's
