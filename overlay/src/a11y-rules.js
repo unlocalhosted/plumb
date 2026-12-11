@@ -159,6 +159,9 @@ export const tabindexPositive = rule('tabindex-positive', 'tabindex', function (
 export const tabindexRedundant = rule('tabindex-redundant', 'tabindex', function (el, facts) {
   // a tab, option or menu item with tabindex="0" is one stop of a roving tab order (its siblings are -1): that is the pattern, not a slip
   if (el.getAttribute('tabindex') !== '0' || el.hasAttribute('role') || !el.matches(INTERACTIVE) || !shown(el, facts)) return;
+  // on a page whose JSX is stamped, an element without a stamp was drawn by a library (Base UI's Popover.Trigger sets
+  // tabindex="0" itself): there is no tabIndex in the app's source to remove
+  if (!el.hasAttribute('data-plumb-source') && document.querySelector('[data-plumb-source]')) return;
   return found(this, el, { tag: el.localName }, { value: 'tabindex="0"', confidence: 0.85, advice: 'Remove tabindex: it is focusable already.' });
 });
 // §2 ARIA: "Mandatory - Don't hide interactive elements from screen readers" (aria-hidden on what takes focus, 4.1.2)

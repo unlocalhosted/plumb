@@ -61,7 +61,9 @@ export const TELLS = {
   source: { package: 'unslop-ui', version: 'main 2026-11-19', guide: 'U1–U4, U6, U9–U13, U17, U19, U20; pstack unslop 7, 13; the owner\'s slop list (2026-11-20)' },
   runs: 'page',
   guides: Object.fromEntries(Object.entries(TABLE).map(([short, [law]]) => [short, law.id])),
-  spec: { access: Object.fromEntries(Object.entries(TABLE).map(([short, [, entry]]) => [short, entry])) },
+  // taste, tier 4: a generated look is a judgement a person may disagree with, shown softly and never failing a run
+  // (round 0: a label people cite, STD-MOT-001, failed a check as an error)
+  spec: { taste: Object.fromEntries(Object.entries(TABLE).map(([short]) => [short, ADVISORY])) },
   words: Object.fromEntries(Object.entries(TABLE).map(([short, [, , words]]) => [short, words])),
   laws: Object.fromEntries(Object.entries(TABLE).map(([short, [law]]) => [short, [law]])),
 };

@@ -239,7 +239,14 @@ export const innerOuterSpacing = {
     // the same direction only: a row's gap between an avatar and its words is not the gap between the rows, and a
     // grid's column gutter is not the space between the sections stacked above and below it
     if (facts.kids(parent).length < 2) return [];
-    const mine = placedAxes(s), theirs = placedAxes(ps);
+    // space left over decides the distance, not the gap: in a `justify-between` row the gap is only a floor
+    if (/space-(?:between|around|evenly)/.test(s.justifyContent) || /space-(?:between|around|evenly)/.test(ps.justifyContent)) return [];
+    // cards in a grid of two or more columns are peers: the row gutter is between cards, not inside a group
+    if (/grid/.test(s.display) && tracks(s.gridTemplateColumns) > 1) return [];
+    // a wrapping row that hasn't wrapped is one line: its cross axis holds no gap yet
+    const oneLine = (node, st) => /flex/.test(st.display) && /wrap/.test(st.flexWrap) && new Set(facts.kids(node).map((k) => Math.round(facts.rect(k).top))).size <= 1;
+    const axes = (node, st) => { const all = placedAxes(st); return oneLine(node, st) ? all.slice(0, 1) : all; };
+    const mine = axes(el, s), theirs = axes(parent, ps);
     const along = mine.filter((a) => theirs.includes(a)).map((a) => ({ a, g: gapOf(s, a), G: gapOf(ps, a) }))
       // a gap of a pixel or two between groups is a drawn line (gap-px over a coloured ground), not space
       .filter((x) => x.g > 0 && x.G > 2 && x.g > x.G + T.min);
@@ -428,7 +435,7 @@ export const imageOutline = {
       ...say(this.id, {}),
       key: this.id, text: 'img', props: ['outline'], value: 'none', n: 0,
       evidence: { edge: hex(edge), ground: hex(ground) }, confidence: 0.85,
-      suggest: { kind: 'class', from: '', to: `outline outline-1 -outline-offset-1 ${dark ? 'outline-white/10' : 'outline-black/10'}`, why: 'a faint 1px outline inside the edge' },
+      suggest: { kind: 'class', from: '', to: `outline outline-1 -outline-offset-1 ${themeInk('outline', dark, theme, 10) ?? (dark ? 'outline-white/10' : 'outline-black/10')}`, why: 'a faint 1px outline inside the edge' },
     }];
   },
 };
@@ -627,6 +634,18 @@ function textNodes(el) {
 }
 // the eased scrim's darkness at thirteen even stops, from the dark end (1) to clear (0)
 const EASED = [1, 0.738, 0.541, 0.382, 0.278, 0.194, 0.126, 0.075, 0.042, 0.021, 0.008, 0.002, 0];
+// A light or dark ink as a class this theme generates: Tailwind's white and black when the theme has them, else the
+// theme's own lightest or darkest solid colour. A theme that starts with `--color-*: initial` has no white: a fix
+// written as `border-white/10` there compiles to nothing, the same dead class it was meant to replace (round 0).
+const luma = (c) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
+export function themeInk(prefix, light, theme, opacity) {
+  const all = theme?.colors?.() ?? [];
+  const named = light ? 'white' : 'black';
+  const tail = opacity === undefined ? '' : `/${opacity}`;
+  if (!all.length || all.some((t) => t.short === named)) return `${prefix}-${named}${tail}`;
+  const solid = all.filter((t) => t.rgb && (t.rgb[3] ?? 1) >= 1).sort((a, b) => (light ? luma(b.rgb) - luma(a.rgb) : luma(a.rgb) - luma(b.rgb)));
+  return solid[0] ? `${prefix}-${solid[0].short}${tail}` : null;
+}
 // a CSS value as a Tailwind arbitrary class: shadow-[0_1px_2px_rgb(0_0_0/0.1)]
 const arbitrary = (prefix, value) => `${prefix}-[${value.trim().replace(/\s*,\s*/g, ',').replace(/\s+/g, '_')}]`;
 let textCtx;
@@ -859,7 +878,9 @@ export const leading = {
     // a size written as a zoom of a design size (`text-[length:calc(var(--z)*15px)]`, a scaled mockup) is that design
     // size: 15px body text drawn at 2.4×, not 36px display text
     const designed = scaledSize(el) ?? fs;
-    const big = designed >= T.large && ratio > T.loose && lines >= 1;
+    // leading is the space between lines: a single line (a clock, a name) has none to judge, and a line carrying
+    // pictures set in it (stickers in a heading) needs the taller line for them
+    const big = designed >= T.large && ratio > T.loose && lines >= 2 && !el.querySelector('img, svg, picture, video');
     const cramped = fs <= T.small && ratio < T.tight && lines >= 3;
     if (!big && !cramped) return [];
     const cls = utility(el, 'leading');
@@ -1036,7 +1057,11 @@ export const borderOnShadow = {
     if (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > T.grey) return []; // a coloured border is a decision
     const dark = (0.2126 * facts.ground(el)[0] + 0.7152 * facts.ground(el)[1] + 0.0722 * facts.ground(el)[2]) / 255 < 0.5;
     const cls = colourClass(el, 'border', theme);
-    const to = dark ? 'border-white/10' : 'border-black/10';
+    // a colour class that draws in the text's colour compiled to nothing (`border-white` with no white in the theme):
+    // the border seen is currentColor, not a choice; plumber check --broken names the dead class and its fix
+    if (cls && !/^border-current/.test(cls) && s.borderTopColor === s.color) return [];
+    const to = themeInk('border', dark, theme, 10);
+    if (!to) return [];
     return [{
       ...say(this.id, { color: hex(c) }),
       key: this.id, text: cls ?? 'border-color', props: ['border-color'], value: hex(c), n: 0,
@@ -2060,7 +2085,8 @@ export const capsCase = {
     // the feature lifts punctuation to the height of the capitals around it: a lone dot or dash between separate
     // labels has no capitals of its own to sit beside
     if ((words(el).match(/[A-Za-z]/g) ?? []).length < 2) return [];
-    if (!/[-()@\[\]{}:—–·]/.test(words(el)) || /"case"/.test(s.fontFeatureSettings)) return [];
+    // a middle dot already sits at the middle of the line; only marks that sit low (hyphens, dashes, brackets) move
+    if (!/[-()@\[\]{}:—–]/.test(words(el)) || /"case"/.test(s.fontFeatureSettings)) return [];
     return [{
       ...say(this.id, {}),
       key: this.id, text: 'font-feature-settings', props: ['font-feature-settings'], value: s.fontFeatureSettings, n: 0,
@@ -2503,8 +2529,10 @@ export const iconCap = {
     // words: icons can carry text of their own (an animated icon's styles), so the search never enters one
     const own = (n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.nodeValue.trim());
     const first = (n) => (n.localName === 'svg' ? null : own(n) ? n : [...n.children].reduce((hit, k) => hit ?? first(k), null));
+    // words a person sees: a screen-reader-only label (`sr-only`, 1×1 and clipped) or a faded-out swap is not the line
+    const seen = (k) => { const kr = facts.rect(k), ks = facts.style(k); return !(kr.width <= 2 && kr.height <= 2) && Number(ks.opacity) >= 0.05 && !/rect\(0/.test(ks.clip) && !/inset\(50%/.test(ks.clipPath); };
     const host = centred
-      ? (facts.text(parent) ? parent : facts.kids(parent).find((k) => k !== icon && facts.text(k)))
+      ? (facts.text(parent) ? parent : facts.kids(parent).find((k) => k !== icon && facts.text(k) && seen(k)))
       : (own(parent) ? parent : facts.kids(parent).reduce((hit, k) => hit ?? (k === icon ? null : first(k)), null));
     if (!host || (centred && lineCount(host, facts) > 1)) return [];
     const m = facts.metrics(host);
@@ -2756,6 +2784,12 @@ function oneWord(a, b, facts) {
   while (n && !n.contains(b.el)) n = n.parentElement;
   return !!n && n !== document.body && facts.rect(n).height <= 1.6 * Math.max(a.size, b.size);
 }
+function boxedControl(node, facts) {
+  const box = node.closest('button, [role="button"], a, kbd, code, label, summary');
+  if (!box) return false;
+  const st = facts.style(box);
+  return ['Top', 'Right', 'Bottom', 'Left'].some((k) => px(st[`border${k}Width`]) > 0 && st[`border${k}Style`] !== 'none') || (rgb(st.backgroundColor)?.[3] ?? 0) > 0.05 || px(st.paddingLeft) + px(st.paddingRight) > 0;
+}
 export const textCollision = {
   id: 'craft/text-collision', family: 'craft', number: [], owns: [], once: 'element', reads: ['rect', 'style', 'text', 'metrics', 'census'],
   check({ el, facts }) {
@@ -2766,8 +2800,12 @@ export const textCollision = {
       // said once, at the text that comes later in the page
       if (!(b.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
       const across = Math.min(a.right, b.right) - Math.max(a.left, b.left), ink = Math.min(a.base, b.base) - Math.max(a.capTop, b.capTop);
-      const how = across > 1 && ink > 1 ? 'over' : ink > 1 && across <= 1 && across > -Math.min(a.space, b.space) ? 'run' : across > 1 && Math.abs(a.base - b.base) < Math.min(a.size, b.size) ? 'tight' : null;
+      // words run together when less than about half a word space parts them: a typed space between two inline boxes
+      // (a copy chip, then "trim paths") is the gap a sentence has, and reads as two words
+      const how = across > 1 && ink > 1 ? 'over' : ink > 1 && across <= 1 && across > -Math.min(a.space, b.space) * 0.6 ? 'run' : across > 1 && Math.abs(a.base - b.base) < Math.min(a.size, b.size) ? 'tight' : null;
       if (!how) continue;
+      // words inside a drawn control (a bordered or filled button, a chip) are held apart by its box
+      if (how === 'run' && (boxedControl(a.el, facts) || boxedControl(b.el, facts))) continue;
       if (how === 'run' && oneWord(a, b, facts)) continue;
       const other = b.words.length > 28 ? `${b.words.slice(0, 27)}…` : b.words;
       return [{

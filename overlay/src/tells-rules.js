@@ -66,6 +66,8 @@ export const eyebrow = rule('eyebrow', 'case', 'p,div,span,small,strong,em,h5,h6
   const s = facts.style(el);
   const text = trimmed(el.textContent);
   if (!text || wordsIn(text) > 6 || text.length > 48 || el.closest(`th, ${CONTROL}, ${CODE}, nav, [role="navigation"], table, thead`)) return;
+  // an identifier people cite (STD-MOT-001, RFC 9110, ISO 8601) names the thing; it does not repeat the heading
+  if (/^[A-Z]{2,}[-_ ]?(?:[A-Z]+[-_ ]?)*\d[\w.-]*$/.test(text)) return;
   const size = px(s.fontSize), tracking = s.letterSpacing === 'normal' ? 0 : px(s.letterSpacing);
   // two kinds: small capitals spaced out, or (the owner's list, 2026-11-20) a small label in a colour, or in a coloured
   // pill, over a heading at least twice its size
@@ -395,6 +397,9 @@ export const negativeTracking = rule('negative-tracking', 'letter-spacing', null
   if (el.parentElement && facts.style(el.parentElement).letterSpacing === s.letterSpacing && ownText(el.parentElement)) return;
   if (!shown(el, facts)) return;
   const em = Math.round((ls / size) * 1000) / 1000;
+  // display headings are set tighter on purpose: craft/tracking asks for about -0.025em there. Only body sizes, or
+  // spacing past -0.05em at any size, read as squeezed
+  if (size >= 24 && em >= -0.05) return;
   return found(this, el, { em }, { value: `letter-spacing: ${em}em`, confidence: 0.8, advice: 'Leave letter spacing at normal. The face was spaced for its sizes.' });
 });
 
@@ -443,6 +448,8 @@ export const borderedBox = rule('bordered-box', 'border', 'div,section,article,a
   const r = facts.rect(el);
   if (r.width < 120 || r.height < 56 || wordsIn(trimmed(el.textContent)) < 2) return;
   if (el.closest(`${CODE}, table`) || el.matches('fieldset, [role="dialog"], [role="alertdialog"]') || !ringed(facts.style(el)) || !shown(el, facts)) return;
+  // the outline of a drawn thing (a phone, a device, a figure) is the drawing: dropping the border deletes it
+  if (el.matches('figure') || el.closest('[aria-hidden="true"], figure') || px(facts.style(el).borderTopLeftRadius) >= 24) return;
   return found(this, el, {}, { value: 'border', confidence: 0.8, advice: 'Drop the border. A quiet fill or space around the part holds it together.' });
 });
 
@@ -455,6 +462,8 @@ export const detailedDiagram = rule('detailed-diagram', 'drawing', 'div,figure,s
     if (r.width < 120 || r.height < 80) continue;
     const parts = [...svg.querySelectorAll(PARTS)].filter((p) => !p.closest('defs, symbol, mask, clipPath, pattern, marker')).length;
     if (parts < 24 || !shown(el, facts)) continue;
+    // a player or editor with its controls (a timeline with buttons, a slider) is a tool, not a diagram to read
+    if (el.querySelectorAll('button, input, select, [role="slider"], [role="button"], a[href]').length >= 3) continue;
     // a diagram explains with words on it; a drawing with none (an icon, a sticker, an illustration) is a picture
     if (!svg.querySelector('text, foreignObject')) continue;
     return found(this, el, { parts }, { value: `${parts} drawn parts`, confidence: 0.8, advice: 'Cut it to the one thing it shows, or replace it with a sentence.' });
