@@ -62,7 +62,7 @@ export interface LibraryAdapter {
    * so reading one is not a dead variable. `providers`: the components and parts that configure it (`Tooltip.Provider`,
    * `DirectionProvider`), shown in the usage map, with nothing to judge on them.
    */
-  owned?: { variables: RegExp; providers: RegExp };
+  owned?: { variables: RegExp; providers: RegExp; /** packages whose `*CssVars` modules list every variable it writes */ packages?: string[] };
 }
 
 /** The outcome of running one capability: it ran, or it could not (a parse failure, an unknown shape), with why. */

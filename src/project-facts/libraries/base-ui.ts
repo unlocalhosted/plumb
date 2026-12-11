@@ -15,6 +15,9 @@ export const baseUi: LibraryAdapter = {
   owned: {
     variables: /^--(?:anchor-(?:width|height)|available-(?:width|height)|transform-origin|popup-(?:width|height)|positioner-(?:width|height)|active-tab-(?:left|right|top|bottom|width|height)|collapsible-panel-(?:width|height)|accordion-panel-(?:width|height)|nested-dialogs|input-container-width|slider-[\w-]+|toast-[\w-]+|scroll-area-[\w-]+)$/,
     providers: /(?:^|\.)(?:[A-Z]\w*Provider|Provider)$/,
+    // the list above is the common ones; each part's `*CssVars` module in the installed package names them all
+    // (`--drawer-swipe-strength` on a Drawer popup: MetalUI, 0.12.0-rc.6 review)
+    packages: ['@base-ui/react', '@base-ui-components/react'],
   },
   // `Popover.Portal` renders its subtree under body; `render` replaces the library's element with the user's.
   structure: { portal: /^Portal$/, render: ['render'], focus: /^(?:Dialog|AlertDialog|Popover|Menu|ContextMenu|Menubar|Select|Combobox)\.Popup$/, role(component, part) {

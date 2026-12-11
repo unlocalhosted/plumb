@@ -7,7 +7,8 @@ import { loadConfig } from './config.js';
 import { errorMessage, UsageError } from './errors.js';
 import { collectClasses } from './collect/classes.js';
 import { split as splitVariants, valueSuggestions } from './rules/value-suggestions.js';
-import { selectorHooks } from './collect/selector-hooks.js';
+import { packageCssVars } from './project-facts/libraries/css-vars.js';
+import { selectorHooks, testFiles } from './collect/selector-hooks.js';
 import type { ClassSite } from './collect/classes.js';
 import { lowerTailwind } from './lower/tailwind.js';
 import { existenceInPieces, deadClasses, location, unreachableClasses, deadVariables } from './rules/existence.js';
@@ -161,12 +162,20 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const deadNames = preparing ? deadClasses(existenceSites, lowered.candidates, new Set(css.classes), config.value.markers ?? []) : unfiltered.filter(finding => finding.rule === 'existence/dead-class').map(finding => finding.declaration.value);
   // A class the project's own source uses as a selector is a hook, not a styling mistake.
   profileDuration('rule:existence/judge', performance.now() - stepStart); stepStart = performance.now();
-  const hooks = await selectorHooks(files, new Set(deadNames));
+  // the app's own source, and the tests that select on its classes (a monorepo's end-to-end specs at its top)
+  const hookFiles = deadNames.length ? [...files, ...await testFiles(root)] : files;
+  const hooks = await selectorHooks(hookFiles, new Set(deadNames));
   profileDuration('rule:existence/hooks', performance.now() - stepStart); stepStart = performance.now();
   // a class built at runtime (`fr-b-${part}`) whose fixed start a script selects (`.fr-b-stand`) is a family of hooks
   const prefixOf = (value: string) => value.split('${')[0]!;
   const dynamicPrefixes = new Set(unfiltered.filter(finding => finding.rule === 'existence/dynamic-class').map(finding => prefixOf(finding.declaration.value)).filter(prefix => prefix.length >= 2));
-  const hookPrefixes = dynamicPrefixes.size ? await selectorHooks(files, dynamicPrefixes, true) : new Set<string>();
+  const hookPrefixes = dynamicPrefixes.size ? await selectorHooks(hookFiles, dynamicPrefixes, true) : new Set<string>();
+  // a family a stylesheet writes out in full (`.mu-ic-check`, `.mu-ic-close` … in a plain CSS file) is generated, by
+  // hand: two or more rules starting with the fixed part are enough (MetalUI's icon classes, 0.12.0-rc.6 review)
+  if (dynamicPrefixes.size) {
+    const written = [...css.classes];
+    for (const prefix of dynamicPrefixes) if (prefix.length >= 3 && written.filter(name => name.startsWith(prefix)).length >= 2) hookPrefixes.add(prefix);
+  }
   const findings = hooks.size || hookPrefixes.size ? unfiltered.filter(finding => finding.rule === 'existence/dead-class' ? !hooks.has(finding.declaration.value) : finding.rule !== 'existence/dynamic-class' || !hookPrefixes.has(prefixOf(finding.declaration.value))) : unfiltered;
   const reached = hooks.size ? deadNames.filter(value => !hooks.has(value)) : deadNames;
   const unreachable = await phase('unreachable', [root, graph, reached], () => unreachableClasses(root, new Set(graph.files.keys()), reached, runtime?.inventory));
@@ -210,12 +219,12 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const stateAdapters = detectedLibraries.flatMap(item => { const adapter = adapterOf(item); return adapter?.state && item.capabilities?.states === 'judged' ? [adapter] : []; });
   if (stateAdapters.length) for (const [i, declaration] of declarations.entries()) { if (i % 8192 === 0) await pause(); const states = selectorStates(declaration.when, stateAdapters); if (states.length) declaration.when = [...declaration.when, ...states]; }
   // A detected library's own runtime variables: reading one is reading the library, never a dead variable.
-  const owners = detectedLibraries.flatMap(item => { const adapter = adapterOf(item); return adapter?.owned && item.capabilities?.owned === 'judged' ? [{ label: item.label, variables: adapter.owned.variables }] : []; });
+  const owners = detectedLibraries.flatMap(item => { const adapter = adapterOf(item); return adapter?.owned && item.capabilities?.owned === 'judged' ? [{ label: item.label, variables: adapter.owned.variables, names: new Set((adapter.owned.packages ?? []).flatMap(name => [...packageCssVars(root, name)])) }] : []; });
   const ownedVariables = new Set<string>();
   if (owners.length) for (const [i, declaration] of declarations.entries()) {
     if (i % 8192 === 0) await pause();
     for (const use of varUses(declaration.value)) {
-    const owner = owners.find(item => item.variables.test(use.name));
+    const owner = owners.find(item => item.variables.test(use.name) || item.names.has(use.name));
     if (!owner) continue;
     ownedVariables.add(use.name);
     // The whole value is the library's only when it is that one variable; `calc(var(--anchor-width) + 13px)` keeps its 13px judged.

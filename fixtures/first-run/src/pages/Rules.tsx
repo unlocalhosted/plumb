@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '../demos/Sheet';
+import './icons.css';
 
 // Page cases from the 0.12.0-rc.1 review, each beside a control the check should still catch.
 export function Rules() {
@@ -39,6 +40,10 @@ export function Rules() {
       </div>
       {/* an inert block (not scaled): its tiny button can't be used */}
       <div inert><button type="button" style={{ width: 16, height: 14, padding: 0, fontSize: 10 }}>z</button></div>
+      {/* classes with no CSS that the end-to-end tests read (e2e/hooks.spec.ts): hooks, not broken */}
+      <div className="is-drop row-hook">Drop here</div>
+      {/* a class built at runtime from a family the stylesheet writes out in full: not broken */}
+      <Icon name="check" />
       <Panel />
       <Plain />
       <Ticker />
@@ -158,4 +163,8 @@ function Ticker() {
 
 function DebugStrip() {
   return <div><button type="button" style={{ outline: 'none', border: 0, background: '#eee' }}>Debug</button></div>;
+}
+
+function Icon({ name }: { name: string }) {
+  return <span className={`qq-ic-${name}`} aria-hidden />;
 }
