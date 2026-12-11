@@ -37,6 +37,51 @@ const followRoot = (value: string, depth = 0): string => {
   return ref && depth < 6 && rootValues.has(ref) ? followRoot(rootValues.get(ref)!, depth + 1) : value;
 };
 const valueOf = (d: Decision) => d.resolved !== undefined ? String(d.resolved) : followRoot(String(d.value));
+/**
+ * The main key's colour, named by role rather than as a Tailwind colour: `--mu-primary-bg: linear-gradient(#38383C,
+ * #252528)`. Its colours, and whether they carry a hue: a graphite primary is a brand too, one with no hue to build on.
+ */
+export function primaryKey(report: Report): { name: string; colours: string[]; neutral: boolean } | undefined {
+  for (const d of report.declarations) {
+    if (!d.prop.startsWith('--') || d.sourceOrigin === 'framework') continue;
+    if (!/(?:^|-)(?:primary|brand)(?:-(?:bg|background|fill|surface|color|base))?$/.test(d.prop.slice(2))) continue;
+    if (d.when.some(w => w.kind === 'media') || d.when.some(w => w.kind === 'selector' && !/^(?::root|html|:host)$/.test(w.text.trim()))) continue;
+    const value = followRoot(d.value);
+    const colours = [...value.matchAll(/#[0-9a-f]{3,8}\b|(?:rgba?|hsla?|oklch|oklab|lab|lch)\([^)]*\)/gi)].map(m => m[0]).filter(c => oklab(c));
+    if (!colours.length) continue;
+    const neutral = colours.every(c => { const l = oklab(c)!; return Math.hypot(l[1]!, l[2]!) < 0.03; });
+    return { name: d.prop, colours, neutral };
+  }
+  return undefined;
+}
+let hasPrimaryKey = false;
+/**
+ * A scale named by step (`--spacing-mu-space-0` … `-80`) beside tokens named by purpose (`--spacing-mu-related`,
+ * a column's minimum): the stepped ones are the scale, with the purpose tokens that point at them. The rest are
+ * decisions of their own, not steps (MetalUI: 14 steps, not 35).
+ */
+function steppedCore(tokens: Decision[]): Decision[] {
+  const groups = new Map<string, Decision[]>();
+  for (const d of tokens) {
+    const stem = /^(.*)-\d+(?:\.\d+)?$/.exec(d.name)?.[1];
+    if (stem) groups.set(stem, [...groups.get(stem) ?? [], d]);
+  }
+  const core = [...groups.values()].sort((a, b) => b.length - a.length)[0];
+  if (!core || core.length < 5 || core.length === tokens.length) return tokens;
+  const names = new Set(core.map(d => d.name));
+  const raw = (d: Decision) => rootValues.get(d.name) ?? String(d.value);
+  const pointing = tokens.filter(d => !names.has(d.name) && [...raw(d).matchAll(/var\(\s*(--[\w-]+)/g)].some(m => names.has(m[1]!) || [...names].some(n => rootValues.get(n) === `var(${m[1]})`)));
+  return [...core, ...pointing];
+}
+/** Springs written as `linear()` curves, each with its length beside it: a motion system of named springs. */
+function springs(report: Report): string[] {
+  const names = new Set<string>();
+  for (const d of report.declarations) {
+    if (!d.prop.startsWith('--') || d.sourceOrigin === 'framework') continue;
+    if (/^\s*linear\(\s*[-\d.]+\s*,[^)]*,[^)]*,/.test(d.value) && !/(?:^|-)r-/.test(d.prop)) names.add(d.prop);
+  }
+  return [...names];
+}
 function readRootValues(report: Report): void {
   rootValues = new Map();
   for (const d of report.declarations) {
@@ -70,8 +115,10 @@ export function systemTokens(report: Report, kind: Kind, readable = true): Decis
 
 export function systemHealth(report: Report): KindHealth[] {
   readRootValues(report);
+  hasPrimaryKey = !!primaryKey(report);
   return KINDS.map(kind => {
-    const tokens = systemTokens(report, kind), c = report.coverage[kind];
+    const all = systemTokens(report, kind), c = report.coverage[kind];
+    const tokens = kind === 'spacing' || kind === 'radius' ? steppedCore(all) : all;
     const coverage = { used: c?.fromDecisions ?? 0, total: c?.total ?? 0, share: c?.total ? Math.round((c.fromDecisions / c.total) * 100) / 100 : 0 };
     if (!tokens.length) {
       // tokens plumber can't measure (a fluid `clamp()` scale, `light-dark()` colours) are a system it can't judge, never a missing one
@@ -96,6 +143,12 @@ export function systemHealth(report: Report): KindHealth[] {
     if (kind === 'type' && !tokens.length && report.tailwind.entry && [...report.decisions, ...report.decisionInventory ?? []].some(d => d.origin === 'framework' && /^--text-(?:sm|base)$/.test(d.name)))
       return { kind, rating: 'coherent', tokens: 0, coverage, why: ["your text sizes are Tailwind's (text-xs to text-9xl)"] };
     if (!tokens.length) return { kind, rating: 'missing', tokens: 0, coverage, why: ['no tokens of your own'] };
+    // motion made of named springs (`--mu-spring-part: linear(0, 0.3, …)` with `--mu-spring-part-d: 0.6s`): the
+    // springs are the system, and their lengths come from them
+    if (kind === 'motion') {
+      const named = springs(report);
+      if (named.length >= 3) return { kind, rating: 'coherent', tokens: named.length, coverage, why: [`${named.length} springs by name (${named.slice(0, 4).map(n => n.replace(/^--(?:[\w]{1,2}-)*/, '')).join(', ')}${named.length > 4 ? ' …' : ''}), each with its own length`] };
+    }
     const why = judge(kind, tokens);
     return { kind, rating: why.length ? 'incoherent' : 'coherent', tokens: tokens.length, coverage, why: why.length ? why : [held(kind, tokens)] };
   });
@@ -106,8 +159,12 @@ function fontShorthands(report: Report): { name: string; px: number }[] {
   const seen = new Map<string, number>();
   for (const d of report.declarations) {
     if (!d.prop.startsWith('--') || d.sourceOrigin === 'framework' || seen.has(d.prop)) continue;
-    if (!/(?:^|-)(?:type|font|text)(?:-|$)/.test(d.prop.slice(2)) || /-(?:tracking|line|leading|weight|family)$/.test(d.prop)) continue;
-    const size = /(?:^|\s)(\d+(?:\.\d+)?)(px|rem)\s*(?:\/|\s)/.exec(`${d.value} `);
+    // named as type from the start (`--mu-type-stat`, after a short prefix), not a component's font
+    // (`--mu-r-field-field-font`) or a column's minimum (`--mu-settings-text-min: 180px`)
+    const words = d.prop.slice(2).split('-'), lead = words.find(w => w.length > 2);
+    if (!lead || !/^(?:type|font|text)$/.test(lead) || /-(?:tracking|line|leading|weight|family)$/.test(d.prop)) continue;
+    // a shorthand: a size with its line height (`24px/28px`) or a family after it
+    const size = /(?:^|\s)(\d+(?:\.\d+)?)(px|rem)\s*(?:\/|\s+(?:var\(|["'a-z]))/i.exec(`${d.value} `);
     if (size) seen.set(d.prop, Number(size[1]) * (size[2] === 'rem' ? 16 : 1));
   }
   return [...seen].map(([name, px]) => ({ name, px }));
@@ -197,7 +254,7 @@ function judge(kind: Kind, tokens: Decision[]): string[] {
     // the focus ring, a caret or a presence dot is a signal colour, not the brand
     const signal = /(?:^|-)(?:focus|ring|caret|presence|selection|guide|signal)(?:-|$)/;
     // a primary named in the theme counts with any value: a graphite primary key (a gradient, no hue) is a choice
-    const named = tokens.some(d => /(?:^|-)(?:primary|accent|brand)(?:-|$)/.test(d.name.slice(2)) && !signal.test(d.name));
+    const named = hasPrimaryKey || tokens.some(d => /(?:^|-)(?:primary|accent|brand)(?:-|$)/.test(d.name.slice(2)) && !signal.test(d.name));
     const brand = tokens.filter(d => !signal.test(d.name) && (jobs(d).includes('any') || jobs(d).includes('fill') || d.role === 'accent') && chromaOf(d) >= 0.05);
     if (!named && (!brand.length || !brand.some(d => d.pair) && !tokens.some(d => d.role === 'on-accent' || /(?:^|-)on-|foreground/.test(d.name)))) missing.push('an accent with its words');
     if (missing.length >= 2) why.push(`missing ${missing.join(', ')}`);

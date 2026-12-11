@@ -2,6 +2,7 @@
 @import "./tokens.css";
 @theme {
   --color-*: initial;
+  --font-sans: "Inter", sans-serif;
   --radius-key: 6px; --radius-row: 12px; --radius-plate: 18px; --radius-card: 24px; --radius-hero: 30px; --radius-device: 36px; --radius-pill: 999px;
 }
 @theme inline {
@@ -22,6 +23,8 @@
   --spacing-sidebar-gap: var(--mu-r-sidebar-self-gap); --spacing-sidebar-pad: var(--mu-r-sidebar-self-pad);
   --color-code-card-tint-line: var(--mu-r-code-card-tint-line); --color-code-card-tint-keyword: var(--mu-r-code-card-tint-keyword);
   --color-code-card-tint-type: var(--mu-r-code-card-tint-type); --color-code-card-tint-comment: var(--mu-r-code-card-tint-comment);
+  --color-toolstrip-sep-lip: var(--mu-toolstrip-sep-lip); --color-toolstrip-active: var(--mu-toolstrip-active);
+  --color-page-dark: var(--mu-page-dark); --color-lip: var(--mu-lip);
   --color-cue-chip-ink: var(--mu-r-cue-chip-ink); --color-draw-ink-red: var(--mu-r-draw-ink-red); --color-draw-ink-blue: var(--mu-r-draw-ink-blue);
   --spacing-folder-back-tab-width: var(--mu-r-folder-back-tab-width); --spacing-chip-suggestion-height: var(--mu-r-chip-suggestion-height);
 }
@@ -33,5 +36,14 @@
 @utility icon-button-tool { transition: var(--mu-r-icon-button-tool-transition); }
 @utility sheet-open { transition: transform var(--mu-spring-release-d) var(--mu-spring-release); }
 @utility type-stat { font: var(--mu-type-stat); letter-spacing: var(--mu-type-stat-tracking); }
-@utility type-body { font: var(--mu-type-body); }
+@utility type-body { font: var(--mu-type-body); letter-spacing: 0; }
+@utility type-meta { font: var(--mu-type-meta); letter-spacing: 0; }
+@utility type-title { font: var(--mu-type-title); letter-spacing: -0.01em; }
+@utility type-label { font: var(--mu-type-label); letter-spacing: 0.11em; }
+@utility type-display { font: var(--mu-type-display); letter-spacing: -0.022em; }
+@utility tabs-track-vertical { border-radius: calc(var(--mu-r-switcher-option-height-regular) / 2 + var(--mu-r-switcher-self-pad)); }
+@utility row-panel { &:hover { background: var(--mu-r-row-panel-hover-background); } }
+@utility rule-self { background: var(--mu-r-rule-self-background); height: 1px; }
+@utility engrave { transition: opacity 240ms ease; }
+@utility scrubber { background: var(--mu-scrubber-fill); }
 @utility bar-fade { transition: opacity .7s ease; }

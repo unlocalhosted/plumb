@@ -187,7 +187,7 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   const units = new Set<string>();
   for (const file of files) {
     const parts = file.split(/[\\/]/), stem = (parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-    units.add(stem.split('-')[0]!); units.add(stem); units.add((parts.at(-2) ?? '').toLowerCase());
+    units.add(stem.split('-')[0]!); units.add(stem); units.add(stem.replace(/-/g, '')); units.add((parts.at(-2) ?? '').toLowerCase()); units.add((parts.at(-2) ?? '').toLowerCase().replace(/-/g, ''));
   }
   const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z|mu|r|type|spring|blur|container|inset|drop|animate|perspective|aspect|breakpoint)$/;
   for (const d of project) {

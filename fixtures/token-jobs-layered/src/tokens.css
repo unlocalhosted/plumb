@@ -26,9 +26,16 @@
   --mu-page: #F3F3F1; --mu-surface: #FBFBFA; --mu-hairline: rgb(0 0 0 / 0.1);
   --mu-ink: #1B1B1D; --mu-ink2: #5C5C60; --mu-ink3: #6C6C6F;
   --mu-green-deep: #3FB97A; --mu-focus: #3FB97A; --mu-presence-ring: #3FB97A;
-  --mu-primary-bg: linear-gradient(#38383C, #252528); --mu-primary-ink: #FFFFFF;
+  --mu-primary-bg: linear-gradient(#38383C, #252528); --mu-primary-ink: #FFFFFF; --mu-r-button-primary-background: var(--mu-primary-bg);
   --mu-destructive-bg: linear-gradient(#D2443A, #BC362D); --mu-destructive-ink: #FFFFFF;
-  --mu-presence-copied-ms: 1400ms; --mu-r-scroll-area-bar-idle: 0.7s;
+  --mu-presence-copied-ms: 1400ms; --mu-engraving-fade-ms: 240ms;
+  --mu-type-meta-tracking: 0; --mu-type-title-tracking: -0.01em; --mu-type-label-tracking: 0.11em; --mu-type-display-tracking: -0.022em;
+  --mu-settings-text-min: 180px; --mu-r-field-field-font: 500 15px/1 var(--mu-sans);
+  --mu-toolstrip-sep-lip: rgb(255 255 255 / 0.06); --mu-toolstrip-active: rgb(0 0 0 / 0.45); --mu-lip: rgb(255 255 255 / 0.5);
+  --mu-scrubber-fill: linear-gradient(90deg, #9BE6BF, #5FC894); --mu-r-sparkline-dot-last-fill: #5FC894;
+  --mu-page-dark: #1E1E20;
+  --mu-r-switcher-option-height-regular: 26px; --mu-r-switcher-self-pad: 4px;
+  --mu-r-row-panel-hover-background: rgb(255 255 255 / 0.06); --mu-r-rule-self-background: rgb(0 0 0 / 0.45); --mu-r-scroll-area-bar-idle: 0.7s;
   --mu-r-field-field-caret: #3FB97A; --mu-r-field-field-ink: #1B1B1D; --mu-r-field-regular-gap: 6px; --mu-r-field-regular-height: 32px;
   --mu-r-toolbar-self-gap: 6px; --mu-r-toolbar-self-pad: 7px; --mu-toolbar-pad: 6px; --mu-toolbar-gap: 6px;
   --mu-r-sidebar-self-gap: 16px; --mu-r-sidebar-self-pad: 8px;

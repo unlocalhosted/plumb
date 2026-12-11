@@ -14,7 +14,7 @@ import { colourSystem } from '../../overlay/src/colour-system.js';
 import { colorDistance, oklab } from '../rules/families.js';
 import { CATALOG, type Anchors, type Kind, type Pattern } from './catalog.js';
 import { harvest, type Value } from './harvest.js';
-import { systemHealth, type KindHealth } from './health.js';
+import { primaryKey, systemHealth, type KindHealth } from './health.js';
 import { ladderNames } from './names.js';
 import { addTokens } from './write.js';
 import { readSourceIfExists, Transaction } from '../write/source-file.js';
@@ -143,7 +143,12 @@ function colourOffers(values: Value[], report: Report): { offers: Offer[]; ancho
   const fills = labs.filter(x => chroma(x.lab) > 0.06 && !signals.has(x.v.text.toLowerCase()) && x.v.props.some(p => /background|border(?!.*outline)|^fill$/.test(p) && !/outline|caret|ring/.test(p)));
   // the brand: a token the theme already names as one, else the most-used colourful fill
   const named = [...report.decisions, ...report.decisionInventory ?? []].find(d => d.origin !== 'framework' && d.family === 'color' && /^--color-(?:accent|primary|brand)$/.test(d.name) && !signals.has(String(d.resolved ?? d.value).toLowerCase()) && (oklab(String(d.resolved ?? d.value))?.[3] ?? 0) > 0.9 && chroma(oklab(String(d.resolved ?? d.value))!) > 0.06);
-  const brand = named ? { v: { text: `${named.name} ${String(named.resolved ?? named.value)}`, sites: 0 } as Value, lab: oklab(String(named.resolved ?? named.value))! }
+  // a main key with no hue (a graphite primary): there is no hue to build a palette from, and taking a focus green or
+  // a scrubber's fill as the brand would recolour the product (MetalUI, 2026-12-11)
+  const key = primaryKey(report);
+  if (!named && key?.neutral) return { offers: [], anchors: `your main key (${key.name}) is a neutral with no hue, so there is no brand colour to fit a palette to` };
+  const keyed = !named && key && !key.neutral ? key.colours[key.colours.length - 1]! : undefined;
+  const brand = keyed ? { v: { text: `${key!.name} ${keyed}`, sites: 0 } as Value, lab: oklab(keyed)! } : named ? { v: { text: `${named.name} ${String(named.resolved ?? named.value)}`, sites: 0 } as Value, lab: oklab(String(named.resolved ?? named.value))! }
     : (fills.length ? fills : labs.filter(x => chroma(x.lab) > 0.06 && !signals.has(x.v.text.toLowerCase()))).sort((a, b) => b.v.sites - a.v.sites)[0];
   if (!brand) return { offers: [], anchors: 'no brand colour in use' };
   const lch = (l: number[]) => ({ l: l[0]!, c: chroma(l), h: ((Math.atan2(l[2]!, l[1]!) * 180) / Math.PI + 360) % 360 });
@@ -216,7 +221,7 @@ export function alignment(root: string, report: Report, only?: Kind): Alignment 
     }
     if (h.kind === 'color') {
       const { offers, anchors: said } = colourOffers(found.values.color, report);
-      kinds.push({ kind: 'color', health: h, anchors: said, offers, ...(offers.length ? {} : { left: 'No brand colour in use to build from.' }) });
+      kinds.push({ kind: 'color', health: h, anchors: said, offers, ...(offers.length ? {} : { left: /^your main key/.test(said) ? `No colour system offered: ${said}. Its greys and status colours are judged as they are.` : 'No brand colour in use to build from.' }) });
       continue;
     }
     const values = h.kind === 'spacing' ? found.values.spacing : found.values['type-size'];

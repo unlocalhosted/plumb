@@ -21,8 +21,9 @@ const CATEGORY = [
   [/^(?:border|line|lines|divider|separator|outline|stroke|edge|rule|hairline|ring|focus)$/, 'edge', 'line'],
 ];
 // One word with one job, wherever it appears: `--color-line`, `--color-line-strong`, `--color-ring`.
-const EDGE = /^(?:border|line|lines|divider|separator|outline|stroke|edge|rule|hairline|ring|focus-ring)$/;
-const FILL = /^(?:bg|background|ground|paper|canvas|surface|sunken|raised|elevated|well|scrim|backdrop|overlay|shade|wash)$/;
+// `lip`: a 1px highlight line along an edge (MetalUI's `--mu-lip`, `--mu-toolstrip-sep-lip`)
+const EDGE = /^(?:border|line|lines|divider|separator|outline|stroke|edge|rule|hairline|ring|focus-ring|lip)$/;
+const FILL = /^(?:bg|background|ground|page|paper|canvas|surface|sunken|raised|elevated|well|scrim|backdrop|overlay|shade|wash)$/;
 const TEXT = /^(?:fg|foreground|text|body-text|heading|placeholder)$/;
 // Words whose job depends on the library: in shadcn `muted` is a fill with a `muted-foreground`; in a flat theme it is
 // grey words. Read as moderate, confirmed or overruled by the code.
@@ -74,6 +75,13 @@ export function colourName(short, all = new Set()) {
     return { jobs: ['edge'], strength: 'strong', role: /strong/.test(name) ? 'line-strong' : first === 'ring' || first === 'focus' ? 'ring' : 'line', why: 'named as an edge' };
   }
   if (/^(?:scrim|backdrop|overlay)$/.test(first)) return { jobs: ['fill'], strength: 'strong', role: 'scrim', why: 'named as a scrim' };
+  // a colourway's version keeps the job: `page-dark` is the page, `surface-light` a surface
+  if (w.length > 1 && /^(?:dark|light|dim|night|day|inverse|inverted)$/.test(last)) {
+    const base = colourName(w.slice(0, -1).join('-'), all);
+    if (base.jobs.length) return { ...base, why: `${base.why} (${last})` };
+  }
+  // a part's edge: `toolstrip-sep-lip`, `card-border`, `menu-divider`
+  if (w.length > 1 && EDGE.test(last) && last !== 'ring') return { jobs: ['edge'], strength: 'moderate', role: 'line', why: `named as an edge (-${last})` };
   // a pair stem: `muted` with `muted-foreground`, `accent` with `on-accent`
   const paired = all.has(`${name}-foreground`) ? `${name}-foreground` : all.has(`on-${name}`) ? `on-${name}` : all.has(`${name}-on`) ? `${name}-on` : undefined;
   if (FILL.test(name)) return { jobs: ['fill'], strength: 'strong', role: /sunken|well/.test(name) ? 'sunken' : /scrim|backdrop|overlay|shade/.test(name) ? 'scrim' : /^(?:bg|background|ground|paper|canvas)$/.test(name) ? 'ground' : 'surface', ...(paired ? { pairOf: paired, stem: true } : {}), why: 'named as a fill' };
@@ -147,7 +155,9 @@ export function unitOf(file) {
 /** Whether a file belongs to a component unit named `owner`: `card/CardHeader.tsx` and `Card.tsx` belong to `card`. */
 export function inUnit(file, owner) {
   const { stem, dir } = unitOf(file);
-  return stem === owner || stem.startsWith(`${owner}-`) || dir === owner;
+  // `ToolStrip.tsx` is the toolstrip's, written either way (MetalUI's `--mu-toolstrip-*` group)
+  const flat = (s) => s.replace(/-/g, '');
+  return stem === owner || stem.startsWith(`${owner}-`) || dir === owner || flat(stem) === flat(owner) || flat(dir) === flat(owner);
 }
 
 /**
@@ -177,7 +187,7 @@ export function compatible(decision, place) {
   }
   if (decision.family === 'z') return !(decision.layer === 'component' && !decision.scope);
   // a wait (how long "Copied" stays, the pause before a scrollbar hides) is a delay, never how long a motion lasts
-  if (/(?:^|-)(?:hold|idle|delay|wait|dwell|linger|timeout|stay|ttl|debounce|throttle)(?:-|$)/.test(decision.name.slice(2).toLowerCase())
+  if (/(?:^|-)(?:hold|idle|delay|wait|dwell|linger|timeout|stay|ttl|debounce|throttle|copied|shown|visible)(?:-|$)/.test(decision.name.slice(2).toLowerCase())
     && /^(?:transition|animation)(?:-duration)?$|^--.*-d$/.test(prop)) return false;
   // A Tailwind companion (`--text-2xl--line-height`) is part of its step, offered only for its own property
   if (decision.family === 'type' && /^--.+--/.test(decision.name)) return decision.name.endsWith(`--${prop}`);

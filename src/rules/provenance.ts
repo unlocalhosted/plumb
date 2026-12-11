@@ -174,6 +174,9 @@ export async function familyProvenanceInPieces(family: JudgedFamily, declaration
 }
 function* familySteps(family: JudgedFamily, declarations: Declaration[], record: DecisionRecord, config: PlumbConfig,
   sourceFiles: ReadonlySet<string>, definitions: ReturnType<typeof indexDefinitions>, resolution: ReturnType<typeof resolutionContext>): Generator<void, FamilyResult> {
+  // the project's own variables, outside the theme's namespaces too (MetalUI's `--mu-type-stat`, `--mu-r-switcher-self-pad`)
+  const ownVariables = new Map<string, string>();
+  for (const d of declarations) if (d.prop.startsWith('--') && d.sourceOrigin !== 'framework' && !ownVariables.has(d.prop)) ownVariables.set(d.prop, d.value.trim());
   // a whole text style whose face can't be resolved (a font loaded at runtime) is still a size, a line height and a weight
   const decisions = record.decisions.filter(decision => decision.family === family)
     .map(decision => family === 'type' && decision.resolved === undefined && fontParts(decision.value) ? { ...decision, resolved: decision.value } : decision);
@@ -390,6 +393,19 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         const whole = /^var\(\s*(--[\w-]+)\s*\)$/.exec(part.trim())?.[1];
         const refs = references(part).map(name => refIndex.get(`var(${name})`)).filter((decision): decision is Decision => decision !== undefined);
         if (!refs.length && whole && !whole.startsWith('--tw-')) { const alias = aliasOf(whole); if (alias) refs.push(alias); }
+        // a value worked out from the project's own tokens of another kind is the system's (a concentric corner:
+        // `calc(var(--mu-r-switcher-option-height-regular) / 2 + var(--mu-r-switcher-self-pad))`, MetalUI 2026-12-11)
+        if (!refs.length && /^calc\(/.test(part.trim())) {
+          const names = references(part);
+          // only tokens and plain numbers: `calc(var(--z) * 13px)` still hard-codes its 13px
+          const lengths = /\d(?:px|r?em|ch|ex|vw|vh|vmin|vmax|%|pt|cm|mm|in|q)\b/i.test(part.replace(/var\([^()]*(?:\([^()]*\))*[^()]*\)/g, ''));
+          if (!lengths && names.length && names.every(name => ownTokens(record).has(name) || ownVariables.has(name))) continue;
+        }
+        // a type role kept as a font shorthand (`font: var(--mu-type-body)`) and the tracking that goes with it
+        // (`letter-spacing: -0.022em` beside `--mu-type-display-tracking: -0.022em`) are the type system's own
+        if (family === 'type' && !refs.length && whole && ownVariables.has(whole) && /^--(?:[a-z]{1,2}-)*(?:type|font|text)-/.test(whole)) continue;
+        if (family === 'type' && !refs.length && !whole && declaration.prop === 'letter-spacing'
+          && [...ownVariables].some(([name, v]) => /-(?:tracking|letter-spacing)$/.test(name) && v === part.trim())) continue;
         if (refs.length && (family !== 'elevation' || /^var\(--[\w-]+\)$/.test(part))) {
           const wrongOrigin = refs.find(decision => !origins.includes(decision.origin) && !(decision.origin === 'framework' && ownedFramework.has(decision.name)) && !(decision.origin === 'framework' && !decidedNamespace(decision.name)));
           const wrongTier = refs.find(decision => decision.family === family && !callers.allows(decision));
@@ -650,4 +666,12 @@ export function groupByValue(family: string, findings: Finding[]): Finding[] {
 const tailwindNamespaces = ['--default-transition-', '--default-font-', '--font-weight-', '--inset-shadow-', '--drop-shadow-', '--text-shadow-', '--perspective-', '--container-', '--breakpoint-', '--tracking-', '--leading-', '--animate-', '--spacing-', '--radius-', '--shadow-', '--color-', '--blur-', '--ease-', '--font-', '--text-', '--aspect-'];
 function frameworkThing(family: string, prop: string): string {
   return family === 'color' ? 'palette' : family === 'type' ? prop === 'font-weight' ? 'weight' : prop === 'font-family' ? 'font' : 'type scale' : family === 'elevation' ? 'shadow' : family === 'motion' ? 'timing' : family === 'z' ? 'z-index' : family;
+}
+
+const ownTokenSets = new WeakMap<object, Set<string>>();
+/** Every token the project declares, of any kind, once per analysis. */
+function ownTokens(record: { decisions: Decision[]; inventory?: Decision[] }): Set<string> {
+  let set = ownTokenSets.get(record);
+  if (!set) ownTokenSets.set(record, set = new Set([...record.inventory ?? [], ...record.decisions].filter(d => d.origin === 'project').map(d => d.name)));
+  return set;
 }
