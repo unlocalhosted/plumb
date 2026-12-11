@@ -10039,6 +10039,17 @@ A rule that over-reached showed up in a side-by-side run against the previous bu
 13px)` hid real findings until the rule required a calc made only of tokens and plain numbers. The final build gives
 crafting-ui the same 1,503 findings as before, and the layered fixture has no false alarms.
 
+**Third pass.** MetalUI's third run had spacing, type and motion rated right, and `--align` refusing a palette for its
+graphite key. But the second pass's "read by another component, so shared" had reopened private offers: Icon
+Button's tool transition was again the top choice in 21 places, because Fan reads Icon Button's tool tokens on
+purpose. Its session suggested the better rule, which we took: a token read by other components is shared among those
+readers, and still no one else's answer. Two more causes showed up in the fixture. A specimen file that reads every
+component's tokens made them all look shared; a file that reads four or more components' tokens no longer counts as
+a reader. And the spinner's own turn time had no owner, because "spinner" is on the list of part words (the spinner
+in a number field); a part word that starts the token's name and names a file is the component. A custom property
+now takes its job from its own name, so the page colour is no longer offered for `--mu-lip`, a highlight edge. On
+crafting-ui the findings and the offered choices are identical to the previous build.
+
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
 makes, with a job comment on each line.

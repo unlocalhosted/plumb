@@ -90,6 +90,9 @@ reserved.)
 
 ### Fitted design systems, after the first build (2026-12-11, journey 269)
 
+- **Corners computed in drawing code** (MetalUI's docs site, 2026-12-11): `borderRadius: m.radius * S` in an x-ray
+  drawing scales a component's corner; plumber judges the number it comes to (2px, 3px, 10px) against the scale. A
+  value computed from a scale factor in script isn't a choice of corner.
 - **Catch a custom property with no value** (MetalUI, 2026-12-11): MetalUI's generator wrote
   `--mu-r-file-card-tile-background:` with nothing after it, so the value ran on into the next declaration and that
   one was never set. A browser reads it the same way plumber did. A value that starts with `--name:` is almost always
