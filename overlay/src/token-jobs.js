@@ -97,7 +97,8 @@ export function colourName(short, all = new Set()) {
 export function propertyJob(prop) {
   const p = prop.toLowerCase();
   if (p === 'color' || p === '-webkit-text-fill-color' || p === 'caret-color' || p === 'text-decoration-color' || p === 'text-emphasis-color') return 'text';
-  if (p === 'background-color' || p === 'background') return 'fill';
+  // a gradient's stops paint a background (a scrim fading to black over a picture), never words
+  if (p === 'background-color' || p === 'background' || /^--tw-gradient-(?:from|via|to)$/.test(p)) return 'fill';
   if (/^border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?-color$/.test(p) || p === 'border-color' || p === 'outline-color' || p === 'column-rule-color' || p === '--tw-ring-color' || p === '--tw-inset-ring-color' || p === '--tw-ring-offset-color') return 'edge';
 }
 

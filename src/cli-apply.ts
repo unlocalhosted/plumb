@@ -318,11 +318,15 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
       if (!to) continue;
       const offered = [...editChoices(other).map(d => d.name), ...(other.edits ?? []).map(edit => edit.token)];
       const otherSites = command.debt ? other.sites.filter(decided) : newSites(other);
-      if (!offered.includes(to.name) || !otherSites.length) continue;
-      if (to.sameUtility) { jobs.push({ finding: other, sites: otherSites, token: to.name }); continue; }
+      if (!otherSites.length) continue;
+      if (to.sameUtility) { if (offered.includes(to.name)) jobs.push({ finding: other, sites: otherSites, token: to.name }); continue; }
+      // another utility plays its own part: its own first choice names the command, not this one's colour carried
+      // over (a dead `to-black/60` scrim is offered `to-scrim/60`, not the `to-fg/60` that `text-black` → `text-fg` implies)
+      const own = offered[0];
+      if (!own) continue;
       // the plainest class of the utility names the command (`bg-white` before `hover:bg-white/30`)
       const plain = !/[:/!]/.test(other.declaration.value), was = alsoFits.get(to.utility);
-      if (!was || plain && !was.plain) alsoFits.set(to.utility, { key: other.key, token: to.name, places: (was?.places ?? 0) + otherSites.length, plain });
+      if (!was || plain && !was.plain) alsoFits.set(to.utility, { key: other.key, token: own, places: (was?.places ?? 0) + otherSites.length, plain });
       else was.places += otherSites.length;
     }
     // the file and lines each place is written at: the literal, when the class is read through a variable
@@ -415,7 +419,7 @@ export async function applyGroup(command: ApplyCommand): Promise<string> {
     const shared = uses > applied && !generated.length && !notEditable.length && !skipped.length && !asks.size && !byHand.size;
     return [`Applied ${token ?? (finding.rule.startsWith('existence/') ? 'the class that was meant' : 'the token that holds each value')} for “${finding.title || key}” in ${shared ? `${uses} places, written in ${applied} class strings` : applied === 1 ? '1 place' : `${applied} places`}:`, ...lines,
       ...asking, ...hand, ...fromGenerator, ...refusedFiles,
-      ...alsoFits.size ? ['The same colour is dead in other utilities. The same choice fits each, if it plays the same part there:',
+      ...alsoFits.size ? ['The same colour is dead in other utilities. Each plays its own part; the token shown is the one plumber offers first there:',
         ...[...alsoFits.values()].map(fit => `  plumber fix ${quote(fit.key)}${command.debt ? ' --debt' : ''} --token=${fit.token}   ${fit.places === 1 ? '1 place' : `${fit.places} places`}`)] : [],
       ...skipped.length ? [`Not written (change these by hand): ${skipped.join(', ')}`] : [],
       `Undo: plumber fix --undo ${kept.id}`, 'Next: plumber check --changed --agent', ''].join('\n');
