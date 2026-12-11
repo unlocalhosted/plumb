@@ -96,8 +96,8 @@ reserved.)
   a missing value; worth its own check.
 - **Words that only Tailwind's scanner turns into a class** (`term="ease-in"` on crafting-ui) count as a use: the
   rule ships in the CSS. Whether a prop that never reaches `className` should count is open.
-- **Waits named by their state, not as a wait** (`--mu-presence-copied-ms`) can still be offered as a motion's
-  length; only hold, idle, delay and similar words are recognised.
+- **Waits named by their state** are recognised by word (hold, idle, delay, copied, shown, visible). A wait named
+  any other way is still offered as a motion's length.
 - **A preview on the page.** The spec asks to see a fitted system on the running app before writing it. Putting the
   candidate's variables on the page shows nothing while no place reads them, so the preview needs its own design:
   which places it swaps, how before and after sit side by side.
