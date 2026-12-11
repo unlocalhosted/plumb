@@ -1,3 +1,5 @@
 /* the icon family, written out in a plain stylesheet */
 .qq-ic-check { mask: url(#check); }
 .qq-ic-close { mask: url(#close); }
+.qq-wide { width: 100vw; }
+.qq-tall { height: 100vh; }

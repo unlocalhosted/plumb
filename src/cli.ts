@@ -56,7 +56,7 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
                                      Plumber on your page, in CI, for your coding agents (--docs writes PLUMBER.md)
 
        plumber check [--changed | --base <git-ref>] [--strict-ledger] [--watch]
-       plumber check [--json | --sarif | --agent [--top <n>|all] | --format github]
+       plumber check [--json [--declarations] | --sarif | --agent [--top <n>|all] | --format github]
        plumber check --changed --agent --hook claude|cursor
                                      The check an agent's edit hook runs: the report as the JSON that agent reads
        plumber check [--all | --broken | --new | --debt | --family <name> | --file <path> | --rule <id>]
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   const args = (() => {
     try {
       const options = {
-          yes: { type: 'boolean' }, json: { type: 'boolean' }, verbose: { type: 'boolean' }, root: { type: 'string' }, config: { type: 'string' },
+          yes: { type: 'boolean' }, json: { type: 'boolean' }, declarations: { type: 'boolean' }, verbose: { type: 'boolean' }, root: { type: 'string' }, config: { type: 'string' },
           base: { type: 'string' }, top: { type: 'string' }, 'strict-ledger': { type: 'boolean' }, force: { type: 'boolean' }, why: { type: 'string' }, rule: { type: 'string' }, site: { type: 'string' }, ratchet: { type: 'boolean' }, prune: { type: 'boolean' }, rebase: { type: 'boolean' }, migrate: { type: 'boolean' },
           changed: { type: 'boolean' }, agent: { type: 'boolean' }, sarif: { type: 'boolean' }, format: { type: 'string' }, hook: { type: 'string' }, hooks: { type: 'boolean' }, ci: { type: 'boolean' },
           family: { type: 'string', multiple: true }, preset: { type: 'string' }, decline: { type: 'string', multiple: true }, suggest: { type: 'boolean' }, version: { type: 'boolean' }, help: { type: 'boolean' },
@@ -401,6 +401,13 @@ async function main(): Promise<void> {
     const keyed = findings.map(finding => finding.apply ? { ...finding, fixKey: finding.apply.key } : finding);
     process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, root: options.root, spec, routes: pages.map(({ spec: _s, ...page }) => page), findings: keyed }, null, 2)}\n`
       : args.values.agent ? (await import('./craft-agent.js')).formatCraftAgent(findings, options.root) : formatCraft(pages, findings, options.root));
+    {
+      // what the total covers, beside the per-page counts above it on stderr: those add up to more when a header found on
+      // every page, or one token short in many places, is one finding here (238 against 206, MetalUI 0.12.0-rc.6 review)
+      const sum = pages.reduce((n, page) => n + (page.count ?? page.findings.length), 0), by = (s: string) => findings.filter(f => f.severity === s).length;
+      const kinds = [[by('error'), 'error'], [by('warn'), 'warning'], [by('info'), 'note']].filter(([n]) => n).map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`).join(', ');
+      if (pages.length) process.stderr.write(`${findings.length} finding${findings.length === 1 ? '' : 's'} in all${kinds ? ` (${kinds})` : ''}${pages.length > 1 && sum !== findings.length ? `. The page counts above add up to ${sum}: a place found on several pages is one finding here` : ''}.\n`);
+    }
     process.exitCode = findings.some((finding) => finding.severity === 'error') ? 1 : 0;
     return;
   }
@@ -684,7 +691,9 @@ async function main(): Promise<void> {
         .map(flag => [flag, flag === 'family' ? family : args.values[flag as keyof typeof args.values]]));
       // the JSON keeps what the same filters show as text: `--family color --json` is the colour findings only
       const filtered = Object.keys(filters).some(flag => flag !== 'all') ? { ...report, findings: selectFindings(report, filters) } : report;
-      process.stdout.write(args.values.json ? `${JSON.stringify(filtered)}\n` : formatCheck(report, filters, args.values.verbose, await stateSentence(report, options.config)));
+      // every declaration the check read is in the JSON only when asked for (--declarations): 24.8 of 25 MB on MetalUI's docs
+      const { declarations, ...lean } = filtered;
+      process.stdout.write(args.values.json ? `${JSON.stringify(args.values.declarations ? filtered : { ...lean, declarationsLeftOut: declarations.length })}\n` : formatCheck(report, filters, args.values.verbose, await stateSentence(report, options.config)));
     }
     process.exitCode = !report.config.path && !report.ledger?.exists ? 0 : report.findings.some(finding => finding.severity === 'error') ? 1 : 0;
   };
@@ -747,7 +756,7 @@ async function main(): Promise<void> {
     await prepare();
     const started = performance.now(), cache = await CheckCache.create(options);
     if (cache && await cache.hit()) {
-      for await (const chunk of createReadStream(cache.jsonPath, { highWaterMark: 1024 * 1024 })) {
+      for await (const chunk of createReadStream(args.values.declarations ? cache.jsonPath : cache.leanJsonPath, { highWaterMark: 1024 * 1024 })) {
         if (!process.stdout.write(chunk)) await new Promise<void>(done => process.stdout.once('drain', done));
       }
       const metadata = JSON.parse(await readFile(cache.jsonPath.replace(/\.json$/, '.status.json'), 'utf8')) as { exit: number; timing: import('./report.js').Report['timing'] };

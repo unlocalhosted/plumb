@@ -113,6 +113,8 @@ export class CheckCache {
     return existsSync(join(this.directory, `${receipt.generation}.v8`)) && existsSync(join(this.directory, `${receipt.generation}.json`)) && existsSync(join(this.directory, `${receipt.generation}.status.json`));
   }
   get jsonPath(): string { return join(this.directory, `${this.generation}.json`); }
+  /** The report's JSON without its declarations; the whole one when an older cache has none. */
+  get leanJsonPath(): string { const lean = join(this.directory, `${this.generation}.lean.json`); return existsSync(lean) ? lean : this.jsonPath; }
   async report(): Promise<Report> { return deserialize(await readFile(join(this.directory, `${this.generation}.v8`))) as Report; }
   async save(report: Report, before: Map<string, string | null>): Promise<void> {
     profileProgress('phase:cache-inventory');
@@ -204,12 +206,17 @@ export class CheckCache {
       const json = JSON.stringify(evidence).slice(0, -1);
       profileProgress('phase:cache-json-write');
       await writeFile(join(temporary, 'report.json'), json);
+      // the same without its declarations, what `check --json` prints unless asked for them: they were 24.8 of 25 MB
+      // on MetalUI's docs site (0.12.0-rc.6 review)
+      const { declarations, ...lean } = evidence;
+      await writeFile(join(temporary, 'report.lean.json'), JSON.stringify({ ...lean, declarationsLeftOut: declarations.length }).slice(0, -1));
       profileProgress('phase:cache-publish');
       const timing = { ...report.timing, phases: Object.fromEntries(Object.keys(report.timing.phases).map(name => [name, 0])), cacheHits: report.classes.unique, cacheMisses: 0 };
       await writeFile(join(temporary, 'status.json'), JSON.stringify({ exit: report.findings.some(finding => finding.severity === 'error') ? 1 : 0, timing }));
       await writeFile(join(temporary, 'inputs.json'), JSON.stringify(receipt));
       await rename(join(temporary, 'report.v8'), join(this.directory, `${generation}.v8`));
       await rename(join(temporary, 'report.json'), join(this.directory, `${generation}.json`));
+      await rename(join(temporary, 'report.lean.json'), join(this.directory, `${generation}.lean.json`));
       await rename(join(temporary, 'status.json'), join(this.directory, `${generation}.status.json`));
       await rename(join(temporary, 'inputs.json'), join(this.directory, 'inputs.json'));
     } finally { await rm(temporary, { recursive: true, force: true }); }

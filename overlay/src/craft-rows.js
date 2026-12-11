@@ -125,7 +125,7 @@ export function edgesOf(card, facts, { tolerance = 1.5 } = {}) {
     const ps = facts.style(p), pr = facts.rect(p), ns = facts.style(n);
     const inL = pr.left + px(ps.borderLeftWidth) + px(ps.paddingLeft), inR = pr.right - px(ps.borderRightWidth) - px(ps.paddingRight);
     if (inR - inL - nr.width <= 8 || Math.abs((nr.left - inL) - (inR - nr.right)) > 2) return false;
-    return /center/.test(`${ps.justifyContent} ${ps.justifyItems} ${ps.placeItems} ${ps.textAlign}`) || (ps.display.includes('flex') && ps.flexDirection.startsWith('column') && /center/.test(ps.alignItems)) || (ns.marginLeft === ns.marginRight && px(ns.marginLeft) > 0);
+    return /center/.test(`${ps.justifyContent} ${ps.justifyItems} ${ps.placeItems} ${ps.textAlign}`) || (ps.display.includes('flex') && ps.flexDirection.startsWith('column') && /center/.test(ps.alignItems)) || (n.style.marginLeft === 'auto' && n.style.marginRight === 'auto') || /(?:^|\s)(?:m|mx)-auto(?:\s|$)/.test(n.getAttribute('class') ?? '');
   };
   for (const n of card.querySelectorAll('*')) {
     if (!visible(n, facts) || boxes.some((bx) => bx.contains(n))) continue;

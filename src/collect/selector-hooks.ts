@@ -39,7 +39,7 @@ export async function selectorHooks(files: readonly string[], names: ReadonlySet
       }
       // or quoted whole, for a class read by name: classList.contains('x'), toHaveClass('x')
       // (the parse below decides; this only lets the file in)
-      if (!prefixes) for (const name of open) if (text.includes(name)) mentioned.add(name);
+      if (!prefixes && /classList|getElementsByClassName|toHaveClass|toContainClass/.test(text)) for (const name of open) if (text.includes(name)) mentioned.add(name);
       const suspects = [...open].filter(name => mentioned.has(name));
       if (!suspects.length) continue;
       let program: Node;
@@ -50,9 +50,12 @@ export async function selectorHooks(files: readonly string[], names: ReadonlySet
         // a class read by its name: el.classList.contains/add/remove/toggle/replace('x'), getElementsByClassName('x'),
         // and a test's expect(…).toHaveClass('x') (a hook a test asserts on: MetalUI's e2e specs, 0.12.0-rc.6 review)
         if (node.type === 'CallExpression') {
-          const call = node as unknown as { callee: { type: string; property?: { name?: string }; name?: string }; arguments: { type: string; value?: unknown }[] };
+          const call = node as unknown as { callee: { type: string; property?: { name?: string }; name?: string; object?: { type: string; name?: string; property?: { name?: string } } }; arguments: { type: string; value?: unknown }[] };
           const fn = call.callee.type === 'MemberExpression' ? call.callee.property?.name : call.callee.name;
-          if (fn && /^(?:contains|add|remove|toggle|replace|getElementsByClassName|toHaveClass|toContainClass)$/.test(fn)) for (const a of call.arguments) if (a.type === 'Literal' && typeof a.value === 'string') named.push(...a.value.split(/\s+/));
+          // classList's own methods only on a classList (`seen.add('bg-white')` is a Set, not a hook)
+          const on = call.callee.object, list = on?.type === 'MemberExpression' ? on.property?.name : on?.name;
+          const reads = fn && (/^(?:getElementsByClassName|toHaveClass|toContainClass)$/.test(fn) || /^(?:contains|add|remove|toggle|replace)$/.test(fn) && list === 'classList');
+          if (reads) for (const a of call.arguments) if (a.type === 'Literal' && typeof a.value === 'string') named.push(...a.value.split(/\s+/));
         }
         if (node.type === 'Literal' && typeof (node as { value?: unknown }).value === 'string') strings.push((node as unknown as { value: string }).value);
         else if (node.type === 'TemplateElement') strings.push(((node as unknown as { value: { cooked?: string | null; raw: string } }).value.cooked ?? (node as unknown as { value: { raw: string } }).value.raw));

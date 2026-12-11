@@ -3,6 +3,7 @@ import { atSite, debtSites, newSites, pathFor } from './sites.js';
 import { askReason, editChoices, keepsPage, replacement } from './edits.js';
 import { classEdit } from '../messages.js';
 import { quote } from '../cli-apply.js';
+import { generatedBy } from '../shape/check.js';
 
 export const loopRules = [
   'Do not edit plumber.config.ts (or another React Plumber config), .plumber/ledger.jsonl, or the theme to make a finding pass.',
@@ -77,8 +78,13 @@ export function formatAgent(report: Report, top: number = AGENT_TOP, debt = fals
     }
     lines.push(`Sites: ${sites.map(where).join(', ')}`);
     // the whole group in one command, written by the fix bar's writer, when plumber can write at least one place
-    const writable = candidates.some(decision => sites.some(site => replacement(finding, site, decision, report)));
-    const keeping = sites.filter(site => candidates.some(decision => keeps(finding, site, decision))).length;
+    // a place in a generated file is never written (`plumber fix` refuses it): it isn't offered either (MetalUI 0.12.0-rc.6
+    // review: "Apply" for a generated theme file, then "Not written: generated files")
+    const made = sites.filter(site => generatedBy(site.defined?.file ?? site.file));
+    const editable = made.length ? sites.filter(site => !made.includes(site)) : sites;
+    const writable = candidates.some(decision => editable.some(site => replacement(finding, site, decision, report)));
+    const keeping = editable.filter(site => candidates.some(decision => keeps(finding, site, decision))).length;
+    if (made.length) lines.push(`Generated: ${made.length === sites.length ? 'every place' : `${made.length} of ${sites.length} places`} ${made.length === 1 ? 'is' : 'are'} in a generated file. Fix ${made.length === 1 ? 'it' : 'them'} in what generates the file; an edit there is lost the next time it is made.`);
     const kept = finding.rule.startsWith('existence/') ? 'a one-letter slip of a real class' : 'keeps every value as it is';
     if (writable && keeping === sites.length) lines.push(`Apply: plumber fix ${quote(finding.key)}${paying}  (${kept}; plumber fix --undo takes it back)`);
     else if (writable && keeping) lines.push(`Apply: plumber fix ${quote(finding.key)}${paying}  (writes the ${keeping} of ${sites.length} places it can without changing their value; the others are below)`);

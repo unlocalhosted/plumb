@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { cloneElement, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Sheet } from '../demos/Sheet';
 import './icons.css';
 
@@ -16,7 +16,7 @@ export function Rules() {
       {/* a gallery card: a whole screen drawn at 40% under the card's link. Its tiny button and small field are the
           screen's, shown small: not judged. The bare tiny button after it is live: judged */}
       <a href="#screen" style={{ display: 'block', position: 'relative', width: 320, height: 160, overflow: 'hidden', border: '1px solid #ddd' }}>
-        <span style={{ display: 'block', width: 800, transform: 'scale(0.4)', transformOrigin: '0 0' }}>
+        <span style={{ display: 'block', width: 800, height: 400, transform: 'scale(0.4)', transformOrigin: '0 0' }}>
           <button type="button" style={{ width: 16, height: 14, padding: 0, fontSize: 10 }}>x</button>
           <input aria-label="Preview search" style={{ fontSize: 12 }} />
         </span>
@@ -44,6 +44,29 @@ export function Rules() {
       <div className="is-drop row-hook">Drop here</div>
       {/* a class built at runtime from a family the stylesheet writes out in full: not broken */}
       <Icon name="check" />
+      {/* a button component drawn as a link through its render prop: the role is the component's, not the tag's */}
+      <RenderButton role="link" render={<a href="/rules">View the rules</a>} />
+      {/* the same role written on the tag itself: said twice */}
+      <a href="/rules" role="link">Rules again</a>
+      {/* a full-width strip (vw: no phone toolbar moves it) and a full-height one (vh: it jumps) */}
+      <div className="qq-wide" /><div className="qq-tall" />
+      {/* shadow levels: three cards at a layered 12px, one plain 10px card (told to take 12px, by naming a card, never
+          pasting the layers) and one 10px key with an inset highlight (a material: not judged) */}
+      <div style={{ display: 'flex', gap: 24 }}>
+        {[1, 2, 3].map((n) => <div key={n} className="qq-card" style={{ width: 60, height: 40, boxShadow: '0 1px 2px rgba(0,0,0,.1), 0 4px 12px rgba(0,0,0,.12)' }} />)}
+        <div style={{ width: 60, height: 40, boxShadow: '0 4px 10px rgba(0,0,0,.12)' }} />
+        <div style={{ width: 60, height: 40, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.6), 0 4px 10px rgba(0,0,0,.12)' }} />
+      </div>
+      {/* a group whose parts sit further apart than the groups do only on a phone (gap-8 under md): found at 390px, and
+          its before and after pictures are taken at 390px */}
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-8 md:gap-2"><span>Name</span><span>Field</span></div>
+        <div className="flex flex-col gap-2"><span>Email</span><span>Field</span></div>
+      </div>
+      {/* a close button shown on hover is see-through at rest and still tapped: judged */}
+      <button type="button" aria-label="Close" style={{ opacity: 0, width: 16, height: 16, padding: 0 }}>×</button>
+      {/* a class with no CSS whose name a Set holds is not a hook: still dead */}
+      <div className={SEEN.has('qq-dead-one') ? 'qq-dead-one' : ''}>Seen</div>
       <Panel />
       <Plain />
       <Ticker />
@@ -168,3 +191,10 @@ function DebugStrip() {
 function Icon({ name }: { name: string }) {
   return <span className={`qq-ic-${name}`} aria-hidden />;
 }
+
+function RenderButton({ render, ...props }: { render: ReactElement; role?: string }) {
+  return cloneElement(render, { role: 'button', ...props });
+}
+
+const SEEN = new Set<string>();
+SEEN.add('qq-dead-one');

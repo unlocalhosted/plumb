@@ -1,6 +1,6 @@
 import { availableParallelism, totalmem } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { cacheDirectory, environment, ignoreCache } from './paths.js';
 import { UsageError } from './errors.js';
 import { ask, desktop, hold, inside, open, reloaded, settle, shareFiles, sleep, tag, timed } from './craft-page.js';
@@ -38,6 +38,8 @@ export interface CraftRecord {
   surface?: string;
   /** a finding about a habit (one per page): every place it was found, each with the classes its fix swaps there */
   places?: { file: string; line: number; column: number; text: string; from?: string; to?: string; chain?: { file: string; line: number; column: number }[] }[];
+  /** the rule's place in the order of what matters (overlay/src/craft-spec.js TIER_NAMES): 0 access … 4 advisory */
+  tier?: number | null;
   by?: 'rule' | 'model'; soft?: boolean; judged?: boolean; file: string | null; line: number | null; column: number | null; component: string | null; tag: string; count: number;
 }
 export interface CraftPage { route: string; url: string; read: number; complete: boolean; findings: CraftRecord[]; spec?: unknown;
@@ -45,6 +47,8 @@ export interface CraftPage { route: string; url: string; read: number; complete:
   settled?: boolean;
   /** findings on the page as loaded (what the overlay reads), before other widths, states and the keyboard walk */
   atLoad?: number;
+  /** the findings its progress line said, grouped as the report groups them */
+  count?: number;
   /** a proof run only: the errors checks threw on this page (the engine hides them, so a broken check looks like a quiet one) */
   thrown?: { rule: string; error: string }[];
   /** the keyboard walk: places walked, how many showed focus, and each whose ring an element around it draws */
@@ -273,7 +277,7 @@ const HOVERS = 6; // things tried under the pointer, per width
  *  width, at rest and with the pointer over each thing that listens for it. A hover presses nothing; each width is a
  *  page of its own. Spacing is the engine's whole read of the page at that width, kept for the rules that own a gap,
  *  a margin or a padding, so a finding here is the one the main read would make in a window that size. */
-async function takeStates(browser: Browser, url: string, timeout: number): Promise<CraftRecord[]> {
+async function takeStates(browser: Browser, url: string, timeout: number, root: string): Promise<CraftRecord[]> {
   // side by side: each width is a page of its own, and most of its time is waiting for the pointer's effects
   const each = await Promise.all(WINDOWS.map(async viewport => {
     const out: CraftRecord[] = [], width = viewport.width;
@@ -292,6 +296,9 @@ async function takeStates(browser: Browser, url: string, timeout: number): Promi
         const found = (await ask<{ findings: CraftRecord[] }>(page, { timeout, grey: false, scope: null })).findings.filter(record => spacing.has(record.rule));
         if (process.env.PLUMBER_DEBUG) process.stderr.write(`craft: spacing at ${width}px ${JSON.stringify(found.map(record => `${record.rule} ${record.file}:${record.line}`))}\n`);
         note(found, false);
+        // its before picture, in this window: at the desktop width the change can't be seen (a gap that closes only at
+        // 390px pictured at 1272px twice, MetalUI 0.12.0-rc.6 review)
+        await photograph(page, found, root, width).catch(() => {});
       }
       note(await ask<CraftRecord[]>(page, { op: 'collisions' }), false);
       for (const key of await ask<string[]>(page, { op: 'hovers', budget: HOVERS })) {
@@ -536,13 +543,24 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           // with every width that showed it
           const place = (record: CraftRecord) => `${record.rule}|${record.file}:${record.line}:${record.column}`;
           const seen = new Set(result.findings.map(place)), first = new Map<string, CraftRecord>();
-          for (const record of await timed(page, 'states', () => takeStates(browser, url, options.timeout)).catch(quiet('states')) ?? []) {
+          for (const record of await timed(page, 'states', () => takeStates(browser, url, options.timeout, options.root)).catch(quiet('states')) ?? []) {
             if (seen.has(place(record))) continue;
             const kept = first.get(place(record));
             if (!kept) first.set(place(record), { ...record, evidence: { ...record.evidence, widths: [record.evidence.width] } });
             else if (!(kept.evidence.widths as number[]).includes(record.evidence.width as number)) (kept.evidence.widths as number[]).push(record.evidence.width as number);
           }
-          for (const record of first.values()) result.findings.push({ ...record, title: record.title + when(record) });
+          for (const record of first.values()) {
+            // the picture from the narrowest width that showed it becomes the finding's before picture
+            const narrow = Math.min(...(record.evidence.widths as number[]).filter(width => width !== desktop.width));
+            if (Number.isFinite(narrow) && record.file && record.path) {
+              const key = fixKey(recordKey(record, options.root)), shots = shotsDirectory(options.root);
+              // a header shared by several routes is pictured once, by the first: the others take its width
+              if (await rename(join(shots, `${key}-before@${narrow}.png`), join(shots, `${key}-before.png`)).then(() => true, () => false)) pictured.set(key, narrow);
+              if (pictured.has(key)) record.evidence = { ...record.evidence, pictured: pictured.get(key) };
+              for (const window of WINDOWS) if (window.width !== narrow) await rm(join(shots, `${key}-before@${window.width}.png`), { force: true }).catch(() => {});
+            }
+            result.findings.push({ ...record, title: record.title + when(record) });
+          }
         }
         // the keyboard walk: what shows when each place has focus, and who draws it (src/craft-focus.ts)
         let focus: FocusWalk | undefined;
@@ -560,7 +578,7 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
         const read: CraftPage = { ...result, route, url, settled, ...(thrown ? { thrown } : {}), ...(focus ? { focus } : {}) };
         const count = craftFindings([read], options.root, { counting: true }).length;
         const atLoad = craftFindings([{ ...read, findings: read.findings.filter(record => loaded.has(record)) }], options.root, { counting: true }).length;
-        pages[index] = { ...read, atLoad };
+        pages[index] = { ...read, atLoad, count };
         const more = count - atLoad;
         process.stderr.write(`[${++done}/${options.routes.length}] ${route}  ${((Date.now() - began) / 1000).toFixed(1)} s, ${count} finding${count === 1 ? '' : 's'}${more > 0 ? ` (${more} only at other widths, in other states or from the keyboard)` : ''}${settled ? '' : ' (still loading when read)'}\n`);
       } finally { await page.close(); }
@@ -599,9 +617,16 @@ async function surfaces(page: Page, records: CraftRecord[]): Promise<void> {
   wanted.forEach((record, i) => { if (stacks[i]) record.surface = stacks[i]; });
 }
 
-export function pageFixPlaces(pages: CraftPage[], root: string): Map<string, { url: string; path: string }> {
-  const places = new Map<string, { url: string; path: string }>();
-  for (const page of pages) for (const record of page.findings) if (record.file && record.path) places.set(fixKey(recordKey(record, root)), { url: page.url, path: record.path });
+export function pageFixPlaces(pages: CraftPage[], root: string): Map<string, { url: string; path: string; width?: number }> {
+  const places = new Map<string, { url: string; path: string; width?: number }>();
+  for (const page of pages) for (const record of page.findings) if (record.file && record.path) {
+    // a finding only some window widths show is pictured, before and after, at the narrowest of them
+    const width = typeof record.evidence?.pictured === 'number' ? record.evidence.pictured : undefined;
+    const key = fixKey(recordKey(record, root));
+    // a later route's copy of a shared header never takes away the width the first one was pictured at
+    if (!width && places.get(key)?.width) continue;
+    places.set(key, { url: page.url, path: record.path, ...(width ? { width } : {}) });
+  }
   return places;
 }
 
@@ -629,7 +654,9 @@ export async function shoot(page: Page, path: string, file: string, hideOverlay 
 
 /** A picture of each element the page check has a fix for, as it is now: the "before" of `plumber fix`. */
 const photographed = new Set<string>();
-async function photograph(page: Page, records: CraftRecord[], root: string): Promise<void> {
+/** each width-only finding's picture width, by its fix key, once a route has pictured it */
+const pictured = new Map<string, number>();
+async function photograph(page: Page, records: CraftRecord[], root: string, width?: number): Promise<void> {
   const writable = records.filter(r => r.file && r.path && r.suggest?.kind === 'class' && r.suggest.to?.trim());
   if (!writable.length) return;
   ignoreCache(root);
@@ -639,7 +666,7 @@ async function photograph(page: Page, records: CraftRecord[], root: string): Pro
   try {
     for (const record of writable.slice(0, 60)) {
       // routes read side by side share a header: its picture is taken once, never written by two at a time
-      const path = join(shotsDirectory(root), `${fixKey(recordKey(record, root))}-before.png`);
+      const path = join(shotsDirectory(root), `${fixKey(recordKey(record, root))}-before${width ? `@${width}` : ''}.png`);
       if (photographed.has(path)) continue;
       photographed.add(path);
       await shoot(page, record.path!, path, false).catch(() => {});
@@ -743,19 +770,64 @@ export function leaveOut(records: CraftRecord[], root: string, left: (file: stri
   return kept;
 }
 
-// A development check: what's behind it never ships (an annotation toolbar, a debug panel).
-const DEV_CHECK = /import\.meta\.env\.DEV\b|import\.meta\.env\.MODE\s*[!=]==?\s*['"]development['"]|process\.env\.NODE_ENV\s*[!=]==?\s*['"](?:production|development)['"]|\b__DEV__\b/;
-/** Whether a component is mounted only in development: every place this file renders it sits behind a development
- *  check (on its line or the two before), or it returns early outside development. What only a developer sees is not
- *  the app's finding (MetalUI's docs site, 0.12.0-rc.6 review: a dev annotation toolbar reported as an error). */
+// A development check: what's behind it never ships (an annotation toolbar, a debug panel). True only in development:
+// a production check (`NODE_ENV === 'production'`) is the opposite.
+const DEV = String.raw`(?:import\.meta\.env\.DEV|import\.meta\.env\.MODE\s*===?\s*['"]development['"]|process\.env\.NODE_ENV\s*(?:!==?\s*['"]production['"]|===?\s*['"]development['"])|\b__DEV__)`;
+/** Whether a component is mounted only in development: every place this file renders it is guarded by a development
+ *  check in the same expression (`{DEV && <X />}`, `{DEV ? <X /> : null}`), or the component returns nothing outside
+ *  development on its first lines (`if (!import.meta.env.DEV) return null`). What only a developer sees is not the
+ *  app's finding (MetalUI's docs site, 0.12.0-rc.6 review: a dev annotation toolbar reported as an error). */
 export function devOnly(source: string, component: string | null | undefined): boolean {
-  if (!source || !component || !/^[A-Z][\w$]*$/.test(component)) return false;
+  if (!source || !component || !/^[A-Z][\w$]*$/.test(component) || !new RegExp(DEV).test(source)) return false;
+  const name = component.replace(/\$/g, '\\$');
+  const uses = [...source.matchAll(new RegExp(`<${name}[\\s/>]`, 'g'))].map(m => m.index!);
+  const guarded = new RegExp(`${DEV}\\s*(?:&&|\\?)\\s*\\(?\\s*$`);
+  if (uses.length && uses.every(at => guarded.test(source.slice(Math.max(0, at - 160), at)))) return true;
+  const def = new RegExp(`\\b(?:function\\s+${name}\\b|const\\s+${name}\\s*=)`).exec(source);
+  if (!def) return false;
+  const head = source.slice(def.index, def.index + 400);
+  const notDev = String.raw`(?:!\s*(?:import\.meta\.env\.DEV|__DEV__)|process\.env\.NODE_ENV\s*===?\s*['"]production['"]|import\.meta\.env\.PROD)`;
+  return new RegExp(`if\\s*\\(\\s*${notDev}\\s*\\)\\s*\\{?\\s*return\\s+null`).test(head);
+}
+
+/** An error is what is broken now, at a width or state the run looked at: people can't use it or can't read it
+ *  (access, legibility), a part already past its box or two parts already touching. What could break, or reads less
+ *  well (the theme's steps, rhythm, depth, alignment), is a warning; a judgement a person may disagree with is a note.
+ *  Before, every page finding but the notes was an error: 149 of 206 on MetalUI's docs (0.12.0-rc.6 review), elevation
+ *  steps and icon sides among them. */
+export function pageSeverity(record: Pick<CraftRecord, 'soft' | 'tier' | 'rule' | 'evidence'>): 'error' | 'warn' | 'info' {
+  if (record.soft) return 'info';
+  if (record.rule === 'craft/declared-gap') return record.evidence?.touching === true ? 'error' : 'warn';
+  if (BROKEN_NOW.has(record.rule.replace(/^craft\//, ''))) return 'error';
+  // a shape check that measured the break on the page: a row past its box, a picture squashed, a tile that repeats now
+  const e = record.evidence ?? {}, more = (key: string) => typeof e[key] === 'number' && (e[key] as number) > 0;
+  if (more('over') || more('by') || more('tall') || e.now === true || e.broken === true) return 'error';
+  return typeof record.tier === 'number' && record.tier >= 2 ? 'warn' : 'error';
+}
+/** The shape checks whose every finding is something broken on the screen now, whatever their tier says. */
+const BROKEN_NOW = new Set(['image-broken', 'box-overflow', 'content-size', 'tooltip-cut', 'text-clips', 'text-fixed', 'snap-strict', 'snap-unreachable', 'rows-cut', 'label-pushes']);
+
+/** Whether the opening tag at line:column writes a role (or aria-required) itself. Unknown source: assume it does. */
+export function roleWritten(source: string, line: number, column: number): boolean {
   const lines = source.split('\n');
-  const used = new RegExp(`<${component}[\\s/>]`);
-  const uses = lines.flatMap((line, i) => (used.test(line) ? [i] : []));
-  if (uses.length && uses.every(i => DEV_CHECK.test(lines.slice(Math.max(0, i - 2), i + 1).join('\n')))) return true;
-  const def = lines.findIndex(line => new RegExp(`\\b(?:function\\s+${component}\\b|const\\s+${component}\\s*=)`).test(line));
-  return def >= 0 && lines.slice(def, def + 6).some(line => DEV_CHECK.test(line) && /\breturn\b/.test(line));
+  if (!source || line > lines.length) return true;
+  const from = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + Math.max(0, column - 1);
+  const start = source.indexOf('<', from);
+  if (start < 0 || start - from > 2) return true;
+  // the opening tag ends at the first `>` outside braces and quotes
+  // the tag's own attributes only: what sits inside braces (`render={<a role="link" />}`) is another element's
+  let depth = 0, quote = '', end = start + 1, own = '';
+  for (; end < source.length && end - start < 4000; end++) {
+    const c = source[end];
+    if (quote) { if (c === '\\') end++; else if (c === quote) quote = ''; continue; }
+    if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
+    if (c === '{') { depth++; continue; }
+    if (c === '}') { depth--; continue; }
+    if (c === '>' && depth === 0) break;
+    if (depth === 0) own += c;
+  }
+  // `aria-required` may stand alone (true), as `required` does
+  return /\s(?:role\s*=|aria-required(?:\s*=|[\s/]|$))/.test(own);
 }
 
 /** The page's records in the CLI's Finding shape: one per rule and source site, ready for SARIF. */
@@ -769,6 +841,9 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
     if (record.places?.length) { const f = folds.get(record.rule) ?? { record, places: new Map<string, NonNullable<CraftRecord['places']>[number]>(), routes: [] as string[] }; for (const p of record.places) f.places.set(`${p.file}:${p.line}:${p.column}:${p.text}`, p); if (!f.routes.includes(page.route)) f.routes.push(page.route); folds.set(record.rule, f); continue; }
     const file = resolve(root, record.file);
     if (devOnly(sourceOf(file), record.component)) continue;
+    // a role the tag doesn't carry in the source came from a component's prop (Base UI's `render`, Radix's `asChild`):
+    // removing it changes what the component writes, so it isn't the tag's to repeat (MetalUI, 0.12.0-rc.6 review)
+    if (record.rule === 'a11y/redundant-role' && !roleWritten(sourceOf(file), record.line ?? 1, record.column ?? 1)) continue;
     // a badge or a dot that renders only under a condition shows real state: the tells pack keeps it (pack-tells.js)
     if (BOUND_RULES.has(record.rule) && boundInSource(sourceOf(file), record.line ?? 1, record.column ?? 1)) continue;
     const site: Site = { file, line: record.line ?? 1, column: record.column ?? 1, text: record.text };
@@ -804,7 +879,7 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
     const fix = offered && (why === null || writtenElsewhere(why)) ? offered : undefined;
     const apply = fix ? { key: fixKey(key), from: fix.from ?? '', to: fix.to!, ...(fix.why ? { why: fix.why } : {}), ...(record.surface ? { surface: record.surface } : {}), ...(elsewhere ? { at: { file: resolve(root, elsewhere.file), line: elsewhere.line, column: elsewhere.column } } : {}) } : undefined;
     const held = offered && !fix && why ? { held: { from: offered.from ?? '', to: offered.to!, why } } : {};
-    const made: Finding = { ...(apply ? { apply } : {}), ...held, ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites: [site], declaration, decisions: [],
+    const made: Finding = { ...(apply ? { apply } : {}), ...held, ...makeFinding({ key, rule: record.rule, family: 'craft', severity: pageSeverity(record), sites: [site], declaration, decisions: [],
       title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}), routes: [page.route] };
     if (apply && why !== null && !options.counting) fixesToConfirm.set(made, why);
     found.set(key, made);
@@ -816,7 +891,7 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
     const key = `${rule}:page`, docs = docsUrl(rule), first = written[0];
     const apply = first ? { key: fixKey(key), from: first.from, to: first.to, ...(record.suggest?.why ? { why: record.suggest.why } : {}), at: { file: first.file, line: first.line, column: first.column }, more: written } : undefined;
     const declaration: Declaration = { prop: rule, value: record.text, refs: [], when: [], site: sites[0]!, owner: { kind: 'element', name: record.component ?? record.tag }, origin: 'class' };
-    found.set(key, { ...(apply ? { apply } : {}), ...makeFinding({ key, rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites, declaration, decisions: [],
+    found.set(key, { ...(apply ? { apply } : {}), ...makeFinding({ key, rule, family: 'craft', severity: pageSeverity(record), sites, declaration, decisions: [],
       title: record.title, because: record.because, ...(record.action ? { action: record.action } : {}) }), ...(docs ? { docs } : {}), routes });
   }
   for (const [group, { record, sites: held, routes, lcs, sizes }] of shared) {
@@ -835,7 +910,7 @@ export function craftFindings(pages: CraftPage[], root: string, options: { count
     const action = sites.length === 1 ? record.action
       : `It is one colour${named ? `, \`${named}\`` : ''}: ${way} it where it is defined, or use a stronger one where the text is small, and every place follows.`;
     const declaration: Declaration = { prop: record.rule, value: record.text, refs: [], when: [], site: sites[0]!, owner: { kind: 'element', name: record.component ?? record.tag }, origin: 'class' };
-    found.set(key, { ...makeFinding({ key, rule: record.rule, family: 'craft', severity: (record as { soft?: boolean }).soft ? 'info' : 'error', sites, declaration, decisions: [],
+    found.set(key, { ...makeFinding({ key, rule: record.rule, family: 'craft', severity: pageSeverity(record), sites, declaration, decisions: [],
       title, because: record.because, ...(action ? { action } : {}) }), ...(docs ? { docs } : {}), routes });
   }
   return [...found.values()].sort((a, b) => a.sites[0]!.file.localeCompare(b.sites[0]!.file) || a.sites[0]!.line - b.sites[0]!.line || a.rule.localeCompare(b.rule));

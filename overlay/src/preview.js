@@ -9,17 +9,18 @@
 let PREVIEW = new WeakMap();
 export const previewsAgain = () => { PREVIEW = new WeakMap(); };
 export function preview(el) {
-  if (!el?.isConnected) return false;
+  if (!el?.isConnected || el === document.body || el === document.documentElement) return false;
   if (PREVIEW.has(el)) return PREVIEW.get(el);
-  // inert: nothing in it can be used, whatever its size
-  let found = !!el.closest('[inert]');
-  for (let n = el; n && n !== document.body && !found; n = n.parentElement) {
-    if (PREVIEW.has(n) && n !== el) { found = PREVIEW.get(n); break; }
-    const s = getComputedStyle(n);
+  // each node is asked once a pass: its own answer, else its parent's (kept too), so a page costs one look per element
+  // (walking every ancestor of every element made the main read 45% slower and cut it off at its time limit)
+  let found = el.hasAttribute('inert');
+  if (!found) {
+    const s = getComputedStyle(el);
     const m = s.transform && s.transform !== 'none' ? new DOMMatrixReadOnly(s.transform) : null;
     const shrink = Math.min(m ? Math.hypot(m.a, m.b) : 1, m ? Math.hypot(m.c, m.d) : 1, parseFloat(s.scale) || 1, parseFloat(s.zoom) || 1);
-    if (shrink >= 0.9) continue;
-    found = unusable(n);
+    // a screen shown small is a box laid out at screen size; a badge or icon at 75% inside a button is the button's
+    const big = shrink < 0.9 && (el.offsetWidth >= 120 && el.offsetHeight >= 60 || el.querySelectorAll('*').length >= 4);
+    found = (big && unusable(el)) || preview(el.parentElement);
   }
   PREVIEW.set(el, found);
   return found;

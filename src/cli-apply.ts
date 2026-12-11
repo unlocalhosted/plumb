@@ -47,6 +47,8 @@ export interface ApplyCommand { root: string; config?: string; key: string; toke
  * again (a page check takes most of a minute). The newest run wins; each fix is guarded again when it is written.
  */
 interface PageFix { file: string; line: number; column: number; from: string; to: string; title: string; rule: string; url?: string; path?: string; surface?: string;
+  /** the window width its pictures are taken at, when only some widths show the finding (desktop otherwise) */
+  width?: number;
   /** the finding's own key, as `check --page --json` prints it: `plumber fix` takes either */
   finding?: string;
   /** the other places this fix is written (a habit found across a page): all go in one apply, and come out in one undo */
@@ -61,7 +63,7 @@ async function fixSession(root: string, config: string | undefined, pages: reado
   return Session.create({ root, ...(config === undefined ? {} : { config }) });
 }
 const isPageKey = (key: string) => /^p[0-9a-f]{9}$/.test(key);
-export async function keepPageFixes(root: string, findings: readonly Finding[], places: ReadonlyMap<string, { url: string; path: string }> = new Map()): Promise<void> {
+export async function keepPageFixes(root: string, findings: readonly Finding[], places: ReadonlyMap<string, { url: string; path: string; width?: number }> = new Map()): Promise<void> {
   let kept: Record<string, PageFix> = {};
   try { kept = JSON.parse(await readFile(pageFixesFile(root), 'utf8')) as Record<string, PageFix>; } catch { /* none yet */ }
   // a page checked again replaces its fixes: one the new check no longer offers (fixed since, or not writable) is gone
@@ -210,13 +212,15 @@ async function picturesLater(root: string, key: string, fix: PageFix): Promise<s
   const had = await readFile(before).then(() => true, () => false);
   if (!fix.url || !fix.path) return had ? [`Before: ${before}`] : [];
   await rm(after, { force: true }).catch(() => {});
+  await rm(after.replace(/\.png$/, '.txt'), { force: true }).catch(() => {});
   const { spawn } = await import('node:child_process');
   const code = `import(${JSON.stringify(import.meta.url)}).then(m => m.takeAfterPicture(${JSON.stringify(root)}, ${JSON.stringify(key)}, ${JSON.stringify(fix)}))`;
   try { spawn(process.execPath, ['--input-type=module', '-e', code], { detached: true, stdio: 'ignore', cwd: root }).unref(); }
   catch { return pictures(root, key, fix); }
-  return [...had ? [`Before: ${before}`] : [], `After:  ${after} (being taken; it appears there in a few seconds, longer on a big app)`];
+  return [...had ? [`Before: ${before}`] : [], `After:  ${after} (being taken${fix.width ? ` at ${fix.width}px, where the finding shows` : ''}; it appears there in a few seconds, longer on a big app, with a .txt beside it if nothing visibly changed)`];
 }
 export const takeAfterPicture = (root: string, key: string, fix: PageFix) => pictures(root, key, fix);
+const same = async (a: string, b: string): Promise<boolean> => { try { const [x, y] = await Promise.all([readFile(a), readFile(b)]); return x.equals(y); } catch { return false; } };
 async function pictures(root: string, key: string, fix: PageFix): Promise<string[]> {
   const { shotsDirectory, shoot, launchChromium } = await import('./craft-run.js');
   const before = join(shotsDirectory(root), `${key}-before.png`), after = join(shotsDirectory(root), `${key}-after.png`);
@@ -225,7 +229,10 @@ async function pictures(root: string, key: string, fix: PageFix): Promise<string
   try {
     const browser = await launchChromium();
     try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      // the width the before picture was taken at: a gap that closes only on a phone is pictured on a phone
+      // the page check's own windows (craft-run.ts WINDOWS): a phone 390×844 or 412×915, a large screen 1920×1080
+      const tall: Record<number, number> = { 390: 844, 412: 915, 1920: 1080 };
+      const page = await browser.newPage({ viewport: fix.width ? { width: fix.width, height: tall[fix.width] ?? 900 } : { width: 1280, height: 800 } });
       // the page as the fix left it: loaded again until the written classes are on the element and each has CSS. One
       // load 800 ms after the write came back before the dev server had built the new class's CSS, so the after
       // picture looked like the before (0.12.0-rc.2 review, a hanging quote)
@@ -262,6 +269,13 @@ async function pictures(root: string, key: string, fix: PageFix): Promise<string
       }
       await shoot(page, fix.path, after);
     } finally { await browser.close(); }
+    // the same picture twice proves nothing: said, in the output and beside the picture (MetalUI 0.12.0-rc.6 review: a
+    // caps fix on a font whose hyphen already sat centred, shown as before and after of no change)
+    if (had && await same(before, after)) {
+      const note = `No visible change${fix.width ? ` at ${fix.width}px` : ''}: the after picture is the same as the before.`;
+      await writeFile(after.replace(/\.png$/, '.txt'), `${note}\n`).catch(() => {});
+      return [`Before: ${before}`, `After:  ${after}`, note];
+    }
     return [...had ? [`Before: ${before}`] : [], `After:  ${after}`];
   } catch (error) {
     return [...had ? [`Before: ${before}`] : [], `No after picture: ${String((error as Error).message ?? error).split('\n')[0]}`];

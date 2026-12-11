@@ -32,7 +32,27 @@ export async function holdProgress<T>(ask: () => Promise<T>): Promise<T> {
 }
 
 export async function withCliProgress<T>(root: string, disabled: boolean, run: () => Promise<T>): Promise<T> {
-  if (disabled || !process.stderr.isTTY || process.env.CI !== undefined) return run();
+  if (disabled || process.env.CI !== undefined) return run();
+  // piped (an agent, a log file): no bar, but plain lines, so a minute-long first run isn't a minute of silence
+  // (MetalUI 0.12.0-rc.6 review: 41.7 s and 55.1 s with nothing on screen). A line when it starts and one each time the
+  // work moves to a new phase, at most every 5 s; nothing for a run that is over in 2 s.
+  if (!process.stderr.isTTY) {
+    const began = Date.now();
+    let last = 0, phase = '';
+    const opening = setTimeout(() => { process.stderr.write('Checking the project…\n'); last = Date.now(); }, 2000);
+    const off = onProgress(progress => {
+      // a phase in words: `phase:stylesheets` is reading stylesheets, `rule:existence/dead-var` is the existence checks
+      const now = Date.now(), name = progress.phase.startsWith('rule:') ? `checking ${progress.phase.slice(5).split('/')[0]}` : `reading ${progress.phase.replace(/^phase:/, '').replace(/-/g, ' ')}`;
+      if (now - began < 2000 || name === phase || now - last < 5000) return;
+      phase = name; last = now;
+      process.stderr.write(`  …${name}${progress.total ? ` ${progress.current ?? 0} of ${progress.total}` : progress.files ? `, ${progress.files} files` : ''}, ${Math.round((now - began) / 1000)} s\n`);
+    });
+    try {
+      const result = await run();
+      if (Date.now() - began >= 2000) process.stderr.write(`Checked in ${((Date.now() - began) / 1000).toFixed(1)} s.\n`);
+      return result;
+    } finally { clearTimeout(opening); off(); }
+  }
   const cache = cacheDirectory(root);
   let cold = false;
   try { cold = !existsSync(cache) || readdirSync(cache).length === 0; } catch { /* Unreadable cache is diagnosed by analysis. */ }

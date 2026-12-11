@@ -186,7 +186,7 @@ export class Facts {
       } else if (name === 'gaps' && /flex/.test(st.display) && /column/.test(st.flexDirection) && this.kids(el).length >= 3) {
         const g = px(st.rowGap === 'normal' ? 0 : st.rowGap);
         if (g >= 8) add(g, el, (a, b) => Math.abs(a - b) <= 1);
-      } else if (name === 'shadows' && st.boxShadow && st.boxShadow !== 'none') {
+      } else if (name === 'shadows' && st.boxShadow && st.boxShadow !== 'none' && !/\binset\b/.test(st.boxShadow)) {
         const b = elevation(st.boxShadow);
         if (b > 0) add(b, el, (a, c) => Math.abs(a - c) < 0.5);
       }

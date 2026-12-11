@@ -269,8 +269,9 @@ export const innerOuterSpacing = {
     const cls = utility(el, 'gap', { not: /^[xy](?:-|$)/ });
     const text = cls ?? 'gap';
     // tighter than the gap between groups, not equal to it: equal leaves a label exactly between its input and the one
-    // above, which is the confusion itself; aim at half the outer gap
-    const rec = recommend({ family: 'spacing', prefix: 'gap', job: 'inner', want: { min: 0, max: G - 1, target: G / 2 }, round: 'down', from: cls ?? '', token: false, theme,
+    // above, which is the confusion itself; aim at half the outer gap, and never under a third of the gap it has (32px
+    // told to become 6px reads as a different layout, MetalUI 0.12.0-rc.6 review)
+    const rec = recommend({ family: 'spacing', prefix: 'gap', job: 'inner', want: { min: Math.min(G - 1, Math.max(2, g / 3)), max: G - 1, target: G / 2 }, round: 'down', from: cls ?? '', token: false, theme,
       sets: (v) => ({ rowGap: v, columnGap: v }),
       advice: () => `Make the gap smaller than ${fmt(G)}.` });
     if (rec.kind === 'class') rec.why = `${rec.why.split(' (')[0]}, tighter than the ${fmt(G)} between groups`;
@@ -712,7 +713,8 @@ export function drawn(el, s) {
 export function untouchable(el, facts) {
   const s = facts.style(el);
   if (s.pointerEvents === 'none' || el.closest('[aria-hidden="true"], [inert]')) return true;
-  if ((parseFloat(s.opacity) || 0) < 0.05) return true;
+  // see-through: a native field under a styled one. A button shown on hover is see-through at rest and still tapped
+  if ((parseFloat(s.opacity) || 0) < 0.05 && el.localName === 'input') return true;
   const r = el.getBoundingClientRect();
   return r.width <= 2 && r.height <= 2 && (s.overflow !== 'visible' || s.clipPath !== 'none' || (s.clip && s.clip !== 'auto') || s.position === 'absolute');
 }
@@ -3039,7 +3041,10 @@ export const elevationLadder = {
   check({ el, facts }, theme) {
     const T = theme.spec(this.id);
     if (!facts.census) return [];
-    const b = elevation(facts.style(el).boxShadow);
+    const shadow = facts.style(el).boxShadow;
+    // a shadow with an inset highlight is a material (a raised key, a glass edge), not a height above the page
+    if (/\binset\b/.test(shadow)) return [];
+    const b = elevation(shadow);
     if (!b) return [];
     const c = facts.census('shadows');
     if (c.sample < T.sample) return [];
@@ -3062,11 +3067,15 @@ export const elevationLadder = {
     const cls = level(el);
     const to = near.members.map(level).find(Boolean);
     const value = facts.style(near.members[0]).boxShadow;
+    // a shadow of one layer is short enough to write out; one of several is a recipe, written once where it is
+    // defined: name where the level is used, never paste its five layers over a token (MetalUI, 0.12.0-rc.6 review)
+    const layers = value.split(/,(?![^(]*\))/).length;
+    const where = near.members[0], named = `<${where.localName}${[...where.classList].slice(0, 2).map((x) => `.${x}`).join('')}>`;
     return [{
       ...say(this.id, { blur: b, level: near.value }),
       key: this.id, text: cls ?? 'box-shadow', props: ['box-shadow'], value: `${b}px`, n: b,
       evidence: { blur: b, level: near.value, uses: near.count }, confidence: 0.82,
-      suggest: cls && to ? { kind: 'class', from: cls, to, why: `the ${fmt(near.value)} level the page already uses` } : { kind: 'advice', text: `Use the page’s ${fmt(near.value)} level: box-shadow: ${value}` },
+      suggest: cls && to ? { kind: 'class', from: cls, to, why: `the ${fmt(near.value)} level the page already uses` } : { kind: 'advice', text: layers > 1 ? `Use the page’s ${fmt(near.value)} level, the shadow ${named} wears.` : `Use the page’s ${fmt(near.value)} level: box-shadow: ${value}` },
     }];
   },
 };

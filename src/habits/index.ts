@@ -17,7 +17,7 @@ export const builtins = [
   { id: 'transition-named', severity: 'error', reason: 'Name the properties that transition so an unrelated change does not start animating.', fix: 'Replace all with the specific properties that should transition.' },
   { id: 'no-ease-in', severity: 'error', reason: 'Feedback to a person’s hand should begin immediately, without a slow start.', fix: 'Use the project’s responsive easing decision instead of ease-in.' },
   { id: 'logical-inline', severity: 'error', reason: "It doesn't mirror in right-to-left layouts.", fix: 'Use the corresponding inline-start/inline-end property, start/end alignment, or logical corner.' },
-  { id: 'viewport-dynamic', severity: 'error', reason: 'Mobile toolbars change the viewport height.', fix: 'Use dvh/dvw for a changing viewport, svh/svw for a minimum, or lvh/lvw for a maximum.' },
+  { id: 'viewport-dynamic', severity: 'error', reason: 'Mobile toolbars change the viewport height.', fix: 'Use dvh for a changing viewport, svh for the smallest, or lvh for the largest.' },
   { id: 'safe-area-fallback', severity: 'error', reason: 'A safe-area environment variable needs a fallback so unavailable insets cannot invalidate the declaration.', fix: 'Add a fallback: env(safe-area-inset-*, 0px), alongside the element’s own spacing.' },
   { id: 'overflow-clip', severity: 'warn', reason: 'It breaks position: sticky inside and still allows script scrolling.', fix: 'Use overflow: clip if no programmatic scrolling, measurement or formatting context is required; review those semantics first.' },
   { id: 'overscroll-contain', severity: 'warn', reason: 'Reaching its edge scrolls the page behind it.', fix: 'Set overscroll-behavior: contain (or the matching axis) on this scroll container.' },
@@ -233,7 +233,9 @@ export function judgeHabits(declarations: Declaration[], entries: (string | Cust
         case 'reduced-motion-fade': broken = /(?:^|[\s,>])\*/.test(s) && d.when.some(c => c.kind === 'media' && /prefers-reduced-motion\s*:\s*reduce/i.test(c.text)) &&
           (/^(?:animation|animation-name|transition|transition-property)$/.test(p) && /^none\b/i.test(v) || /^(?:animation|transition)-duration$/.test(p) && /^0(?:\.0*1)?m?s\b|^0$/.test(v)); break;
         case 'tracking-em': broken = p === 'letter-spacing' && tokens(v, /\s/).some(part => (pixels(part) ?? 0) !== 0 && /px$/i.test(part)); break;
-        case 'viewport-dynamic': broken = /(?<![\w.])[-+]?(?:\d*\.)?\d+v[hw]\b/i.test(v); break;
+        // only heights move with a phone's toolbars: `100vw` doesn't, and its trouble (a scrollbar's width) is another
+        // habit's (MetalUI, 0.12.0-rc.6 review: "uses vh" said of a vw value)
+        case 'viewport-dynamic': broken = /(?<![\w.])[-+]?(?:\d*\.)?\d+vh\b/i.test(v); break;
         case 'safe-area-fallback': broken = calls(v, 'env').some(call => /^safe-area-inset-[\w-]+\s*$/i.test(call.args)); break;
         case 'overflow-clip': {
           if (!/^overflow(?:-[xy])?$/.test(p) || !/(^|\s)hidden(\s|$)/i.test(v)) break;

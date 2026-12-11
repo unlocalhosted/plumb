@@ -174,7 +174,9 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   // hand: two or more rules starting with the fixed part are enough (MetalUI's icon classes, 0.12.0-rc.6 review)
   if (dynamicPrefixes.size) {
     const written = [...css.classes];
-    for (const prefix of dynamicPrefixes) if (prefix.length >= 3 && written.filter(name => name.startsWith(prefix)).length >= 2) hookPrefixes.add(prefix);
+    // never a Tailwind utility's own start (`bg-${color}-500` beside `.bg-grid` and `.bg-noise` is still broken)
+    const utility = /^-?(?:bg|text|border|ring|outline|fill|stroke|from|via|to|decoration|accent|caret|shadow|divide|placeholder|p[xytrblse]?|m[xytrblse]?|gap|space|w|h|size|min|max|inset|top|right|bottom|left|z|order|col|row|grid|flex|basis|grow|shrink|rounded|font|leading|tracking|opacity|blur|brightness|scale|rotate|translate|skew|origin|animate|duration|delay|ease|transition|aspect|columns|object|overflow|line|list|indent|align|whitespace|break|cursor|select|scroll|snap|touch|will|content|backdrop|drop|mix|bg-blend|hue|saturate|sepia|invert|grayscale|contrast)-$/;
+    for (const prefix of dynamicPrefixes) if (prefix.length >= 3 && !utility.test(prefix) && written.filter(name => name.startsWith(prefix)).length >= 2) hookPrefixes.add(prefix);
   }
   const findings = hooks.size || hookPrefixes.size ? unfiltered.filter(finding => finding.rule === 'existence/dead-class' ? !hooks.has(finding.declaration.value) : finding.rule !== 'existence/dynamic-class' || !hookPrefixes.has(prefixOf(finding.declaration.value))) : unfiltered;
   const reached = hooks.size ? deadNames.filter(value => !hooks.has(value)) : deadNames;

@@ -225,7 +225,7 @@ function verify(k, el, byId, rules, facts, theme, before) {
     try { return (r.check({ el, facts: virtual }, theme) ?? []).filter((f) => (f.confidence ?? 0) >= FLOOR).map((f) => ({ ...f, rule: r.id, tier: r.tier ?? TIER.craft })); } catch { return []; }
   }));
   const woke = wokeBy(after, before, k, el, rules, facts, theme, edit.composed);
-  if (woke) return withdraw(k, 'higher-tier', `That would make it ${woke.what?.toLowerCase() ?? 'worse'}.`, woke.rule);
+  if (woke) return withdraw(k, 'higher-tier', (woke.what ? `That would bring a new problem: ${woke.what.charAt(0).toLowerCase()}${woke.what.slice(1)}.` : 'That would make it worse.'), woke.rule);
   if (triable && after.some((f) => f.rule === k.rule || (edit.composed ?? []).includes(f.rule))) return withdraw(k, 'no-step', 'None of your steps settles it.');
   if (rewritten) setEdit(k, el, list, { ...edit, sets, rewritten: true });
   k.proof = { theme: rewritten ? 'rewritten' : 'on', quiet: triable ? true : 'untried', above: triable ? 'clear' : 'untried' };
@@ -244,7 +244,7 @@ function verifyToken(k, el, rules, facts, theme, before) {
       try { return (r.check({ el, facts: virtual }, theme) ?? []).filter((f) => (f.confidence ?? 0) >= FLOOR).map((f) => ({ ...f, rule: r.id, tier: r.tier ?? TIER.craft })); } catch { return []; }
     }));
     const woke = wokeBy(after, before, k, el, rules, facts, theme);
-    if (woke) return withdraw(k, 'higher-tier', `That would make it ${woke.what?.toLowerCase() ?? 'worse'}.`, woke.rule);
+    if (woke) return withdraw(k, 'higher-tier', (woke.what ? `That would bring a new problem: ${woke.what.charAt(0).toLowerCase()}${woke.what.slice(1)}.` : 'That would make it worse.'), woke.rule);
     if (after.some((f) => f.rule === k.rule)) return withdraw(k, 'no-step', 'None of your steps settles it.');
   }
   k.whyNot = 'no-step';

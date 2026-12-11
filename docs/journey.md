@@ -9860,6 +9860,67 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 275. MetalUI's review of rc.6: page scope, advice, severity and pictures (2026-12-11)
+
+**The itch.** Apart from the token items in entry 274, MetalUI's 6 out of 10 came from four places. Page checks
+judged things that aren't the product: thumbnails of whole screens in a blocks gallery, a demo stage, a dev-only
+toolbar. Some advice was wrong: "`100vw` uses vh", "That would make it jumps", "remove role="link"" on a link
+a Base UI button draws, "never generated" for an icon family a stylesheet writes out, "never defined" for Base UI's
+own drawer variables, "remove it" for classes the end-to-end tests select on. 149 of 206 page findings were errors,
+blur steps and icon sides among them. And the proof pictures and counts didn't say what they showed.
+
+**How we found it.** The tester brief, run blind in MetalUI's own session from the installed rc.6 package. Neon
+ranked the items and named the code paths; each fix here was first reproduced in the test app beside a live case that
+must still be found.
+
+**The system behind it.** The page check had one idea of "the app": every stamped element. A preview drawn at 40%
+under a card's link, an `inert` block, a radio hidden behind its label and a component mounted only under
+`import.meta.env.DEV` were all held to the rules of a live screen. Advice was written for the common case: the
+viewport habit treated vw as vh, the withdraw sentence glued a label onto "make it", the role check never asked
+whether the source wrote the role. Severity was one switch: everything not a note was an error.
+
+**What we chose and why.**
+- A subtree is skipped only when it is drawn under 90% of its size *and* unusable (inert, hidden from assistive tech,
+  deaf to the pointer, or under a link from the card around it). A control scaled to 95% at rest is still judged:
+  it can be used. Tap-target and field-size checks skip only what no finger reaches.
+- A finding in a component rendered only behind a development check is left out of the page run.
+- A role is called redundant only when the tag writes it in the source.
+- Test folders up to the repository's root count when looking for hooks; a class read by name
+  (`classList.contains`, `toHaveClass`) counts too.
+- A runtime class family is not "never generated" when two or more stylesheet rules start with its fixed part.
+- Base UI's runtime variables are read from the installed package's `*CssVars` modules (43 in 1.8).
+- viewport-dynamic is about heights only.
+- Severity follows the rule's place in the order: access and legibility are errors, theme and craft are warnings, a
+  declared gap is an error only when the parts touch.
+- Elevation skips shadows with an inset highlight (a material, not a height) and never pastes a layered shadow: it
+  names the element that wears the level.
+- A finding seen only at a narrow width is pictured, before and after, at that width; identical pictures are said.
+- `check --json` leaves out the declarations unless `--declarations` asks; the page run says what its total covers;
+  a piped run prints plain progress lines; Apply isn't offered for a generated file.
+
+**The fix and the proof.** In the test app, rc.6 against this build:
+- The page run on the test app's rules page went from 35 findings (31 errors) to 30 (22 errors, 5 warnings, 3
+  notes), in about the same time (144 s, then 148 s). What left is the set aimed at: the gallery thumbnail's button
+  and field, the inert block, the dev strip's two findings, the inset key's elevation and the role a render prop sets.
+  Every live twin beside them is still found, and so is a new case, a see-through button shown on hover.
+- The static check: a class a Playwright spec reads is a hook, a class a `Set` holds is still dead; `100vw` is no
+  longer called vh; the icon family is not "never generated"; `check --json` went from 438 KB to 264 KB here, with
+  465 declarations left out and counted.
+- Neon read the diff and found nine things that would have hidden real findings, all fixed before this commit.
+  A Set's `add()` counted as a test hook. Tier-3 shape breaks (a broken image, a clipped tooltip) had become
+  warnings. Any component two lines from a dev check counted as dev-only. `bg-` and `text-` prefixes counted as
+  hand-written families. A see-through hover button was skipped as untouchable. Width pictures were lost across
+  routes. The first version of the preview test made the page read 45% slower: it timed out and lost three findings
+  (exit-faster, text-fixed, page overflow), which came back once each element's answer was kept.
+
+**Still open.** The overlay's own panel still marks every finding the same way. Ten end-to-end tests read
+`declarations` from `check --json` and now need `--declarations` (test debt). The narrow-width pictures weren't seen
+end to end: the test app's Tailwind doesn't compile, so no narrow-only finding there has a class fix. Hover-only
+findings are still pictured at the desktop width.
+
+**Media hooks.** The gallery thumbnail with rc.6's marks on it beside the same card with none; the 390px before and
+after pair of a gap fix.
+
 ### 274. MetalUI's review of rc.6: tokens that weren't theirs to give (2026-12-11)
 
 **The itch.** MetalUI's first blind review of 0.12.0-rc.6 scored it 6 out of 10. The biggest single loss was trust in
