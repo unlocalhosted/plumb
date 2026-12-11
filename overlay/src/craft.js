@@ -382,6 +382,9 @@ export class Theme {
     document.body.append(probe);
     const out = Object.fromEntries(Object.keys(MEASURE).map((k) => [k, []]));
     for (const dec of d) {
+      // one component's own value (`--spacing-attachment-gap`, a group's ring width) is no step of the shared scale: a
+      // page fix elsewhere never takes it (MetalUI rc.6 review: 21 of 206 page findings did)
+      if (dec.namedFor || dec.scope) continue;
       for (const [key, m] of Object.entries(MEASURE)) {
         if ((m.family ?? key) !== dec.family || !m.keep.test(dec.name)) continue;
         // the token's own definition first, else the variable (an inline theme defines no variable per step)

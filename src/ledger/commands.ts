@@ -8,6 +8,7 @@ import { maskImports } from '../collect/stylesheets.js';
 import { parseCss, selectorText } from '../lower/css.js';
 import type { Rule } from 'lightningcss';
 import { familiesFor } from '../rules/families.js';
+import { compatible } from '../../overlay/src/token-jobs.js';
 import type { Report } from '../report.js';
 import { initProject } from '../adoption/init.js';
 import { author, linesSinceLedger } from './git.js';
@@ -182,7 +183,10 @@ export async function inspectLedger(command: 'show' | 'why', input: string, repo
   const keys = new Set(findings.map(group => group.entry.key));
   const entries = ledger.entries.filter(entry => keys.has(entry.key) || command === 'show' && (entry.key === input || entry.rule === input));
   const declarations = command === 'why' ? report.declarations.filter(d => d.site.file === site!.file && d.site.line === site!.line) : findings.flatMap(group => group.declarations);
-  const decisions = report.decisions.filter(decision => declarations.some(d => d.refs.some(ref => decision.refs.includes(`var(${ref})`)) || familiesFor(d.prop).includes(decision.family as ReturnType<typeof familiesFor>[number]) && (d.resolved ?? d.value) === (decision.resolved ?? decision.value)) || findings.some(group => group.finding.decisions.some(d => decisionKey(d) === decisionKey(decision))));
+  const decisions = report.decisions.filter(decision => declarations.some(d => d.refs.some(ref => decision.refs.includes(`var(${ref})`)) || familiesFor(d.prop).includes(decision.family as ReturnType<typeof familiesFor>[number]) && (d.resolved ?? d.value) === (decision.resolved ?? decision.value)
+    // a token of the same value fits only if its job and owner allow this place: another component's private token, or
+    // a button's words for a page's white, is no answer here (MetalUI rc.6 review)
+    && compatible(decision, { prop: d.prop, file: d.site.file })) || findings.some(group => group.finding.decisions.some(d => decisionKey(d) === decisionKey(decision))));
   const decisionKeys = new Set(decisions.map(decisionKey));
   const lines = (await readFile(ledgerPath(report.root), 'utf8').catch(error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return ''; throw error; })).split(/\r?\n/);
   return { findings: findings.map(group => ({ ...group.finding, key: group.entry.key, declaration: group.declarations[0]!, sites: group.sites })), declarations, decisions,

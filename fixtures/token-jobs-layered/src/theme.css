@@ -59,3 +59,5 @@
 @utility toolbar-led { inset: var(--mu-toolbar-led-inset); }
 @utility menu-face { background: var(--mu-r-menu-self-background); border-color: var(--mu-r-menu-self-edge); }
 @utility sheet-face { background: var(--mu-r-sheet-self-background); }
+@utility tip-layer { z-index: var(--mu-tooltip-zz); font: var(--mu-type-statt); }
+@utility knob-lift { translate: 0 calc(var(--mu-r-slider-knob-rise) * -1); opacity: var(--mu-r-slider-knob-rise); }

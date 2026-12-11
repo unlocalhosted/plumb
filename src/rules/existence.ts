@@ -1,4 +1,6 @@
 import { isJudged, varUses } from './families.js';
+import { familiesFor } from './families.js';
+import { byName } from '../decisions/infer.js';
 import { matchesGlob, relative } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import type { ClassSite } from '../collect/classes.js';
@@ -182,7 +184,16 @@ export function deadVariables(declarations: Declaration[], defined: ReadonlySet<
       // Reuse dead-class ranking: namespace, theme, shared prefix, edit distance,
       // and two alternatives. A fake class site is only a ranking adapter.
       const site: ClassSite = { token: use.name, file: declaration.site.file, line: declaration.site.line, column: declaration.site.column, text: declaration.site.text, conditions: declaration.when, owner: declaration.owner };
-      const ranked = existence([site], new Map([...defined].filter(name => !name.startsWith('--tw-')).map(name => [name, { css: 'defined', declarations: [], notes: [] }])), new Set(), [], [...theme].filter(token => !token.startsWith('--tw-')).map(token => ({ token, prefix: token.lastIndexOf('-') > 1 ? token.slice(0, token.lastIndexOf('-') + 1) : token })))[0];
+      // only names that could answer this property: a z-index is never offered a padding (`--mu-tooltip-pad-x`), and a
+      // `font:` shorthand never one of its parts (a line height, a tracking) (MetalUI rc.6 review)
+      const wants = familiesFor(declaration.prop);
+      const answers = (name: string) => {
+        if (name.startsWith('--tw-')) return false;
+        if (declaration.prop === 'font' && /-(?:line|leading|lh|tracking|letter|weight|size|family|height)$/.test(name)) return false;
+        const named = byName(name);
+        return !wants.length || !named || (wants as string[]).includes(named) || named === 'size' && wants.includes('spacing');
+      };
+      const ranked = existence([site], new Map([...defined].filter(answers).map(name => [name, { css: 'defined', declarations: [], notes: [] }])), new Set(), [], [...theme].filter(token => !token.startsWith('--tw-')).map(token => ({ token, prefix: token.lastIndexOf('-') > 1 ? token.slice(0, token.lastIndexOf('-') + 1) : token })))[0];
       groups.set(use.name, makeFinding({ key: `existence/dead-var:${use.name}`, rule: 'existence/dead-var', family: 'existence', severity, sites: [declaration.site], declaration, occurrences: [declaration], decisions: [],
         title: `\`var(${use.name})\` is never defined${use.fallback === undefined ? '' : `, so it always uses \`${use.fallback}\``}`,
         because: undefinedBecause(declaration.prop, use.fallback),

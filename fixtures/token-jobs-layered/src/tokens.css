@@ -44,6 +44,7 @@
   --mu-r-cue-chip-ink: #E9E9EB; --mu-r-draw-ink-red: #D8453B; --mu-r-draw-ink-blue: #2F6FD6;
   --mu-r-spinner-self-turn: 900ms; --mu-r-icon-button-tool-ink: #1B1B1D;
   --mu-lip-hi: rgb(255 255 255 / 0.95);
+  --mu-tooltip-pad-x: 8px; --mu-tooltip-z: 40; --mu-r-slider-knob-rise: 6px;
   --mu-presence-ring-width: 1.5px; --mu-presence-guide: #3FB97A; --mu-presence-dot: #3FB97A;
   --mu-provenance-dim: #E7E6E2; --mu-provenance-ink: #6C6C6F; --mu-provenance-line: rgb(0 0 0 / 0.1);
   --mu-r-file-card-name-ink: #1B1B1D; --mu-r-file-card-meta-ink: #6D6E73;

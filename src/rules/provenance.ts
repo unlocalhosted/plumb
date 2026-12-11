@@ -1,5 +1,8 @@
 import { compatible, inUnit } from '../../overlay/src/token-jobs.js';
 import { ownedVariables } from '../decisions/jobs.js';
+import { generatedBy } from '../shape/check.js';
+const generatedFiles = new Map<string, boolean>();
+const generatedFile = (file: string) => { let is = generatedFiles.get(file); if (is === undefined) generatedFiles.set(file, is = !!generatedBy(file)); return is; };
 import { utilityValue } from '../messages.js';
 import { performance } from 'node:perf_hooks';
 import { profileDuration, profileProgress } from '../profile.js';
@@ -519,6 +522,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     // a component's own size where it is defined (`--mu-toolbar-led-inset: 5px`) is its decision, kept off the shared
     // scale on purpose; colours stay judged, a copy of a theme colour is still worth naming
     if (family !== 'color' && [declaration, definition].some(d => d?.origin === 'custom-property' && ownedVariables.has(d.prop))) continue;
+    // a file that says it is generated (`icons-life.generated.css`, a "do not edit" banner) is fixed in its generator,
+    // never in place: its values are not judged here (MetalUI rc.6 review, item 7)
+    if (generatedFile(declaration.site.file)) continue;
     coverage.total++;
     const variables = variablesFor(declaration);
     const verdictKey = `${declaration.prop}\u0001${declaration.value}\u0001${declaration.origin}\u0001${declaration.opaque ? `${declaration.opaque}\u0001${declaration.site.file}` : ''}\u0001${declaration.dynamic ? JSON.stringify(declaration.dynamic) : ''}\u0001${declaration.site.text}\u0001${resolution.idOf(variables)}\u0001${definition ? resolution.idOf(definition) : 0}\u0001${parts.join('\u0002')}\u0001${resolution.homeKey(declaration.site.file)}`;

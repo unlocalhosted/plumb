@@ -55,7 +55,7 @@ export function byValue(value: string | undefined): Family | undefined {
   if (FONT.test(v)) return 'type';
 }
 
-function byName(name: string): Family | undefined {
+export function byName(name: string): Family | undefined {
   for (const word of name.replace(/^--/, '').toLowerCase().split(/[-_]/)) for (const [family, words] of WORDS) if (words.test(word)) return family;
 }
 
@@ -92,6 +92,9 @@ export function inferFamily(name: string, resolved: string | undefined, uses: Us
   for (const [family, n] of used) give(family, Math.min(3, n), `used in ${[...uses.get(name)!].filter(([prop]) => byUse(prop) === family).map(([prop]) => prop).join(', ')} ${n === 1 ? 'once' : `${n} times`}`);
   const named = byName(name);
   if (named) give(named, 2, `its name says ${named}`);
+  // a length is a size: never an opacity, a layer, a time or a colour, whatever reads it (MetalUI's slider knob rise,
+  // 6px, was listed among its opacity tokens)
+  if (resolved && /^-?[\d.]+(?:px|r?em|ch|ex|vh|vw|vmin|vmax|svh|dvh|lvh|cqw|cqh)$/.test(resolved.trim())) for (const family of ['opacity', 'z', 'motion', 'color'] as Family[]) score.delete(family);
   const ranked = [...score].sort((a, b) => b[1] - a[1]);
   if (!ranked.length || ranked[1]?.[1] === ranked[0]![1]) return;
   const family = ranked[0]![0];
