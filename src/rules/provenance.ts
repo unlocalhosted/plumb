@@ -21,6 +21,7 @@ import { callerPolicy } from '../decisions/callers.js';
 import { attribution, indexDefinitions } from './attribution.js';
 
 import { isJudged, judgedFamilies, oklab, colorDistance, colorNeutral, tokens, typeDeclarations, fontParts } from './families.js';
+const basenameOf = (file: string) => file.split(/[\\/]/).pop() ?? file;
 const TYPE_ROLE = /^--(?:[a-z]{1,2}-)*(?:type|font|text)-/;
 import type { JudgedFamily } from './families.js';
 export { isSpacing } from './families.js';
@@ -535,6 +536,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
       ...(rule.endsWith('/framework') && adopt ? { adopt } : {}), ...(newToken ? { newToken } : {}) };
     return { resolved, numericSpacing, entry: { resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message, holds: holding(declaration).filter(name => resolution.offeredIn(name, declaration.site.file)) } };
   };
+  const themeFiles = new Set(record.decisions.filter(d => d.origin === 'project').map(d => d.source?.file).filter((file): file is string => !!file));
   for (const [i, { declaration, parts, definition, uses }] of [...consumers, ...owners.definitions].entries()) {
     if (i % 2048 === 2047) yield;
     if (!isJudged(declaration, family) || ownedByShadow(declaration)) continue;
@@ -546,9 +548,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     if (family === 'type' && [declaration, definition].some(d => d?.origin === 'custom-property' && TYPE_ROLE.test(d.prop) && fontParts(d.value))) { onRole(); continue; }
     // the project's own font stack (`--mu-sans: -apple-system, …, sans-serif`) is its family token, not a stray family
     if (family === 'type' && definition?.origin === 'custom-property' && definition.sourceOrigin !== 'framework' && !fontParts(definition.value) && /,/.test(definition.value) && !/\d(?:px|r?em|%)/.test(definition.value)) { onRole(); continue; }
-    // a file that says it is generated (`icons-life.generated.css`, a "do not edit" banner) is fixed in its generator,
-    // never in place: its values are not judged here (MetalUI rc.6 review, item 7)
-    if (generatedFile(declaration.site.file)) continue;
+    // a file that says it is generated (`icons-life.generated.css`, a "do not edit" banner): its token definitions are
+    // the generator's output, not judged (MetalUI rc.6, item 7); a value in one of its rules (`border-radius: 7px` in
+    // an `@utility`) is still drift, fixed in the generator (MetalUI rc.7, item 2)
+    // A generated file that isn't the theme (an icon sheet's keyframes and timings) is tooling's output: not judged
+    if (generatedFile(declaration.site.file) && ([declaration, definition].some(d => d?.origin === 'custom-property') || !themeFiles.has(declaration.site.file))) continue;
     coverage.total++;
     const variables = variablesFor(declaration);
     const verdictKey = `${declaration.prop}\u0001${declaration.value}\u0001${declaration.origin}\u0001${declaration.opaque ? `${declaration.opaque}\u0001${declaration.site.file}` : ''}\u0001${declaration.dynamic ? JSON.stringify(declaration.dynamic) : ''}\u0001${declaration.site.text}\u0001${resolution.idOf(variables)}\u0001${definition ? resolution.idOf(definition) : 0}\u0001${parts.join('\u0002')}\u0001${resolution.homeKey(declaration.site.file)}`;
@@ -559,7 +563,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     // a value it couldn't read is neither on your tokens nor off them: out of the count (it is in coverage.unjudged)
     if (verdict.unread && !verdict.entry) { coverage.total--; coverage.unread = (coverage.unread ?? 0) + 1; continue; }
     if (!verdict.entry) { coverage.fromDecisions++; continue; }
-    coverage.findings++;
+    // a value worked out while the page runs (`left: x`) is reported, but it is neither on nor off the scale: the
+    // summary's "off" counts only values judged off it (MetalUI rc.7: "27 off" were all computed positions)
+    // (they are counted once, as "computed at runtime", in coverage.unjudged.runtime)
+    if (verdict.entry.rule === 'provenance/opaque-inline') coverage.total--;
+    else coverage.findings++;
     entries.push({ declaration, definition, uses, ...verdict.entry });
   }
   yield;
@@ -604,6 +612,11 @@ export function findingsForFamily(family: JudgedFamily, entries: ProvenanceEntry
       grouped.set(key, finding); locations.set(key, new Set()); fixProperties.set(key, new Set()); editLocations.set(key, new Set());
     }
     finding.occurrences!.push(definition ? finding.declaration : declaration);
+    if (generatedFile(declaration.site.file) && !finding.fix?.includes('what generates')) {
+      const note = `${basenameOf(declaration.site.file)} is generated: change it in what generates it.`;
+      finding.fix = finding.fix ? `${finding.fix} ${note}` : note;
+      if (finding.action) finding.action = `${finding.action} ${note}`;
+    }
     for (const decision of alternatives) {
       const edited = definition ? finding.declaration : declaration;
       const text = sourceEdit(edited, useFor(decision, fixProp, record.theme));

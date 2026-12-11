@@ -125,6 +125,9 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
       const near = (step(restIn) && step(restHint) && off(restIn) === off(restHint)) || distance(restIn, restHint, slips) <= slips && off(restIn) === off(restHint);
       const sharesStart = !!hint.prefix && (hint.theme ? input.base.startsWith(hint.prefix) : prefix(input.base) === hint.prefix);
       if (sharesStart && !near) continue;
+      // a theme utility (`m-` with the token `palette-lip-y`) answers a class that doesn't start with it only as a typo
+      // of the utility itself, its token word for word: `mu-palette-empty` is not a margin (MetalUI rc.7)
+      if (hint.theme && !sharesStart && input.base.slice(input.base.indexOf('-') + 1) !== hint.base.slice(hint.prefix.length)) continue;
       const samePrefix = sharesStart;
       const length = Math.max(input.base.length, hint.base.length);
       const suffix = input.base.endsWith(`-${hint.base}`);

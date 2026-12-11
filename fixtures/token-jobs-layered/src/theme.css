@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./kit-theme.css";
 @theme {
   --color-*: initial;
   --font-sans: "Inter", sans-serif;
@@ -7,6 +8,7 @@
 }
 @theme inline {
   --spacing-folder-flap-height: var(--mu-folder-flap-height);
+  --spacing-palette-lip-y: var(--mu-space-2); --spacing-palette-edge: var(--mu-space-4);
   --spacing-mu-space-0: var(--mu-space-0); --spacing-mu-space-2: var(--mu-space-2); --spacing-mu-space-4: var(--mu-space-4);
   --spacing-mu-space-6: var(--mu-space-6); --spacing-mu-space-8: var(--mu-space-8); --spacing-mu-space-12: var(--mu-space-12);
   --spacing-mu-space-16: var(--mu-space-16); --spacing-mu-space-20: var(--mu-space-20); --spacing-mu-space-24: var(--mu-space-24);

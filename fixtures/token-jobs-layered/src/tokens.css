@@ -16,6 +16,7 @@
   --mu-spring-release: linear(0, 0.45, 0.92, 1); --mu-spring-release-d: 0.3s;
   --mu-spring-refusal: linear(0, 0.2, -0.1, 0.05, 0); --mu-spring-refusal-d: 1.1s;
   --mu-folder-flap-height: 108px;
+  --mu-r-calendar-day-disabled: 0.4; --mu-r-calendar-head-disabled: 0.5; --mu-r-calendar-day-gap: 2px; --mu-r-calendar-head-gap: 8px;
   --mu-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; --mu-mono: ui-monospace, monospace;
   --mu-type-stat: 600 24px/28px var(--mu-sans); --mu-type-stat-tracking: -0.025em; --mu-type-stat-line: 28px;
   --mu-type-display: 600 18px/24px var(--mu-sans); --mu-type-content: 500 15px/20px var(--mu-sans);

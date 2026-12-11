@@ -106,3 +106,7 @@ export function findingGroups(report: Report): Map<string, FindingGroup> {
   }
   return groups;
 }
+
+/** A class or variable that compiles to nothing is broken on the page today, not drift: `init` leaves it out of the
+ * baseline, and `check` fails on it until it is fixed or accepted, whatever else changed since the ledger. */
+export const BROKEN_RULES: ReadonlySet<string> = new Set(['existence/dead-class', 'existence/dead-var']);

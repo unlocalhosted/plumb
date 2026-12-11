@@ -1,0 +1,4 @@
+.cal-day { gap: var(--mu-r-calendar-day-gap); }
+.cal-day[data-disabled] { opacity: var(--mu-r-calendar-day-disabled); }
+.cal-head { gap: var(--mu-r-calendar-head-gap); }
+.cal-head[data-disabled] { opacity: var(--mu-r-calendar-head-disabled); }

@@ -97,7 +97,12 @@ export function linesSinceLedger(root: string, ledgerFile: string): { since: str
       if (hunk && file) { const start = Number(hunk[1]), size = hunk[2] === undefined ? 1 : Number(hunk[2]); if (size) touched.get(file)!.push([start, start + size - 1]); }
     }
     const untracked = new Set(git(top, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean).map(name => resolve(top, name)));
-    const changedFiles = new Set([...touched.keys(), ...untracked]);
+    // which files changed since: for a ledger not yet committed, only those written after it (the config `init` writes
+    // with the ledger is not a change of theme). Lines stay judged against the commit: a later ledger write (an accept)
+    // must not excuse code written before it
+    const written = tracked && !edited ? undefined : statSync(ledgerFile).mtimeMs;
+    const after = (full: string) => { if (written === undefined) return true; try { return statSync(full).mtimeMs > written; } catch { return true; } };
+    const changedFiles = new Set([...touched.keys(), ...untracked].filter(after));
     const unchanged = (at: string, line: number) => {
       const full = resolve(root, at);
       if (untracked.has(full) || !full.startsWith(top)) return false;

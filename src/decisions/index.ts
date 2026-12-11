@@ -85,6 +85,9 @@ export async function readDecisions(root: string, config: PlumbConfig, graph: St
       const path = fragment?.[1] ?? selector;
       // a whole file holds every kind: from it, a token is this kind only when its name or its reading says so
       if (!fragment && ((familyFor(name) ?? inferredFamily) !== family && inferredFamily !== family || inferredFamily !== undefined && inferredFamily !== family)) return false;
+      // a name pattern (`--mu-r-calendar-*`, folded by init from two opacity tokens) never takes a token whose own
+      // reading says another kind: the calendar's 2px gap stays spacing (MetalUI rc.7: 139 "opacity" tokens)
+      if (fragment && inferredFamily !== undefined && inferredFamily !== family) return false;
       return (!fragment || matches(name, fragment[2]!)) && (matches(file, path) || matches(relative(root, file).replaceAll('\\', '/'), path));
     });
   }
