@@ -10081,6 +10081,10 @@ fix and nothing else moved (the comparison that first said "unchanged" was wrong
 place that lost its choices by kind: 164 gradients, 3 shadows, 1 named edge, and 14 plain fills that lost theirs by
 mistake, because a comment before the colour (`/* mu-recipe:menu:0 */`) read as a second word. Comments are now
 stripped first.
+The eighth run closed it: exactly those 14 came back, each a fill given a fill, nothing else lost its choices, and
+none of the 116 commented colours was given a token for the wrong job. MetalUI's library now shows only its 4 agreed
+real findings, every system rating matches what MetalUI says it is, and no component's own token is offered outside
+the files that already read it.
 
 **Media hooks:** the suggestion before and after for `bg-white` on crafting-ui (`bg-on-accent` beside
 `bg-surface`); `plumber system --state` on crafting-ui beside the messy app; the theme diff `--align --write`
@@ -14149,6 +14153,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - `plumber system --state` says whether your spacing, type, colours, corners, motion and layers hold together, and
   `plumber system --align` offers two or three systems fitted to your app, ranked by how little moves, written into
   your theme with one undo. A system that holds together is never replaced. [Entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)
+- On a layered design system like MetalUI's (namespaced variables, colourways, per-component recipes, a hub page that
+  reads everything), plumber reads each token's owner from its name, keeps a component's or group's values to the
+  files that use them, rates the system on its shared steps only, and offers no single colour for a shadow or a
+  gradient. Over eight runs MetalUI's library went from more than a hundred wrong offers to its 4 real findings, with
+  crafting-ui checked against each change. [Entry 269](#269-token-jobs-and-fitted-design-systems-2026-12-11)
 - MetalUI's and neon's faults in 0.11, fixed from their reports alone: an upgrade keeps its recorded debt when a check is renamed; `fix` never writes a generated file and leaves nothing half done on an error; `fix` writes what the agent list says it can; filtered JSON filters; installed components keep their variants; a library's rules file and its components' private tokens stay with the library; parts that take their text colour from where they sit may be given one. [Entry 265](#265-fourteen-faults-metalui-and-neon-found-in-011-2026-12-11) Shipped as 0.11.1: the full suite on vm-agent at the release commit passed 1,034 tests with none failing (31 skipped, 45 minutes), and the package published is the one that was tested (checksum 8f0963ee); installing it from npm into an empty folder reports 0.11.1.
 - React Plumber 0.11.0: everything above in one release, with today's own regressions and five older bugs the red tests were guarding fixed before it went out, the overlay not starting in Vite apps among them. [Entry 264](#264-getting-0110-ready-to-install-2026-12-10)
 - `plumber check --page` walks each page with the Tab key and reports any place where focus shows nothing,
