@@ -9885,8 +9885,12 @@ workbench stylesheet went from three offers (the button's destructive white, a p
 ink) to one (the primary ink); `why` dropped a group's colour and ring width; the two generated-file findings went;
 the misspelled z-index and `font:` variables lost their wrong suggestions. The page-run filter was checked with the
 overlay's theme loaded in Node with a stub page (it kept only the shared step), not in a browser. crafting-ui gave
-the same 3,444 places and fixes before and after. Still open: the type item (a role's own definition read as a font
-size of 500) didn't reproduce in the test app and waits for MetalUI's lines.
+the same 3,444 places and fixes before and after. The type item followed once MetalUI's lines came: its type roles are written three ways (a shorthand variable, a
+class named after the role, and a second set of `.type-doc-*` utilities), and plumber judged all three against a type
+scale they themselves make up, reading the weight 500 as a size and the font stack as a size of `-apple-system` on the
+way. A role's own definition, a class named as a role and the project's font stack are now the type system; a one-off
+font in a component is still judged. Test app: 25 type findings to 3 (the one-off). crafting-ui: 12 go, all in the
+utilities its stylesheet names as its type roles.
 
 ### 273. An upgrade that finds more in untouched code (2026-12-11)
 

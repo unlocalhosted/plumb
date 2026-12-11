@@ -99,8 +99,9 @@ reserved.)
 - **A `--text-*` alias to a font shorthand collapses the type rating** (found while rebuilding MetalUI's rc.6 type
   item, 2026-12-11): `--text-ui: var(--mu-type-ui)` in `@theme` turns "15 type roles" into "1 token plumber can't
   measure". Not seen in a real app yet.
-- **MetalUI rc.6, type item, not reproduced**: provenance/type on the type roles' own definitions, reading
-  `--mu-type-ui: 500 12.5px/16px` as a font size of 500. Waits for MetalUI's finding lines.
+- **A one-off font isn't offered the role it nearly is** (2026-12-11): `font: 600 17px/22px var(--mu-sans)` is
+  judged off the scale with no choices, though `--mu-type-*` roles hold whole shorthands. Offering the nearest role
+  as one `font: var(--role)` edit needs choices to compare shorthands, not single sizes.
 - **A size offered as a position** (MetalUI's docs site, 2026-12-11): `--spacing-folder-flap-height` is offered for
   `top: 110` in Folder's own docs page. The owner is right, the job isn't: a height or width token answers a size,
   not a top or left. Needs a spacing job (size, gap, inset) the way colours have fill, text and edge.
