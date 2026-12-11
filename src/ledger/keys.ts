@@ -107,6 +107,9 @@ export function findingGroups(report: Report): Map<string, FindingGroup> {
   return groups;
 }
 
-/** A class or variable that compiles to nothing is broken on the page today, not drift: `init` leaves it out of the
- * baseline, and `check` fails on it until it is fixed or accepted, whatever else changed since the ledger. */
-export const BROKEN_RULES: ReadonlySet<string> = new Set(['existence/dead-class', 'existence/dead-var']);
+/** A style that was meant and compiles to nothing (a class written as a utility, a variable read with no value and no
+ * fallback) is broken on the page today, not drift: `init` leaves it out of the baseline, and `check` fails on it
+ * until it is fixed or accepted, whatever else changed since the ledger. A bare leftover marker is a warning, and
+ * debt like any other (MetalUI rc.8: 29 of 31 "broken styles" were unused markers). */
+export const brokenFinding = (finding: { rule: string; leftover?: true }): boolean =>
+  (finding.rule === 'existence/dead-class' || finding.rule === 'existence/dead-var') && !finding.leftover;

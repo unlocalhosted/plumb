@@ -137,6 +137,9 @@ export interface Finding {
   decisions: Decision[];
   why: string;
   fix: string;
+  /** A class name no CSS, script or test selects and that was never a utility (`is-flat`, `bw-light`): a leftover
+   * marker to tidy, never a broken style. Kept on the finding so the ledger's info level can't hide the difference. */
+  leftover?: true;
   /** Nondecision custom property owning this value; distinct consumer sites. */
   variable?: { name: string; useCount: number };
   /** A Tailwind default the class uses: the theme variable and its value. Written into the project theme as is, it becomes the project's own, with no source edit. `paired`: a text size's line-height variable, written beside it. */
@@ -270,10 +273,11 @@ export function formatText(report: Report, verbose = false): string {
     ...(report.coverage.unjudged && (report.coverage.unjudged.dynamicClasses || report.coverage.unjudged.unreadVariables || report.coverage.unjudged.elsewhere) ? [`not judged  ${[report.coverage.unjudged.dynamicClasses && count(report.coverage.unjudged.dynamicClasses, 'class name') + ' built at runtime', report.coverage.unjudged.unreadVariables && count(report.coverage.unjudged.unreadVariables, 'place') + ' reading a variable with no value in your CSS', report.coverage.unjudged.elsewhere && count(report.coverage.unjudged.elsewhere, 'place') + " judged by another package's config"].filter(Boolean).join(', ')}`] : []),
     ...(report.shape ?? []).map(note => `shape       ${note.title} ${note.fix}`),
   ];
-  const kinds: [string, (rule: string) => boolean][] = [
+  const kinds: [string, (rule: string, finding: Finding) => boolean][] = [
     ['values off your tokens', rule => rule.startsWith('provenance/') && rule !== 'provenance/opaque-inline'],
     ['habit breaks', rule => rule.startsWith('habits/')],
-    ['broken styles', rule => rule.startsWith('existence/')],
+    ['broken styles', (rule, finding) => rule.startsWith('existence/') && !finding.leftover],
+    ['leftover class names', (rule, finding) => !!finding.leftover],
     ['tokens on the wrong job', rule => rule.startsWith('token-job/')],
     ['component overrides', rule => rule.startsWith('ownership/')],
     ['hand-built components', rule => rule.startsWith('imitation/')],
@@ -281,10 +285,10 @@ export function formatText(report: Report, verbose = false): string {
     ['ledger and token changes', rule => rule.startsWith('ledger/') || rule.startsWith('decisions/')],
   ];
   const shownFindings = report.findings.filter(finding => verbose || !quiet(finding));
-  const singular: Record<string, string> = { 'values off your tokens': 'value off your tokens', 'habit breaks': 'habit break', 'broken styles': 'broken style', 'tokens on the wrong job': 'token on the wrong job', 'component overrides': 'component override', 'hand-built components': 'hand-built component', 'setup gaps': 'setup gap', 'ledger and token changes': 'ledger or token change' };
+  const singular: Record<string, string> = { 'values off your tokens': 'value off your tokens', 'habit breaks': 'habit break', 'broken styles': 'broken style', 'leftover class names': 'leftover class name', 'tokens on the wrong job': 'token on the wrong job', 'component overrides': 'component override', 'hand-built components': 'hand-built component', 'setup gaps': 'setup gap', 'ledger and token changes': 'ledger or token change' };
   const rules = verbose
     ? [...byRule].sort((a, b) => b[1] - a[1]).map(([rule, n]) => `${rule} ${n}`).join(', ')
-    : kinds.map(([name, match]) => [name, shownFindings.filter(finding => match(finding.rule)).length] as const).filter(([, n]) => n).map(([name, n]) => `${n.toLocaleString('en-US')} ${n === 1 ? singular[name] ?? name : name}`).join(', ');
+    : kinds.map(([name, match]) => [name, shownFindings.filter(finding => match(finding.rule, finding)).length] as const).filter(([, n]) => n).map(([name, n]) => `${n.toLocaleString('en-US')} ${n === 1 ? singular[name] ?? name : name}`).join(', ');
   const details = verbose ? formatVerboseDetails(report) : '';
   return wrap(`React Plumber ${report.tool.version}  ${report.root}  ${tailwind}\n` +
     `files ${tsx} tsx, ${jsx} jsx, ${css} css, ${other} other  ${report.timing.totalMs.toFixed(1)}ms\n\n` +

@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { profileDuration } from '../profile.js';
 import type { Declaration, Finding, Report, Site } from '../report.js';
 import { changedFiles, configGrowth, ledgerAt, linesSinceLedger, plumberAt } from './git.js';
-import { BROKEN_RULES, currentDecisions, decisionEntry, decisionKey, findingGroups, followedDebt, siteLocation } from './keys.js';
+import { brokenFinding, currentDecisions, decisionEntry, decisionKey, findingGroups, followedDebt, siteLocation } from './keys.js';
 import { entryCount, ledgerPath, readLedger } from './store.js';
 import type { LedgerEntry, LedgerOptions } from './types.js';
 import { judgedElsewhereFolders } from '../project.js';
@@ -89,7 +89,7 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
     const sites = new Map<string, NonNullable<Site['ledger']>>();
     group.sites.forEach((site, index) => {
       const status = index < allowance ? entry!.kind === 'exception' ? 'exception' : 'debt' : 'new';
-      const before = status === 'new' && !(changed && !changed.has(site.file)) && group.finding.rule !== 'config/no-tokens' && !BROKEN_RULES.has(group.finding.rule) && earlier(site);
+      const before = status === 'new' && !(changed && !changed.has(site.file)) && group.finding.rule !== 'config/no-tokens' && !brokenFinding(group.finding) && earlier(site);
       sites.set(siteLocation(site), { key: group.entry.key, status, ...(index < allowance && entry?.why !== undefined ? { why: entry.why } : {}), ...(before ? { before: true as const } : {}) });
       // a value computed at runtime stays in the ledger (wrapping a raw value in a variable must not hide it) but is
       // counted on its own line: nobody has judged it, so it isn't proven debt (12a)

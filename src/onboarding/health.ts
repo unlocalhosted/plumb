@@ -148,7 +148,12 @@ export function systemHealth(report: Report): KindHealth[] {
     // likewise Tailwind's own text sizes, in force when the theme has none of its own
     if (kind === 'type' && !tokens.length && report.tailwind.entry && [...report.decisions, ...report.decisionInventory ?? []].some(d => d.origin === 'framework' && /^--text-(?:sm|base)$/.test(d.name)))
       return { kind, rating: 'coherent', tokens: 0, coverage, why: ["your text sizes are Tailwind's (text-xs to text-9xl)"] };
-    if (!tokens.length) return { kind, rating: 'missing', tokens: 0, coverage, why: ['no tokens of your own'] };
+    if (!tokens.length) {
+      // places can read tokens that each belong to one component (`--mu-r-mark-chip-z`): on tokens, with no shared
+      // scale behind them; "none yet" under "98% on tokens" read as a contradiction (MetalUI rc.8)
+      const own = new Set([...report.decisions, ...report.decisionInventory ?? []].filter(d => d.family === kind && d.origin !== 'framework').map(d => d.name)).size;
+      return { kind, rating: 'missing', tokens: 0, coverage, why: [coverage.used && own ? `${own} tokens, each one component's own (${Math.round(coverage.share * 100)}% of places read them)` : 'no tokens of your own'] };
+    }
     // motion made of named springs (`--mu-spring-part: linear(0, 0.3, …)` with `--mu-spring-part-d: 0.6s`): the
     // springs are the system, and their lengths come from them
     if (kind === 'motion') {

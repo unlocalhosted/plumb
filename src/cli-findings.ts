@@ -58,7 +58,7 @@ function phrase(group: FindingLine): string {
     const fallback = first.title.match(/always uses `(.+)`/)?.[1];
     return fallback ? `never defined; falls back to ${fallback}` : 'never defined; browser drops it';
   }
-  if (first.rule === 'existence/dead-class') return 'no CSS; browser applies nothing';
+  if (first.rule === 'existence/dead-class') return first.leftover ? 'no CSS, nothing selects it; remove it' : 'no CSS; browser applies nothing';
   if (first.rule === 'existence/dynamic-class') return 'runtime class; no CSS generated';
   if (first.rule === 'provenance/opaque-inline') return 'computed at runtime; cannot check';
   if (first.rule.startsWith('config/')) return first.rule === 'config/no-tokens' ? 'setup gap; no tokens configured' : oneLine(first.title);
@@ -185,7 +185,7 @@ export function renderFindingLines(groups: FindingLine[], path: (file: string) =
     originals.add(group.subject); subjects.set(text, originals);
   }
   const details = groups.map(group => {
-    const first = group.findings[0]!, broken = first.rule.startsWith('existence/');
+    const first = group.findings[0]!, broken = first.rule.startsWith('existence/') && !first.leftover;
     const location = group.sites.length === 1 ? `${names.get(group.sites[0]!.file)}:${group.sites[0]!.line}` : `${count(group.sites.length, 'site')} in ${count(new Set(group.sites.map(site => site.file)).size, 'file')}`;
     return { marker: broken ? '✗' : first.severity === 'info' ? '·' : '!', ink: broken ? 'red' as const : first.severity === 'info' ? 'dim' as const : 'amber' as const,
       reason: phrase(group) + (group.state ? ` (${group.state})` : '') + (showRules ? ` [${[...new Set(group.findings.map(f => f.rule))].join(', ')}]` : ''), location,

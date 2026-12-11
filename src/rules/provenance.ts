@@ -428,6 +428,12 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // a type role kept as a font shorthand (`font: var(--mu-type-body)`) and the tracking that goes with it
         // (`letter-spacing: -0.022em` beside `--mu-type-display-tracking: -0.022em`) are the type system's own
         if (family === 'type' && !refs.length && whole && ownVariables.has(whole) && TYPE_ROLE.test(whole)) continue;
+        // a component's own token read whole (`background: var(--mu-r-status-lamp-background)`) is on tokens: its value
+        // is judged where the token is defined, never at each place that reads it (MetalUI rc.8)
+        if (!refs.length && whole && ownedVariables.has(whole)) continue;
+        // a size kept from falling below a floor, or above a cap, of the inherited one (`max(16px, 1em)`: the guard that
+        // stops iOS zooming into a field) is not a step of the type scale
+        if (family === 'type' && declaration.prop === 'font-size' && /^(?:max|min|clamp)\(/.test(part.trim()) && /(?:^|[(,\s])(?:1em|100%|1rem)(?=[\s,)])/.test(part)) continue;
         if (family === 'type' && !refs.length && !whole && declaration.prop === 'letter-spacing'
           && [...ownVariables].some(([name, v]) => /-(?:tracking|letter-spacing)$/.test(name) && v === part.trim())) continue;
         if (refs.length && (family !== 'elevation' || /^var\(--[\w-]+\)$/.test(part))) {
@@ -447,6 +453,10 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         if (value === '') continue;
         if (family !== 'spacing' && /^(?:inherit|initial|unset|revert|revert-layer)$/i.test(part)) continue;
         if (family === 'color' && colorNeutral.test(part)) continue;
+        // a colour finding needs a colour: in `outline: var(--w) solid var(--c)` the width's 1.5px is not one, and a
+        // variable whose value can't be read here is not judged as raw (MetalUI rc.8: "`1.5px` is a raw colour")
+        if (family === 'color' && value !== undefined && !oklab(value) && !colorNeutral.test(value) && !/gradient\(|color-mix\(|light-dark\(/i.test(value)) continue;
+        if (family === 'color' && value === undefined && /^var\(/.test(part.trim())) { unread = true; continue; }
         if (family === 'elevation' && (part === 'none' || (declaration.origin === 'class' || declaration.origin === 'arbitrary') && /^0(?:px)? 0(?:px)? (?:transparent|#0000|rgba\(0, ?0, ?0, ?0\))$/.test(part))) continue;
         if (family === 'z' && /^(?:auto|0|1|-1)$/.test(part)) continue;
         if (family === 'motion' && /^(?:transition|animation)(?:-(?:duration|delay))?$/.test(declaration.prop)) {

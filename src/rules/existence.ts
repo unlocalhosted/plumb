@@ -1,6 +1,7 @@
 import { isJudged, varUses } from './families.js';
 import { familiesFor } from './families.js';
 import { byName } from '../decisions/infer.js';
+import { prefixProperty } from '../../overlay/src/token-jobs.js';
 import { matchesGlob, relative } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import type { ClassSite } from '../collect/classes.js';
@@ -153,7 +154,11 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
     // each suggested class is a choice the overlay can take, with the shape a token choice has: the class is what is
     // written in place of the dead one (classEdit keeps its variants and importance)
     const choices: Decision[] = site.opaque ? [] : alternatives.map(name => ({ family: 'existence' as Decision['family'], name, value: name, refs: [], origin: 'project', tier: 'semantic', why: 'A class Tailwind generates.', source: { file: site.file, line: site.line }, use: { class: split(name).base, css: '' } }));
-    return makeFinding({ key, rule: site.opaque ? 'existence/dynamic-class' : 'existence/dead-class', family: 'existence', severity: 'error',
+    // a class written as a utility (`bg-sufrace`, `p-[13px]`, `hover:…`) or a near miss of one was meant to style, and
+    // is broken; a bare name nothing selects (`is-flat`, `bw-light`) is a leftover marker: tidy it, nothing is lost
+    const words = input.base.split('-');
+    const meant = site.opaque || alternatives.length > 0 || /[[\]():/]/.test(site.token) || !!prefixProperty(words[0]!) || words.length > 1 && !!prefixProperty(`${words[0]}-${words[1]}`);
+    return makeFinding({ key, rule: site.opaque ? 'existence/dynamic-class' : 'existence/dead-class', family: 'existence', severity: meant ? 'error' : 'warn', ...(meant ? {} : { leftover: true as const }),
       sites: uniqueSites, declaration: classDeclaration(site), occurrences: [...uniqueClasses.values()].map(classDeclaration), decisions: [], ...(choices.length ? { choices } : {}),
       title: site.opaque ? `\`${site.token}\` is assembled at runtime, so Tailwind never generates it` : `\`${site.token}\` does nothing: no CSS is generated for it`,
       because: site.opaque ? 'Tailwind only generates classes it can read as complete strings in your source.' : 'The style it was meant to apply is missing, and nothing warns you.',

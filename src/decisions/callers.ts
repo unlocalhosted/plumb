@@ -14,6 +14,9 @@ export function callerPolicy(decisions: Decision[], callers?: Decision['tier'][]
   for (const semantic of decisions) {
     // Tailwind/preflight and shadcn slots connect fonts/defaults to the theme.
     if (semantic.tier !== 'semantic' || /^--(?:font-(?:sans|serif|mono|heading|body)$|default-)/.test(semantic.name)) continue;
+    // one component's own alias (`--mu-r-icon-button-tool-press-time: var(--mu-spring-release-d)`) is no name for
+    // anyone else to use: the spring stays the named token everywhere outside it (MetalUI rc.8: 21 "raw" springs)
+    if (semantic.namedFor || semantic.scope) continue;
     const refs = [...references(semantic.value).map(name => `var(${name})`),
       ...[...semantic.value.matchAll(/\{([\w.-]+)\}/g)].map(match => match[0])];
     for (const ref of new Set(refs)) for (const primitive of primitives.get(ref) ?? []) {

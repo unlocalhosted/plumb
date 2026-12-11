@@ -246,7 +246,7 @@ export function formatAlignment(a: Alignment): string {
   for (const k of a.kinds) {
     const share = Math.round(k.health.coverage.share * 100);
     const rated = { coherent: k.kind === 'spacing' ? 'holds together' : 'hold together', incoherent: k.kind === 'spacing' ? "doesn't hold together" : "don't hold together", missing: 'none yet' }[k.health.rating];
-    out.push(`${label(k.kind)}: ${rated}${k.health.tokens ? ` (${k.health.tokens} tokens, ${share}% of places use them)` : ''}. ${k.health.why.join('; ')}.`);
+    out.push(`${label(k.kind)}: ${k.health.rating === 'missing' && k.health.coverage.used ? 'no shared scale' : rated}${k.health.tokens ? ` (${k.health.tokens} tokens, ${share}% of places use them)` : ''}. ${k.health.why.join('; ')}.`);
     if (k.left) { out.push(`  ${k.left}`, ''); continue; }
     out.push(`  Fitted to ${k.anchors}:`);
     k.offers.forEach((o, i) => {

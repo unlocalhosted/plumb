@@ -21,7 +21,7 @@ export interface DetailFilters {
 }
 
 const families = ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'z'] as const;
-const broken = (finding: Finding) => finding.rule.startsWith('existence/');
+const broken = (finding: Finding) => finding.rule.startsWith('existence/') && !finding.leftover;
 const setup = (finding: Finding) => finding.rule.startsWith('config/');
 const override = (finding: Finding) => finding.rule.startsWith('ownership/');
 const offToken = (finding: Finding) => finding.rule.startsWith('provenance/') && finding.rule !== 'provenance/opaque-inline';
@@ -138,7 +138,8 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
   if (!judged.length) lines.push('  No token values to judge.');
   const fix: string[][] = [];
   const findings = report.findings;
-  const brokenCount = findings.filter(broken).length;
+  // places, as init counts them; a leftover marker class is tidying, not a broken style
+  const brokenCount = findings.filter(broken).reduce((n, finding) => n + finding.sites.length, 0);
   const gapCount = setupGapFamilies(report).length;
   const overrides = findings.filter(override).length;
   if (brokenCount) fix.push([`✗ ${count(brokenCount, 'broken style')}`, 'browser drops them', 'plumber check --broken']);

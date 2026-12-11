@@ -1,1 +1,1 @@
-export function Toolbar({ children }: { children?: React.ReactNode }) { return <div role="toolbar" className="flex gap-toolbar-gap p-toolbar-pad bg-surface rounded-row">{children}</div>; }
+export function Toolbar({ children }: { children?: React.ReactNode }) { return <div role="toolbar" className="flex gap-toolbar-gap p-toolbar-pad bg-surface rounded-row lamp-face lamp-move mu-switcher focus-ring field-text [transition-duration:var(--mu-r-toolbar-press-time)]">{children}</div>; }

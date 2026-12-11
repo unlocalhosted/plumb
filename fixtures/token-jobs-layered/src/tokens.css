@@ -40,6 +40,7 @@
   --mu-r-switcher-option-height-regular: 26px; --mu-r-switcher-self-pad: 4px;
   --mu-r-row-panel-hover-background: rgb(255 255 255 / 0.06); --mu-r-rule-self-background: rgb(0 0 0 / 0.45); --mu-r-scroll-area-bar-idle: 0.7s;
   --mu-r-field-field-caret: #3FB97A; --mu-r-field-field-ink: #1B1B1D; --mu-r-field-regular-gap: 6px; --mu-r-field-regular-height: 32px;
+  --mu-r-toolbar-lamp-background: rgba(255,255,255,.4); --mu-r-toolbar-press-time: var(--mu-spring-part-d);
   --mu-toolbar-led-inset: 5px; --mu-r-toolbar-self-gap: 6px; --mu-r-toolbar-self-pad: 7px; --mu-toolbar-pad: 6px; --mu-toolbar-gap: 6px;
   --mu-r-sidebar-self-gap: 16px; --mu-r-sidebar-self-pad: 8px;
   --mu-r-mark-chip-z: 30; --mu-r-link-card-chip-z: 2;
@@ -73,3 +74,5 @@
 .mu-type-display { font: 600 18px/24px var(--mu-sans); }
 .mu-type-ui { font: 500 12.5px/16px var(--mu-sans); }
 .mu-type-body { font: 400 12.5px/18px var(--mu-sans); }
+
+.mu-switcher { --mu-switcher-focus-width: 1.5px; }

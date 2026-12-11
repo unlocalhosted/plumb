@@ -455,7 +455,7 @@ export function formatState(state: ProjectState, table: (rows: string[][]) => st
   if (facts.length) lines.push('', ...facts.map(fact => `  ${fact}`));
   if (state.system?.length) {
     const word = { missing: 'none yet', incoherent: "doesn't hold together", coherent: 'holds together' } as const;
-    lines.push('', 'Design system', ...state.system.map(h => `  ${colourName(h.kind).padEnd(9)}${word[h.rating]}: ${h.why.join('; ')}${h.tokens ? ` (${Math.round(h.coverage.share * 100)}% of places on tokens)` : ''}`));
+    lines.push('', 'Design system', ...state.system.map(h => `  ${colourName(h.kind).padEnd(9)}${h.rating === 'missing' && h.coverage.used ? 'no shared scale' : word[h.rating]}: ${h.why.join('; ')}${h.tokens ? ` (${Math.round(h.coverage.share * 100)}% of places on tokens)` : ''}`));
     const offer = state.system.filter(h => h.rating !== 'coherent' && h.offerable !== false && ['spacing', 'type', 'color'].includes(h.kind));
     if (offer.length) lines.push(`  A fitted system for ${offer.map(h => colourName(h.kind).toLowerCase()).join(', ')}: plumber system --align`);
   }

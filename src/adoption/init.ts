@@ -13,7 +13,7 @@ import { check } from '../index.js';
 import { UsageError } from '../errors.js';
 import { diff } from './overlay.js';
 import { count } from '../messages.js';
-import { BROKEN_RULES, currentDecisions, decisionEntry, findingGroups } from '../ledger/keys.js';
+import { brokenFinding, currentDecisions, decisionEntry, findingGroups } from '../ledger/keys.js';
 import { author } from '../ledger/git.js';
 import { entryCount, readLedger, writeLedger } from '../ledger/store.js';
 import { projectSourceFiles } from '../project.js';
@@ -260,10 +260,9 @@ export async function initProject(root: string, options: InitOptions, print: (te
     // A family with no tokens is a setup step (read.tokens.<family>), never debt to carry.
     // A class or variable that compiles to nothing is a bug on the page today, not drift to pay down later: it is left
     // out of the baseline, so the first plumber check shows it and fails until it is fixed.
-    const brokenRules = BROKEN_RULES;
     const groups = [...findingGroups(adopted).values()].filter(group => group.finding.rule !== 'config/no-tokens');
-    const broken = groups.filter(group => brokenRules.has(group.finding.rule)).reduce((sum, group) => sum + group.sites.length, 0);
-    const debt = groups.filter(group => !brokenRules.has(group.finding.rule)).map(group => group.entry);
+    const broken = groups.filter(group => brokenFinding(group.finding)).reduce((sum, group) => sum + group.sites.length, 0);
+    const debt = groups.filter(group => !brokenFinding(group.finding)).map(group => group.entry);
     // places computed at runtime stay in the ledger but are counted apart, as plumber check counts them
     const runtimeKeys = new Set(groups.filter(group => group.finding.rule === 'provenance/opaque-inline').map(group => group.entry.key));
     // `init --force` sets the project up again (new answers, a new exclude): its debt is recorded again from what this
