@@ -493,12 +493,16 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     // A colour that is one part of a longer value (a shadow's colour, a border shorthand's) gets no colour choices: a
     // choice would be written in place of the whole class or value and take the shadow with it. The shadow family
     // judges that value whole; the colour is changed by hand. Its sites group apart from plain colour sites.
-    const partOfValue = family === 'color' && !definition && tokens(declaration.value).length > 1;
+    // The same holds for a variable's definition: `--mu-lip-shadow: 0 1px 0 rgba(…)` and the green LED's gradient
+    const partOfValue = family === 'color' && tokens((definition ?? declaration).value).length > 1;
     const key = createHash('sha256').update(JSON.stringify([rule, family, amount, ...(partOfValue ? ['part-of-value'] : []), ...(declaration.dynamic?.kind === 'step' ? ['step', declaration.dynamic.by] : []), ...(rule === `provenance/${family}` && !['spacing', 'color'].includes(family) ? [declaration.prop] : []), ...(rule === 'provenance/opaque-inline' ? [declaration.site.file] : []), ...(definition ? [definition.prop, definition.site.file, definition.site.line, definition.site.column] : [])])).digest('hex');
     const fixProp = definition?.prop ?? declaration.prop;
     // tokens of one amount are folded to one suggestion, except where the place holds that amount: then each is a
     // different meaning of the same value, and which one is meant is the person's pick
     const alternatives = partOfValue ? [] : (rule.endsWith('/by-value') ? (pool: Decision[]) => pool : (pool: Decision[]) => distinctAmounts(pool, fixProp))(nearest.filter(d => origins.includes(d.origin) && callers.allows(d) && suggestible(d) && resolution.offeredIn(d.name, declaration.site.file) &&
+      // the fix writes the variable, so the token must fit the variable's job too: a utility reads `--mu-lip` as a
+      // background, but the lip is an edge, and the page colour is no answer for it (MetalUI)
+      (fixProp === declaration.prop || fits(d, fixProp)) &&
       (!fixProp.startsWith('--') || [d.name, ...references(useFor(d, fixProp, record.theme).css)].every(name => name !== fixProp && !definitions.themeSources.sources(name).has(fixProp)))));
     const newToken = !alternatives.length && !definition && (rule === 'provenance/arbitrary' || rule === `provenance/${family}`) ? newTokenFor(family, declaration, amount) : undefined;
     const message = { ...(rule === 'provenance/opaque-inline' ? { action: `Pass the number through a CSS variable and set ${declaration.prop} from a class or stylesheet.` } : rule === 'provenance/elevation/ring' ? { action: 'Pick one width for each kind of ring and draw every ring of that kind with it: a ring token, or an outline or border width.' } : partOfValue ? { action: `The colour is part of this ${declaration.prop}. Use a shadow token for the whole value, or change the colour by hand.` } : alternatives.length ? { choices: alternatives.map(decision => ({ ...decision, use: useFor(decision, fixProp, record.theme) })) } : { action: family === 'elevation' && !project.some(d => d.tier === 'semantic')
