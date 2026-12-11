@@ -9860,6 +9860,69 @@ into its own browser. Your app isn't changed.", then the findings.
   are not walked.
 - **Media hooks:** the test page focused and unfocused at each stop; the summary line naming the Field.
 
+### 266. What a first-run review found wrong in 0.11.1 (2026-12-11)
+
+**The itch.** A reviewer who had never used plumber installed 0.11.1 on a real design-system site, followed the
+README, and rated it 6 out of 10. The worst of it was advice given with confidence and wrong: a focus ring
+reported as missing where a parent component drew it, an icon told to move 11px because the check measured a
+screen-reader-only label instead of the visible text, a fix that wrote `border-white/10` into a theme with no
+white, and a citation code (`STD-MOT-001`) failing the run as an "eyebrow". The page check ran for fifteen minutes
+with nothing printed. `init` asked nothing and recorded broken CSS as debt. Three commands gave three different
+debt counts.
+
+**How we found it.** The review's own samples: every finding it judged, marked right, noise or wrong. Neon read
+the same evidence on its own and ranked ten fixes. The site is not ours to publish, so every case was rebuilt as a
+small app in `fixtures/first-run`, four pages and a few components, and each fix was checked there before and
+after.
+
+**What was behind them, and the fixes.**
+- *Focus.* The focus check read each selector on its own: `:not(:focus-visible)` (hiding the ring from mouse
+  clicks only) looked like hiding it from everyone, a ring drawn by a `group/<name>` parent wasn't seen, and
+  menu items that move focus with arrow keys were read as stops. All three are now read as the focus they are.
+  On the fixture, 7 findings became the 1 place that really hides the ring.
+- *Classes built at runtime.* A class prefix that the project's own CSS selects (`.fr-b-stand`) is a hook, not a
+  missing utility.
+- *Fixes for dead classes.* A choice now carries the token's value ("`--color-on-accent` is
+  oklch(100% 0 0)"), keeps the opacity (`bg-white/30` stays `/30`), covers gradients and shadows, and never offers
+  a line colour for text. `text-fg-muted` becomes `text-muted` when `--color-muted` is `var(--fg-muted)`.
+- *Debt.* Classes and variables that compile to no CSS are no longer baselined: they are bugs, and `init` says how
+  many it left out. `init`, `check` and `--agent --debt` read one count (19 on the fixture, in all three).
+- *Scope.* `init` asks whether folders that look like demos, prototypes or fixtures should be left out, and writes
+  `exclude` to the config. `public/` and `static/` are left out unless the app imports from them. A framework
+  default is drift only where the project defines its own tokens for that kind of value.
+- *The progress bar* restarted at 70% when the check read the project a second time. It now carries on and says
+  "Checking again".
+- *Page findings fixed from the terminal.* `plumber fix <key>` takes a page finding's key from the JSON, and
+  `check --page --agent` lists them for an agent.
+- *The page rules.* The icon check reads the words a person sees. The border and outline fixes suggest a colour the
+  theme generates, and say nothing when the border seen is a dead class falling back to the text colour. The
+  spacing check skips `justify-between` rows, peer cards in a grid and a wrapping row that hasn't wrapped. A
+  library's `tabindex` is left to the library. Leading skips single lines.
+- *Tells* are taste, so all are advisory and never fail a run. Codes like `STD-MOT-001` aren't eyebrows, display
+  headings tightened to about -0.025em aren't "squeezed" (plumber's own tracking check asks for that), a drawn
+  phone keeps its outline, and a timeline with its controls isn't a diagram.
+- *The silent page check.* Each page prints a line on stderr when it is done (`[2/4] /templates  29.4 s, 1
+  finding`). A clock ticking on the page made every wait run to its 30-second limit and the page read as "still
+  loading"; words changing after the first 1.5 s no longer count as loading, and the "back as it was" check no
+  longer reloads the page for a label that changed width.
+- *Security.* Fixed HTML returned by a function declared in the same file isn't flagged, and the summary says
+  "writes HTML straight into the page" rather than "can run others' code".
+
+**The proof.** On the fixture: the static check's focus, hook and fix suggestions as above; `plumber fix` applied
+the `/30` choice and undid it cleanly. The page check over four pages found 33 before, 12 of them the fixture's own missing title,
+language and viewport (added since). Of the other 21, the 7 misreads are gone (icon-cap, border-on-shadow, the
+grid spacing, the eyebrow, tracking, tabindex and one caps-case), 14 remain, and each remaining tell is advisory. The film page with a clock ticking every half second: 93 s and "still loading" on the old build, 51 s
+and settled on the new one. Only the test files these changes touch were run, not the full suite.
+
+**Not done.** The page check still reads pages one after another; running several at once is the bigger speed
+win. Contrast is not judged for controls over video or a black film frame, and one token's contrast failure is
+still one finding per place. A link drawn through a shared wrapper is still reported at the wrapper. A row that
+scrolls sideways on a phone with its scrollbar hidden isn't caught. Text running together inside a chip was
+changed but could not be reproduced on the fixture, so that fix is unproven.
+
+**Media hooks.** The page check's terminal before (nothing for minutes) and after (a line per page); the focus
+finding list on the fixture, 7 lines then 1.
+
 ### 265. Fourteen faults MetalUI and neon found in 0.11 (2026-12-11)
 
 **The itch.** MetalUI's agent installed 0.11, ran it over the same commit as 0.10 on its two apps, and reported
