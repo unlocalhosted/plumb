@@ -85,6 +85,8 @@ function usageSignal(use: Use | undefined, jobsOf: (job: string) => boolean): { 
 const jobWord: Record<string, string> = { text: 'words', fill: 'a fill', edge: 'an edge', any: 'any colour' };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+/** Variables named after a component or a group, from the last analysis (see classifyDecisions). */
+export let ownedVariables = new Set<string>();
 export function classifyDecisions(root: string, decisions: readonly Decision[], declarations: readonly Declaration[], config: PlumbConfig, wholeProject: boolean): JobReading {
   const start = performance.now();
   for (const d of decisions) { delete d.job; delete d.role; delete d.pair; delete d.scope; delete d.layer; delete d.namedFor; delete d.sharedWith; }
@@ -189,7 +191,7 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
     const parts = file.split(/[\\/]/), stem = (parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
     units.add(stem.split('-')[0]!); units.add(stem); units.add(stem.replace(/-/g, '')); units.add((parts.at(-2) ?? '').toLowerCase()); units.add((parts.at(-2) ?? '').toLowerCase().replace(/-/g, ''));
   }
-  const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|duration|z|mu|r|type|spring|blur|container|inset|drop|animate|perspective|aspect|breakpoint)$/;
+  const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|easing|duration|dur|motion|anim|transition|curve|z|mu|r|type|spring|blur|container|inset|drop|animate|perspective|aspect|breakpoint)$/;
   // named after a component: two words or more, the first a component's name (`cue-chip-ink` is Cue's; a bare
   // `--color-surface` is everyone's, even in an app with a Surface component). A word later on is a part or a
   // property: crafting-ui has a Weight component that took every `--text-*--font-weight` (0.12 rc.4). A Tailwind
@@ -202,7 +204,7 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
   // folder of its own. Type roles and motion are left out: `title-large`, `title-small` are a scale's names
   const HUE = /^(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|grey|zinc|neutral|stone|black|white|ink|brand|base|mono)$/;
   const leads = new Map<string, Set<string>>();
-  const groupable = (d: Decision) => d.family !== 'type' && d.family !== 'motion' && !/^--.+--/.test(d.name);
+  const groupable = (d: Decision) => d.family !== 'type' && !/^--.+--/.test(d.name);
   // members are counted across every variable the project declares: a group's siblings often live outside the theme
   const declaredNames = new Set([...project.map(d => d.name), ...declarations.filter(x => x.prop.startsWith('--') && x.sourceOrigin !== 'framework').map(x => x.prop)]);
   for (const name of declaredNames) {
@@ -232,6 +234,14 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
     const owner = spans.find(span => span.length >= 3 && units.has(span) && span !== said.join('-')) ?? groupOf(d);
     if (owner) ownerOf.set(d, owner);
   }
+  // every variable the project declares that is named after a component or a group (`--mu-toolbar-led-inset`): its
+  // own value, judged where it is used, not held to the shared scale where it is defined
+  ownedVariables = new Set([...declaredNames].filter(name => {
+    const said = saidOf({ name } as Decision);
+    if (said.length < 2 || /^--.+--/.test(name)) return false;
+    const spans = said.map((_, j) => said.slice(0, said.length - j).join('-'));
+    return !!spans.find(span => span.length >= 3 && units.has(span) && span !== said.join('-')) || !!groupOf({ name, family: 'spacing' } as Decision);
+  }));
   // A file that reads many components' tokens (a generated token index, a specimen page) is no reader of any one of
   // them: it would make every token look shared
   const ownersRead = new Map<string, Set<string>>();

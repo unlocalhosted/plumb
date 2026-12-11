@@ -178,7 +178,12 @@ export function compatible(decision, place) {
     // a custom property's value has the job its own name says: `--mu-lip` is an edge, so the page colour is no answer
     // (`--mu-lip-shadow` is the lip's: a shadow or glow word at the end says how it is drawn, not what it is)
     const named = prop.startsWith('--') ? colourName(prop.replace(/^--(?:[a-z]{1,2}-)*(?:color-)?/, '').replace(/-(?:shadow|glow|highlight)$/, '')) : undefined;
-    const want = propertyJob(prop) ?? (named?.jobs.length === 1 && named.jobs[0] !== 'any' ? named.jobs[0] : undefined), jobs = decision.job?.jobs;
+    const byName = named?.jobs.length === 1 && named.jobs[0] !== 'any' ? named.jobs[0] : undefined;
+    const want = propertyJob(prop) ?? byName;
+    // two names against each other: a token used for both words and fills has no job from use (MetalUI's page
+    // colour), but its name still says it is a fill, and `--mu-lip` says it is an edge
+    const own = !decision.job?.jobs?.length && !propertyJob(prop) && byName ? colourName(decision.name.replace(/^--(?:[a-z]{1,2}-)*(?:color-)?/, '')) : undefined;
+    const jobs = decision.job?.jobs ?? (own?.strength === 'strong' ? own.jobs : undefined);
     if (!want || !jobs?.length || jobs.includes('any') || jobs.includes(want)) return true;
     // a divider is often drawn as a 1px fill: an edge colour may paint a background, never words
     if (want === 'fill' && jobs.includes('edge') && decision.role !== 'ring') return true;

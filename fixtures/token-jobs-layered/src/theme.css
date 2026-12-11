@@ -53,3 +53,5 @@
 @utility note-flap { animation: flap 1000ms linear infinite; }
 @utility spin-self { animation: spin var(--mu-r-spinner-self-turn) linear infinite; }
 @utility il-yoga { animation: yoga 1.8s cubic-bezier(.3,0,.2,1) infinite; }
+@utility lip-edge { border-top-color: var(--mu-lip); background: linear-gradient(var(--mu-lip), transparent); }
+@utility toolbar-led { inset: var(--mu-toolbar-led-inset); }
