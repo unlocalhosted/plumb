@@ -202,6 +202,9 @@ export function compatible(decision, place) {
   if (decision.family === 'spacing') {
     if (/^(?:padding|margin|gap|row-gap|column-gap)/.test(prop) && decision.layer === 'layout') return false;
     if (decision.layer === 'component' && !decision.scope && /^(?:padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left)/.test(prop)) return false;
+    // a height or width answers a size, not a position: `--spacing-folder-flap-height` is no answer for `top: 110px`
+    // because it is near. The same value is kept (a sticky bar's `top` is the header's height) (MetalUI, 2026-12-11)
+    if (!place.exact && /^(?:inset|top|right|bottom|left|translate)/.test(prop) && /-(?:height|width|size|h|w)$/.test(decision.name.toLowerCase())) return false;
     return true;
   }
   if (decision.family === 'z') return !(decision.layer === 'component' && !decision.scope);

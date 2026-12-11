@@ -291,7 +291,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   // it became the class `text-2xl--line-height`, which doesn't exist (a 34px size, nearest to its 32px line height)
   // and a token whose job is known not to fit this property is never offered or written here: a border colour for words,
   // the brand's words as a fill, a page measure as padding (docs/briefs/token-jobs.md §5)
-  const fits = (d: Decision, prop: string) => compatible(d, { prop });
+  const fits = (d: Decision, prop: string, exact = false) => compatible(d, { prop, exact });
   const project = decisions.filter(decision => origins.includes(decision.origin) && decision.resolved !== undefined && suggestible(decision))
     .sort((a,b) => Number(a.tier === 'semantic') - Number(b.tier === 'semantic') || Number(a.origin !== 'project') - Number(b.origin !== 'project') || a.name.localeCompare(b.name));
   function distinctAmounts(pool: Decision[], prop: string): Decision[] {
@@ -311,11 +311,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     if (declaration.dynamic || typeof whole !== 'string' || tokens(whole).length !== 1) return [];
     // a gradient, a var(), a calc(): the value is built from parts, and a token for one part is not the whole value
     if ([...whole.matchAll(/([a-z-]+)\(/gi)].some(match => !/^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)$/i.test(match[1]!))) return [];
-    return project.filter(d => !d.varies && !d.resolvedModes && fits(d, declaration.prop) && equal(whole, d.resolved!, declaration.prop)).map(d => d.name);
+    return project.filter(d => !d.varies && !d.resolvedModes && fits(d, declaration.prop, true) && equal(whole, d.resolved!, declaration.prop)).map(d => d.name);
   }
   function matching(value: string, prop: string): Decision | undefined {
     const key = JSON.stringify([value, prop]);
-    if (!matches.has(key)) matches.set(key, distinctAmounts(project.filter(decision => fits(decision, prop) && equal(value, decision.resolved!, prop)), prop)[0]);
+    if (!matches.has(key)) matches.set(key, distinctAmounts(project.filter(decision => fits(decision, prop, true) && equal(value, decision.resolved!, prop)), prop)[0]);
     return matches.get(key);
   }
   const nearestColors = new Map<string, Decision[]>();
@@ -464,7 +464,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // takes its place, or there is no match
         // the match must also fit the place's job, and a status token is no answer for a plain white or grey
         const plain = family === 'color' && value !== undefined && (() => { const lab = oklab(value); return !!lab && Math.hypot(lab[1], lab[2]) < 0.03; })();
-        const answers = (d: Decision) => fits(d, declaration.prop) && resolution.offeredIn(d.name, declaration.site.file) && !(plain && statusToken(d.name));
+        const answers = (d: Decision) => fits(d, declaration.prop, true) && resolution.offeredIn(d.name, declaration.site.file) && !(plain && statusToken(d.name));
         if (match && !answers(match)) match = project.find(d => answers(d) && equal(value!, d.resolved!, declaration.prop));
         // Tailwind folds step zero to a literal. Reuse the actionable utility
         // mapping to distinguish that use from an equal raw CSS/inline value.
@@ -541,9 +541,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     // a component's own size where it is defined (`--mu-toolbar-led-inset: 5px`) is its decision, kept off the shared
     // scale on purpose; colours stay judged, a copy of a theme colour is still worth naming
     if (family !== 'color' && [declaration, definition].some(d => d?.origin === 'custom-property' && ownedVariables.has(d.prop))) continue;
-    if (family === 'type' && [declaration, definition].some(d => d?.origin === 'custom-property' && TYPE_ROLE.test(d.prop) && fontParts(d.value))) continue;
+    // places that read a type role or the font stack are on the type system: they count as on tokens
+    const onRole = () => { const n = Math.max(1, uses?.size ?? 0); coverage.total += n; coverage.fromDecisions += n; };
+    if (family === 'type' && [declaration, definition].some(d => d?.origin === 'custom-property' && TYPE_ROLE.test(d.prop) && fontParts(d.value))) { onRole(); continue; }
     // the project's own font stack (`--mu-sans: -apple-system, …, sans-serif`) is its family token, not a stray family
-    if (family === 'type' && definition?.origin === 'custom-property' && definition.sourceOrigin !== 'framework' && !fontParts(definition.value) && /,/.test(definition.value) && !/\d(?:px|r?em|%)/.test(definition.value)) continue;
+    if (family === 'type' && definition?.origin === 'custom-property' && definition.sourceOrigin !== 'framework' && !fontParts(definition.value) && /,/.test(definition.value) && !/\d(?:px|r?em|%)/.test(definition.value)) { onRole(); continue; }
     // a file that says it is generated (`icons-life.generated.css`, a "do not edit" banner) is fixed in its generator,
     // never in place: its values are not judged here (MetalUI rc.6 review, item 7)
     if (generatedFile(declaration.site.file)) continue;
