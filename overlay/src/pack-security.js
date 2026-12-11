@@ -19,7 +19,7 @@ export const SECURITY = {
   id: 'security',
   title: 'Security',
   // one line for a summary of findings: what they are, as a person would say it
-  summary: 'can run others’ code',
+  summary: 'writes HTML straight into the page',
   ground: 'Chrome Modern Web Guidance 1.0.0, security guide',
   source: { package: 'modern-web-guidance', version: '1.0.0', guide: 'security' },
   runs: 'source',

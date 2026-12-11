@@ -25,6 +25,8 @@ function constantsOf(context: SourceContext): Map<string, N | null> {
     const n = node as N;
     if (typeof n.type !== 'string') return;
     if (n.type === 'VariableDeclaration') for (const d of n.declarations as N[]) if (d.id.type === 'Identifier') found!.set(d.id.name, found!.has(d.id.name) || n.kind !== 'const' ? null : d.init ?? null);
+    // a function declared in the file (`function markup() { return '<b>…</b>'; }`) is read as its constant arrow is
+    if (n.type === 'FunctionDeclaration' && n.id?.type === 'Identifier') found!.set(n.id.name, found!.has(n.id.name) ? null : n);
     for (const key in n) if (key !== 'type' && key !== 'start' && key !== 'end') seen(n[key]);
   };
   seen(program);
@@ -60,7 +62,7 @@ function fixed(given: N | null | undefined, context: SourceContext, safe: Readon
       return init ? ok(init) : false;
     }
     case 'MemberExpression': return node.property?.name === 'length' || ok(node.object) && (!node.computed || ok(node.property) || true);
-    case 'ArrowFunctionExpression': case 'FunctionExpression': {
+    case 'ArrowFunctionExpression': case 'FunctionExpression': case 'FunctionDeclaration': {
       // a callback over fixed data: its parameters are pieces of that data
       const names = new Set(safe);
       const bind = (p: N): void => { if (!p) return; if (p.type === 'Identifier') names.add(p.name); else if (p.type === 'ObjectPattern') for (const q of p.properties as N[]) bind(q.value ?? q.argument); else if (p.type === 'ArrayPattern') for (const q of p.elements as N[]) bind(q); else if (p.type === 'AssignmentPattern') bind(p.left); };
@@ -82,7 +84,7 @@ function fixed(given: N | null | undefined, context: SourceContext, safe: Readon
         if (PURE.test(method)) return ok(node.callee.object) && (node.arguments as N[]).every(a => ok(a));
       }
       // one of the file's own functions, called with fixed things, whose body is fixed given them
-      if (node.callee.type === 'Identifier') { const fn = constantsOf(context).get(node.callee.name); if (fn && /FunctionExpression$/.test(fn.type) && (node.arguments as N[]).every(a => ok(a))) return ok(fn); }
+      if (node.callee.type === 'Identifier') { const fn = constantsOf(context).get(node.callee.name); if (fn && /Function(?:Expression|Declaration)$/.test(fn.type) && (node.arguments as N[]).every(a => ok(a))) return ok(fn); }
       return false;
     }
     default: return false;
