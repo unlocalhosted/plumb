@@ -104,6 +104,13 @@ reserved.)
   tokens with `plumber fix`. Say so at write time, and offer the moves as one batch.
 - **A shadcn colour offer** when the stack is shadcn (its own role names), in place of the flat roles.
 - **Material 3's sources** stay leads until their pages are read.
+- **Lenient on purpose, from neon's review** (2026-12-11): a chaotic 11-step type scale, spacing on a 2px grid, six
+  whites a shade apart, or six corner sizes 2px apart still rate as holding together. Calling a good system broken
+  pushes a replacement on it, which costs more than missing a weak one; tighten each with a real app that shows it.
+- **Offers in `@theme inline` themes with dark mode:** literal values there can't be switched by `.dark`. Offers are
+  light only and say so; a dark-aware write would put values in `:root` and bridge them as `--propose --write` does.
+- **Colour cost** ignores each colour's job and leaves out see-through colours; spacing past 13 steps is named
+  `step-16` rather than by size.
 
 ### From MetalUI's and neon's run of 0.11 (2026-12-11, journey 265)
 
