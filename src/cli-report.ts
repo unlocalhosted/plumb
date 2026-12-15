@@ -144,6 +144,9 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
   const gapCount = setupGapFamilies(report).length;
   const overrides = findings.filter(override).length;
   if (brokenCount) fix.push([`✗ ${count(brokenCount, 'broken style')}`, 'browser drops them', 'plumber check --broken']);
+  // two stylesheets meeting on one class name: the page draws wrong although each file is right alone (round 8)
+  const collisions = report.findings.filter(finding => finding.rule === 'cascade/class-collision').length;
+  if (collisions) fix.push([`! ${count(collisions, 'class name')} styled twice`, 'a global rule leaks into a page', 'plumber check --rule cascade/class-collision']);
   // a token used for the wrong job renders, but wrongly: next after styles that render nothing (docs/briefs/token-jobs.md §4.5)
   const wrongJob = findings.filter(finding => finding.rule.startsWith('token-job/') && hasNew(finding));
   if (wrongJob.length) {

@@ -1,0 +1,5 @@
+.banner .btn { background: white; color: #111827; }
+.drawer .btn { display: flex; width: 100%; }
+.sidebar .card { padding: 12px; background: #fafafa; }
+:root[data-scheme="dark"] .chip { background: #1f2937; color: #e5e7eb; }
+html.dark .btn { background: white; }

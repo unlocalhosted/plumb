@@ -113,12 +113,12 @@
 .log .release h3 { margin: 26px 0 10px; font: var(--pl-round-w, 600) 20px/26px var(--pl-round); }
 
 /* install the newest: the command is the button */
-.log .install { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 18px 0 4px; }
-.log .install .get > span { gap: 12px; height: 42px; padding: 0 8px 0 14px; }
-.log .install .get code { padding: 0; background: none; font: 500 14px/1 var(--pl-mono); }
-.log .install .say { min-width: 54px; padding: 6px 9px; border-radius: 9px; background: color-mix(in srgb, currentColor 14%, transparent); font: var(--pl-round-w, 600) 13px/1 var(--pl-round); text-align: center; }
-.log .install .get[data-done="true"] .say { background: var(--pl-mint-block); color: var(--pl-mint-block-on); }
-.log .install .npm { font: 700 14.5px/1 var(--pl-sans); text-decoration: underline; text-decoration-color: var(--pl-pink); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.log .take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 18px 0 4px; }
+.log .take .get > span { gap: 12px; height: 42px; padding: 0 8px 0 14px; }
+.log .take .get code { padding: 0; background: none; font: 500 14px/1 var(--pl-mono); }
+.log .take .say { min-width: 54px; padding: 6px 9px; border-radius: 9px; background: color-mix(in srgb, currentColor 14%, transparent); font: var(--pl-round-w, 600) 13px/1 var(--pl-round); text-align: center; }
+.log .take .get[data-done="true"] .say { background: var(--pl-mint-block); color: var(--pl-mint-block-on); }
+.log .take .npm { font: 700 14.5px/1 var(--pl-sans); text-decoration: underline; text-decoration-color: var(--pl-pink); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 
 /* what the release is made of */
 .log .mix { display: flex; gap: 3px; height: 8px; margin: 18px 0 14px; max-width: 640px; }
@@ -179,9 +179,9 @@
   .log .tools { position: static; flex-wrap: wrap; margin: 0; padding: 0 0 8px; }
   .log .find { max-width: none; flex-basis: 100%; }
   .log .find kbd { display: none; }
-  .log .install .get { max-width: 100%; }
-  .log .install .get > span { max-width: 100%; }
-  .log .install .get code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log .take .get { max-width: 100%; }
+  .log .take .get > span { max-width: 100%; }
+  .log .take .get code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .log .kinds { flex-wrap: wrap; }
   .log .tools .all { margin-left: 0; }
 }

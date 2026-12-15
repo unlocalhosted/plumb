@@ -225,7 +225,7 @@ export function Changelog({ releases, kinds, toys, diffs = {} }) {
               {diffs[r.version] && !narrowed ? <DiffLine diff={diffs[r.version]} /> : null}
               {r.intro && !narrowed ? <p className="intro"><Inline text={r.intro} /></p> : null}
               {ri === 0 && !narrowed ? (
-                <div className="install">
+                <div className="take">
                   <Copy text={`npm i -D ${PACKAGE}@${r.version}`} label={`Copy the install command for ${r.version}`} />
                   <a className="npm" href={`${NPM_URL}/v/${r.version}`}>On npm</a>
                 </div>

@@ -12,6 +12,7 @@ import { selectorHooks, testFiles } from './collect/selector-hooks.js';
 import type { ClassSite } from './collect/classes.js';
 import { lowerTailwind } from './lower/tailwind.js';
 import { existenceInPieces, deadClasses, location, unreachableClasses, deadVariables } from './rules/existence.js';
+import { classCollisions } from './rules/collision.js';
 import { varUses } from './rules/families.js';
 import { cssCode, collectStylesheets } from './collect/stylesheets.js';
 import { collectModules } from './collect/modules.js';
@@ -283,6 +284,8 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   profileProgress('rule:existence/dead-var');
   // a variable defined in a file the working set hasn't read would look undefined: said once the whole app is read
   if (!focus) findings.push(...await judge('deadVariables', [declarations, defined, record.theme], () => deadVariables(declarations, defined, record.theme)));
+  // one class name styled for two different things by a global stylesheet and a page's own (round 8)
+  if (!focus) findings.push(...await judge('classCollisions', [css.declarations, existenceSites, graph], () => classCollisions(root, css.declarations, existenceSites, graph)));
   profileDuration('rule:existence/dead-var', performance.now() - variablesStart);
   profileProgress('rule:provenance');
   // the files that count as the project's own when a value reads a definition: all of them, also when one file is judged

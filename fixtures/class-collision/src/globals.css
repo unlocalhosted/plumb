@@ -1,0 +1,12 @@
+.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 18px; height: 64px; padding: 0 28px; background: #f5f3ef; }
+.chip { display: inline-flex; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; font-size: 12px; }
+.chip.active { background: #111827; color: white; }
+.chip:hover { background: #d1d5db; }
+.dark .chip { background: #374151; color: #e5e7eb; }
+.vd { display: inline-flex; align-items: center; gap: 6px; }
+.vd::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
+.btn { display: inline-flex; padding: 8px 14px; border-radius: 8px; background: #111827; color: white; }
+.toolbar .btn { margin-left: auto; }
+.btn-group .btn { border-radius: 0; }
+.card { padding: 16px; border-radius: 12px; background: white; }
+@media (max-width: 600px) { .bar { padding: 0 12px; } }

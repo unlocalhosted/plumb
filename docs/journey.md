@@ -9923,6 +9923,57 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 291. When two stylesheets style one class name (2026-12-15)
+
+**The itch.** The same team's second report, on whether plumber's findings were true: "what it reports is reliable,
+but it doesn't catch everything." The three bugs that broke pages that round were "all collisions between old global
+classes and the new page styles": `.bar` scaled a chart's bars to nothing, `.vd` drew stray dots, `.chip` turned tags
+grey. "Plumber ran clean through all three; I only found them by looking at the pages." It was the check they most
+wanted. We had hit it ourselves three days earlier: the site's global `.bar` (the sticky top bar) scattered the new
+changelog chart's `.bar` columns until they were renamed (entry 289).
+
+**The system behind it.** An app's first stylesheet names things for the first page (`.bar`, `.chip`). A page written
+later reuses a short name for something else and styles it in its own stylesheet. The new rule sets what its author
+thought of; every property of the old rule it doesn't set still lands on the new element. Each file reads as correct on its
+own, so a check that reads one rule at a time stays quiet.
+
+**What we chose and why.** Neon designed it (session notes, turn 15) and I built the half that runs where the team
+runs plumber, `plumber check`, from the stylesheets plumber already reads. A class is a collision when a global
+stylesheet (the app's entry stylesheet, or one a root layout or entry file imports) styles it unscoped, a page's own
+stylesheet styles it too, and the page's rule redefines it rather than adjusting it: written unscoped as a fresh
+definition, laying the element out another way (sticky against relative, flex against grid), resetting what the
+global rule sets (`padding: 0`), repainting half of it (its own text colour on the global grey fill: the team's
+tags), or overriding it across three kinds of property at once. Something must also leak: a property the global rule
+sets and the page's doesn't, or the global rule's drawn `::before`. The finding sits on the elements that use the
+class, names both rules, lists what leaks (size and place first), and says to rename the class on the page or scope
+the global rule. It writes neither: the new name is a taste call.
+
+**How we found out it worked, and where it was wrong.** The first version caught the team's three cases on a test app
+rebuilt from their report (`fixtures/class-collision`), stayed quiet on 65 other test apps and on crafting-ui, and
+found a live bug on plumber's own site: open the homepage, click through to the changelog, and the changelog's
+install row turns into the homepage's 50px grey well with an inner shadow, because the homepage's `.install` styles
+stay loaded. A direct load looks fine, which is why I missed it when I built that page. Renamed (`.take`), checked by
+clicking through in the dev server, and deployed.
+
+Then neon reviewed the built check (turn 16) and found it would have been wrong in real apps: CSS Modules read as
+global, a shared button re-skinned on purpose (`.banner .btn { background; color }`) flagged, dark-theme selectors
+like `:root[data-scheme="dark"] .chip` (our own site's) slipping past the theme filter, global and local told apart
+by folder depth, `border-radius` taken as part of `border`, `header.bar` read as a bare `.bar`, and the command line
+calling it a broken style the browser drops. All fixed, each with a case added to the test app. With the stricter
+rules, the site's `.install` case is no longer caught: both stylesheets belong to pages, and whether two pages'
+styles meet depends on navigation, which only the drawn page can see.
+
+**Left quiet on purpose.** CSS Modules, a scoped rule that places, compacts or re-skins a shared class, modifiers and
+states, theme gates, media queries, utilities, a rule written for one element (`header.bar`), two pages'
+stylesheets, and a stylesheet nothing imports.
+
+**Not yet.** The drawn page can prove what the source can't: which stylesheets are on one screen after navigating
+(the `.install` case), which rule wins after layers and specificity, and a Tailwind utility (`bg-emerald-100`) beaten
+by an unlayered global rule. Neon's design covers that half; it is in the backlog.
+
+**Media hooks.** The changelog's install row before and after the rename, reached from the homepage; the test app's
+three findings in `plumber check`.
+
 ### 290. Findings that were true and worth nothing: a design-system team's round 8 (2026-12-15)
 
 **The itch.** A design-system team sent two reports on 0.12.0. On truth it did well: "In this round I didn't hit a
@@ -15038,6 +15089,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- Plumber catches a class name two stylesheets style for different things, the bug that broke three of a team's pages
+  and plumber's own changelog: it names both rules and what leaks. [Entry 291](#291-when-two-stylesheets-style-one-class-name-2026-12-15)
 - Plumber stops saying true things worth nothing: 1px hairlines, aliased tokens, a theme's own steps, spare steps of a
   used scale and removed tokens; and a likely dev-server crash is fixed. [Entry 290](#290-findings-that-were-true-and-worth-nothing-a-design-system-teams-round-8-2026-12-15)
 

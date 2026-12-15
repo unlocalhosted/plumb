@@ -89,10 +89,11 @@ reserved.)
 ## Doesn't do yet
 
 - **A design-system team's round 8 (2026-12-15): what is left after the fixes in journey 290.**
-  - Old global classes colliding with new page styles is not caught (`.bar` scaled a chart's bars to nothing, `.vd`
-    drew stray dots, `.chip` turned tags grey; plumber's own changelog chart hit `.bar` the same way). Neon's design
-    is in the session notes (neon turn 15): a check on the drawn page, two stylesheets styling one class where one
-    undoes the other's layout or look and the old rule still wins a property; advice to rename, no write. Next to build.
+  - Global classes colliding with page styles: the source half is built (`cascade/class-collision`, journey 291). The
+    drawn-page half is not (neon turn 15): two pages' stylesheets that meet after navigating (the site's `.install`,
+    homepage then changelog), which rule wins after layers and specificity, and an unlayered global rule beating a
+    Tailwind utility on the element (`.chip` over `bg-emerald-100`). A CSS `@import` barrel that pulls a page's styles
+    into the global sheet is read as global on both sides, so its collisions are missed.
   - The dev-server crash ("Converting circular structure to JSON") was not reproduced on our test apps. The likely
     place is fixed (journey 290); the full error line from the team names the object and would confirm it.
   - A design-system package inside a monorepo, or one whose CSS exports use a wildcard, isn't read as published, so
