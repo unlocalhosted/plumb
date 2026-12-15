@@ -9923,6 +9923,62 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 290. Findings that were true and worth nothing: a design-system team's round 8 (2026-12-15)
+
+**The itch.** A design-system team sent two reports on 0.12.0. On truth it did well: "In this round I didn't hit a
+finding that was simply false." About a third of its findings were true but worth nothing, and one rule was wrong:
+
+- 1px gaps and 1px corners called values with no name ("I widened a few chart gaps to 2px. That's the checker steering
+  the design a little").
+- "Vanished decisions" after every change to the tokens ("bookkeeping noise").
+- An unused line-height token, which they deleted ("a design system can reasonably keep a value it doesn't use yet").
+- A token defined from another made every direct use of the other "raw" ("We had to write new tokens out as plain
+  values to get around it").
+- A 28px step flagged inside the token file itself, "where such a value is supposed to be defined".
+- The whole-app report crashing on every dev-server start with "Converting circular structure to JSON".
+
+**How we decided.** The owner stopped me fixing straight away: "check with neon if we want to keep the behaviour same
+or want to change". Neon read the code for each point and said change, every time, with the case where today's
+behaviour is still right (neon turns 14 and 15 in the session notes). I checked its two biggest claims in the code
+before agreeing.
+
+**The system behind it.** Each was a rule judging one value where a designer judges the system: 1px treated as a step
+of a scale when it is the hairline; a token called raw because something points at it, when pointing is how a system
+keeps one source; a scale judged step by step, when a scale is decided whole; a token's own definition judged as a
+use; the ledger asking the person to tidy what their own edit changed.
+
+**What changed.**
+- 1px gaps, margins and corners are left alone, like the 0.5px hairline already was. Still flagged where the theme
+  names a 1px token, or a corner in a theme whose only radius is square.
+- Pointing one token at another doesn't demote it. Only a palette's raw step behind a named colour (`--color-blue-600`
+  under `--color-brand`, or a `palette-`/`raw-` namespace) still gets "use the named one".
+- A theme's own scale step, where the theme defines it, is never called hard-coded. A recipe colour or a plain rule in
+  that file still is.
+- An unused step of a scale that is in use (three or more steps, one used) is no longer noted, and is counted apart; the note
+  for real leftovers says "remove the ones that are leftovers; one you are keeping for later can stay". A typeface is
+  not a step.
+- Tokens gone from the theme are one line under the findings, and `plumber ledger accept --decisions` takes them out
+  of the record in the same step.
+- The key the whole-app report keeps for its inputs survives inputs that loop back on themselves (the likely crash), and
+  a failure there is logged once a session. The line says pages are still checked.
+
+**What we chose not to do.** Neon proposed starting the whole-app report only after the first page. The background build
+already gives way whenever a page asks for something, and building it later would make the first look at the project
+view stall, so it still starts at boot.
+
+**The proof.** A test app rebuilt from the report (`fixtures/feedback-r8`): 12 findings before, 5 after, and the 5 are
+the controls (13px padding, two raw colours, a palette step used directly, a leftover token). A recorded ledger with two
+tokens then removed: one line, and none after `accept --decisions`. crafting-ui: 1509 findings before and 1514 after; the
+change is unused-token notes for its status colours, blur and z-index steps and a duration going quiet (now counted
+as fixed debt), one `mt-[1px]`; a hover colour, an easing and a display face are still noted. The crash didn't
+reproduce on five of our test apps, so the fix covers the likely place; the team's full error line would confirm it.
+
+**Still open.** The check they most wanted: old global classes colliding with new page styles. Neon's design is in hand;
+it is next.
+
+**Media hooks.** The before/after finding lists of `fixtures/feedback-r8`; the changelog chart scattered by the site's
+own `.bar`, as the case for the collision check.
+
 ### 289. The changelog shows how much each release changed (2026-12-12)
 
 **The itch.** With 0.12.0 out, the owner asked for the site's changelog to be "cool and interactive showing how much
@@ -14980,6 +15036,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The 152 checks from Chrome's guides are on main, with their tests, after a full suite run; a blocking-script false hit that every Next app would have seen is fixed on the way ([entry](#the-checks-from-chromes-guides-go-to-main-2026-11-14)).
 - **React Plumber 0.5.0 is released on GitHub** (tag `v0.5.0`, 2026-11-14): Alt+B X-ray with a readable card that waits for you to stop, a change lands in the class that is showing, resize by edges, repeated parts change every copy, big pages stay smooth. Proof: the full suite on vm-agent, 1061 passed; the 3 files that failed under load passed alone (14 of 14). The warm start that reached main the same day is held for 0.6.0, so GitHub's main stops at the tested commit. npm publish is the owner's step.
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
+## Shipped · 2026-W51
+
+- Plumber stops saying true things worth nothing: 1px hairlines, aliased tokens, a theme's own steps, spare steps of a
+  used scale and removed tokens; and a likely dev-server crash is fixed. [Entry 290](#290-findings-that-were-true-and-worth-nothing-a-design-system-teams-round-8-2026-12-15)
+
 ## Shipped · 2026-W50
 
 - A page check that comes back short now says so and fails: a page whose questions to the dev server got no answer, or

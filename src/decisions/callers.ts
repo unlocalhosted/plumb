@@ -26,8 +26,15 @@ export function callerPolicy(decisions: Decision[], callers?: Decision['tier'][]
       aliases.set(primitive, names);
     }
   }
+  // Pointing one token at another shares a value; it doesn't make the first unfit to use. `--radius-card:
+  // var(--radius-md)` leaves --radius-md a named step anyone may use (round 8: a team wrote new tokens out as plain
+  // values to stop every use of the old one being called raw). A token is kept behind its names only when it is a
+  // palette's raw step: a namespace that says so (`--palette-…`, `--primitive-…`, `--raw-…`, `--ref-…`) or a colour
+  // ramp's numbered step (`--color-blue-600`, `--gray-50`) that a named colour wraps.
+  const raw = (decision: Decision) => /^--(?:[\w-]+-)?(?:palette|primitives?|raw|ref)-/.test(decision.name)
+    || decision.family === 'color' && /-(?:50|[1-9]00|950|[1-9]0)$/.test(decision.name);
   return {
-    allows: (decision: Decision): boolean => callers !== undefined ? callers.includes(decision.tier) : !aliases.has(decision),
+    allows: (decision: Decision): boolean => callers !== undefined ? callers.includes(decision.tier) : !(aliases.has(decision) && raw(decision)),
     semanticsFor: (decision: Decision): Decision[] => aliases.get(decision) ?? [],
   };
 }

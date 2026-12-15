@@ -7,7 +7,7 @@ import { references } from '../collect/source.js';
 import type { Declaration, Decision, Family, Finding } from '../report.js';
 import { lowerTailwind } from '../lower/tailwind.js';
 
-export type DeadDecisionCounts = Partial<Record<Family, { total: number; used: number; exported: number; dead: number }>>;
+export type DeadDecisionCounts = Partial<Record<Family, { total: number; used: number; exported: number; dead: number; /** unused steps of a scale that is in use */ spare?: number }>>;
 const valueRefs = (value: string) => [...references(value), ...[...value.matchAll(/\{([\w.-]+)\}/g)].map(match => match[1]!)];
 const refName = (ref: string) => /^var\(\s*([\w.-]+)(?:\s*,[\s\S]*)?\)$/.exec(ref)?.[1] ?? /^\{([\w.-]+)\}$/.exec(ref)?.[1] ?? ref;
 
@@ -86,12 +86,24 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
     }
   }
   const counts: DeadDecisionCounts = {}, groups = new Map<Family, Decision[]>();
+  // A scale is decided whole: `--leading-loose` beside a used tight and normal is a step kept for the screen that
+  // needs it, and deleting it leaves a hole the next page fills with a raw value (round 8: a team deleted one because
+  // plumber called it unused). Quiet when two or more steps share its stem and one of them is in use; a one-off
+  // (`--old-hero-gap`) or a wholly unused set is still reported. Checked on crafting-ui: kept quiet are its status
+  // colours (info, success, warning), blur and z-index steps and a duration; still noted are a hover colour, an
+  // easing and a display face.
+  const stem = (name: string) => name.replace(/-[^-]+$/, '');
+  const scales = new Map<string, Decision[]>();
+  for (const d of decisions) if (d.origin === 'project') { const k = `${d.family}:${stem(d.name)}`; scales.set(k, [...(scales.get(k) ?? []), d]); }
+  // a typeface isn't a step: an unused `--font-display` beside the fonts in use is a face nobody chose, still noted
+  const spare = (d: Decision) => { if (/[,"']/.test(d.value)) return false; const steps = scales.get(`${d.family}:${stem(d.name)}`) ?? []; return steps.length >= 3 && steps.some(s => s !== d && (used.has(s) || published.has(s))); };
   for (const decision of decisions) {
     if (decision.origin !== 'project') continue;
     const count = counts[decision.family] ??= { total: 0, used: 0, exported: 0, dead: 0 };
     count.total++;
     if (published.has(decision)) count.exported++;
     else if (used.has(decision)) count.used++;
+    else if (spare(decision)) count.spare = (count.spare ?? 0) + 1;
     else {
       count.dead++;
       groups.set(decision.family, [...(groups.get(decision.family) ?? []), decision]);
@@ -104,7 +116,7 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
     return makeFinding({ key: `dead/${family}`, rule: `dead/${family}`, family, severity: 'info', sites: occurrences.map(d => d.site),
       declaration: occurrences[0]!, occurrences, decisions: group, title: `${count(group.length, `${familyNames[family] ?? family} token`)} ${plural(group.length, 'is', 'are')} never used in your source`,
       because: 'Unused tokens make the theme harder to choose from.',
-      action: `If other apps use them, mark them published: decisions.${family}.exported: true. Otherwise remove them.` });
+      action: `If other apps use them, mark them published: decisions.${family}.exported: true. Remove the ones that are leftovers; one you are keeping for later can stay.` });
   });
   return { findings, counts };
 }

@@ -25,7 +25,26 @@ import { defaultSourceSelectors } from '../project.js';
 
 import type { StylesheetGraph } from '../collect/stylesheets.js';
 
-const signature = (inputs: unknown[]) => JSON.stringify(inputs, (_, value) => value instanceof Map || value instanceof Set ? [...value] : value);
+const flat = (_: string, value: unknown) => value instanceof Map || value instanceof Set ? [...value] : value;
+/** A key for a phase's inputs. Inputs that loop back on themselves (a graph whose parts point at each other) can't be
+ * written as JSON: the native write fails, and the loop is written as the path it returns to, so the key still changes
+ * when the inputs do (round 8: "Converting circular structure to JSON" from the whole-app report on every start). A Map that holds
+ * itself overflows the stack instead of failing as circular; it is caught the same way. */
+const signature = (inputs: unknown[]) => { try { return JSON.stringify(inputs, flat); } catch (error) { if (!(error instanceof TypeError || error instanceof RangeError)) throw error; return looped(inputs); } };
+function looped(inputs: unknown[]): string {
+  // the objects being written, outermost first: as written (the holder of the next level) and as found (a Map is
+  // written as a new array, so a loop is recognised by the Map itself)
+  const holders: unknown[] = [], found: unknown[] = [], paths: string[] = [];
+  return JSON.stringify(inputs, function (this: unknown, key: string, raw: unknown) {
+    if (!raw || typeof raw !== 'object') return raw;
+    while (holders.length && holders[holders.length - 1] !== this) { holders.pop(); found.pop(); paths.pop(); }
+    const at = found.indexOf(raw);
+    if (at >= 0) return `[loop to ${paths[at]}]`;
+    const value = flat(key, raw);
+    holders.push(value); found.push(raw); paths.push(`${paths[paths.length - 1] ?? ''}/${key}`);
+    return value;
+  });
+}
 interface Memo { key: string; value: unknown }
 export class WarmState implements AnalysisRuntime {
   readonly collection: CollectionState;

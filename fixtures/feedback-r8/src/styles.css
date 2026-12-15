@@ -1,0 +1,13 @@
+@import './tokens.css';
+
+.chart { display: flex; gap: 1px; padding: var(--space-2); }
+.bar { border-radius: 1px; background: var(--color-accent); }
+.seam { margin-left: -1px; }
+.card { border-radius: var(--radius-card); padding: var(--space-4); line-height: var(--leading-normal); color: var(--color-ink); }
+.tag { border-radius: var(--radius-md); color: var(--color-accent); line-height: var(--leading-tight); padding: var(--space-1) var(--space-2); }
+.ring { outline: 2px solid var(--color-focus); }
+.stack { display: grid; gap: var(--size-7); }
+.cta { background: var(--color-blue-600); color: white; border-radius: var(--radius-sm); padding: var(--space-3) var(--space-6); }
+.brand { color: var(--color-brand); }
+.odd { padding: 13px; }
+.wash { background: #f3f4f6; }

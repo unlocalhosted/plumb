@@ -70,7 +70,9 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
       if (entry?.kind === 'decision' && entry.value === snapshot.value && entry.origin === snapshot.origin && entry.tier === snapshot.tier && JSON.stringify(entry.refs) === JSON.stringify(snapshot.refs)) continue;
       diagnostics.push(diagnostic('decisions/unaccepted', 'error', { ...decision.source, column: 1, text: `${decision.name}: ${decision.value}` }, `${decision.name} is a new or changed decision not accepted in the ledger.`, 'Run plumber ledger accept --decisions --why "…" after reviewing the decision.', key));
     }
-    for (const entry of ledger.entries) if (entry.kind === 'decision' && !current.has(entry.key)) diagnostics.push(diagnostic('decisions/vanished', 'warn', siteFor(entry), `Accepted decision ${entry.key} vanished from its source.`, 'Run plumber ledger --prune after reviewing the removal.', entry.key));
+    // a token taken out of the theme is the person's own edit: the record catching up is bookkeeping, said in one line
+    // under the findings and settled by the same accept that takes the new theme (round 8: "bookkeeping noise")
+    for (const entry of ledger.entries) if (entry.kind === 'decision' && !current.has(entry.key)) { summary.vanished = (summary.vanished ?? 0) + 1; diagnostics.push(diagnostic('decisions/vanished', 'info', siteFor(entry), `Accepted decision ${entry.key} vanished from its source.`, 'Run plumber ledger accept --decisions after reviewing the removal.', entry.key)); }
   }
   // A place new to the ledger on a line that hasn't changed since the ledger was last written was in the code then and
   // wasn't counted: the checks got stricter (an upgrade) or the theme changed. It is counted apart and fails nothing,

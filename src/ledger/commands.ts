@@ -34,6 +34,9 @@ function acceptSet(report: Report, entries: LedgerEntry[], why?: string, inferre
     if (previous?.kind === 'decision' && previous.value === entry.value && previous.origin === entry.origin && previous.tier === entry.tier && JSON.stringify(previous.refs) === JSON.stringify(entry.refs)) continue;
     accepted.set(entry.key, { ...entry, ...attribution, why: why ?? decision.why, ...(inferred ? { inferred: true } : {}) });
   }
+  // accepting the theme takes it whole: a token gone from it leaves the record in the same step
+  const now = new Set(currentDecisions(report).map(decision => decisionEntry(decision).key));
+  for (const [key, entry] of accepted) if (entry.kind === 'decision' && !now.has(key)) accepted.delete(key);
   return [...accepted.values()];
 }
 export function parseSite(root: string, input: string): { file: string; line: number } {

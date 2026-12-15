@@ -183,7 +183,7 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
     // debt that is gone is good news, not a new finding: said below, with the command that records it
     // a setup gap (no tokens for a family init left alone) is said once, under Fix first, with its command
     // places on lines unchanged since the ledger was written are said apart, below: they aren't new work
-    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale' && finding.rule !== 'ledger/created' && !finding.rule.startsWith('config/'))
+    const newFindings = select(report, { new: true }).filter(finding => finding.rule !== 'ledger/stale' && finding.rule !== 'ledger/created' && finding.rule !== 'decisions/vanished' && !finding.rule.startsWith('config/'))
       .flatMap(finding => { const sites = finding.sites.filter(site => !site.ledger?.before); return sites.length ? [{ ...finding, sites }] : []; });
     const groups = findingLines(newFindings), shownGroups = groups.slice(0, 20);
     const shown = [...new Set(shownGroups.flatMap(group => group.findings.map(finding => ({ ...finding, sites: group.sites.filter(site => finding.sites.includes(site)) }))))];
@@ -209,6 +209,8 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
     const debt = report.ledger.debt, fixed = report.ledger.stale ?? 0;
     lines.push('', ...pointing(`Known debt: ${count(debt, 'place')}${fixed ? '' : ', unchanged'}`, 'plumber check --debt', report.root));
     if (fixed) lines.push(...pointing(`Fixed since your baseline: ${count(fixed, 'kind', 'kinds')} of known debt. Record it, so it can't come back`, 'plumber ledger --ratchet', report.root));
+    const gone = report.ledger.vanished ?? 0;
+    if (gone) lines.push(...pointing(`${count(gone, 'token')} left your theme since the ledger was written. Accept the theme as it is now`, 'plumber ledger accept --decisions', report.root));
     // the change that sets Plumber up: its ledger is the baseline, for a reviewer to look over once
     const created = report.findings.find(finding => finding.rule === 'ledger/created');
     if (created) lines.push('', `${created.title} ${created.action ?? ''}`.trim());

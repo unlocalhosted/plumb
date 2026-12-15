@@ -152,6 +152,7 @@ async function quiet(): Promise<void> {
   job.urgent = true; wake();
   await job.done;
 }
+let failedOnce = false;
 function buildLater(): void {
   // PLUMB_BACKGROUND=0: built only when asked (tests of the per-file path, a machine short of CPU)
   if (environment('BACKGROUND') === '0' || building?.revision === revision || !dirty && raw) return;
@@ -182,7 +183,9 @@ function buildLater(): void {
       if (run !== revision) throw new Stale();
       settle(view); releaseLater();
     } catch (error) {
-      if (!(error instanceof Stale)) console.error(`[plumber] the whole-app report could not be built in the background: ${errorMessage(error)}`);
+      // said once a session: a dev server's log isn't the place for the same failure on every save. Pages are still
+      // checked; the whole-app view says it when it's asked for
+      if (!(error instanceof Stale) && !failedOnce) { failedOnce = true; console.error(`[plumber] the whole-app report could not be built (pages are still checked; this is said once): ${errorMessage(error)}`); }
     } finally {
       if (state.pause === pause) state.pause = undefined;
       if (run === revision && building === job) building = undefined;

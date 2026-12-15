@@ -25,6 +25,8 @@ export interface LedgerEntry {
 }
 export interface LedgerSummary {
   exists: boolean;
+  /** accepted tokens no longer in the theme */
+  vanished?: number;
   path: string;
   entries: number;
   new: number;

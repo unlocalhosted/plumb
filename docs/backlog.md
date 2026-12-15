@@ -88,6 +88,17 @@ reserved.)
 
 ## Doesn't do yet
 
+- **A design-system team's round 8 (2026-12-15): what is left after the fixes in journey 290.**
+  - Old global classes colliding with new page styles is not caught (`.bar` scaled a chart's bars to nothing, `.vd`
+    drew stray dots, `.chip` turned tags grey; plumber's own changelog chart hit `.bar` the same way). Neon's design
+    is in the session notes (neon turn 15): a check on the drawn page, two stylesheets styling one class where one
+    undoes the other's layout or look and the old rule still wins a property; advice to rename, no write. Next to build.
+  - The dev-server crash ("Converting circular structure to JSON") was not reproduced on our test apps. The likely
+    place is fixed (journey 290); the full error line from the team names the object and would confirm it.
+  - A design-system package inside a monorepo, or one whose CSS exports use a wildcard, isn't read as published, so
+    its tokens can still be called unused.
+  - A page showing `NaN`, `undefined` or `Infinity` where a number belongs isn't flagged. Right or wrong figures are
+    out of scope; visibly broken ones may not be.
 - **Neon's sweep of 2026-12-11: older faults on the token side** (full answer in the session notes, neon turn 11).
   - A token read inside a function (`calc(var(--card-gap) * 2)`, `inset 0 1px 0 var(--lip)`, `rgb(var(--rgb) / .5)`)
     is still judged at the reading line, not at its definition.

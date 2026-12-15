@@ -295,6 +295,8 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
   const fits = (d: Decision, prop: string, exact = false) => compatible(d, { prop, exact });
   const project = decisions.filter(decision => origins.includes(decision.origin) && decision.resolved !== undefined && suggestible(decision))
     .sort((a,b) => Number(a.tier === 'semantic') - Number(b.tier === 'semantic') || Number(a.origin !== 'project') - Number(b.origin !== 'project') || a.name.localeCompare(b.name));
+  let roundedTheme: boolean | undefined;
+  const rounded = () => roundedTheme ??= project.some(d => d.family === 'radius' && (pixels(d.resolved!) ?? 1) !== 0);
   function distinctAmounts(pool: Decision[], prop: string): Decision[] {
     const result: Decision[] = [];
     for (const decision of pool) {
@@ -493,6 +495,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // under a pixel is a device pixel (a hairline's 0.5px), not a step of a scale: left alone, as the verdict already
         // does, so a craft fix (h-[0.5px] for a line too heavy) isn't then called hard-coded (owner, 2026-11-20, U42)
         if ((family === 'spacing' || family === 'radius') && length !== undefined && Math.abs(length) > 0 && Math.abs(length) < 1) continue;
+        // 1px is the hairline too: a divider grid's gap, a border tucked under its neighbour (-1px), a chart's bar
+        // corner, the inner corner of a 1px border. It isn't a step a scale is built from, and widening a chart's gaps
+        // to 2px to be quiet steers the design for nothing (round 8). Still judged where the theme names 1px (the
+        // match above points to it), and a corner where every radius the theme has is square
+        if ((family === 'spacing' || family === 'radius') && Math.abs(length ?? NaN) === 1 && !match && (family === 'spacing' || rounded())) continue;
         const frameworkTime = family === 'motion' && (declaration.origin === 'class' || declaration.origin === 'arbitrary') && value !== undefined ? decisions.find(d => d.origin === 'framework' && d.resolved !== undefined && equal(value, d.resolved, declaration.prop)) : undefined;
         if (frameworkTime && !origins.includes('framework')) { rule = 'provenance/motion/framework'; adopt = adoptable(frameworkTime.name); title = `\`${declaration.site.text}\` uses Tailwind's default timing (\`${frameworkTime.name}\`), not your theme`; because = `Your theme defines its own ${scales[family]}; Tailwind's defaults sit outside it.`; nearest = closest(value!, declaration.prop); break; }
         if (match) {
@@ -550,12 +557,20 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     return { resolved, numericSpacing, entry: { resolved, amount, key, fixProp, alternatives, rule, title, because, severity, message, holds: holding(declaration).filter(name => resolution.offeredIn(name, declaration.site.file)) } };
   };
   const themeFiles = new Set(record.decisions.filter(d => d.origin === 'project').map(d => d.source?.file).filter((file): file is string => !!file));
+  // a token of the project's in any family (`--size-7: 28px` is a size step), or a stepped name in the theme's own file
+  const tokenNames = new Set([...record.decisions, ...record.inventory ?? []].filter(d => d.origin === 'project').map(d => d.name));
+  const STEP = /-(?:\d+(?:\.\d+)?|\d?x[sl]|sm|md|lg)$/;
   for (const [i, { declaration, parts, definition, uses }] of [...consumers, ...owners.definitions].entries()) {
     if (i % 2048 === 2047) yield;
     if (!isJudged(declaration, family) || ownedByShadow(declaration)) continue;
     // a component's own size where it is defined (`--mu-toolbar-led-inset: 5px`) is its decision, kept off the shared
     // scale on purpose; colours stay judged, a copy of a theme colour is still worth naming
     if (family !== 'color' && [declaration, definition].some(d => d?.origin === 'custom-property' && ownedVariables.has(d.prop))) continue;
+    // A step of the theme's scale where the theme defines it is the definition, never a raw value: `gap:
+    // var(--size-7)` read back to `--size-7: 28px` in the token file put "gap 28px isn't on your spacing scale" on the
+    // token itself (round 8). A recipe token there (`--card-bg: #f3f4f6`) or a plain rule (`.card { padding: 28px }`)
+    // is still judged.
+    if (definition?.origin === 'custom-property' && (tokenNames.has(definition.prop) || themeFiles.has(definition.site.file) && STEP.test(definition.prop))) continue;
     // places that read a type role or the font stack are on the type system: they count as on tokens
     const onRole = () => { const n = Math.max(1, uses?.size ?? 0); coverage.total += n; coverage.fromDecisions += n; };
     if (family === 'type' && [declaration, definition].some(d => d?.origin === 'custom-property' && TYPE_ROLE.test(d.prop) && fontParts(d.value))) { onRole(); continue; }
