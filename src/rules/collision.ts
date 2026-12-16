@@ -32,16 +32,16 @@ import type { ClassSite } from '../collect/classes.js';
 import type { StylesheetGraph } from '../collect/stylesheets.js';
 import { makeFinding, count } from '../messages.js';
 
-interface Rule { file: string; line: number; selector: string; scoped: boolean; tag: string | undefined; props: Map<string, string>; site: Site }
+interface Rule { file: string; line: number; selector: string; scoped: boolean; tag: string | undefined; layer: string | undefined; props: Map<string, string>; important: Set<string>; site: Site }
 interface ClassRules { base: Rule[]; drawn: Rule[] }
 
 const PLAIN = new Set(['selector', 'layer']);
-const MODULE = /\.module\.(?:css|scss|sass|less)$/i;
+export const MODULE = /\.module\.(?:css|scss|sass|less)$/i;
 // a theme or a mode anywhere in the selector: `.dark .chip`, `html.dark .chip`, `:root[data-scheme="dark"] .chip`
 const THEME = /\.(?:dark|light)\b|\[data-(?:theme|mode|scheme|color-scheme)\b|\.theme-[\w-]+/i;
 const PSEUDO = /:{1,2}(before|after)$/;
 // a file that sets up the whole app: what it imports is on every page
-const ROOT_FILE = /^(?:layout|_app|_document|main|index|app|root|entry-client|providers?)\.[cm]?[jt]sx?$/i;
+export const ROOT_FILE = /^(?:layout|_app|_document|main|index|app|root|entry-client|providers?)\.[cm]?[jt]sx?$/i;
 
 // a shorthand and the longhands it sets (only these: `border-radius` is not part of `border`, `flex-direction` not of `flex`)
 const sides = (p: string, end = '') => ['top', 'right', 'bottom', 'left'].map(s => `${p}-${s}${end}`);
@@ -91,6 +91,30 @@ function selectors(list: string): string[] {
   return out.filter(Boolean);
 }
 
+/** How strongly a selector matches, as the cascade counts it: ids, classes (attributes, states), elements. */
+function specificity(selector: string): [number, number, number] {
+  const out: [number, number, number] = [0, 0, 0];
+  let rest = selector;
+  // `:where()` counts nothing; `:is()`, `:not()` and `:has()` count their strongest argument
+  rest = rest.replace(/:where\((?:[^()]|\([^()]*\))*\)/g, '');
+  rest = rest.replace(/:(?:is|not|has|matches)\(((?:[^()]|\([^()]*\))*)\)/g, (_, inner: string) => {
+    const best = selectors(inner).map(specificity).sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0] ?? [0, 0, 0];
+    out[0] += best[0]; out[1] += best[1]; out[2] += best[2];
+    return '';
+  });
+  // attribute values can hold `#` or words: counted once each, then taken out
+  out[1] += (rest.match(/\[[^\]]*\]/g) ?? []).length;
+  rest = rest.replace(/\[[^\]]*\]/g, '');
+  out[0] += (rest.match(/#[\w-]+/g) ?? []).length;
+  out[1] += (rest.match(/\.[\w-]+|(?<!:):(?!:)[\w-]+/g) ?? []).length;
+  out[2] += (rest.match(/(?:^|[\s>+~(])[a-z][\w-]*/gi) ?? []).length + (rest.match(/::[\w-]+/g) ?? []).length;
+  return out;
+}
+const stronger = (a: [number, number, number], b: [number, number, number]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+const IMPORTANT = /\s*!important\s*$/i;
+// a folder that holds pages or features: a stylesheet there belongs to them, even when a barrel pulls it in globally
+export const PAGEISH = /(?:^|\/)(?:pages|routes|views|screens|features|sections|modules)\//i;
+
 /** The one class a selector styles, if it styles exactly one: `.log .bar` → bar, `.vd::before` → vd (drawn). */
 function subject(selector: string): { name: string; scoped: boolean; tag: string | undefined; drawn: boolean } | undefined {
   if (THEME.test(selector)) return undefined;
@@ -110,6 +134,66 @@ function subject(selector: string): { name: string; scoped: boolean; tag: string
   return { name: classes[0]!, scoped: parts.length > 1, tag, drawn };
 }
 
+/**
+ * The files that set up the whole app: what they import is on every page. `_app`, `_document`, `main`, `root` and
+ * `entry-client` wherever they are; a `layout`, `index`, `App` or `providers` file only at the shallowest place that
+ * kind of file is found (a route segment's own layout, or a page folder's `index.tsx`, is not the app's).
+ */
+export function appRoots(candidates: Iterable<string>, root: string): Set<string> {
+  const depth = (f: string) => relative(root, f).split('/').length;
+  const stem = (f: string) => basename(f).replace(/\.[^.]+$/, '').toLowerCase();
+  const files = [...new Set(candidates)].filter(f => ROOT_FILE.test(basename(f)) && !/node_modules/.test(f));
+  const least = new Map<string, number>();
+  for (const f of files) least.set(stem(f), Math.min(least.get(stem(f)) ?? Infinity, depth(f)));
+  return new Set(files.filter(f => /^(?:_app|_document|main|root|entry-client)$/.test(stem(f)) || depth(f) === least.get(stem(f))));
+}
+
+/** Which stylesheets are on every page (global), which a page brings (local), and the order the cascade reads them in. */
+function sheetReach(root: string, graph: StylesheetGraph, sites: ClassSite[]) {
+  const isCss = (f: string) => /\.(?:css|scss|sass|less|pcss)$/i.test(f);
+  const roots = appRoots([...graph.files.values()].flatMap(sheet => sheet.reached.map(r => r.from)).filter((f): f is string => !!f && !isCss(f)), root);
+  // the order the cascade reads the app's stylesheets in: an @import's rules come before the importer's own
+  const seq = new Map<string, number>();
+  let n = 0;
+  const visiting = new Set<string>();
+  const visit = (file: string) => {
+    if (seq.has(file) || visiting.has(file)) return;
+    visiting.add(file);
+    for (const item of graph.files.get(file)?.imports ?? []) if (!item.reference) visit(item.file);
+    visiting.delete(file);
+    seq.set(file, ++n);
+  };
+  for (const sheet of graph.files.values()) if (sheet.reached.some(r => r.kind === 'entry' || r.from && roots.has(r.from))) visit(sheet.file);
+  // a page's stylesheet pulled into the global one by an @import barrel: in a page folder, or named for the page beside
+  // it that uses it (`spend.css` next to `Spend.tsx`)
+  const beside = new Set(sites.map(site => `${dirname(site.file)}/${basename(site.file).replace(/\.[^.]+$/, '').toLowerCase()}`));
+  const pageSheet = (file: string) => PAGEISH.test(relative(root, file)) || !ROOT_FILE.test(basename(file).replace(/\.[^.]+$/, '.tsx')) && beside.has(`${dirname(file)}/${basename(file).replace(/\.[^.]+$/, '').toLowerCase()}`);
+  const reachOf = new Map<string, 'global' | 'local' | undefined>();
+  const reach = (file: string, seen = new Set<string>()): 'global' | 'local' | undefined => {
+    if (reachOf.has(file)) return reachOf.get(file);
+    if (seen.has(file)) return undefined;
+    seen.add(file);
+    let found: 'global' | 'local' | undefined;
+    for (const r of graph.files.get(file)?.reached ?? []) {
+      if (r.kind === 'entry') { found = 'global'; break; }
+      if (!r.from) continue;
+      if (isCss(r.from)) {
+        const up = reach(r.from, seen);
+        // in a barrel, a page's own stylesheet stays the page's, though it loads everywhere
+        if (up === 'global' && pageSheet(file)) { found ??= 'local'; continue; }
+        if (up === 'global') { found = 'global'; break; }
+        if (up) found ??= up;
+        continue;
+      }
+      if (roots.has(r.from)) { found = 'global'; break; }
+      found ??= 'local';
+    }
+    reachOf.set(file, found);
+    return found;
+  };
+  return { reach, seq };
+}
+
 export function classCollisions(root: string, declarations: Declaration[], sites: ClassSite[], graph: StylesheetGraph): Finding[] {
   const project = new Set([...graph.files.values()].filter(sheet => sheet.sourceOrigin === 'project' && !MODULE.test(sheet.file)).map(sheet => sheet.file));
   const rules = new Map<string, Map<string, ClassRules>>();
@@ -125,39 +209,20 @@ export function classCollisions(root: string, declarations: Declaration[], sites
       const key = `${d.site.file}\0${selector}\0${d.when.filter(w => w.kind === 'layer').map(w => w.text).join()}`;
       let rule = byKey.get(key);
       if (!rule) {
-        rule = { file: d.site.file, line: d.site.line, selector, scoped: s.scoped, tag: s.tag, props: new Map(), site: d.site };
+        const layer = d.when.filter(w => w.kind === 'layer').map(w => w.text).join('.') || undefined;
+        rule = { file: d.site.file, line: d.site.line, selector, scoped: s.scoped, tag: s.tag, layer, props: new Map(), important: new Set(), site: d.site };
         byKey.set(key, rule);
         const files = rules.get(s.name) ?? new Map<string, ClassRules>();
         const here = files.get(d.site.file) ?? { base: [], drawn: [] };
         (s.drawn ? here.drawn : here.base).push(rule);
         files.set(d.site.file, here); rules.set(s.name, files);
       }
-      rule.props.set(d.prop, d.value.trim());
+      rule.props.set(d.prop, d.value.trim().replace(IMPORTANT, ''));
+      if (IMPORTANT.test(d.value)) rule.important.add(d.prop);
       if (d.site.line < rule.line) { rule.line = d.site.line; rule.site = d.site; }
     }
   }
-  // which stylesheets are on every page (global) and which a page brings (local); one nothing imports is neither
-  const reachOf = new Map<string, 'global' | 'local' | undefined>();
-  // the app's root files are the highest ones: a page folder's own `index.tsx` is not the app's
-  const depth = (file: string) => relative(root, file).split('/').length;
-  const rootFiles = [...graph.files.values()].flatMap(sheet => sheet.reached.map(r => r.from)).filter((f): f is string => !!f && ROOT_FILE.test(basename(f)));
-  const top = rootFiles.length ? Math.min(...rootFiles.map(depth)) : 0;
-  const reach = (file: string, seen = new Set<string>()): 'global' | 'local' | undefined => {
-    if (reachOf.has(file)) return reachOf.get(file);
-    if (seen.has(file)) return undefined;
-    seen.add(file);
-    const sheet = graph.files.get(file);
-    let found: 'global' | 'local' | undefined;
-    for (const r of sheet?.reached ?? []) {
-      if (r.kind === 'entry') { found = 'global'; break; }
-      if (!r.from) continue;
-      if (/\.(?:css|scss|sass|less|pcss)$/i.test(r.from)) { const up = reach(r.from, seen); if (up === 'global') { found = 'global'; break; } if (up) found ??= up; continue; }
-      if (ROOT_FILE.test(basename(r.from)) && depth(r.from) === top) { found = 'global'; break; }
-      found ??= 'local';
-    }
-    reachOf.set(file, found);
-    return found;
-  };
+  const { reach, seq } = sheetReach(root, graph, sites);
   const importers = (file: string) => new Set((graph.files.get(file)?.reached ?? []).map(r => r.from).filter((f): f is string => !!f));
   const usesOf = new Map<string, ClassSite[]>();
   for (const site of sites) if (!site.opaque) usesOf.set(site.token, [...usesOf.get(site.token) ?? [], site]);
@@ -168,7 +233,8 @@ export function classCollisions(root: string, declarations: Declaration[], sites
     for (const [oldFile, old] of files) {
       if (reach(oldFile) !== 'global') continue;
       // the global rule: unscoped and for any element (`header.bar` is for the header only)
-      const first = old.base.find(r => !r.scoped && !r.tag);
+      const unscoped = old.base.filter(r => !r.scoped && !r.tag);
+      const first = unscoped.find(r => !r.layer) ?? unscoped[0];
       const dots = old.drawn.filter(r => !r.scoped && !r.tag && r.props.has('content') && !/^(?:none|normal)$/.test(r.props.get('content')!));
       if (!first && !dots.length) continue;
       for (const [newFile, fresh] of files) {
@@ -189,13 +255,27 @@ export function classCollisions(root: string, declarations: Declaration[], sites
           if (paints(first.props, 'ink') && paints(first.props, 'fill') && paints(rule.props, 'ink') !== paints(rule.props, 'fill')) return true;
           return new Set(over.map(([p]) => kindOf(p))).size >= 3;
         });
-        if (!redefining.length) continue;
-        // what the page's rules set, together: what's left of the global rule leaks
+        // what a page's rule sets and still loses to the global one: !important, then layers, then specificity, then order
+        const beats = (rule: Rule) => !first ? [] : [...rule.props].filter(([p, v]) => [...first.props.keys()].some(q => {
+          if (!meets(p, q) || first.props.get(q) === v) return false;
+          const theirs = first.important.has(q), ours = rule.important.has(p);
+          if (theirs !== ours) return theirs;
+          // unlayered beats layered for normal declarations, the other way round for !important ones
+          if (!!first.layer !== !!rule.layer) return theirs ? !!first.layer : !first.layer;
+          if (first.layer && rule.layer && first.layer !== rule.layer) return false; // the layers' order is not known here
+          const by = stronger(specificity(first.selector), specificity(rule.selector));
+          if (by) return by > 0;
+          return seq.has(newFile) && seq.has(oldFile) ? seq.get(oldFile)! > seq.get(newFile)! : false;
+        }));
+        const beaten = fresh.base.flatMap(rule => beats(rule));
+        if (!redefining.length && !beaten.length) continue;
+        // what the redefining rules set, together: what's left of the global rule leaks (a rule that only adjusts a
+        // shared class keeps the rest on purpose)
         const set = new Map(redefining.flatMap(rule => [...rule.props]));
-        const leak = first ? [...first.props].filter(([p]) => ![...set.keys()].some(s => covers(s, p))).sort(([a], [b]) => weight(a) - weight(b)) : [];
-        const drawnHere = fresh.drawn.length ? [] : dots;
-        if (!leak.length && !drawnHere.length) continue;
-        const rule = redefining[0]!;
+        const leak = first && redefining.length ? [...first.props].filter(([p]) => ![...set.keys()].some(s => covers(s, p))).sort(([a], [b]) => weight(a) - weight(b)) : [];
+        const drawnHere = fresh.drawn.length || !redefining.length ? [] : dots;
+        if (!leak.length && !drawnHere.length && !beaten.length) continue;
+        const rule = redefining[0] ?? fresh.base.find(r => beats(r).length)!;
         const from = importers(newFile);
         const uses = (usesOf.get(name) ?? []).filter(site => from.has(site.file) || dirname(site.file) === dirname(newFile));
         const at = uses.length ? uses : [rule.site];
@@ -203,18 +283,100 @@ export function classCollisions(root: string, declarations: Declaration[], sites
         const more = leak.length > 4 ? ` and ${count(leak.length - 4, 'more property', 'more properties')}` : '';
         const globalAt = first ?? drawnHere[0]!;
         const pseudo = drawnHere.length ? `::${PSEUDO.exec(drawnHere[0]!.selector)?.[1] ?? 'before'}` : '';
-        const still = [leak.length ? `sets ${said.join(', ')}${more}` : '', drawnHere.length ? `draws a ${pseudo} mark${first ? ` (${path(drawnHere[0]!.file)}:${drawnHere[0]!.line})` : ''}` : ''].filter(Boolean).join(', and ');
+        const lost = beaten.slice(0, 3).map(([p, v]) => `${p}: ${v}`);
+        const still = [leak.length ? `sets ${said.join(', ')}${more}` : '', lost.length ? `beats the page's own ${lost.join(', ')}${beaten.length > 3 ? ` and ${count(beaten.length - 3, 'more', 'more')}` : ''}` : '', drawnHere.length ? `draws a ${pseudo} mark${first ? ` (${path(drawnHere[0]!.file)}:${drawnHere[0]!.line})` : ''}` : ''].filter(Boolean).join(', and ');
         findings.push(makeFinding({
           key: `cascade/class-collision:${name}:${path(oldFile)}:${path(newFile)}`, rule: 'cascade/class-collision', family: 'existence', severity: 'warn',
           sites: at.map(site => ({ file: site.file, line: site.line, column: site.column, text: site.text })),
           declaration: { prop: 'class', value: name, refs: [], when: [], site: rule.site, owner: { kind: 'element', name: rule.selector }, origin: 'class', sourceOrigin: 'project' },
           occurrences: [], decisions: [],
           title: `\`.${name}\` here also gets the global rule in ${path(oldFile)}`,
-          because: `Two stylesheets style \`.${name}\` for different things. ${path(newFile)}:${rule.line} sets ${[...set.keys()].slice(0, 4).join(', ')}; the global rule (${path(globalAt.file)}:${globalAt.line}) still ${still} here.`,
+          because: `Two stylesheets style \`.${name}\` for different things. ${path(newFile)}:${rule.line} sets ${[...(set.size ? set : new Map(beaten)).keys()].slice(0, 4).join(', ')}; the global rule (${path(globalAt.file)}:${globalAt.line}) still ${still} here.`,
           action: `Rename \`.${name}\` in ${path(newFile)} and where it is used, or scope \`.${name}\` in ${path(oldFile)} to the element it belongs to.`,
         }));
       }
     }
+  }
+  return findings;
+}
+
+/**
+ * A Tailwind utility that does nothing because a plain rule beats it. Tailwind 4 puts its utilities in
+ * `@layer utilities`, and a rule outside any layer beats every layered one, whatever their order or specificity: on
+ * `<span class="chip bg-emerald-100">`, an unlayered `.chip { background: #e5e7eb }` paints grey and the utility is
+ * never seen. Its author meant the utility (it is the last word written on the element), so the finding sits there.
+ *
+ * Quiet for Tailwind 3 (its utilities are not layered: order decides), a utility marked `!important`, a rule inside a
+ * layer, a scoped or gated rule (`.rules .chip`, `.dark .chip`, `@media`: whether it matches is the page's to say), and
+ * CSS Modules.
+ */
+export function beatenUtilities(root: string, declarations: Declaration[], sites: (ClassSite & { declarations: Declaration[] })[], graph: StylesheetGraph, version: string | null): Finding[] {
+  if (!version || parseInt(version, 10) < 4) return [];
+  const project = new Set([...graph.files.values()].filter(sheet => sheet.sourceOrigin === 'project' && !MODULE.test(sheet.file)).map(sheet => sheet.file));
+  // every class a plain, unscoped, unlayered rule styles, and what it sets
+  const plain = new Map<string, Map<string, { value: string; site: Site; selector: string }>>();
+  for (const d of declarations) {
+    if (d.origin !== 'stylesheet' && d.origin !== 'apply' || d.sourceOrigin === 'framework' || !project.has(d.site.file) || d.prop.startsWith('--')) continue;
+    if (!d.when.every(w => w.kind === 'selector')) continue;
+    for (const selector of selectors(d.owner.name)) {
+      const s = subject(selector);
+      if (!s || s.scoped || s.tag || s.drawn) continue;
+      const props = plain.get(s.name) ?? new Map();
+      // the last one written wins, as in the browser (`@apply text-muted-foreground; color: var(--ink)` sets --ink)
+      props.delete(d.prop); props.set(d.prop, { value: d.value.trim().replace(IMPORTANT, ''), site: d.site, selector });
+      plain.set(s.name, props);
+    }
+  }
+  if (!plain.size) return [];
+  const flat = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
+  // a rule reaches the element when its stylesheet is on every page, or the element's own file (or one beside it) brings it
+  const { reach } = sheetReach(root, graph, sites);
+  const brings = (sheet: string, file: string) => reach(sheet) === 'global' || (graph.files.get(sheet)?.reached ?? []).some(r => r.from === file || r.from && dirname(r.from) === dirname(file));
+  // a utility that styles the element itself: not its children (`*:p-2`, `[&>svg]:text-white`) or a pseudo-element
+  // (`before:`, `placeholder:`), which the class's rule never touches
+  const onElement = (d: Declaration) => !d.when.some(w => w.kind === 'pseudo' && w.text.startsWith('::') || w.kind === 'selector' && /[>+~]|\s[^)]*$|::/.test(w.text.replace(/\([^()]*\)/g, '()')));
+  const branches = (site: ClassSite) => site.conditions.filter(c => c.kind === 'branch').map(c => c.text).sort().join('|');
+  const byElement = new Map<string, (ClassSite & { declarations: Declaration[] })[]>();
+  for (const site of sites) if (site.context && !site.opaque) byElement.set(site.context, [...byElement.get(site.context) ?? [], site]);
+  const path = (file: string) => relative(root, file) || file;
+  const findings: Finding[] = [];
+  for (const group of byElement.values()) {
+    // every plain rule on the element, and the utilities each one beats: one finding for the element
+    const beating = new Map<string, { site: ClassSite; props: Set<string> }>(), lost = new Map<string, ClassSite>(), props = new Set<string>();
+    for (const named of group) {
+      const rule = plain.get(named.token);
+      if (!rule || ![...rule.values()].some(v => brings(v.site.file, named.file))) continue;
+      for (const utility of group) {
+        if (utility === named || plain.has(utility.token) || /(?:^|:)!|!$/.test(utility.token)) continue;
+        // two branches of one condition (`ok ? 'chip' : 'bg-emerald-100'`) never meet on the element
+        if (branches(utility) !== branches(named)) continue;
+        for (const d of utility.declarations) {
+          if (d.origin !== 'class' && d.origin !== 'arbitrary' || d.prop.startsWith('--') || IMPORTANT.test(d.value) || !onElement(d)) continue;
+          // the rule must decide all of what the utility sets: a `padding-left` doesn't undo `p-4`
+          const by = [...rule.keys()].find(q => covers(q, d.prop));
+          // the rule sets what the utility would have (an `@apply` of the same utility): nothing is lost
+          if (!by || flat(rule.get(by)!.value) === flat(d.value)) continue;
+          const held = beating.get(named.token) ?? { site: named, props: new Set<string>() };
+          held.props.add(by); beating.set(named.token, held);
+          lost.set(utility.token, utility); props.add(by);
+        }
+      }
+    }
+    if (!beating.size) continue;
+    const tokens = [...lost.keys()], names = [...beating.keys()];
+    const [lead, { props: leadProps }] = [...beating][0]!;
+    const first = plain.get(lead)!.get([...leadProps][0]!)!;
+    const at = [...lost.values()][0]!;
+    const list = (xs: string[], n: number) => xs.slice(0, n).join(', ') + (xs.length > n ? ` and ${xs.length - n} more` : '');
+    findings.push(makeFinding({
+      key: `cascade/utility-beaten:${path(at.file)}:${at.line}:${at.column}`, rule: 'cascade/utility-beaten', family: 'existence', severity: 'warn',
+      sites: [...new Map([...lost.values()].map(site => [`${site.file}:${site.line}:${site.column}`, site])).values()].map(site => ({ file: site.file, line: site.line, column: site.column, text: site.text })),
+      declaration: { prop: 'class', value: tokens.join(' '), refs: [], when: [], site: first.site, owner: { kind: 'element', name: first.selector }, origin: 'class', sourceOrigin: 'project' },
+      occurrences: [], decisions: [],
+      title: `${list(tokens.map(t => `\`${t}\``), 3)} ${tokens.length === 1 ? 'does' : 'do'} nothing here: ${list(names.map(n => `\`.${n}\``), 2)} ${names.length === 1 ? `in ${path(first.site.file)} sets` : 'set'} ${[...props].join(', ')}`,
+      because: `Tailwind puts utilities in a layer, and ${names.length === 1 ? `\`.${lead}\` (${path(first.site.file)}:${first.site.line}) is` : `${list(names.map(n => `\`.${n}\``), 3)} are`} outside any layer, so ${names.length === 1 ? 'it wins' : 'they win'} on this element whatever comes later: ${[...leadProps].slice(0, 3).map(p => `${p}: ${plain.get(lead)!.get(p)!.value}`).join(', ')}.`,
+      action: `Move ${names.length === 1 ? `the \`.${lead}\` rule in ${path(first.site.file)}` : 'those rules'} into \`@layer components\`, so the utilities written on an element win over ${names.length === 1 ? 'it' : 'them'}.`,
+    }));
   }
   return findings;
 }

@@ -17,3 +17,7 @@ Quiet (near misses):
 - From neon's review: `.banner .btn` re-skinning a shared button (background and colour), `.drawer .btn` going from
   inline-flex to flex, `.sidebar .card` with its own padding and background, dark-theme rules
   (`:root[data-scheme="dark"] .chip`, `html.dark .btn`), and a CSS Module's own `.card`.
+- An @import barrel (`src/app.css`, imported by `main.tsx`) pulls in `base.css` and the Orders page's own
+  `pages/orders.css`. Its unscoped `.row` (a grid) still gets the base `.row`'s height and border. Caught.
+- Which rule wins: `.orders .tag` sets its own padding, but the base `.tag`'s padding is `!important` and beats it;
+  `.orders .note` sits in `@layer page`, so the unlayered base `.note` beats every property it sets. Both caught.

@@ -16,6 +16,7 @@ const identity = (site: Site) => `${site.file}:${site.line}:${site.column}`;
 function subject(finding: Finding, site: Site): string {
   if (finding.rule === 'existence/dead-var') return finding.title.match(/^`([^`]+)`/)?.[1] ?? finding.declaration.value;
   if (finding.rule === 'cascade/class-collision') return `.${finding.declaration.value}`;
+  if (finding.rule === 'cascade/utility-beaten') return finding.declaration.value;
   if (finding.rule.startsWith('config/')) return `${familyNames[finding.family] ?? finding.family} setup`;
   if (finding.rule.startsWith('dead/')) return `${familyNames[finding.family] ?? finding.family} tokens`;
   if (finding.rule === 'provenance/opaque-inline') return 'runtime styles';

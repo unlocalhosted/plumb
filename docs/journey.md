@@ -9923,6 +9923,75 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 292. The four collisions the first check couldn't see (2026-12-17)
+
+**The itch.** Entry 291 ended with four cases plumber still missed, and the owner said "do this": two pages'
+stylesheets that meet on one screen (our own `.install` bug), which rule actually wins once layers, specificity and
+`!important` count, a plain global rule beating a Tailwind class (`.chip` over `bg-emerald-100`), and a page's
+stylesheet pulled into the global one through `@import`.
+
+**The system behind it.** The first check judged rules one file at a time and decided global or local from who
+imports a stylesheet. Three of the four cases live in the cascade, and the source half didn't model the cascade:
+it never asked which of two rules wins. The fourth case lives in navigation, which only a browser can see. In a
+Next app, a page's stylesheet stays loaded after a client-side move to another page, and in a Vite app that imports
+every page up front, every page's stylesheet is loaded from the start.
+
+**What we chose and why.** Neon designed the page half (session notes, turn 15) and reviewed the whole build (turn
+17, answered on the second try; the first came back empty). I built it in two parts.
+
+- In `plumber check`, from the stylesheets: a collision now says which rule wins on each property. `!important` comes
+  first, then a rule outside any layer over one inside, then specificity, then the order the stylesheets load in
+  (an `@import`'s rules count as coming before the importing file's own). A page's rule that loses on padding to a
+  global `!important` is caught, and so is one that only adjusts a property but still loses. A stylesheet `@import`ed
+  into the global one counts as global, except one that sits in a page's folder: it still styles that page's own
+  names. A new finding, `cascade/utility-beaten`, covers Tailwind 4, which puts utilities in a layer: a plain rule
+  outside any layer beats them on the same element. It says which utilities do nothing and which rule takes them
+  over, and suggests moving the rule into `@layer components`. It stays quiet on utilities that style children or a
+  `::before`, on two branches of one condition, on a stylesheet that doesn't reach the element, on a rule that sets
+  only part of what the utility sets, and on a rule that sets the same value.
+- On the drawn page (`plumber check --page`): each route's stylesheets are read rule by rule. A rule whose subject is
+  one class is checked against where each matching element was written. It is foreign when its stylesheet isn't on
+  every page of that app and nothing that draws the element brings it in. A foreign rule is switched off, with
+  transitions held, and the element is read again. Only what changes is reported, in what a person would notice
+  first: size, then place, then paint. Then plumber opens the first route once, clicks the page's own link to each
+  other route, as a person would, and runs the same check for stylesheets the first page left behind.
+
+**How we found out it worked, and where it was wrong.** Three test apps, one per kind of case: the source cases with
+an `@import` barrel, a layered rule and an `!important` (`fixtures/class-collision`, 6 findings); the Tailwind case
+(`fixtures/class-collision-tw`); and a small Vite app with four pages (`fixtures/class-collision-page`), where
+the check finds both `.vd` dots on a fresh load and the `.install` well after a click from the homepage.
+
+The real proof was plumber's own site as it was before the `.install` fix, run from a copy. It took four rounds to
+catch the bug:
+- The site's dev server serves its CSS without source maps, so plumber couldn't tell which file a rule came from.
+  The dev server marks each file's block in the served stylesheet, and plumber now reads those marks.
+- Server components have no owner chain in the overlay. Plumber now falls back to the source stamps on the element
+  and its parents.
+- The repository holds two apps (the homepage app and the site), and the homepage's stylesheet counted as global for
+  both. Global now means global to one app, found by its nearest `package.json`.
+- Then it found the top bar's GitHub button picking up the homepage's monospace `.code` font. True, and worth
+  nothing: the button's text sets its own font, so nothing on screen changed. A font or colour change now counts
+  only where text or an icon takes it.
+
+After those four, it reports exactly one thing on the old site: the changelog's install row at 50px with the
+homepage's grey fill and inner shadow, "left from /". With the fix in place it reports nothing.
+
+Across 66 test apps, crafting-ui and the site, the Tailwind finding fires on four apps besides its own. Each case is
+true by the cascade, and each comes from an element stuffed with competing classes to test something else.
+
+**Left quiet on purpose.** Named layers whose order plumber doesn't know, Tailwind 3 (no layers to lose to), a
+stylesheet nothing imports, rules inside a utilities or base layer, media queries not in force, and elements plumber
+can't place in the source.
+
+**Not yet.** The order of named `@layer`s is not read, so two rules in different named layers are left alone. The
+after-a-click pass follows only links on the first route's page, up to 8; routes no link reaches are named in the
+output. A rule that keeps a value the utility also sets through a CSS variable (`shadow-lift` beside a rule that sets
+the same shadow) is still reported. Four older tests fail for reasons outside this change (caller tiers, colour
+pairs and a report field), logged as debt.
+
+**Media hooks.** The site's changelog before and after a click from the homepage (the install row turning into a grey
+well), next to the one-line finding that names it.
+
 ### 291. When two stylesheets style one class name (2026-12-15)
 
 **The itch.** The same team's second report, on whether plumber's findings were true: "what it reports is reliable,
@@ -15089,6 +15158,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- Plumber now sees the class-name collisions it missed: two pages' stylesheets that meet after a click (it found our
+  own changelog bug on the old site, and nothing once fixed), which rule wins after layers, specificity and
+  `!important`, a plain rule beating a Tailwind class, and a page's styles pulled in by `@import`. [Entry 292](#292-the-four-collisions-the-first-check-couldnt-see-2026-12-17)
 - Plumber catches a class name two stylesheets style for different things, the bug that broke three of a team's pages
   and plumber's own changelog: it names both rules and what leaks. [Entry 291](#291-when-two-stylesheets-style-one-class-name-2026-12-15)
 - Plumber stops saying true things worth nothing: 1px hairlines, aliased tokens, a theme's own steps, spare steps of a

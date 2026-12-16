@@ -1,0 +1,5 @@
+.row { display: grid; grid-template-columns: 1fr auto; }
+.orders .tag { padding: 6px 10px; background: none; }
+@layer page {
+  .orders .note { padding: 0; background: transparent; color: inherit; }
+}

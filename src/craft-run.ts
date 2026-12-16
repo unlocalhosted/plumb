@@ -9,6 +9,7 @@ import { hasAnswers, judge } from './craft-judge.js';
 import type { Grey } from './craft-judge.js';
 import { takeProbes } from './craft-probe.js';
 import { FOCUS_RULE, walkFocus } from './craft-focus.js';
+import { SHEETS_RULE, sheetCollisions, carriedSheets, sheetMap, type SheetMap } from './craft-sheets.js';
 import type { FocusWalk } from './craft-focus.js';
 import { docsUrl } from '../overlay/src/rule-docs.js';
 import { BOUND_RULES, boundInSource } from '../overlay/src/pack-tells.js';
@@ -523,6 +524,9 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
     // site of ten pages (0.12.0-rc.1 review). The first is read alone, since it decides whether the check carries its own
     // overlay; PLUMBER_JOBS sets how many after it (1 reads them one by one).
     let carrying: Promise<() => Promise<void>> | undefined;
+    // who brings each stylesheet, read from the project once, when the page's stylesheets are checked
+    let sheets: SheetMap | undefined;
+    const sheetsAsked = options.probe !== false && !options.scope && (!options.only?.length || options.only.includes(SHEETS_RULE));
     const readRoute = async (route: string, index: number): Promise<void> => {
       const url = new URL(route, base).href, began = Date.now();
       // motion on: a page loaded with reduced motion hides every animation from every rule
@@ -644,6 +648,11 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
           const walked = await timed(page, 'focus', () => walkFocus(page)).catch(quiet('focus'));
           if (walked) { focus = walked.walk; result.findings.push(...walked.records); }
         }
+        // another page's stylesheet on this one, proved by switching its rule off (src/craft-sheets.ts)
+        if (sheetsAsked) {
+          const records = await timed(page, 'sheets', () => sheetCollisions(page, options.root, sheets ??= sheetMap(options.root))).catch(quiet('sheets'));
+          if (records) { result.findings.push(...records); for (const record of records) loaded.add(record); }
+        }
         const thrown = options.proof ? await page.evaluate(() => (globalThis as unknown as { __plumbProof?: { thrown: { rule: string; error: string }[] } }).__plumbProof?.thrown ?? []).catch(() => []) : undefined;
         // a row drawn by a map over a set whose length is written in the code is not a list that grows (read in source)
         result.findings = result.findings.filter((r) => !(FIXED_SET_RULES.has(r.rule) && r.file && mapsFixedSet(sourceOf(resolve(options.root, r.file)), r.line ?? 1, r.column ?? 1)));
@@ -669,6 +678,24 @@ export async function craftRun(options: CraftRunOptions): Promise<CraftPage[]> {
     let next = 1;
     const lanes = Math.max(1, Math.min(routes.length - 1, routeJobs()));
     await Promise.all(Array.from({ length: lanes }, async () => { while (next < routes.length) { const index = next++; await readRoute(routes[index]!, index); } }));
+    // the moves between pages: a stylesheet one page brings, still there after a click to the next (src/craft-sheets.ts)
+    if (sheetsAsked && routes.length > 1) {
+      const carried = await timed(null, 'carried', () => carriedSheets(browser, base, routes, options.root, sheets ??= sheetMap(options.root), options.timeout, options.viewport ?? desktop)).catch(quiet('carried'));
+      for (const [route, found] of carried?.found ?? []) {
+        const read = pages[routes.indexOf(route)];
+        if (!read) continue;
+        // the same filters as the route's own read, then counted again so its line and the report agree
+        let records = options.left ? leaveOut(found, options.root, options.left) : found;
+        records = notTheApps(records, options.root, new Map());
+        const have = new Set(read.findings.map(r => `${r.rule}|${r.file}:${r.line}:${r.column}`));
+        const added = records.filter(record => !have.has(`${record.rule}|${record.file}:${record.line}:${record.column}`));
+        if (!added.length) continue;
+        read.findings.push(...added);
+        read.count = craftFindings([read], options.root, { counting: true }).length;
+        process.stderr.write(`${route}: ${added.length} more after a click from ${routes[0]} (a stylesheet left from that page)\n`);
+      }
+      if (carried?.unreached.length) process.stderr.write(`Not reached by a link from ${routes[0]}, so not checked after a move: ${carried.unreached.join(', ')}\n`);
+    }
     // the pictures each width took that no finding took as its own, removed once every route is read: a route that
     // runs later can still take one a route before it left (a header shared by routes, touching on only one of them)
     const shots = shotsDirectory(options.root);

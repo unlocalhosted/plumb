@@ -12,7 +12,7 @@ import { selectorHooks, testFiles } from './collect/selector-hooks.js';
 import type { ClassSite } from './collect/classes.js';
 import { lowerTailwind } from './lower/tailwind.js';
 import { existenceInPieces, deadClasses, location, unreachableClasses, deadVariables } from './rules/existence.js';
-import { classCollisions } from './rules/collision.js';
+import { classCollisions, beatenUtilities } from './rules/collision.js';
 import { varUses } from './rules/families.js';
 import { cssCode, collectStylesheets } from './collect/stylesheets.js';
 import { collectModules } from './collect/modules.js';
@@ -286,6 +286,8 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   if (!focus) findings.push(...await judge('deadVariables', [declarations, defined, record.theme], () => deadVariables(declarations, defined, record.theme)));
   // one class name styled for two different things by a global stylesheet and a page's own (round 8)
   if (!focus) findings.push(...await judge('classCollisions', [css.declarations, existenceSites, graph], () => classCollisions(root, css.declarations, existenceSites, graph)));
+  // a Tailwind 4 utility a plain rule outside any layer beats on the same element (round 8)
+  if (!focus && judging) findings.push(...await judge('beatenUtilities', [css.declarations, sites, graph, project.tailwind.version], () => beatenUtilities(root, css.declarations, sites, graph, project.tailwind.version)));
   profileDuration('rule:existence/dead-var', performance.now() - variablesStart);
   profileProgress('rule:provenance');
   // the files that count as the project's own when a value reads a definition: all of them, also when one file is judged

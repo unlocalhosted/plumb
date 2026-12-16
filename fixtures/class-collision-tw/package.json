@@ -1,0 +1,1 @@
+{ "name": "plumb-fixture-class-collision-tw", "private": true, "type": "module", "dependencies": { "tailwindcss": "^4.0.0", "react": "^19.0.0" } }

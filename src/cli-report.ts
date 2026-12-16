@@ -147,6 +147,8 @@ export function formatCheck(report: Report, filters: DetailFilters = {}, verbose
   // two stylesheets meeting on one class name: the page draws wrong although each file is right alone (round 8)
   const collisions = report.findings.filter(finding => finding.rule === 'cascade/class-collision').length;
   if (collisions) fix.push([`! ${count(collisions, 'class name')} styled twice`, 'a global rule leaks into a page', 'plumber check --rule cascade/class-collision']);
+  const beaten = report.findings.filter(finding => finding.rule === 'cascade/utility-beaten').length;
+  if (beaten) fix.push([`! ${count(beaten, 'element')} with utilities that do nothing`, 'a plain rule outside any layer beats them', 'plumber check --rule cascade/utility-beaten']);
   // a token used for the wrong job renders, but wrongly: next after styles that render nothing (docs/briefs/token-jobs.md §4.5)
   const wrongJob = findings.filter(finding => finding.rule.startsWith('token-job/') && hasNew(finding));
   if (wrongJob.length) {

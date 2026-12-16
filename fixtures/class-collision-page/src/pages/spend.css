@@ -1,0 +1,3 @@
+.spend { padding: 24px; }
+.vd { display: inline-flex; align-items: center; gap: 6px; }
+.vd::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
