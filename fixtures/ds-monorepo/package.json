@@ -1,0 +1,6 @@
+{
+  "name": "plumb-fixture-ds-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"]
+}

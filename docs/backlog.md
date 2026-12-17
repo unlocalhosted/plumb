@@ -95,19 +95,22 @@ reserved.)
     checks until it is re-recorded.
   - The dev-server crash ("Converting circular structure to JSON") was not reproduced on our test apps. The likely
     place is fixed (journey 290); the full error line from the team names the object and would confirm it.
-  - A design-system package inside a monorepo, or one whose CSS exports use a wildcard, isn't read as published, so
-    its tokens can still be called unused.
-- **Neon's sweep of 2026-12-11: older faults on the token side** (full answer in the session notes, neon turn 11).
-  - A token read inside a function (`calc(var(--card-gap) * 2)`, `inset 0 1px 0 var(--lip)`, `rgb(var(--rgb) / .5)`)
-    is still judged at the reading line, not at its definition.
-  - Two properties reading one token (`font-size` and `line-height` both from `var(--type-custom)`) share one
-    attributed entry, so the second one's value is judged as the first property.
+- **Neon's sweep of 2026-12-11: older faults on the token side** (full answer in the session notes, neon turn 11;
+  four of the seven fixed or found done in journey 294).
+  - A token read inside a function (`inset 0 1px 0 var(--lip)`) is still reported at the reading line, not where
+    `--lip` is set (reproduced 2026-12-17).
+  - Two properties reading one token (`font-size` and `line-height` both from `var(--type-custom)`): only the first
+    is judged (reproduced 2026-12-17: `line-height 17px` gets no finding).
   - A one-component group of three tokens (`--color-interactive-*`) counts as one component's, which hides a raw
-    primitive used directly; archetype names (Card, Button) do too.
-  - Other kinds than colour have no "can't be read" path: a spacing variable set only under `.dark` is called off-scale.
-  - Clear shadows in `ringOf` and elevation use their own transparent list; `rgb(0 0 0 / 0)` rings are still found.
-  - `plumber ledger --record` records broken styles as debt, unlike `init`.
-  - `system --family motion` still calls named springs "raw".
+    primitive used directly; archetype names (Card, Button) do too. Not reproduced yet.
+- **Test debt seen 2026-12-17, older than that day's work** (each fails on the commit before it too): in
+  `e2e/messages`, a component named in `components.from` gets no override findings, and an existence finding's "Did
+  you mean" changed; in `e2e/report`, the `--broken` count (1, test expects 2) and the frozen output hash;
+  `e2e/attribution` 2, `e2e/decisions-spacing` 7 and `e2e/families` 4, not yet read.
+- **The report schema is behind the report.** `schema/report.schema.json` forbids fields the JSON now sends:
+  `decisions[].job` and `findings[].decisions[].layer` at least (`e2e/cli` finds them). `tokenJobs`,
+  `declarationsLeftOut` and an optional `declarations` were added 2026-12-17. Tools that validate the report against
+  the schema reject it until the rest is in.
 
 - **A change in how plumber counts goes unannounced.** A headline share can move between releases with no change in
   the project: MetalUI's "% of motion on Tailwind's keys" went 7%, 49%, 17% across rc.6 to rc.8 because plumber

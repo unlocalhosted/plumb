@@ -12,7 +12,7 @@ async function fixture(t) {
   return directory;
 }
 function cli(directory, args = [], status) {
-  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), '--root', directory, ...args, '--json'], { encoding: 'utf8', timeout: 10000 });
+  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), '--root', directory, ...args, '--json', ...(['explain', 'accept', 'ignore'].includes(args[0]) ? [] : ['--declarations'])], { encoding: 'utf8', timeout: 10000 });
   assert.ifError(result.error); assert.equal(result.stderr, '');
   if (status !== undefined) assert.equal(result.status, status, result.stdout);
   else assert.ok([0, 1].includes(result.status), result.stdout);

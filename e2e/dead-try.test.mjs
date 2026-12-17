@@ -43,11 +43,13 @@ test('dead decisions group per family, exclude framework, and retain semantic de
   const result = run(directory, ['--json']);
   assert.equal(result.status, 0);
   const report = json(result);
-  assert.deepEqual(dead(report), ['--color-orphan', '--color-unused', '--spacing-s2', '--spacing-s4', '--spacing-unused']);
+  // s2 and s4 flank the s3 in use: steps of one spacing scale, kept (round 8; neon turn 19). A token named for one
+  // job is no step, so --spacing-unused and the two flat colours are still reported.
+  assert.deepEqual(dead(report), ['--color-orphan', '--color-unused', '--spacing-unused']);
   assert.ok(report.findings.every(f => f.severity === 'info'));
   assert.deepEqual(report.deadDecisions.color, { total: 4, used: 2, exported: 0, dead: 2 });
-  assert.deepEqual(report.deadDecisions.spacing, { total: 4, used: 1, exported: 0, dead: 3 });
-  assert.match(run(directory, ['--all']).stdout, /unused .*\b3 spacing\b.*tokens are never used in your source/);
+  assert.deepEqual(report.deadDecisions.spacing, { total: 4, used: 1, exported: 0, dead: 1, spare: 2 });
+  assert.match(run(directory, ['--all']).stdout, /unused .*\b1 spacing token\b.* never used in your source/);
   assert.deepEqual(dead(json(run(directory, ['--json']))), dead(report));
   await writeFile(join(directory, 'plumber.config.ts'), "export default { css: 'src/styles.css', decisions: { spacing: { exported: true }, color: { exported: true } } };");
   assert.deepEqual(dead(json(run(directory, ['--json']))), []);

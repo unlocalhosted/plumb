@@ -132,7 +132,7 @@ test('ambiguous entries name both files and the config fix', () => {
 test('unknown config key names the key and all allowed keys', () => {
   const result = run(['--json', '--root', fixture('bad-config')]);
   usage(result, /unknown key "config\.surprise"/);
-  assert.match(result.stderr, /allowed keys: css, source, decisions, components, habits, imitation/);
+  assert.match(result.stderr, /allowed keys: css, source, exclude, decisions, components, habits, imitation/);
 });
 
 test('--version prints the package version without discovering a project', () => {

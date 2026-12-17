@@ -215,6 +215,8 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
     const name = /^var\(\s*(--[\w-]+)\s*\)$/.exec(decision.value.trim())?.[1];
     if (name && !backing.has(name)) backing.set(name, decision);
   }
+  // a colour no one sees: any way of writing alpha 0 (`transparent`, `#0000`, `rgb(0 0 0 / 0)`, `oklch(0 0 0 / 0)`)
+  const clear = (colour: string) => /^transparent$/i.test(colour.trim()) || oklab(colour.trim())?.[3] === 0;
   // every layer a spread-only shadow, none of them a token: { ink: false } when every ring is transparent
   const ringOf = (parts: string[], variables: ReadonlyMap<string, Variable>): { ink: boolean } | undefined => {
     if (!parts.length) return undefined;
@@ -225,7 +227,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
       const layer = (resolution.resolve(part, variables) ?? part).trim();
       const ring = /^(?:inset\s+)?0(?:px)?\s+0(?:px)?\s+0(?:px)?\s+[-+]?(?:\d*\.)?\d+(?:px|rem|em)\s+(\S[\s\S]*)$/.exec(layer);
       if (!ring) return undefined;
-      if (!/^(?:transparent|#0000(?:0000)?|rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*0\s*\))$/i.test(ring[1]!.trim())) ink = true;
+      if (!clear(ring[1]!)) ink = true;
     }
     return { ink };
   };
@@ -465,7 +467,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         if (family === 'color' && value !== undefined && !oklab(value) && !colorNeutral.test(value) && !/gradient\(|color-mix\(|light-dark\(/i.test(value)) continue;
         // only a variable no stylesheet sets: one set in CSS whose value differs by theme is still read past its token
         if (family === 'color' && value === undefined && /^var\(/.test(part.trim()) && unset(/--[\w-]+/.exec(part)?.[0] ?? '')) { unread = true; continue; }
-        if (family === 'elevation' && (part === 'none' || (declaration.origin === 'class' || declaration.origin === 'arbitrary') && /^0(?:px)? 0(?:px)? (?:transparent|#0000|rgba\(0, ?0, ?0, ?0\))$/.test(part))) continue;
+        if (family === 'elevation' && (part === 'none' || (declaration.origin === 'class' || declaration.origin === 'arbitrary') && clear(/^0(?:px)? 0(?:px)? ([\s\S]+)$/.exec(part)?.[1] ?? ''))) continue;
         if (family === 'z' && /^(?:auto|0|1|-1)$/.test(part)) continue;
         if (family === 'motion' && /^(?:transition|animation)(?:-(?:duration|delay))?$/.test(declaration.prop)) {
           const time = /^([-+]?(?:\d*\.)?\d+)(ms|s)$/.exec(value ?? part);

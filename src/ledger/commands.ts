@@ -12,7 +12,7 @@ import { compatible } from '../../overlay/src/token-jobs.js';
 import type { Report } from '../report.js';
 import { initProject } from '../adoption/init.js';
 import { author, linesSinceLedger } from './git.js';
-import { currentDecisions, decisionEntry, decisionKey, findingGroups, followedDebt } from './keys.js';
+import { brokenFinding, currentDecisions, decisionEntry, decisionKey, findingGroups, followedDebt } from './keys.js';
 import { entryCount, ledgerPath, readLedger, updateLedger } from './store.js';
 import type { LedgerEntry } from './types.js';
 import { judgedElsewhereFolders } from '../project.js';
@@ -102,7 +102,10 @@ export async function ledgerCommand(command: string, report: Report, options: Co
     // only by --migrate)
     const elsewhere = await judgedElsewhereFolders(report.root);
     const ours = (entry: LedgerEntry) => !entry.path || !elsewhere.some(folder => containsPath(folder, resolve(report.root, entry.path!)));
-    const debt = [...current.values()].filter(entry => old.get(entry.key)?.kind !== 'exception' && ours(entry));
+    // a style broken on the page today is fixed, not recorded: `init` leaves it out the same way, and `check` keeps failing
+    // on it (neon's sweep of 2026-12-11)
+    const working = (entry: LedgerEntry) => { const group = groups.get(entry.key); return !group || !brokenFinding(group.finding); };
+    const debt = [...current.values()].filter(entry => old.get(entry.key)?.kind !== 'exception' && ours(entry) && working(entry));
     const growth = debt.filter(entry => old.get(entry.key)?.kind !== 'debt' || entryCount(entry) > entryCount(old.get(entry.key)!));
     // places an upgrade found in code nobody touched (on lines unchanged since the ledger was written) are what
     // recording is for: they grow the ledger without --force. New code still needs a fix or a reviewed --force
@@ -111,7 +114,9 @@ export async function ledgerCommand(command: string, report: Report, options: Co
     if (ledger.exists && fromNewCode.length && !options.force) throw new UsageError(`Baseline refuses debt growth from new code (${count(fromNewCode.length, 'key')}); fix new findings or use plumber ledger --record --force after review.`);
     entries = [...entries.filter(entry => entry.kind !== 'debt'), ...debt.map(entry => ({ ...entry, ...(old.get(entry.key)?.kind === 'debt' ? old.get(entry.key)! : attribution), count: entry.count!, resolved: entry.resolved! }))];
     if (!ledger.exists) entries = acceptSet(report, entries, undefined, true);
+    const broken = report.findings.filter(finding => finding.rule !== 'config/no-tokens' && brokenFinding(finding)).reduce((sum, finding) => sum + finding.sites.length, 0);
     message = `Baseline recorded ${count(debt.reduce((sum, entry) => sum + entryCount(entry), 0), 'place')} as known debt.`
+      + (broken ? ` ${count(broken, 'broken style')} ${broken === 1 ? 'was' : 'were'} left out: fix ${broken === 1 ? 'it' : 'them'}; plumber check fails until then.` : '')
       + (followed.size ? ` ${count(followed.size, 'line')} recorded under a check that was renamed now ${followed.size === 1 ? 'carries' : 'carry'} its new name.` : '');
   } else if (command === 'accept-decisions') {
     entries = acceptSet(report, entries, options.why);

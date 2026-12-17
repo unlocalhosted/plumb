@@ -38,11 +38,12 @@ test('numeric utilities and compiled spacing expressions keep only used configur
     const report = run(root);
     const dead = report.findings.filter(f => f.rule === 'dead/spacing').flatMap(f => f.decisions.map(d => d.name));
     for (const step of [0, 0.5, 3, 4, 6, 8]) assert.ok(!dead.includes('--spacing-' + step), `used step ${step} reported dead`);
-    assert.deepEqual(dead, ['--spacing-10', '--spacing-2']);
-    assert.deepEqual(report.deadDecisions.spacing, { total: 8, used: 6, exported: 0, dead: 2 });
+    // 2 and 10 are unused steps of a ladder in use: kept as spare, not reported (round 8; neon turn 19)
+    assert.deepEqual(dead, []);
+    assert.deepEqual(report.deadDecisions.spacing, { total: 8, used: 6, exported: 0, dead: 0, spare: 2 });
   }
   await writeFile(join(root, 'src/App.tsx'), source.replace('hover:gap-0 ', ''));
   const report = run(root);
-  assert.deepEqual(report.findings.filter(f => f.rule === 'dead/spacing').flatMap(f => f.decisions.map(d => d.name)), ['--spacing-0', '--spacing-10', '--spacing-2']);
-  assert.deepEqual(report.deadDecisions.spacing, { total: 8, used: 5, exported: 0, dead: 3 });
+  assert.deepEqual(report.findings.filter(f => f.rule === 'dead/spacing').flatMap(f => f.decisions.map(d => d.name)), []);
+  assert.deepEqual(report.deadDecisions.spacing, { total: 8, used: 5, exported: 0, dead: 0, spare: 3 });
 });

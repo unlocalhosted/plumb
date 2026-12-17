@@ -1,0 +1,6 @@
+{
+  "name": "@fixtures/kit",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./styles/*": "./src/styles/*.css" }
+}

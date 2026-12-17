@@ -3,8 +3,10 @@
   "title": "React Plumber report",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "tool", "root", "config", "tailwind", "files", "findings", "coverage", "timing", "classes", "notes", "declarations", "stylesheets", "moduleGraph", "decisions"],
+  "required": ["schemaVersion", "tool", "root", "config", "tailwind", "files", "findings", "coverage", "timing", "classes", "notes", "stylesheets", "moduleGraph", "decisions"],
   "properties": {
+    "tokenJobs": { "type": "object", "description": "What plumber knows each token is for: how many tokens have a known job, the names it could not place, and notes on them.", "required": ["known", "unknown", "notes"], "additionalProperties": false, "properties": { "known": { "type": "integer", "minimum": 0 }, "unknown": { "type": "array", "items": { "type": "string" } }, "notes": { "type": "array", "items": { "type": "object", "required": ["name", "message"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "message": { "type": "string" } } } } } },
+    "declarationsLeftOut": { "type": "integer", "minimum": 0, "description": "How many declarations were read but left out of this report; pass --declarations to include them." },
     "schemaVersion": { "const": 1 },
     "tool": {
       "type": "object", "additionalProperties": false,

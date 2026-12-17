@@ -1,6 +1,7 @@
 import { makeFinding, familyNames, count, plural } from '../messages.js';
-import { matchesGlob, relative } from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { dirname, matchesGlob, relative } from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import type { PlumbConfig } from '../config.js';
 import type { DecisionRecord } from '../decisions/index.js';
 import { references } from '../collect/source.js';
@@ -33,7 +34,10 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
   const shipped = await shippedTokens(root);
   const published = new Set(decisions.filter(d => d.exported || config.decisions?.[d.family]?.exported || config.exported?.some(pattern =>
     [d.name, relative(root, d.source.file), ...d.refs.map(refName)].some(name => matchesGlob(name, pattern)))
-    || d.origin === 'project' && !!shipped && (shipped.file(d.source.file) || shipped.names.has(d.name))));
+    || d.origin === 'project' && !!shipped && (shipped.file(d.source.file) || shipped.names.has(d.name))
+    // a token defined outside the folder being checked belongs to the package that owns it, whose code reads it (the
+    // site's `--pl-*` from the overlay's tokens.css): this app can't delete it
+    || d.origin === 'project' && relative(root, d.source.file).startsWith('..')));
   const used = new Set<Decision>(), seen = new Set<string>(), queue: string[] = [...usedNumericSpacing];
   for (const [i, declaration] of declarations.entries()) {
     await breathe(i);
@@ -92,11 +96,39 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
   // (`--old-hero-gap`) or a wholly unused set is still reported. Checked on crafting-ui: kept quiet are its status
   // colours (info, success, warning), blur and z-index steps and a duration; still noted are a hover colour, an
   // easing and a display face.
-  const stem = (name: string) => name.replace(/-[^-]+$/, '');
+  // A step is a rung of a ladder: numbered (`-600`, `-3`), lettered (`-s3`), t-shirt (`-sm`, `-2xl`), tight to loose,
+  // a weight, a speed, a status colour or a stacking layer. A token named for one job (`--color-orphan`,
+  // `--spacing-sidebar`) is a decision of its own and is still reported, and so are typefaces, easings and
+  // animations: each is a character, not a rung (neon turn 19: under the bare stem every `--color-*` was one scale).
+  const stepKind = (d: Decision): string | undefined => {
+    if (/^--(?:font-(?!weight-)|ease-|animate-)/.test(d.name)) return undefined;
+    const tail = /-([^-]+)$/.exec(d.name)?.[1] ?? '';
+    if (/^n?\d+(?:\.\d+)?$/.test(tail)) return 'number';
+    if (/^[a-z]\d+$/.test(tail)) return `letter ${tail[0]}`;
+    if (/^[a-z]$/.test(tail)) return 'letter';
+    if (/weight/.test(d.name) && /^(?:thin|extralight|light|normal|regular|medium|semibold|bold|extrabold|black)$/.test(tail)) return 'weight';
+    if (/^(?:\d*x[sl]|sm|md|lg|base|none|full|tiny|small|medium|large|x*large|huge)$/.test(tail)) return 'size';
+    if (/^(?:tight(?:er|est)?|snug|normal|relaxed|loose|wide(?:r|st)?)$/.test(tail)) return 'density';
+    if (/^(?:instant|fast(?:er|est)?|quick|moderate|slow(?:er|est)?)$/.test(tail)) return 'speed';
+    // the colour roles a theme sets out whole: status colours, and the set shadcn writes (background, card, popover,
+    // muted, border, ring, sidebar, chart-1…), made before the first banner or popover needs one. Not their -foreground
+    // partners or states (`-hover`): an unused partner beside a used fill is worth saying (neon turn 19)
+    if (d.family === 'color' && (/^(?:success|positive|ok|warning|warn|caution|error|danger|destructive|critical|negative|info|notice)$/.test(tail)
+      || /^--color-(?:background|foreground|card|popover|primary|secondary|muted|accent|destructive|border|input|ring|sidebar|chart-\d+)$/.test(d.name))) return 'roles';
+    if (d.family === 'z' && Z_LADDER.test(tail)) return 'layer';
+    return undefined;
+  };
+  const scaleOf = (d: Decision) => { const kind = stepKind(d); return kind && (kind === 'roles' ? 'color:roles' : `${d.family}:${d.name.replace(/-[^-]+$/, '')}:${kind}`); };
   const scales = new Map<string, Decision[]>();
-  for (const d of decisions) if (d.origin === 'project') { const k = `${d.family}:${stem(d.name)}`; scales.set(k, [...(scales.get(k) ?? []), d]); }
-  // a typeface isn't a step: an unused `--font-display` beside the fonts in use is a face nobody chose, still noted
-  const spare = (d: Decision) => { if (/[,"']/.test(d.value)) return false; const steps = scales.get(`${d.family}:${stem(d.name)}`) ?? []; return steps.length >= 3 && steps.some(s => s !== d && (used.has(s) || published.has(s))); };
+  for (const d of decisions) if (d.origin === 'project') { const k = scaleOf(d); if (k) scales.set(k, [...(scales.get(k) ?? []), d]); }
+  // a theme's colour roles are kept while any colour of the project is in use
+  const inUse = (s: Decision) => used.has(s) || published.has(s);
+  const spare = (d: Decision) => {
+    if (/[,"']/.test(d.value)) return false;
+    const k = scaleOf(d); const steps = k ? scales.get(k) ?? [] : [];
+    if (k === 'color:roles') return steps.length >= 3 && decisions.some(s => s.family === 'color' && s.origin === 'project' && inUse(s));
+    return steps.length >= 3 && steps.some(s => s !== d && inUse(s));
+  };
   for (const decision of decisions) {
     if (decision.origin !== 'project') continue;
     const count = counts[decision.family] ??= { total: 0, used: 0, exported: 0, dead: 0 };
@@ -124,33 +156,85 @@ export async function deadDecisions(root: string, declarations: Declaration[], r
 /** A package published to npm (not private, with an entry point) ships its tokens for other apps: they are its API,
  * not unused (MetalUI rc.10: eight "never used in your source" findings on a library's public tokens). A token counts
  * when the file that defines it ships (no `files` list, or one that covers it), or when a CSS file the package's
- * `exports` or `style` names defines it (the built theme in `dist/`). */
+ * `exports` or `style` names defines it (the built theme in `dist/`), a wildcard export (`"./styles/*":
+ * "./dist/styles/*.css"`) included. Each file is judged by its own package: in a monorepo checked from its root, a
+ * design-system package under `packages/` ships its tokens though the root package is private (round 8). */
 async function shippedTokens(root: string): Promise<{ file: (file: string) => boolean; names: Set<string> } | undefined> {
-  let pkg: Record<string, unknown>;
-  try { pkg = JSON.parse(await readFile(`${root}/package.json`, 'utf8')) as Record<string, unknown>; } catch { return undefined; }
-  if (pkg.private === true || !['exports', 'main', 'module', 'style'].some(key => pkg[key] !== undefined)) return undefined;
-  const files = Array.isArray(pkg.files) ? (pkg.files as unknown[]).filter((f): f is string => typeof f === 'string').map(f => f.replace(/^\.\//, '').replace(/\/$/, '')) : undefined;
-  const file = (path: string) => {
-    const rel = relative(root, path).replaceAll('\\', '/');
-    if (rel.startsWith('..')) return false;
-    return !files || files.some(f => rel === f || rel.startsWith(`${f}/`) || matchesGlob(rel, f));
+  type Shipped = { dir: string; file: (path: string) => boolean; names: Set<string> };
+  const packages = new Map<string, Promise<Shipped | null>>();
+  const read = (dir: string) => {
+    if (!packages.has(dir)) packages.set(dir, (async () => {
+      let pkg: Record<string, unknown>;
+      try { pkg = JSON.parse(await readFile(`${dir}/package.json`, 'utf8')) as Record<string, unknown>; } catch { return null; }
+      if (pkg.private === true || !['exports', 'main', 'module', 'style'].some(key => pkg[key] !== undefined)) return null;
+      const files = Array.isArray(pkg.files) ? (pkg.files as unknown[]).filter((f): f is string => typeof f === 'string').map(f => f.replace(/^\.\//, '').replace(/\/$/, '')) : undefined;
+      const paths = new Set<string>(), patterns: RegExp[] = [];
+      const walk = (value: unknown): void => {
+        if (typeof value === 'string') {
+          const path = value.replace(/^\.\//, '');
+          if (path.includes('*')) { if (/\.css$|\*$/i.test(path)) patterns.push(new RegExp(`^${path.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.+')}$`)); }
+          else if (/\.css$/i.test(path)) paths.add(path);
+        } else if (value && typeof value === 'object') for (const v of Object.values(value)) walk(v);
+      };
+      walk(pkg.exports); walk(pkg.style);
+      const exported = (rel: string) => /\.css$/i.test(rel) && patterns.some(re => re.test(rel));
+      const file = (path: string) => {
+        const rel = relative(dir, path).replaceAll('\\', '/');
+        if (rel.startsWith('..')) return false;
+        return exported(rel) || !files || files.some(f => rel === f || rel.startsWith(`${f}/`) || matchesGlob(rel, f));
+      };
+      const names = new Set<string>();
+      for (const path of paths) {
+        const text = await readFile(`${dir}/${path}`, 'utf8').catch(() => '');
+        for (const match of text.matchAll(/(--[\w-]+)\s*:/g)) names.add(match[1]!);
+      }
+      return { dir, file, names };
+    })());
+    return packages.get(dir)!;
   };
-  const paths = new Set<string>();
-  const walk = (value: unknown): void => {
-    if (typeof value === 'string') { if (/\.css$/i.test(value) && !value.includes('*')) paths.add(value.replace(/^\.\//, '')); }
-    else if (value && typeof value === 'object') for (const v of Object.values(value)) walk(v);
+  // the package a file belongs to: its nearest package.json, the project root's at the furthest
+  const owner = new Map<string, string>();
+  const packageOf = (file: string): string => {
+    const walked: string[] = [];
+    for (let dir = dirname(file); ; dir = dirname(dir)) {
+      const known = owner.get(dir);
+      if (known) { for (const d of walked) owner.set(d, known); return known; }
+      walked.push(dir);
+      if (dir === root || !dir.startsWith(root) || dir === dirname(dir) || existsSync(`${dir}/package.json`)) { const at = dir.startsWith(root) ? dir : root; for (const d of walked) owner.set(d, at); return at; }
+    }
   };
-  walk(pkg.exports); walk(pkg.style);
-  const names = new Set<string>();
-  for (const path of paths) {
-    const text = await readFile(`${root}/${path}`, 'utf8').catch(() => '');
-    for (const match of text.matchAll(/(--[\w-]+)\s*:/g)) names.add(match[1]!);
-  }
-  return { file, names };
+  const top = await read(root);
+  // every package under the root that ships: read up front, so the checks below stay synchronous
+  const shipped = new Map<string, Shipped>();
+  if (top) shipped.set(root, top);
+  const names = new Set(top?.names ?? []);
+  const nested = await packageDirs(root);
+  for (const dir of nested) { const got = await read(dir); if (got) { shipped.set(dir, got); for (const n of got.names) names.add(n); } }
+  if (!shipped.size) return undefined;
+  return { file: (path: string) => shipped.get(packageOf(path))?.file(path) ?? false, names };
+}
+
+/** The folders under the root holding a package.json, not in node_modules or a build's output, four levels down at most. */
+async function packageDirs(root: string): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (dir: string, depth: number) => {
+    if (depth > 4) return;
+    let entries: import('node:fs').Dirent[];
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.') || /^(?:node_modules|dist|build|out|coverage)$/.test(entry.name)) continue;
+      const sub = `${dir}/${entry.name}`;
+      if (existsSync(`${sub}/package.json`)) out.push(sub);
+      await walk(sub, depth + 1);
+    }
+  };
+  await walk(root, 0);
+  return out;
 }
 
 /** The utility roots Tailwind builds from a theme variable's namespace, and the key they take (`--ease-snap` → ease-snap). */
 const CLASS_HELPERS = /^(?:cn|clsx|cx|cva|tv|twMerge|twJoin|tw|classNames|classnames|classes|className|class|css)$/;
+const Z_LADDER = /^(?:base|below|raised|content|sticky|header|nav|navbar|dropdown|popover|overlay|scrim|backdrop|drawer|sheet|modal|dialog|toast|notification|tooltip|top|max|auto|hide|hidden|banner|fixed|float|floating|menu)$/;
 const DATA_KEYS = /^(?:id|key|kind|name|type|slug|label|title|version|mode|value|usedBy|uses|tags|alsoCalled|search|aliases)$/;
 /**
  * The quoted strings of a source file that could be class lists: not an object's key, not under a data key (`id:`,
@@ -232,5 +316,5 @@ function utilityRoots(name: string): { roots: string[]; key: string } | undefine
 }
 
 export function formatDeadSummary(counts: DeadDecisionCounts = {}): string {
-  return Object.entries(counts).map(([family, c]) => `dead/${family}  ${c.dead} unused of ${count(c.total, 'project decision')} (${c.used} used, ${c.exported} exported)\n`).join('');
+  return Object.entries(counts).map(([family, c]) => `dead/${family}  ${c.dead} unused of ${count(c.total, 'project decision')} (${c.used} used, ${c.exported} exported${c.spare ? `, ${c.spare} kept as steps of a scale in use` : ''})\n`).join('');
 }

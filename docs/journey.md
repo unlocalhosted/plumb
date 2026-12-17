@@ -9923,6 +9923,69 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 294. More of round 8 and neon's token sweep (2026-12-17)
+
+**The itch.** Still the owner's "keep going through open issues". Next on the backlog: the design-system team's
+monorepo question from round 8, then neon's 2026-12-11 sweep of older faults on the token side.
+
+**A design system inside a monorepo.** Plumber keeps a published package's tokens out of "never used", because other
+apps use them. It only looked at the package.json at the root it was run from. Checked from a monorepo's root, that
+file is private, so a design system under `packages/` had all its tokens called unused. A wildcard CSS export
+(`"./styles/*": "./src/styles/*.css"`) wasn't read either. Each token file is now judged by its nearest package.json,
+and wildcard exports count. On a new test app (`fixtures/ds-monorepo`: a private root, a published kit with a
+wildcard export, an app that uses none of the kit) the report went from five unused colours to one: the app's own
+leftover. The kit's four are quiet.
+
+**What counts as a scale.** Round 8 kept an unused step of a scale in use ("spare"), so a team wouldn't delete
+`--leading-loose` and leave a hole. The test for "one scale" was the name minus its last word. For Tailwind 4 that's
+the bare namespace: every `--color-*` was one scale, so once one colour was used, no unused colour was ever reported.
+Two tests caught it, and the question went to neon (turn 19) before the rule changed. Its answer, which I agree with:
+a step is a rung of a ladder (numbered, lettered like `s3`, t-shirt sizes, tight to loose, weights, speeds, status
+colours, z layers), and a token named for one job (`--color-orphan`, `--spacing-sidebar`) is a decision of its own.
+Typefaces, easings and animations each have a character of their own and aren't steps either. One change from neon's answer: a theme's colour roles
+(status colours, and shadcn's `background`, `card`, `popover`, `muted`, `border`, `ring` and the rest) stay quiet
+while any colour of the project is in use, since a set like that is made before the first banner or popover needs
+it. Their `-foreground` partners and states like `-hover` are not part of the set: an unused partner beside a used
+fill is worth saying. On crafting-ui, two tokens that the old rule hid are now reported, `--container-prose`
+and `--dur-stagger`; both are named for one job and unused. Its status colours, blur and z steps stay quiet. The
+summary line now says how many tokens were kept as steps, so its numbers add up.
+
+The comparison across every test app turned up one more case the old rule had hidden. Plumber's own site was told
+142 tokens were unused, and all but one were defined in shared files outside its folder: 176 tokens from the overlay's
+`tokens.css` and 53 from the homepage's foundations, which those packages' own code reads. The site can't delete
+them, so a token defined outside the folder being checked now belongs to the package that owns it. The site's count
+is 1. A scale named with single letters (`--text-f`, `--text-g`) counts as lettered steps.
+
+**Neon's sweep, item by item.**
+- A ring drawn in a fully clear colour (`rgb(0 0 0 / 0)`, `oklch(0 0 0 / 0)`) was still called a ring that isn't a
+  token. Clear is now read from the colour's alpha, whatever way it's written. Three findings on a test file went to
+  none.
+- `plumber ledger --record` saved broken styles as accepted debt, while `init` leaves them out so `check` keeps
+  failing on them. It now leaves them out too and says how many: on a test app, 12 places recorded became 10, with
+  "2 broken styles were left out".
+- `plumber system` labelled every token that holds a literal value "raw token", Tailwind's own `--ease-in` and a
+  project's named springs included. It now says "holds its own value" or "points at another token". "Raw" stays for
+  what it means in a finding: a palette step behind a name.
+- A variable whose value changes with the screen or the mode was already judged at each place it's defined, so that
+  item was done by earlier work. A repro showed findings on the three definition lines.
+- Still open: a token read inside a function (`inset 0 1px 0 var(--lip)`) is reported at the reading line, not at
+  `--lip`; and when `font-size` and `line-height` both read one variable, only the first is judged. Both live in the
+  code that ties a value to the variable it came from, and each is a change of its own.
+
+**Test debt.** `e2e/messages` and `e2e/report` fail on the last commit as well as today's build, so the failures are
+older. The JSON half of `messages` is the same `--declarations` change as before and is fixed. Three remain: a
+configured component (`components.from`) no longer gets its override findings, an existence finding's "Did you
+mean", and two `report` cases (a `--broken` count and a frozen output hash). Of the other files that read unused
+tokens, `attribution`, `decisions-spacing` and `families` fail the same way on the last commit; `dead-spacing-ladder`
+expected unused numbered steps beside used ones to be reported, against round 8, and now expects them kept. The
+report's schema still required `declarations` and didn't know `tokenJobs` or `declarationsLeftOut`, so a tool
+validating the JSON rejected it; those three are fixed, and the schema still lacks two per-token fields (backlog).
+
+**The proof.** `e2e/dead-try`, `dead-spacing-ladder`, `numeric-spacing`, `shadcn-theme`, `presets`, `surfaces`,
+`docs-cli`, `baseline-guard`, `ledger-shared` and `ledger` pass. Every test app was checked against the last commit's
+build. Besides the cases above, the shadcn test app now reports six unused tokens the old rule hid: two one-job
+colours (`--color-faint`, `--color-grid`), two durations and two typefaces.
+
 ### 293. Working through round 8's open list (2026-12-17)
 
 **The itch.** The owner: "keep going through open issues". No GitHub issues were open, so the list was the backlog:
@@ -15206,6 +15269,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- A design system published from inside a monorepo, or through a wildcard CSS export, keeps its tokens out of "never
+  used"; unused tokens hide as "steps of a scale" only when they sit on a real ladder; `ledger --record` no longer
+  saves broken styles as debt. [Entry 294](#294-more-of-round-8-and-neons-token-sweep-2026-12-17)
 - Plumber flags a broken value on screen ("$NaN", "Page 1 of undefined", "[object Object]"), reads the order of
   named CSS layers when two rules collide, and stops three false alarms: a rule that sets a utility's own token, a
   colour pair on a utility that never paints, and a theme variable missed behind its token. [Entry 293](#293-working-through-round-8s-open-list-2026-12-17)

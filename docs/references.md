@@ -792,3 +792,13 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: `src/onboarding/catalog.ts` (each pattern carries its source), the rating in `health.ts`, the
   offers in `align.ts`. Tailwind's own scales are recognised and never rewritten.
 - Used in: [journey entry 269](journey.md#269-token-jobs-and-fitted-design-systems-2026-12-11).
+
+## 2026-12-17 · Nielsen's ten usability heuristics (found by us)
+
+- What: Jakob Nielsen's ten usability heuristics, Nielsen Norman Group,
+  https://www.nngroup.com/articles/ten-usability-heuristics/
+- Why: the design-system team's round 8 asked whether a page showing `NaN` or `undefined` where a number belongs
+  should be caught. Heuristic 2 (match the person's words) and heuristic 9 (say what went wrong in plain language)
+  are the ground: "$NaN" is the program's word for an error the app never reported.
+- What it changed: the page check `experience/broken-value` cites both heuristics in its reasons.
+- Used in: [journey entry 293](journey.md#293-working-through-round-8s-open-list-2026-12-17).
