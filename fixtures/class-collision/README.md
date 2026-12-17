@@ -21,3 +21,5 @@ Quiet (near misses):
   `pages/orders.css`. Its unscoped `.row` (a grid) still gets the base `.row`'s height and border. Caught.
 - Which rule wins: `.orders .tag` sets its own padding, but the base `.tag`'s padding is `!important` and beats it;
   `.orders .note` sits in `@layer page`, so the unlayered base `.note` beats every property it sets. Both caught.
+- Named layers, declared `@layer shop, kit, page;` in the barrel: `.orders .pill` in `shop` loses its padding to the
+  base `.pill` in `kit`, which comes later. Caught. `.orders .badge` in `page` wins over the base `.badge`. Quiet.

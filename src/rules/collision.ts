@@ -191,7 +191,56 @@ function sheetReach(root: string, graph: StylesheetGraph, sites: ClassSite[]) {
     reachOf.set(file, found);
     return found;
   };
-  return { reach, seq };
+  return { reach, seq, layers: layerOrder(graph, seq) };
+}
+
+/**
+ * Where each named layer stands in the cascade: the place its name first appears, in the order the stylesheets load
+ * (`@layer a, b;`, `@layer a { … }`, `@import … layer(a)`), nested names dotted (`a.b`). A later layer wins.
+ */
+function layerOrder(graph: StylesheetGraph, seq: Map<string, number>): Map<string, number> {
+  const order = new Map<string, number>();
+  const add = (name: string) => { if (!order.has(name)) order.set(name, order.size); };
+  const done = new Set<string>();
+  // one file in the order the browser reads it: its text from the top, an @import's file where the @import stands
+  const read = (file: string, under: string) => {
+    if (done.has(file)) return;
+    done.add(file);
+    const sheet = graph.files.get(file);
+    const css = (sheet?.css ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const stack: (string | null)[] = under ? [under] : [];
+    const path = () => stack.filter((x): x is string => !!x).join('.');
+    const at = (name: string) => (path() ? path() + '.' : '') + name.trim();
+    const token = /@import\s+(?:url\(\s*)?['"]([^'"]+)['"][^;]*;|@layer\s+([\w.,\s-]+?)\s*;|@layer\s+([\w.-]+)\s*\{|@layer\s*\{|\{|\}/g;
+    for (const m of css.matchAll(token)) {
+      if (m[1] !== undefined) {
+        const layer = /\blayer\(\s*([\w.-]+)\s*\)/.exec(m[0])?.[1];
+        if (layer) add(at(layer));
+        const item = sheet?.imports.find(i => i.specifier === m[1] && !i.reference);
+        if (item) read(item.file, layer ? at(layer) : path());
+      }
+      else if (m[2]) for (const name of m[2].split(',')) { if (name.trim()) add(at(name)); }
+      else if (m[3]) { add(at(m[3])); stack.push(m[3].trim()); }
+      else if (m[0] !== '}') stack.push(null);
+      else stack.pop();
+    }
+  };
+  const imported = new Set([...graph.files.values()].flatMap(sheet => sheet.imports.filter(i => !i.reference).map(i => i.file)));
+  const tops = [...seq.keys()].sort((a, b) => seq.get(a)! - seq.get(b)!);
+  for (const file of tops) if (!imported.has(file)) read(file, '');
+  for (const file of tops) read(file, '');
+  return order;
+}
+
+/** Which of two named layers wins for normal declarations: 1 the first, -1 the second, 0 not known. A rule directly in
+ *  a layer beats one in a layer nested inside it. */
+function laterLayer(order: Map<string, number>, a: string, b: string): number {
+  const x = a.split('.'), y = b.split('.');
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  if (i === x.length || i === y.length) return x.length < y.length ? 1 : -1;
+  const ox = order.get(x.slice(0, i + 1).join('.')), oy = order.get(y.slice(0, i + 1).join('.'));
+  return ox === undefined || oy === undefined ? 0 : ox > oy ? 1 : -1;
 }
 
 export function classCollisions(root: string, declarations: Declaration[], sites: ClassSite[], graph: StylesheetGraph): Finding[] {
@@ -222,7 +271,7 @@ export function classCollisions(root: string, declarations: Declaration[], sites
       if (d.site.line < rule.line) { rule.line = d.site.line; rule.site = d.site; }
     }
   }
-  const { reach, seq } = sheetReach(root, graph, sites);
+  const { reach, seq, layers } = sheetReach(root, graph, sites);
   const importers = (file: string) => new Set((graph.files.get(file)?.reached ?? []).map(r => r.from).filter((f): f is string => !!f));
   const usesOf = new Map<string, ClassSite[]>();
   for (const site of sites) if (!site.opaque) usesOf.set(site.token, [...usesOf.get(site.token) ?? [], site]);
@@ -256,17 +305,32 @@ export function classCollisions(root: string, declarations: Declaration[], sites
           return new Set(over.map(([p]) => kindOf(p))).size >= 3;
         });
         // what a page's rule sets and still loses to the global one: !important, then layers, then specificity, then order
-        const beats = (rule: Rule) => !first ? [] : [...rule.props].filter(([p, v]) => [...first.props.keys()].some(q => {
-          if (!meets(p, q) || first.props.get(q) === v) return false;
-          const theirs = first.important.has(q), ours = rule.important.has(p);
-          if (theirs !== ours) return theirs;
-          // unlayered beats layered for normal declarations, the other way round for !important ones
-          if (!!first.layer !== !!rule.layer) return theirs ? !!first.layer : !first.layer;
-          if (first.layer && rule.layer && first.layer !== rule.layer) return false; // the layers' order is not known here
-          const by = stronger(specificity(first.selector), specificity(rule.selector));
-          if (by) return by > 0;
-          return seq.has(newFile) && seq.has(oldFile) ? seq.get(oldFile)! > seq.get(newFile)! : false;
-        }));
+        // why the global rule wins on one property, in a designer's words, or null when it doesn't
+        const winsOver = (rule: Rule, p: string, v: string): string | null => {
+          if (!first) return null;
+          for (const q of first.props.keys()) {
+            if (!meets(p, q) || first.props.get(q) === v) continue;
+            const theirs = first.important.has(q), ours = rule.important.has(p);
+            if (theirs !== ours) { if (theirs) return 'its value is marked `!important`'; continue; }
+            // unlayered beats layered for normal declarations, the other way round for !important ones
+            if (!!first.layer !== !!rule.layer) {
+              if (theirs ? !!first.layer : !first.layer) return theirs ? `both are \`!important\`, and then the one in a layer (\`@layer ${first.layer}\`) wins` : `it sits outside any layer, and the page's rule sits in \`@layer ${rule.layer}\``;
+              continue;
+            }
+            // two named layers: the one declared later wins, the other way round for !important ones
+            if (first.layer && rule.layer && first.layer !== rule.layer) {
+              const later = laterLayer(layers, first.layer, rule.layer);
+              if (later !== 0 && (theirs ? later < 0 : later > 0)) return theirs ? `both are \`!important\`, and then the earlier layer wins: \`@layer ${first.layer}\` comes before \`@layer ${rule.layer}\`` : `\`@layer ${first.layer}\` comes after \`@layer ${rule.layer}\` in the order the layers are declared`;
+              continue;
+            }
+            const by = stronger(specificity(first.selector), specificity(rule.selector));
+            if (by) { if (by > 0) return `its selector \`${first.selector}\` is more specific than \`${rule.selector}\``; continue; }
+            if (seq.has(newFile) && seq.has(oldFile) && seq.get(oldFile)! > seq.get(newFile)!) return 'it loads after the page\'s stylesheet';
+          }
+          return null;
+        };
+        const reasons = new Map<string, string>();
+        const beats = (rule: Rule) => [...rule.props].filter(([p, v]) => { const why = winsOver(rule, p, v); if (why) reasons.set(p, why); return !!why; });
         const beaten = fresh.base.flatMap(rule => beats(rule));
         if (!redefining.length && !beaten.length) continue;
         // what the redefining rules set, together: what's left of the global rule leaks (a rule that only adjusts a
@@ -290,9 +354,9 @@ export function classCollisions(root: string, declarations: Declaration[], sites
           sites: at.map(site => ({ file: site.file, line: site.line, column: site.column, text: site.text })),
           declaration: { prop: 'class', value: name, refs: [], when: [], site: rule.site, owner: { kind: 'element', name: rule.selector }, origin: 'class', sourceOrigin: 'project' },
           occurrences: [], decisions: [],
-          title: `\`.${name}\` here also gets the global rule in ${path(oldFile)}`,
-          because: `Two stylesheets style \`.${name}\` for different things. ${path(newFile)}:${rule.line} sets ${[...(set.size ? set : new Map(beaten)).keys()].slice(0, 4).join(', ')}; the global rule (${path(globalAt.file)}:${globalAt.line}) still ${still} here.`,
-          action: `Rename \`.${name}\` in ${path(newFile)} and where it is used, or scope \`.${name}\` in ${path(oldFile)} to the element it belongs to.`,
+          title: redefining.length ? `\`.${name}\` here also gets the global rule in ${path(oldFile)}` : `\`.${name}\`: the page's ${beaten.slice(0, 2).map(([p]) => p).join(', ')} lose${beaten.length === 1 ? 's' : ''} to the global rule in ${path(oldFile)}`,
+          because: !redefining.length ? `${path(newFile)}:${rule.line} sets ${lost.join(', ')} on \`.${name}\`, but the global rule (${path(globalAt.file)}:${globalAt.line}) wins: ${[...new Set(beaten.map(([p]) => reasons.get(p)!))].slice(0, 2).join('; ')}. The page's value never shows.` : `Two stylesheets style \`.${name}\` for different things. ${path(newFile)}:${rule.line} sets ${[...(set.size ? set : new Map(beaten)).keys()].slice(0, 4).join(', ')}; the global rule (${path(globalAt.file)}:${globalAt.line}) still ${still} here.`,
+          action: !redefining.length ? `Make the page's rule win where it is written (${path(newFile)}:${rule.line}): ${first?.important.size ? `take \`!important\` off the global \`.${name}\`, or ` : ''}${rule.layer ? `move it to a layer declared after \`${first?.layer ?? 'the global one'}\`, or out of its layer` : 'give it a more specific selector'}. Or rename \`.${name}\` on the page if it means something else there.` : `Rename \`.${name}\` in ${path(newFile)} and where it is used, or scope \`.${name}\` in ${path(oldFile)} to the element it belongs to.`,
         }));
       }
     }
@@ -329,6 +393,14 @@ export function beatenUtilities(root: string, declarations: Declaration[], sites
   }
   if (!plain.size) return [];
   const flat = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
+  // the rule sets the very token the utility is named for or reads (`box-shadow: var(--shadow-lift)` beside
+  // `shadow-lift`): the element looks as the utility meant, so nothing is lost worth saying
+  const refs = (value: string) => [...value.matchAll(/var\(\s*(--[\w-]+)/g)].map(m => m[1]!).filter(name => !name.startsWith('--tw-'));
+  const sameToken = (value: string, utility: ClassSite & { declarations: Declaration[] }) => {
+    const base = utility.token.split(':').at(-1)!.replace(/^!|!$/g, '');
+    const read = new Set([`--${base}`, ...utility.declarations.flatMap(d => refs(d.value))]);
+    return refs(value).some(name => read.has(name));
+  };
   // a rule reaches the element when its stylesheet is on every page, or the element's own file (or one beside it) brings it
   const { reach } = sheetReach(root, graph, sites);
   const brings = (sheet: string, file: string) => reach(sheet) === 'global' || (graph.files.get(sheet)?.reached ?? []).some(r => r.from === file || r.from && dirname(r.from) === dirname(file));
@@ -355,7 +427,7 @@ export function beatenUtilities(root: string, declarations: Declaration[], sites
           // the rule must decide all of what the utility sets: a `padding-left` doesn't undo `p-4`
           const by = [...rule.keys()].find(q => covers(q, d.prop));
           // the rule sets what the utility would have (an `@apply` of the same utility): nothing is lost
-          if (!by || flat(rule.get(by)!.value) === flat(d.value)) continue;
+          if (!by || flat(rule.get(by)!.value) === flat(d.value) || sameToken(rule.get(by)!.value, utility)) continue;
           const held = beating.get(named.token) ?? { site: named, props: new Set<string>() };
           held.props.add(by); beating.set(named.token, held);
           lost.set(utility.token, utility); props.add(by);

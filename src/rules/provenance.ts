@@ -432,7 +432,9 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         if (family === 'type' && !refs.length && whole && ownVariables.has(whole) && TYPE_ROLE.test(whole)) continue;
         // a component's own token read whole (`background: var(--mu-r-status-lamp-background)`) is on tokens: its value
         // is judged where the token is defined, never at each place that reads it (MetalUI rc.8)
-        if (!refs.length && whole && ownedVariables.has(whole)) continue;
+        // A variable behind a theme token (`--source-ink` under `--color-source`) is the theme's wiring, not a component's,
+        // however many of its names share a first word (neon, turn 18)
+        if (!refs.length && whole && ownedVariables.has(whole) && !definitions.themeSources.names.has(whole)) continue;
         // `max(16px, 1em)` keeps a field's text at 16px or more, the size below which iOS zooms into a field it focuses:
         // a guard, not a step of the type scale. Only that guard: `clamp(1rem, 3vw, 37px)` is still judged
         if (family === 'type' && declaration.prop === 'font-size' && /^max\(\s*(?:16px\s*,\s*(?:1em|100%|1rem|inherit)|(?:1em|100%|1rem)\s*,\s*16px)\s*\)$/.test(part.trim())) continue;
@@ -450,6 +452,7 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
           continue;
         }
         const value = resolution.resolve(part, variables);
+        const unset = (name: string) => [...definitions.definitions.get(name)?.values() ?? []].every(d => d.opaque !== undefined || /^\s*(?:env|attr)\(/i.test(d.value));
         // Tailwind's ring inset/reset variables may resolve to an empty fallback.
         // They supply shadow grammar, not an authored colour.
         if (value === '') continue;
@@ -460,7 +463,8 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // a colour finding needs a colour: in `outline: var(--w) solid var(--c)` the width's 1.5px is not one, and a
         // variable whose value can't be read here is not judged as raw (MetalUI rc.8: "`1.5px` is a raw colour")
         if (family === 'color' && value !== undefined && !oklab(value) && !colorNeutral.test(value) && !/gradient\(|color-mix\(|light-dark\(/i.test(value)) continue;
-        if (family === 'color' && value === undefined && /^var\(/.test(part.trim())) { unread = true; continue; }
+        // only a variable no stylesheet sets: one set in CSS whose value differs by theme is still read past its token
+        if (family === 'color' && value === undefined && /^var\(/.test(part.trim()) && unset(/--[\w-]+/.exec(part)?.[0] ?? '')) { unread = true; continue; }
         if (family === 'elevation' && (part === 'none' || (declaration.origin === 'class' || declaration.origin === 'arbitrary') && /^0(?:px)? 0(?:px)? (?:transparent|#0000|rgba\(0, ?0, ?0, ?0\))$/.test(part))) continue;
         if (family === 'z' && /^(?:auto|0|1|-1)$/.test(part)) continue;
         if (family === 'motion' && /^(?:transition|animation)(?:-(?:duration|delay))?$/.test(declaration.prop)) {
@@ -516,12 +520,11 @@ function* familySteps(family: JudgedFamily, declarations: Declaration[], record:
         // Only a variable no stylesheet gives a value: one defined in CSS that can't be worked out (a loop, a value set
         // only under .dark, an alias deeper than the bound) is still judged, since a loop is a bug of its own
         // a value the device or the page gives (`--safe-top: env(safe-area-inset-top)`) is set at runtime too
-        const unset = (name: string) => [...definitions.definitions.get(name)?.values() ?? []].every(d => d.opaque !== undefined || /^\s*(?:env|attr)\(/i.test(d.value));
         if (value === undefined && /^var\(\s*--[\w-]+\s*(?:,\s*var\([\s\S]*\))?\s*\)$/.test(part.trim()) && unset(/--[\w-]+/.exec(part)![0])) { unread = true; continue; }
         rule = `provenance/${family}`; judgedValue = value ?? part;
         const fit = ['spacing', 'radius', 'type'].includes(family) ? "isn't on your" : "isn't one of your";
         if (declaration.dynamic?.kind === 'step') { title = `${declaration.prop} steps by ${judgedValue} × ${declaration.dynamic.by}, and ${judgedValue} ${fit} ${scales[family]}`; because = 'The step is the decision; the multiplier is runtime. A multiple of a token stays on the scale.'; }
-        else title = family === 'color' ? `\`${judgedValue}\` is a raw colour, not one of your colour tokens` : `${declaration.prop} ${judgedValue} ${fit} ${scales[family]}`;
+        else title = family === 'color' ? value === undefined ? `\`${judgedValue}\` isn't one of your colour tokens` : `\`${judgedValue}\` is a raw colour, not one of your colour tokens` : `${declaration.prop} ${judgedValue} ${fit} ${scales[family]}`;
         nearest = closest(judgedValue, declaration.prop);
         break;
       }

@@ -18,6 +18,8 @@ const ADVISORY = { tier: 'advisory' };
 
 // rule short name → [the guide it comes from, its spec entry, its words, further grounding]
 const TABLE = {
+  // not from Chrome's guides: a design-system team's round 8 (2026-12-15), grounded in Nielsen's heuristics
+  'broken-value': [null, {}, ({ quote, word }) => ({ label: 'A broken value on screen', line: `The page shows "${quote}": ${word === '[object Object]' ? 'a whole record' : `"${word}"`} where a value belongs.`, reason: 'The code could not work the value out and printed its own word for that. The person reads an error the app never reported.' }), [{ id: 'nng-heuristic-2', name: 'Nielsen: match between the system and the real world (heuristic 2)', url: 'https://www.nngroup.com/articles/ten-usability-heuristics/' }, { id: 'nng-heuristic-9', name: 'Nielsen: help users recognize, diagnose and recover from errors (heuristic 9)', url: 'https://www.nngroup.com/articles/ten-usability-heuristics/' }]],
   'nowrap-sentence': ['respect-os-text-scale', {}, ({ words }) => ({ label: 'Sentence that cannot wrap', line: `These ${words} words are held on one line.`, reason: 'On a narrow screen, or with larger text, the line runs off the side.' }), [WCAG('1.4.10', 'Reflow')]],
   'justify-rivers': ['typography', {}, () => ({ label: 'Justified with no hyphens', line: 'This text is justified and words are never broken.', reason: 'The spaces stretch to fill each line and open rivers of white down the paragraph.' }), []],
   'caps-long': ['typography', {}, ({ words }) => ({ label: 'A sentence in capitals', line: `${words} words here are set in capitals.`, reason: 'Capitals have no word shapes, so a sentence of them is read letter by letter.' }), []],
@@ -46,5 +48,5 @@ export const EXPERIENCE = {
   guides: Object.fromEntries(Object.entries(TABLE).map(([short, [guide]]) => [short, guide])),
   spec: { access: Object.fromEntries(Object.entries(TABLE).map(([short, [, entry]]) => [short, entry])) },
   words: Object.fromEntries(Object.entries(TABLE).map(([short, [, , words]]) => [short, words])),
-  laws: Object.fromEntries(Object.entries(TABLE).map(([short, [guide, , , more]]) => [short, [GUIDE(guide), ...more]])),
+  laws: Object.fromEntries(Object.entries(TABLE).map(([short, [guide, , , more]]) => [short, [...guide ? [GUIDE(guide)] : [], ...more]])),
 };

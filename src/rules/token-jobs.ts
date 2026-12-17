@@ -33,7 +33,7 @@ function tinted(declaration: Declaration, token: Decision): boolean {
   return !!lab && lab[3] < 0.7;
 }
 
-export function judgeTokenJobs(declarations: readonly Declaration[], decisions: readonly Decision[], contexts: ReadonlyMap<Declaration, string>, facts: ReadonlyMap<string, Facts>): Finding[] {
+export function judgeTokenJobs(declarations: readonly Declaration[], decisions: readonly Decision[], contexts: ReadonlyMap<Declaration, string>, facts: ReadonlyMap<string, Facts>, beaten: ReadonlySet<string> = new Set()): Finding[] {
   const byVariable = new Map<string, Decision>();
   for (const d of decisions) {
     if (d.origin === 'framework' || !['color', 'spacing', 'z'].includes(d.family)) continue;
@@ -141,16 +141,19 @@ export function judgeTokenJobs(declarations: readonly Declaration[], decisions: 
 
   // ── token-job/pair ──────────────────────────────────────────────────────────────────────────
   for (const [, items] of elements) {
-    const fills = items.filter(d => (d.prop === 'background-color' || d.prop === 'background') && tokenOf(d, 'color'));
-    const words = items.filter(d => d.prop === 'color' && tokenOf(d, 'color'));
-    if (!fills.length || !words.length) continue;
+    // a utility a plain rule outside any layer beats never paints (cascade/utility-beaten): it pairs with nothing
+    const paints = (d: Declaration) => !beaten.has(`${d.site.file}:${d.site.line}:${d.site.column}`);
+    const fills = items.filter(d => (d.prop === 'background-color' || d.prop === 'background') && paints(d));
+    const words = items.filter(d => d.prop === 'color' && paints(d));
+    if (!fills.some(d => tokenOf(d, 'color')) || !words.some(d => tokenOf(d, 'color'))) continue;
     const states = new Map<string, string[]>();
     for (const d of [...fills, ...words]) { const s = stateConditions(d); states.set(s.join('\u0001'), s); }
     // what shows in a state: its own value, else the one from the nearest state it lies within (hover over rest)
-    const shown = (list: Declaration[], state: string[]) => list.filter(d => within(stateConditions(d), state)).sort((a, b) => stateConditions(b).length - stateConditions(a).length)[0];
+    // and within one state, the last one written (`@apply text-muted-foreground; color: var(--ink)` shows --ink), token or not
+    const shown = (list: Declaration[], state: string[]) => list.map((d, i) => [d, i] as const).filter(([d]) => within(stateConditions(d), state)).sort(([a, i], [b, j]) => stateConditions(b).length - stateConditions(a).length || j - i)[0]?.[0];
     for (const state of states.values()) {
       const fill = shown(fills, state), word = shown(words, state);
-      if (!fill || !word) continue;
+      if (!fill || !word || !tokenOf(fill, 'color') || !tokenOf(word, 'color')) continue;
       const own = stateConditions(fill).length === state.length || stateConditions(word).length === state.length;
       if (!own) continue;
       const F = tokenOf(fill, 'color')!, W = tokenOf(word, 'color')!;

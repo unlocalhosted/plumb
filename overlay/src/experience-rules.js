@@ -46,6 +46,31 @@ export const nowrapSentence = rule('nowrap-sentence', 'wrap', TEXT, function (el
   for (let p = el; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(facts.style(p).overflowX)) return;
   return found(this, el, { words }, { value: 'white-space: nowrap', confidence: 0.85, advice: 'Let it wrap: remove nowrap (keep it only on short labels).' });
 });
+// A value the code couldn't work out, printed in the program's own word where a person expects a number or a name:
+// "$NaN", "Page 1 of undefined", "Hello, null", "[object Object]". NaN and [object Object] are never words; undefined,
+// null and Infinity are, so they count only as a short value on their own, or beside a figure, a currency, a unit or a
+// label's colon. Code, editable text and what is kept out of sight are left alone.
+// (a unit may follow straight on: "Infinityx faster", "NaNpx"; a longer word may not: "Nullarbor", "Infinityware")
+const BROKEN = /(?:^|[^\p{L}\p{N}_])(NaN|\[object Object\]|undefined|null|-?Infinity)(?=(?:x|px|ms|s|em|rem|kb|mb|gb|k|m)?(?![\p{L}\p{N}_]))/u;
+const CLOSE = /[\d$€£¥₹%:]|\b(?:px|ms|kb|mb|gb|items?|results?|of)\b/i;
+export const brokenValue = rule('broken-value', 'words', `${TEXT},strong,b,em,small,time,data,output,th,dd,figcaption,caption`, function (el, facts) {
+  const text = ownText(el);
+  if (!text || text.length > 400) return;
+  const m = BROKEN.exec(text);
+  if (!m) return;
+  if (el.closest('code, pre, kbd, samp, var, textarea, [contenteditable=""], [contenteditable="true"], [aria-hidden="true"], script, style') || !shown(el, facts)) return;
+  const word = m[1], at = m.index + m[0].indexOf(word);
+  if (!/^(?:NaN|\[object Object\])$/.test(word)) {
+    // a short value of its own ("undefined", "$null", "Hello, null"), or one with a figure or label right beside it
+    const near = text.slice(Math.max(0, at - 3), at) + ' ' + text.slice(at + word.length, at + word.length + 6);
+    if (text.length > 40 && !CLOSE.test(near)) return;
+    // the words of a sentence about the value itself ("the field is null when unset") are prose: a short line is not
+    if (text.length > 40 && /\b(?:is|are|be|returns?|means?|set to)\s+$/i.test(text.slice(0, at))) return;
+  }
+  const quote = text.length > 48 ? `${text.slice(Math.max(0, at - 18), at + word.length + 18).trim()}` : text;
+  return found(this, el, { quote, word }, { value: word, confidence: /^(?:NaN|\[object Object\])$/.test(word) ? 0.95 : 0.85,
+    advice: `Find what fills this text and say something a person can read when the value is missing or not a number (a dash, "—", or nothing), or fix what works it out.` });
+});
 // typography: "Avoid rivers of whitespace: Avoid text-align: justify … If you must use it, combine it with hyphens: auto"
 export const justifyRivers = rule('justify-rivers', 'align', 'p,div,li,td,dd,blockquote', function (el, facts) {
   const s = facts.style(el);
@@ -259,5 +284,5 @@ export const controlCovered = rule('control-covered', 'cover', 'button,a,input,s
 });
 
 for (const r of [pageOverflowX, motionNoOptOut, fontDisplay, preconnectMissing, scriptBlocking, pageTitle, skipLink, colorSchemeMissing]) pageWide(r);
-export const EXPERIENCE_RULES = [nowrapSentence, justifyRivers, capsLong, pageOverflowX, motionNoOptOut, fontDisplay, preconnectMissing, scriptBlocking, pageTitle, skipLink, colorSchemeMissing,
+export const EXPERIENCE_RULES = [brokenValue, nowrapSentence, justifyRivers, capsLong, pageOverflowX, motionNoOptOut, fontDisplay, preconnectMissing, scriptBlocking, pageTitle, skipLink, colorSchemeMissing,
   linkTargetRenamed, buttonNameReused, stateInLabel, scrollNoHint, scrollKeyboard, controlCovered];

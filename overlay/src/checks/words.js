@@ -108,6 +108,15 @@ export const WORDS = {
       return { ...marked(s, [x], ['says it again', 'adds a fact'], { under: true, dy: 22, pad: 3 }), at: set };
     },
   },
+  'experience/broken-value': {
+    code: ['${(total / count).toFixed(2)}', "count ? `$${(total / count).toFixed(2)}` : '—'"],
+    note: ['With no orders yet, the average divides by nothing and the card says $NaN.', 'With nothing to average, the card says so with a dash.'],
+    scene: (s) => {
+      scene(s, `<div style="display:grid;gap:4px;width:200px;padding:14px 16px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px #e5e7eb;font:500 12px system-ui;color:#6b7280">Average order<span style="font:700 26px/1.2 system-ui;color:#111827;font-variant-numeric:tabular-nums">${phrase('$NaN', '—', 'x')}</span><span>0 orders this week</span></div>`);
+      const x = s.querySelector('.x'), set = wirePhrase(x);
+      return { ...marked(s, [x], ['not a value', 'a dash'], { pad: 3, right: true }), at: set };
+    },
+  },
   'tells/em-dash': {
     code: ['Fast — and private.', 'Fast and private.'],
     note: ['Generated copy leans on the dash.', 'Without it, the line reads as written by a person.'],

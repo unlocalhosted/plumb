@@ -2388,6 +2388,15 @@
    "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
   },
   {
+   "id": "experience/broken-value",
+   "concern": "words",
+   "name": "A broken value on screen",
+   "why": "A value the code could not work out shows as “$NaN”, “undefined” or “[object Object]”: an error the app never reported.",
+   "where": "page",
+   "tile": null,
+   "fix": "Edit the words in place, or send a note to your agent."
+  },
+  {
    "id": "experience/nowrap-sentence",
    "concern": "states",
    "name": "Sentence that cannot wrap",

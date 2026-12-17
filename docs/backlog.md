@@ -89,20 +89,14 @@ reserved.)
 ## Doesn't do yet
 
 - **A design-system team's round 8 (2026-12-15): what is left after the fixes in journey 290.**
-  - Global classes colliding with page styles: both halves are built (`cascade/class-collision`, journey 291 and 292;
-    `cascade/utility-beaten` for Tailwind 4). Still open: the order of named `@layer`s isn't read, so rules in two
-    named layers are left alone; the after-a-click pass follows only the first route's own links (8 at most); a rule
-    that sets the same shadow or colour through a CSS variable as the Tailwind class beside it is still reported
-    (`tailwind-false-positives`, `shadow-lift`).
-  - Test debt seen 2026-12-17, not from the collision work: `e2e/shadcn-theme` fails 4 (caller tiers, the docs'
-    caller policies, a `token-job/pair` colour finding on `text-muted-foreground`) and `e2e/stylesheets-inline` fails 4
-    (the JSON report no longer has `declarations`).
+  - Global classes colliding with page styles: built (`cascade/class-collision`, `cascade/utility-beaten`, journey
+    291 to 293, named layer order included). Still open: the after-a-click pass follows only the first route's own
+    links (8 at most); the CLI reference (`web/docs/recordings/reference/rules.json`) doesn't list the two cascade
+    checks until it is re-recorded.
   - The dev-server crash ("Converting circular structure to JSON") was not reproduced on our test apps. The likely
     place is fixed (journey 290); the full error line from the team names the object and would confirm it.
   - A design-system package inside a monorepo, or one whose CSS exports use a wildcard, isn't read as published, so
     its tokens can still be called unused.
-  - A page showing `NaN`, `undefined` or `Infinity` where a number belongs isn't flagged. Right or wrong figures are
-    out of scope; visibly broken ones may not be.
 - **Neon's sweep of 2026-12-11: older faults on the token side** (full answer in the session notes, neon turn 11).
   - A token read inside a function (`calc(var(--card-gap) * 2)`, `inset 0 1px 0 var(--lip)`, `rgb(var(--rgb) / .5)`)
     is still judged at the reading line, not at its definition.

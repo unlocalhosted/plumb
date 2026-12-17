@@ -25,7 +25,7 @@ const ACCESS = new Set(['contrast', 'disabled-contrast', 'hit-target', 'input-zo
 // what the words say and how they read: the tells about wording (they were all Anti-slop, and Words had none), and the
 // craft rules about how a line breaks or is cut
 const WORDS = new Set(['tells/status-chain', 'tells/chart-type-title', 'tells/reading-instructions', 'tells/narrating', 'tells/subtitle-echo', 'tells/em-dash', 'tells/stock-words',
-  'craft/heading-widow', 'craft/truncate-intent', 'craft/hanging-quote', 'craft/middle-truncate', 'craft/text-wrap-role']);
+  'experience/broken-value', 'craft/heading-widow', 'craft/truncate-intent', 'craft/hanging-quote', 'craft/middle-truncate', 'craft/text-wrap-role']);
 const STATES = new Set(['press-feedback', 'press-feedback-probe', 'interruptible', 'interruptible-probe', 'exit-faster', 'menu-pointerdown',
   'submenu-path', 'tooltip-delay', 'spinner-timing', 'skeleton-match', 'overdrag', 'fixed-height', 'flex-min', 'scroll-cue-seen',
   'snap-rest', 'snap-strict', 'snap-unreachable', 'snap-offset', 'scroll-chain', 'row-dead-zone', 'tooltip-cut']);

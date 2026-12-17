@@ -372,7 +372,8 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   findings.push(...habits.findings);
   // a token used for the wrong job: a border colour on words, a fill and words that don't belong together, one
   // component's private token read elsewhere (docs/briefs/token-jobs.md §4); read before the inline contexts below join
-  if (judging) findings.push(...judgeTokenJobs(declarations, [...new Set([...record.decisions, ...record.inventory ?? []])], classContexts, elementFacts));
+  const beatenAt = new Set(findings.filter(f => f.rule === 'cascade/utility-beaten').flatMap(f => f.sites.map(site => `${site.file}:${site.line}:${site.column}`)));
+  if (judging) findings.push(...judgeTokenJobs(declarations, [...new Set([...record.decisions, ...record.inventory ?? []])], classContexts, elementFacts, beatenAt));
   if (judging && (options.listHabits || config.value.habits?.includes('real-quotes'))) {
     const quoted = await realQuotes([...sourceFiles], input ? new Map([[input.file, input.text]]) : undefined);
     findings.push(...quoted);

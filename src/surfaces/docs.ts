@@ -15,7 +15,7 @@ export function agentDocs(report: Report, config: PlumbConfig): string {
     if (!decisions.length) continue;
     const identity = policy?.identity ?? (['color', 'motion'].includes(family) ? 'reference' : 'value');
     const callers = callerPolicy(decisions, policy?.callers);
-    const tiers = policy?.callers ? policy.callers.join(', ') : 'primitive, semantic; primitives with semantic aliases require those aliases (font/default wiring excluded)';
+    const tiers = policy?.callers ? policy.callers.join(', ') : 'primitive, semantic; a palette\'s raw step (--palette-*, --primitive-*, --raw-*, --ref-*, or a numbered colour like --color-blue-600) that a named token wraps requires that name';
     sections.push(`## ${family}\n\nIdentity: ${identity}. Caller tiers: ${tiers}.\n\n` +
       decisions.map(d => `- ${d.name}: ${d.value}${d.resolved && d.resolved !== d.value ? ` (${d.resolved})` : ''}; ${d.origin}, ${d.tier}.\n  References: ${d.refs.join(', ')}.\n  Why: ${d.why || '(no reason recorded)'}`).join('\n'));
     const restricted = decisions.filter(d => !callers.allows(d));

@@ -196,23 +196,21 @@ test('project type keys without intent aliases pass and count as decisions, incl
   }
 });
 
-test('inferred callers restrict only a primitive with an intent alias and name its utility, including warm changes', async t => {
+// Round 8 (journey 290; neon turn 18): pointing a role at a scale step shares a value. `--text-caption: var(--text-xs)`
+// says captions sit at xs; it doesn't make every other text-xs raw. Only a palette's raw step behind a name is kept
+// behind that name (src/decisions/callers.ts).
+test('inferred callers: an alias to a named scale step leaves the step usable', async t => {
   const directory = await copy(t), file = join(directory, 'src/styles.css');
   const css = await readFile(file, 'utf8');
   const before = run(directory);
   await writeFile(file, css + '\n@theme inline { --text-caption: var(--text-xs); }\n');
   const report = run(directory);
-  const tier = report.findings.find(f => f.rule === 'provenance/type/tier' && f.sites.some(s => s.text === 'text-xs'));
-  assert.ok(tier);
-  assert.ok(tier.decisions.some(d => d.name === '--text-caption' && d.use.class === 'text-caption'));
-  assert.match(tier.fix, /--text-caption/);
-  for (const text of ['text-sm', 'text-lg', 'text-2xl', 'text-5xl', 'font-mono', 'font-serif', 'font-medium']) {
+  for (const text of ['text-xs', 'text-sm', 'text-lg', 'text-2xl', 'text-5xl', 'font-mono', 'font-serif', 'font-medium']) {
     assert.ok(!report.findings.some(f => f.rule.startsWith('provenance/type/') && f.sites.some(s => s.text === text)), text);
   }
-  assert.equal(report.coverage.type.findings, 1, 'only text-xs font-size needs an intent alias');
-  assert.equal(report.coverage.type.fromDecisions, before.coverage.type.fromDecisions - 1);
+  assert.equal(report.coverage.type.findings, before.coverage.type.findings, 'the alias adds no type findings');
   await writeFile(file, css);
-  assert.equal(run(directory).coverage.type.findings, 0, 'removing alias restores inferred primitive callers');
+  assert.equal(run(directory).coverage.type.findings, before.coverage.type.findings, 'removing it changes nothing either');
 });
 
 test('explicit semantic callers stay strict; generated docs describe inferred and explicit caller policies', async t => {
@@ -228,8 +226,8 @@ test('explicit semantic callers stay strict; generated docs describe inferred an
   assert.equal(records.find(d => d.name === '--font-heading').tier, 'semantic', 'wiring keeps its recorded tier');
   assert.equal(records.find(d => d.name === '--font-serif').tier, 'primitive');
   const inferred = await docs();
-  assert.match(inferred, /Caller tiers: primitive, semantic; primitives with semantic aliases require those aliases/);
-  assert.match(inferred, /--text-xs: use --text-caption/);
+  assert.match(inferred, /Caller tiers: primitive, semantic; a palette's raw step/);
+  assert.doesNotMatch(inferred, /--text-xs: use --text-caption/);
   assert.doesNotMatch(inferred, /--font-serif: use/);
   await writeFile(join(directory, 'plumber.config.ts'), "export default { decisions: { type: { callers: ['semantic'] } } };\n");
   const report = run(directory);

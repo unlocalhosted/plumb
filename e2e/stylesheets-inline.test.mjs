@@ -10,7 +10,7 @@ import { test } from 'node:test';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = join(root, 'dist/cli.js');
 function run(directory, args = []) {
-  const result = spawnSync(process.execPath, [cli, '--root', directory, ...args, '--json'], { encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync(process.execPath, [cli, '--root', directory, ...args, '--json', ...(args[0] === 'explain' ? [] : ['--declarations'])], { encoding: 'utf8', timeout: 10_000 });
   assert.ifError(result.error);
   assert.equal(result.stderr, '');
   assert.ok(result.status === 0 || result.status === 1, result.stdout);

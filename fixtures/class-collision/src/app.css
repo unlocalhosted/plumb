@@ -1,2 +1,4 @@
+/* named layers, in the order they win: shop, then kit, then page */
+@layer shop, kit, page;
 @import "./base.css";
 @import "./pages/orders.css";

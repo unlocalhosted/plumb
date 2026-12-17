@@ -22,6 +22,7 @@ const clean = (s) => String(s ?? '').replace(/`/g, '').replace(/NaN|undefined/g,
 
 // a check whose name or reason quotes what it found, said with a typical case instead
 const SAID = {
+  'experience/broken-value': ['A broken value on screen', 'A value the code could not work out shows as “$NaN”, “undefined” or “[object Object]”: an error the app never reported.'],
   'a11y/native-over-role': ['A div playing a button', 'A <button> does this with the keyboard and focus handling a role has to rebuild by hand.'],
   'a11y/role-in-label': ['Role said twice', 'It is read out with its role twice, as in “button, Close button”.'],
   'a11y/field-autocomplete': ['Field the browser cannot fill', 'With autocomplete set (email, name, one-time code), it is filled in for people who find typing hard.'],
@@ -43,6 +44,7 @@ const page = [...RULES, ...PACK_RULES].map((r) => {
 // the code checks that judge your app, in plain names (the rest are about plumber's own setup and its record: no
 // tokens to read, an entry it skipped, the ledger and accepted decisions; they belong to the CLI's reference)
 const CODE_NAMES = {
+  'cascade/class-collision': 'One class name styled for two things', 'cascade/utility-beaten': 'A Tailwind class a plain rule beats',
   'dead/color': 'Theme tokens nothing uses', 'existence/dead-class': 'A class that makes no CSS', 'existence/dead-var': 'A variable that is never defined',
   'habits/focus-outline': 'Focus outline removed', 'habits/hover-gate': 'Hover styles that stick on touch', 'habits/logical-inline': 'Left and right instead of start and end',
   'habits/no-ease-in': 'Feedback that starts slowly (ease-in)', 'habits/overflow-clip': 'overflow-hidden that breaks sticky', 'habits/overscroll-contain': 'A scroll that leaks to the page',

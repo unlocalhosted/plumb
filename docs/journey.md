@@ -9923,6 +9923,54 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 293. Working through round 8's open list (2026-12-17)
+
+**The itch.** The owner: "keep going through open issues". No GitHub issues were open, so the list was the backlog:
+what entry 292 left open, the rest of the design-system team's round 8, and the test debt found along the way.
+
+**Named layers.** The collision check left two rules in different named layers alone, because it didn't know their
+order. It now reads it the way the browser does: each layer name counts from where it first appears, reading each
+stylesheet from the top and stepping into an `@import` where it stands. The first try read imported files before
+the file that declares the order (`@layer shop, kit, page;` sits above the `@import`s in a barrel), so it got the
+order backwards. A page rule that only adjusts a shared class but loses now gets its own words: "`.pill`: the page's
+padding loses to the global rule", why it loses (`@layer kit` comes after `@layer shop`), and how to make it win.
+
+**The Tailwind false alarm.** A rule that sets the very token a utility is named for (`box-shadow: var(--shadow-lift)`
+beside `shadow-lift`) looks as the utility meant, so it is no longer reported. The same rule still wipes out `ring-1`
+on the next element, and that stays.
+
+**A broken value on screen** (`experience/broken-value`, a new page check). The team asked whether a page showing
+`NaN` or `undefined` where a number belongs should be caught. It should: Nielsen's second and ninth heuristics say an
+interface speaks the person's words and reports errors in plain language, and "$NaN" is the program's word for an
+error the app never reported (ground opened 2026-12-17). `NaN` and `[object Object]` are never words, so they
+always count. `undefined`, `null` and `Infinity` can be words, so they count only as a short value, or beside a
+figure, a currency sign, a unit or a label's colon. Code, editable text and hidden text are left alone. On its test
+page it catches all five broken cases ("Average order: $NaN", "Hello, undefined", "Page 1 of undefined",
+"Plan: [object Object]", "Infinityx faster") and stays quiet on the five near misses. The first run missed two: a `$`
+before `NaN` was treated as part of a code name, and a unit glued on (`Infinityx`) hid the word. On six crafting-ui
+pages (2,126 elements) it said nothing, and switching it on changed no other check. Its demo in the Words docs is an
+"Average order" card going from $NaN to a dash.
+
+**Three tests that disagreed with round 8.** `e2e/stylesheets-inline` failed because the JSON report now leaves its
+`declarations` out unless asked (`--declarations`), so the test now asks for them. `e2e/shadcn-theme` failed in four
+places, and the fix was a behaviour question, so it went to neon (turn 18, session notes) before anything changed:
+- `text-xs` stays usable when a project writes `--text-caption: var(--text-xs)`. Round 8's rule holds: an alias shares
+  a value, and only a palette's raw step is kept behind its name. The test now checks that, and the agent docs
+  (`PLUMBER.md`) no longer print the old rule.
+- `background-color: var(--source-ink)`, a variable two steps behind a theme token, should be flagged, and neon found
+  it had gone quiet through two older bugs, not round 8. Three theme variables that share a first word (`--source-…`)
+  were counted as one component's own, and any colour variable whose value differs between light and dark was skipped
+  as unreadable. Both fixed. On crafting-ui the count stayed at 1,514, the same findings before and after.
+- The colour-pair check called `text-muted-foreground` on `bg-primary` a bad pair, on an element where a plain rule
+  overrides the colour, so the muted colour never shows. A utility that a plain rule beats now pairs with nothing,
+  and inside one rule the last declaration is the one that shows, as in CSS.
+
+**The proof.** The three test files pass. Every test app was checked against the last commit's build: the only
+differences are the new layer case, the shadcn pair going quiet, and the `shadow-lift` false alarm going.
+
+**Not yet.** The CLI reference that lists every code check wasn't regenerated (it re-records the whole CLI), so the
+two collision checks have names in the docs list but don't show there until it is.
+
 ### 292. The four collisions the first check couldn't see (2026-12-17)
 
 **The itch.** Entry 291 ended with four cases plumber still missed, and the owner said "do this": two pages'
@@ -15158,6 +15206,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- Plumber flags a broken value on screen ("$NaN", "Page 1 of undefined", "[object Object]"), reads the order of
+  named CSS layers when two rules collide, and stops three false alarms: a rule that sets a utility's own token, a
+  colour pair on a utility that never paints, and a theme variable missed behind its token. [Entry 293](#293-working-through-round-8s-open-list-2026-12-17)
 - Plumber now sees the class-name collisions it missed: two pages' stylesheets that meet after a click (it found our
   own changelog bug on the old site, and nothing once fixed), which rule wins after layers, specificity and
   `!important`, a plain rule beating a Tailwind class, and a page's styles pulled in by `@import`. [Entry 292](#292-the-four-collisions-the-first-check-couldnt-see-2026-12-17)

@@ -3,3 +3,9 @@
 @layer page {
   .orders .note { padding: 0; background: transparent; color: inherit; }
 }
+@layer shop {
+  .orders .pill { padding: 4px 10px; }
+}
+@layer page {
+  .orders .badge { padding: 4px 10px; }
+}
