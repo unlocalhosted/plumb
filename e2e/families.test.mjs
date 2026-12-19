@@ -35,12 +35,12 @@ test('all families share provenance across compiled utilities, CSS and inline st
  .literals { color: #ff0010; background-color: #2563eb; box-shadow: 0 1px 3px #000; z-index: 51; transition: opacity 150ms ease-in 0s; }
  .accepted { color: color-mix(in oklab, var(--color-brand) 50%, transparent); background-color: light-dark(var(--color-brand), var(--color-hot)); border-color: rgb(from var(--color-brand) r g b / .5); border-radius: 12px; font-size: 1rem; line-height: 24px; font-weight: 500; letter-spacing: .02em; font-family: var(--font-ui); transition-duration: 0ms; box-shadow: var(--shadow-float); }
  @utility type-role { font-size: var(--text-body); font-family: var(--font-ui); }
- @utility type-broken { font-size: 17px; }
+ @utility odd-text { font-size: 17px; }
  @utility type-compound { font: 500 16px / 24px var(--font-ui); }
- `, `<div className="bg-red-500 rounded-lg bg-brand text-text-muted duration-150 ease-snap z-50 z-1 rounded-control text-body font-ui shadow-float type-role type-broken type-compound" />;`, allTiers);
+ `, `<div className="bg-red-500 rounded-lg bg-brand text-text-muted duration-150 ease-snap z-50 z-1 rounded-control text-body font-ui shadow-float type-role odd-text type-compound" />;`, allTiers);
  const report = run(dir);
  for (const [text,rule] of [['bg-red-500','provenance/color/framework'], ['rounded-lg','provenance/radius/framework'], ['duration-150','provenance/motion/framework'], ['z-index: 51','provenance/z'], ['z-50','provenance/z/by-value'], ['background-color: #2563eb','provenance/color/by-value'], ['color: #ff0010','provenance/color'], ['box-shadow: 0 1px 3px #000','provenance/elevation']]) assert.ok(finding(report,text,rule), text);
- for (const text of ['bg-brand','text-text-muted','ease-snap','z-1','rounded-control','text-body','font-ui','shadow-float','type-role','type-broken','type-compound']) assert.ok(!finding(report,text),text);
+ for (const text of ['bg-brand','text-text-muted','ease-snap','z-1','rounded-control','text-body','font-ui','shadow-float','type-role','odd-text','type-compound']) assert.ok(!finding(report,text),text);
  assert.ok(finding(report,'font-size: 17px','provenance/type'));
  assert.equal(finding(report,'color: #ff0010','provenance/color').decisions[0].name,'--color-hot');
  for (const f of report.findings.filter(f => f.declaration.owner.name === '.accepted')) assert.fail(f.why);
@@ -52,12 +52,14 @@ test('all families share provenance across compiled utilities, CSS and inline st
 });
 
 test('tier defaults flip per family, framework origin wins, value and reference identity remain distinct', async t => {
- const dir=await project(t,theme,`<div className="bg-brand text-text-muted bg-red-500 rounded-lg" style={{ color: '#2563eb' }} />;`);
- const r=run(dir); const tier=finding(r,'bg-brand','provenance/color/tier'); assert.ok(tier); assert.ok(tier.decisions.some(d=>d.name==='--color-text-muted' && d.use.class==='bg-text-muted'));
+ // only a palette's raw step is kept behind the names over it (round 8, journey 290): a ramp step stands in for the brand
+ const ramp = theme.replaceAll('--color-brand', '--color-blue-600');
+ const dir=await project(t,ramp,`<div className="bg-blue-600 text-text-muted bg-red-500 rounded-lg" style={{ color: '#2563eb' }} />;`);
+ const r=run(dir); const tier=finding(r,'bg-blue-600','provenance/color/tier'); assert.ok(tier); assert.ok(tier.decisions.some(d=>d.name==='--color-text-muted' && d.use.class==='bg-text-muted'));
  assert.ok(finding(r,'bg-red-500','provenance/color/framework')); assert.ok(finding(r,'rounded-lg','provenance/radius/framework'));
  assert.ok(!finding(r,'text-text-muted')); assert.ok(finding(r,"color: '#2563eb'",'provenance/color/tier'));
  await writeFile(join(dir,'plumber.config.ts'), `export default { decisions: { color: { callers: ['primitive','semantic'], identity: 'value' }, motion: { identity: 'value' } } }`);
- await writeFile(join(dir,'src/styles.css'),theme+' .value { color: rgb(37 99 235); transition-duration: .16s; transition-timing-function: cubic-bezier(.2,0,.2,1); }');
+ await writeFile(join(dir,'src/styles.css'),ramp+' .value { color: rgb(37 99 235); transition-duration: .16s; transition-timing-function: cubic-bezier(.2,0,.2,1); }');
  assert.ok(!run(dir).findings.filter(f=>!f.rule.startsWith('dead/')).some(f=>f.sites.some(s=>/rgb\(37|\.16s|cubic-bezier/.test(s.text))));
 });
 
@@ -88,18 +90,20 @@ test('composite colors check every color argument, gradients, shorthands and arb
  for(const family of ['color','radius','motion','elevation','z','type']) assert.ok(r.findings.some(f=>f.rule==='provenance/arbitrary' && f.family===family),family);
 });
 
-test('each family restricts primitives even when semantic names sort first, and bracket failures retain family', async t => {
+test('each family restricts raw palette steps even when semantic names sort first, and bracket failures retain family', async t => {
  const dir=await project(t,`@import "tailwindcss"; @theme {
- --spacing-z-base: 12px; --spacing-a-intent: var(--spacing-z-base);
- --color-z-base: #123456; --color-a-intent: var(--color-z-base);
- --radius-z-base: 12px; --radius-a-intent: var(--radius-z-base);
- --text-z-base: 16px; --text-a-intent: var(--text-z-base);
- --duration-z-base: 120ms; --duration-a-intent: var(--duration-z-base);
- --shadow-z-base: 0 2px 3px #123456; --shadow-a-intent: var(--shadow-z-base);
- --z-z-base: 50; --z-a-intent: var(--z-z-base);
- } .uses { padding: 12px; color: #123456; border-radius: 12px; font-size: 16px; transition-duration: 120ms; box-shadow: var(--shadow-z-base); z-index: var(--z-z-base); }
+ --spacing-raw-base: 12px; --spacing-a-intent: var(--spacing-raw-base);
+ --color-raw-base: #123456; --color-a-intent: var(--color-raw-base);
+ --radius-raw-base: 12px; --radius-a-intent: var(--radius-raw-base);
+ --text-raw-base: 16px; --text-a-intent: var(--text-raw-base);
+ --duration-raw-base: 120ms; --duration-a-intent: var(--duration-raw-base);
+ --shadow-raw-base: 0 2px 3px #123456; --shadow-a-intent: var(--shadow-raw-base);
+ --z-raw-base: 50; --z-a-intent: var(--z-raw-base);
+ } .uses { padding: 12px; color: #123456; background-color: var(--color-raw-base); border-radius: 12px; font-size: 16px; transition-duration: 120ms; box-shadow: var(--shadow-raw-base); z-index: var(--z-raw-base); }
  .intents { padding: var(--spacing-a-intent); color: var(--color-a-intent); border-radius: var(--radius-a-intent); font-size: var(--text-a-intent); transition-duration: var(--duration-a-intent); box-shadow: var(--shadow-a-intent); z-index: var(--z-a-intent); }`,
- `<div className="duration-z-base" />;`,{ decisions:{color:{identity:'value'},motion:{identity:'value'}} });
+ `<div className="duration-raw-base" />;`,{ decisions:{color:{identity:'value'},motion:{identity:'value'}} });
+ // colour is judged by value here, so `color: #123456` is fine as `--color-a-intent`; reading the raw step by name
+ // is what's held back
  const r=run(dir);
  for(const family of ['spacing','color','radius','type','motion','elevation','z']) {
   const f=r.findings.find(f=>f.rule===`provenance/${family}/tier`); assert.ok(f,family);

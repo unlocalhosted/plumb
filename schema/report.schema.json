@@ -67,7 +67,7 @@
       "patternProperties": {
         "^(spacing|color|radius|type|motion|elevation|size|z|opacity)$": {
           "type": "object", "additionalProperties": false, "required": ["total", "used", "exported", "dead"],
-          "properties": { "total": { "$ref": "#/$defs/count" }, "used": { "$ref": "#/$defs/count" }, "exported": { "$ref": "#/$defs/count" }, "dead": { "$ref": "#/$defs/count" } }
+          "properties": { "total": { "$ref": "#/$defs/count" }, "used": { "$ref": "#/$defs/count" }, "exported": { "$ref": "#/$defs/count" }, "dead": { "$ref": "#/$defs/count" }, "spare": { "$ref": "#/$defs/count", "description": "Unused steps of a scale that is in use: kept, not reported." } }
         }
       }
     },
@@ -199,7 +199,9 @@
         "name": { "type": "string" },
         "source": { "type": "object", "additionalProperties": false, "required": ["file", "line"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 } } },
         "variants": { "type": "object", "additionalProperties": { "$ref": "#/$defs/strings" } },
-        "roots": { "type": "object", "additionalProperties": false, "required": ["elements", "classes"], "properties": { "elements": { "$ref": "#/$defs/strings" }, "classes": { "$ref": "#/$defs/strings" } } }
+        "roots": { "type": "object", "additionalProperties": false, "required": ["elements", "classes"], "properties": { "elements": { "$ref": "#/$defs/strings" }, "classes": { "$ref": "#/$defs/strings" } } },
+        "recipes": { "type": "array", "description": "Class recipes the component picks from by its props (cva and the like).", "items": { "type": "object", "additionalProperties": false, "required": ["classes", "variants", "signature", "default"], "properties": { "classes": { "$ref": "#/$defs/strings" }, "variants": { "type": "object", "additionalProperties": { "type": "string" } }, "signature": { "type": "object", "additionalProperties": { "$ref": "#/$defs/strings" } }, "default": { "type": "boolean" } } } },
+        "styledByCaller": { "type": "boolean", "description": "The root's class list is the caller's className as given: a caller's class is never an override." }
       }
     },
     "ownershipCoverage": {
@@ -241,7 +243,7 @@
       "required": ["file", "line", "column", "text"],
       "properties": {
         "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 },
-        "column": { "type": "integer", "minimum": 1 }, "text": { "type": "string" }, "anchor": { "type": "string" }, "inScope": { "type": "boolean" }, "holds": { "type": "array", "items": { "type": "string" } },
+        "column": { "type": "integer", "minimum": 1 }, "text": { "type": "string" }, "anchor": { "type": "string" }, "defined": { "type": "object", "additionalProperties": false, "required": ["file", "line", "column"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 1 } }, "description": "A class read through a variable: where its literal is written, which is where it can be edited." }, "inScope": { "type": "boolean" }, "holds": { "type": "array", "items": { "type": "string" } },
         "ledger": {
           "type": "object", "additionalProperties": false, "required": ["key", "status"],
           "properties": {
@@ -274,7 +276,9 @@
         "origin": { "enum": ["class", "arbitrary", "stylesheet", "apply", "inline", "custom-property", "keyframes"] },
         "sourceOrigin": { "enum": ["project", "framework"] }, "package": { "type": "string" }, "owned": { "type": "string" },
         "authoredValue": { "type": "boolean" }, "decisionRefs": { "$ref": "#/$defs/strings" }, "authoredCss": { "type": "string" },
-        "opaque": { "enum": ["dynamic-value", "dynamic-class", "spread"] }
+        "opaque": { "enum": ["dynamic-value", "dynamic-class", "spread"] },
+        "elevationValue": { "type": "string", "description": "A box-shadow with Tailwind's ring-layer references kept, as elevation reads it." },
+        "dynamic": { "type": "object", "additionalProperties": false, "required": ["kind", "by"], "properties": { "kind": { "enum": ["reference", "step"] }, "by": { "type": "string" } } }
       }
     },
     "decision": {
@@ -283,9 +287,17 @@
       "properties": {
         "exported": { "type": "boolean" },
         "varies": { "type": "boolean" },
-        "family": { "$ref": "#/$defs/family" }, "name": { "type": "string" }, "value": { "type": "string" }, "resolved": { "type": "string" },
+        "family": { "enum": ["spacing", "color", "radius", "type", "motion", "elevation", "size", "z", "opacity", "existence"], "description": "The token's family; \"existence\" marks a class offered in place of a class that does nothing." }, "name": { "type": "string" }, "value": { "type": "string" }, "resolved": { "type": "string" },
         "refs": { "$ref": "#/$defs/strings" }, "origin": { "enum": ["project", "framework", "inferred"] },
-        "tier": { "enum": ["primitive", "semantic"] }, "why": { "type": "string" }, "reading": { "type": "string" }, "groupWhy": { "type": "string" }, "use": { "type": "object", "additionalProperties": false, "required": ["css"], "properties": { "class": { "type": "string" }, "css": { "type": "string" } } }, "source": { "type": "object", "additionalProperties": false, "required": ["file", "line"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 } } }
+        "tier": { "enum": ["primitive", "semantic"] }, "why": { "type": "string" }, "reading": { "type": "string" }, "groupWhy": { "type": "string" }, "use": { "type": "object", "additionalProperties": false, "required": ["css"], "properties": { "class": { "type": "string" }, "css": { "type": "string" } } }, "source": { "type": "object", "additionalProperties": false, "required": ["file", "line"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 } } },
+        "resolvedModes": { "type": "object", "additionalProperties": false, "properties": { "dark": { "type": "string" } }, "description": "The token's value in other modes (dark) when an inline theme alias resolves against :root." },
+        "job": { "type": "object", "additionalProperties": false, "required": ["jobs", "confidence", "why"], "properties": { "jobs": { "$ref": "#/$defs/strings" }, "confidence": { "enum": ["declared", "strong", "weak"] }, "why": { "type": "string" }, "byName": { "type": "string" } }, "description": "What the token is for: words, a fill, an edge. Absent when not known." },
+        "role": { "type": "string", "description": "A colour's role word: ground, surface, fg, muted, line and so on." },
+        "pair": { "type": "object", "additionalProperties": false, "required": ["target", "direction", "exclusivity", "confidence", "why"], "properties": { "target": { "type": "string" }, "direction": { "enum": ["foreground-of", "background-of"] }, "exclusivity": { "enum": ["strict", "default"] }, "confidence": { "enum": ["declared", "strong", "weak"] }, "why": { "type": "string" } }, "description": "The token this one is paired with: a fill and the words written on it." },
+        "scope": { "type": "object", "additionalProperties": false, "required": ["owner", "confidence", "why"], "properties": { "owner": { "type": "string" }, "confidence": { "enum": ["declared", "strong", "weak"] }, "why": { "type": "string" } }, "description": "A component's private token: offered and read only in that component's files." },
+        "namedFor": { "type": "string", "description": "The component the token is named after." },
+        "sharedWith": { "$ref": "#/$defs/strings", "description": "Other components' files that read a namedFor token." },
+        "layer": { "enum": ["scale", "layout", "component"], "description": "Spacing and z: a step on the shared scale, a page measure, or one component's part." }
       }
     },
     "finding": {
@@ -308,6 +320,12 @@
           "type": "object", "additionalProperties": false, "required": ["name", "useCount"],
           "properties": { "name": { "type": "string" }, "useCount": { "$ref": "#/$defs/count" } }
         },
+        "apply": { "type": "object", "additionalProperties": false, "required": ["key", "from", "to"], "description": "A page check's fix that plumber writes itself: the classes the element loses and gains, taken with plumber fix <key>.", "properties": { "key": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" }, "why": { "type": "string" }, "at": { "type": "object", "additionalProperties": false, "required": ["file", "line", "column"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 1 } } }, "surface": { "type": "string" }, "more": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["file", "line", "column", "from", "to"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 1 }, "from": { "type": "string" }, "to": { "type": "string" }, "chain": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["file", "line", "column"], "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 1 } } } } } } } } },
+        "routes": { "$ref": "#/$defs/strings", "description": "A page check's finding: the routes it was seen on, in the order they were read." },
+        "held": { "type": "object", "additionalProperties": false, "required": ["from", "to", "why"], "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "why": { "type": "string" } }, "description": "A class fix the page check has that plumber's writer would refuse, with the writer's reason." },
+        "adopt": { "type": "object", "additionalProperties": false, "required": ["name", "value"], "properties": { "name": { "type": "string" }, "value": { "type": "string" }, "paired": { "type": "object", "additionalProperties": false, "required": ["name", "value"], "properties": { "name": { "type": "string" }, "value": { "type": "string" } } } }, "description": "A Tailwind default the class uses: written into the project's theme as is, it becomes the project's own." },
+        "leftover": { "const": true, "description": "A class name nothing selects that was never a utility: a marker to tidy, never a broken style." },
+        "newToken": { "type": "object", "additionalProperties": false, "required": ["namespace", "utility", "value"], "properties": { "namespace": { "type": "string" }, "utility": { "type": "string" }, "value": { "type": "string" } }, "description": "An off-scale value with no close token: the theme namespace, the utility as written and the value, to make it a token." },
         "status": { "enum": ["new", "debt", "exception", "out-of-scope"] },
         "ledgerKeys": { "$ref": "#/$defs/strings" },
         "occurrences": { "type": "array", "items": { "$ref": "#/$defs/declaration" } },

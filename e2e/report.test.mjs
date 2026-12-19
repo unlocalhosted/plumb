@@ -59,7 +59,8 @@ test('large first-run summary fits one screen and every detail command selects i
   assert.equal(coverage.length, 7);
   assert.deepEqual(coverage, [...coverage].sort((a, b) => a - b));
   const subsets = {
-    '--broken': report.findings.filter(f => f.rule.startsWith('existence/')),
+    // broken means drawn wrong today: a leftover marker class and a variable that falls back are not (journey 294)
+    '--broken': report.findings.filter(f => f.rule.startsWith('existence/') && !f.leftover && !(f.rule === 'existence/dead-var' && /always uses/.test(f.title))),
     '--rule config': report.findings.filter(f => f.rule.startsWith('config/')),
     '--rule ownership': report.findings.filter(f => f.rule.startsWith('ownership/')),
     '--rule provenance': report.findings.filter(f => f.rule.startsWith('provenance/') && f.rule !== 'provenance/opaque-inline'),
@@ -109,15 +110,17 @@ test('ledger default shows only new sites, caps groups, and keeps debt available
   await appendFile(join(root, 'src/styles.css'), '\n@theme { --z-popup: 40; }\n');
   run(root, ['baseline']);
   const clean = run(root).stdout;
-  assert.match(clean, /Nothing new since your baseline\./);
-  assert.doesNotMatch(clean, /first run|Intended\?/);
+  // a broken style is never baselined: it stays the one new finding until it is fixed or accepted (journey 294)
+  assert.match(clean, /^1 new finding\n[^\n]*never defined; browser drops it/m);
+  assert.doesNotMatch(clean, /first run/);
   await appendFile(join(root, 'src/pages/Page0.tsx'), '\nexport const Added = () => <div className="p-[13px]" />;\n');
   await appendFile(join(root, 'src/pages/Page0.tsx'), '\nexport const Runtime = ({n}) => <div style={{left:n}} />;\n');
   await appendFile(join(root, 'src/pages/Page0.tsx'), Array.from({ length: 26 }, (_, i) => `\nexport const Extra${i} = () => <div style={{fontSize:${201 + i}}} />;`).join(''));
   const report = JSON.parse(run(root, ['--json']).stdout);
   const output = run(root).stdout;
   assert.equal(titles(output).length, 20);
-  assert.match(output, /\+7 more: npx -p @unlocalhosted\/react-plumber plumber check --new/);
+  // 27 new places and the broken style, which is never baselined: 20 shown, 8 more
+  assert.match(output, /\+8 more: npx -p @unlocalhosted\/react-plumber plumber check --new/);
   assert.match(output, /Known debt: [\d,]+ places?, unchanged \(npx -p @unlocalhosted\/react-plumber plumber check --debt\)/);
   assert.doesNotMatch(output, /src\/pages\/Page1.tsx:/);
   // a runtime value is never a finding; the count of what couldn't be judged has its own line (entry 258)
@@ -126,7 +129,8 @@ test('ledger default shows only new sites, caps groups, and keeps debt available
   assert.match(run(root, ['--rule', 'provenance/opaque-inline']).stdout, /computed at runtime/);
   assert.equal((output.match(/Intended\?/g) ?? []).length, 1);
   // read as the shell reads it: a long command continues on the next line after a backslash
-  assert.match(output.replace(/ \\\n\s+/g, ' '), /--site "src\/pages\/Page0.tsx:\d+"/);
+  // the first new finding is the broken style, which stays new after a baseline (journey 294)
+  assert.match(output.replace(/ \\\n\s+/g, ' '), /--site "src\/(?:styles\.css|pages\/Page0\.tsx):\d+"/);
   const fresh = report.findings.filter(f => !f.rule.startsWith('dead/') && f.rule !== 'provenance/opaque-inline' && f.sites.some(s => s.ledger?.status === 'new' && s.inScope !== false));
   const debt = report.findings.filter(f => f.sites.some(s => s.ledger?.status === 'debt'));
   expectSubset(root, ['--new'], fresh);

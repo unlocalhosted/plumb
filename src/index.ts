@@ -242,7 +242,7 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
   const record = await phase('record', [root, config.value, graph, lowered.theme], () => readDecisions(root, config.value, graph, lowered.theme));
   // what each token is for, read from what was declared, its name and the whole project's use of it
   // (docs/briefs/token-jobs.md): a partial run reuses the last whole run's use counts instead of its own sample
-  const jobReading = classifyDecisions(root, [...new Set([...record.decisions, ...record.inventory ?? []])], declarations, config.value, !focus && !input);
+  const jobReading = classifyDecisions(root, [...new Set([...record.decisions, ...record.inventory ?? []])], declarations, config.value, !focus && !input, sourceFiles);
   profileDuration('phase:jobs', jobReading.ms);
   // A dead utility with a knowable value is answered by the nearest tokens by value, not by spelling.
   for (const finding of findings) {

@@ -99,14 +99,16 @@ test('suggest globs limit choices and equal-value matching across every judged f
 
 test('all messages use relative paths including ownership definitions, and accept commands work', async t => {
   const dir=await fixture(t);
-  await writeFile(join(dir,'src/Control.tsx'), 'export const Control = ({className}) => <button className={className} />;');
+  // a component with a look of its own: one whose whole class list is the caller's is styled from outside on purpose
+  await writeFile(join(dir,'src/Control.tsx'), 'export const Control = ({className}) => <button className={`px-2 ${className}`} />;');
   await writeFile(join(dir,'plumber.config.ts'), "export default { components: { from: 'src/Control.tsx' } };");
   await writeFile(join(dir,'src/App.tsx'), "import './styles.css'; import { Control } from './Control'; <Control className='bg-brand'/>; <div className='missing-class'/>;");
   const r=cli(dir);
   assert.ok(r.findings.find(f=>f.rule==='ownership/Control').action.includes('Defined in src/Control.tsx:1.'));
   for(const f of r.findings) for(const field of ['title','because','action','fix','accept']) assert.ok(!f[field]?.includes(dir),field);
   const missing=r.findings.find(f=>f.rule==='existence/dead-class');
-  assert.equal(missing.title,'`missing-class` does nothing: no CSS is generated for it');
+  // not shaped like a utility, so a leftover marker to tidy, not a broken style (neon, turn 11)
+  assert.equal(missing.title,'`missing-class` is a leftover class name: nothing styles or selects it');
   assert.equal(missing.why,missing.because); assert.equal(missing.fix,missing.action);
   assert.equal(missing.accept,'plumber ledger accept --rule existence/dead-class --site src/App.tsx:1 --why "…"');
   cli(dir,['accept','--rule',missing.rule,'--site','src/App.tsx:1','--why','intentional fixture'],0);
@@ -180,7 +182,7 @@ test('dynamic-class examples keep only the static prefix and provide complete li
 
 test('ownership titles use stylesheet selectors, including @apply and heuristic descendants', async t => {
   const dir = await fixture(t);
-  await writeFile(join(dir, 'src/Button.tsx'), 'export const Button = ({className}) => <button className={className} />;');
+  await writeFile(join(dir, 'src/Button.tsx'), 'export const Button = ({className}) => <button className={`px-2 ${className}`} />;');
   await writeFile(join(dir, 'plumber.config.ts'), "export default { components: { from: 'src/Button.tsx' } };");
   await writeFile(join(dir, 'src/App.tsx'), "import './styles.css'; import { Button } from './Button'; <div className='container'><Button className='landing-cta applied bg-brand' style={{letterSpacing: '.04em'}} /></div>;");
   await writeFile(join(dir, 'src/overrides.css'), '@reference "./styles.css"; .landing-cta { letter-spacing: .03em; } .applied { @apply tracking-wide; } .container button { font-weight: 550; }');

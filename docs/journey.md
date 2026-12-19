@@ -9923,6 +9923,104 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 295. Neon's last token items, the report schema and old tests (2026-12-19)
+
+**The itch.** The owner: "keep going with the rest of the backlog". Left on the token side were three faults from
+neon's 2026-12-11 sweep, all about where plumber judges a value that a line reads through a variable. Also left: the
+report's schema lagging the report, and older failing tests.
+
+**Asked first.** Each fault changes what a person is told, so the cases went to neon (turn 20) on a small test page
+before any code: a shadow around a colour variable, `rgb(var(--card-rgb) / 0.5)`, a font list ending in
+`sans-serif`, `font-size` and `line-height` reading one variable, `calc(var(--card-gap) * 2)`, and a `light-dark()`
+pair. Its rule, which I agree with: the finding goes where the fix belongs. A value the variable wrote is fixed where
+the variable is set. A value the reading line wrote is fixed on that line.
+
+**What changed.**
+- A variable read as both font-size and line-height used to be judged once, as whichever came first, so the line
+  height was never judged. Each is judged now. When the value misses both scales, one finding at the variable names
+  both: "`--type-custom` (17px) isn't on your font-size or line-height scale". When it misses one, the finding says the
+  other reading fits. Neither offers a one-click fix, since one token can't sit on two scales. Neon would put the
+  second case on the reading line; it stays at the variable, with the reading lines named in its advice, so all
+  findings about one variable sit in one place.
+- `rgb(var(--card-rgb) / 0.5)` was a raw colour at every line that read it, once per opacity. It is now one finding
+  where `--card-rgb: 12 34 200` is set. Its advice is to use a colour token with `color-mix` or an opacity utility, and
+  it never offers to put a token in the variable, since `rgb(var(--color-ink) / 0.5)` isn't a colour.
+- A font list that only adds the browser's fallback (`var(--my-stack), sans-serif`) is the variable's: Georgia is
+  reported where `--my-stack` is set. That variable had been read as a spacing token because its name says "stack".
+  A value with no number in it is now never read as a length, a layer or an amount.
+- A raw variable inside `calc()` with no length or time of its own is judged where it is set. A `calc()` over the
+  project's tokens stays quiet, as before: that's the system's own arithmetic. A time written into a `calc()`
+  (`calc(var(--i) * 35ms)`) is now caught like a written length. Plumber's own site has two of these, in the changelog's
+  stagger and the global transition delays.
+- A value with several raw colours (a `light-dark()` pair, a gradient) named only the first, so fixing it took one run
+  per colour. All of them are named now. A light and dark pair or a `color-mix()` no longer offers one token in its
+  place, which would have dropped dark mode.
+- Already right, per neon: `inset 0 1px 0 var(--lip)` stays at the reading line, since that line wrote the shadow and
+  `--lip` is only its colour.
+- A token read as `color` and as `background-color` offered choices for whichever reader came first. Its choices now
+  fit every property that reads it.
+
+**The older failing tests, sorted by cause.** Seven files had failed since before 2026-12-17. Each failure was read
+before anything changed. Most were tests still asking for behaviour that was later changed on purpose, and they now
+ask for the behaviour we agreed:
+- a token with another name over it is still fine to use, and only a palette's raw step is kept behind its names
+  (round 8);
+- `--broken` leaves out leftover marker classes, and `baseline` leaves broken styles out so they keep failing (neon,
+  turn 11);
+- `check --json` lists declarations only with `--declarations`, and a value computed while the page runs leaves the
+  on-scale count (MetalUI rc.6 and rc.7);
+- a component whose whole class list is the caller's `className` is styled from outside on purpose;
+- a class named `type-…` is a text style's definition;
+- `100vw` is no viewport-height habit;
+- Tailwind's typeface in a theme that names none of its own is not drift.
+
+Three were real faults, now fixed:
+- **A misspelt variable lost its suggestion.** `var(--colr-brand)` no longer suggested `--color-brand`.
+- **A project's own utility lost its suggestion.** `close-nam` no longer suggested the project's `@utility
+  close-name`. Both came from a MetalUI rule (a class that only shares a utility's token word isn't a typo of it),
+  which was meant for prefixed theme utilities and caught names without a prefix.
+- **A folder name made private values.** A stylesheet's folder (`vendor/theme.css`) counted as a component, so
+  `--vendor-well` became that "component's" private value, and private sizes and shadows are judged nowhere. Only
+  script files name components now.
+- Gradient and light/dark findings said "use a shadow token for the whole value". They have their own advice now.
+
+My own first version of "name every raw colour" let a token read later in the same value replace the raw colour's
+finding with a milder one. The before-and-after on crafting-ui caught it: two raw-colour findings had become "matches a
+token". The raw colour keeps the finding now, and the count is back to 1513.
+
+**Neon's second look.** The behaviour changes from the old tests went to neon before commit (turn 21). It agreed with
+all four and found holes in each, now closed:
+- "a value with no number isn't a length" missed quoted and two-word font names, and wrongly dropped `fit-content`
+  and its kin from sizes;
+- "only scripts name components" missed a component styled from its own `.css` file that writes no style itself, and
+  still let `src/vendor/adapter.ts` make `vendor` a component; plumber now hears of every script, and folders that
+  only group code (`vendor`, `theme`, `lib`, `ui` and the like) name nothing;
+- the typo rule turned a bare leftover word (`surface`) into a broken style by suggesting `bg-surface`, and missed
+  typos in utilities with a prefix of two words;
+- in a value of several colours, a colour matching a token stopped the search before a raw one after it, two
+  gradients sharing a first stop merged into one finding, and a plain border's colour was told to use a shadow token.
+It also caught two of mine from turn 20: a height halved into a radius (`calc(var(--row-h) / 2)`) was judged as a
+radius, and the older `rgba(var(--x), .5)` form of colour channels was missed. Where I differ: a two-word utility
+prefix typo (`bordre-t-primary`) still gets no suggestion, because plumber's list of names has no `border-t-<colour>`
+to suggest, so the fix belongs in that list.
+
+**The schema.** `schema/report.schema.json` rejected reports from most test apps. A checker run over every test app's
+report listed 26 kinds of field it didn't know: a token's job, role, pair, scope and layer, a site's `defined`, a
+finding's `adopt`, `newToken`, `leftover` and craft fields, a component's recipes, a scale's spare count, and an
+`existence` family on class choices. All are in, each matching the code's own types. Every test app's report now passes.
+
+**The proof.** Every test app in `fixtures/` and plumber's own site were checked with this build and with the last
+commit's, side by side. Besides the colour titles that now name every raw colour, three things changed, all
+intended: one test app's wordmark gradient now names its three raw greys instead of "matches a token", and the site
+shows two hand-written times inside `calc()`. On crafting-ui the count went from 1513 to 1515. Eleven gradients run
+from white, which has a token, to a grey that has none; each used to read "matches a token" and now names the grey.
+Two gradient groups that shared a first stop split into their own findings. The fifteen test files that cover tokens,
+messages and the report pass: 137 tests, none failing (`node scripts/test.mjs … --here`). The CLI test checks every
+report against the schema.
+
+**Media hooks.** The test page's report before and after (`fixtures/.attr-repro` was scratch, not kept); crafting-ui's
+gradient findings naming four to eight colours in one line.
+
 ### 294. More of round 8 and neon's token sweep (2026-12-17)
 
 **The itch.** Still the owner's "keep going through open issues". Next on the backlog: the design-system team's
@@ -15269,6 +15367,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- A token's raw value is judged where it is set when it's read inside a function, a font list or `calc()`; one variable
+  read as two properties is judged on both; every raw colour in a gradient or light/dark pair is named at once; the
+  report schema accepts every field the report sends. [Entry 295](#295-neons-last-token-items-the-report-schema-and-old-tests-2026-12-19)
 - A design system published from inside a monorepo, or through a wildcard CSS export, keeps its tokens out of "never
   used"; unused tokens hide as "steps of a scale" only when they sit on a real ladder; `ledger --record` no longer
   saves broken styles as debt. [Entry 294](#294-more-of-round-8-and-neons-token-sweep-2026-12-17)

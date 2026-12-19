@@ -38,8 +38,9 @@ test('nondecision literals belong to one source definition per family with disti
   assert.ok(!report.findings.some(f => f.variable?.name === '--well-alias'));
   assert.ok(report.findings.some(f => f.variable?.name === '--tint' && f.variable.useCount === 1));
   assert.ok(report.findings.some(f => f.sites.some(s => s.text.startsWith('background: linear-gradient(var(--tint)'))));
-  const tier = report.findings.find(f => f.rule === 'provenance/color/tier');
-  assert.ok(tier.sites.some(s => s.text === 'color: var(--color-brand)')); assert.equal(tier.variable, undefined);
+  // a named token with another name over it is still fit to use; only a palette's raw step is kept behind its names
+  // (round 8, journey 290), so `color: var(--color-brand)` is no tier finding
+  assert.ok(!report.findings.some(f => f.rule === 'provenance/color/tier'));
   assert.ok(!report.findings.some(f => f.sites.some(s => s.text === 'color: var(--color-text-muted)')));
   for (const family of ['spacing', 'color', 'radius', 'type', 'motion', 'elevation', 'z']) {
     const c = report.coverage[family]; assert.equal(c.total, c.fromDecisions + c.findings);

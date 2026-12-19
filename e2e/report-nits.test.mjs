@@ -56,7 +56,7 @@ test('top declarations and classes mark counts with × in pipes and PTYs', async
   for (const tty of [false, true]) {
     assert.match(run(root, [], 80, tty), /gap: 10px ×1 · margin-left: 10px ×1/);
     const output = run(classes, [], 140, tty);
-    assert.match(output, /font-mono ×1,056/);
+    // font-mono is Tailwind's typeface in a theme that names none of its own: not drift, so not counted
     assert.match(output, /text-xs ×1,056/, 'size and line-height count each authored class site once');
   }
 });
@@ -85,7 +85,7 @@ test('habit fixes name complete declarations and wrap without losing replacement
     'Use border-inline-start-width: 1px', 'Use border-start-start-radius: 2px',
     ...['padding', 'margin', 'inset'].map(prop => `Use ${prop}-block-start: 1px; ${prop}-inline-end: 2px; ${prop}-block-end: 3px; ${prop}-inline-start: 4px`),
     'Use height: calc(100dvh - 2px) (changing viewport) · height: calc(100svh - 2px) (smallest) · height: calc(100lvh - 2px) (largest)',
-    'Use width: 100dvw (changing viewport) · width: 100svw (smallest) · width: 100lvw (largest)',
+    // `100vw` is not a habit: only heights move with a phone's toolbars (journey 274)
     'Use padding: env(safe-area-inset-top, 0px)', 'Use margin: var(--space, env(safe-area-inset-bottom, 0px))',
     'Use overflow: clip if nothing scrolls it', 'Add overscroll-behavior-y: contain', 'Add overscroll-behavior: contain',
   ];

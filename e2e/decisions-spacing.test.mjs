@@ -7,7 +7,9 @@ import { test } from 'node:test';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 function run(directory, args = []) {
-  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), '--root', directory, ...args, '--json'], { encoding: 'utf8', timeout: 10_000 });
+  // a check's declarations are opt-in since journey 274; `decisions` lists records and takes no such flag
+  const detail = args[0] === 'decisions' ? [] : ['--declarations'];
+  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), '--root', directory, ...args, '--json', ...detail], { encoding: 'utf8', timeout: 10_000 });
   assert.ifError(result.error);
   assert.equal(result.stderr, '');
   assert.ok([0, 1].includes(result.status), result.stdout);
@@ -99,14 +101,15 @@ test('imported project CSS outside source globs proves existence without spacing
 
 test('spacing policies enforce origin, tier and reference identity and refresh on warm config/source edits', async t => {
   const directory = await copy(t, 'spacing');
+  // only a palette's raw step is kept behind the names over it (round 8, journey 290)
   await writeFile(join(directory, 'src/styles.css'), `@import "tailwindcss";
-    @theme { --spacing: 1px; --spacing-base: 12px; --spacing-related: var(--spacing-base);
+    @theme { --spacing: 1px; --spacing-raw-base: 12px; --spacing-related: var(--spacing-raw-base);
       /* why: intent despite literal tier: semantic */ --spacing-intent: 16px; }
-    :root { --spacing-root: 8px; } .applied { @apply gap-base; } .literal { margin-inline: 12px; }`);
-  await writeFile(join(directory, 'src/App.tsx'), `import './styles.css'; <div className="gap-base gap-related gap-intent gap-12" style={{ scrollMargin: '12px', gap: 'var(--spacing-root)' }} />;`);
+    :root { --spacing-root: 8px; } .applied { @apply gap-raw-base; } .literal { margin-inline: 12px; }`);
+  await writeFile(join(directory, 'src/App.tsx'), `import './styles.css'; <div className="gap-raw-base gap-related gap-intent gap-12" style={{ scrollMargin: '12px', gap: 'var(--spacing-root)' }} />;`);
   await writeFile(join(directory, 'plumber.config.ts'), 'export default {};');
   let report = run(directory);
-  assert.ok(report.findings.some(f => f.rule === 'provenance/spacing/tier' && f.sites.some(s => s.text === 'gap-base')));
+  assert.ok(report.findings.some(f => f.rule === 'provenance/spacing/tier' && f.sites.some(s => s.text === 'gap-raw-base')));
   assert.ok(report.findings.some(f => f.rule === 'provenance/spacing/tier' && f.sites.some(s => s.text.includes('@apply'))));
   assert.equal(report.decisions.find(d => d.name === '--spacing-intent').tier, 'semantic');
   await writeFile(join(directory, 'plumber.config.ts'), "export default { decisions: { spacing: { from: ['theme:--spacing-*', 'css:src/styles.css'], callers: ['primitive', 'semantic'], identity: 'reference' } } };");
@@ -124,10 +127,12 @@ test('spacing policies enforce origin, tier and reference identity and refresh o
   let scaled = run(directory);
   assert.deepEqual(scaled.findings, []);
   assert.deepEqual(scaled.decisions.filter(d => d.name === '--spacing-scale').map(d => [d.origin, d.source.file.endsWith('node_modules-scale.css')]), [['project', true]]);
-  // without it the step comes from the package alone: a framework origin, so the project has no tokens of its own
+  // without it the step comes from the package alone: a framework origin, and a scale the project never wrote
+  // itself is the installed system's, used as it should be (a design-system consumer), not a missing theme
   await rm(join(directory, 'node_modules-scale.css'));
   scaled = run(directory);
-  assert.equal(scaled.findings[0].rule, 'config/no-tokens');
+  assert.deepEqual(scaled.findings, []);
+  assert.deepEqual(scaled.decisions.filter(d => d.name === '--spacing-scale').map(d => d.origin), ['framework']);
   await writeFile(join(directory, 'plumber.config.ts'), "export default { decisions: { spacing: { from: 'theme:--spacing-*', origins: ['project', 'framework'] } } };");
   assert.deepEqual(run(directory).findings, []);
 });
@@ -228,7 +233,9 @@ test('fully opaque inline declarations remain inline counts while only known dyn
   await writeFile(join(directory, 'src/App.tsx'), `import './styles.css';
     export function App({ styles, measured }) { return <div style={{ ...styles, padding: measured, gap: measured, opacity: measured }} />; }`);
   const report = run(directory);
-  assert.deepEqual(report.coverage.spacing, { fromDecisions: 0, total: 2, findings: 2 });
+  // a value worked out while the page runs is reported, but neither on nor off the scale: it leaves the count
+  // (MetalUI rc.7) and is counted once as computed at runtime
+  assert.deepEqual(report.coverage.spacing, { fromDecisions: 0, total: 0, findings: 0 });
   assert.deepEqual(report.coverage.inline, { sites: 1, literalSites: 0, opaque: 4, fullyOpaque: 1, spreads: 1 });
   const finding = report.findings[0];
   assert.equal(finding.rule, 'provenance/opaque-inline');

@@ -95,6 +95,13 @@ export function inferFamily(name: string, resolved: string | undefined, uses: Us
   // a length is a size: never an opacity, a layer, a time or a colour, whatever reads it (MetalUI's slider knob rise,
   // 6px, was listed among its opacity tokens)
   if (resolved && /^-?[\d.]+(?:px|r?em|ch|ex|vh|vw|vmin|vmax|svh|dvh|lvh|cqw|cqh)$/.test(resolved.trim())) for (const family of ['opacity', 'z', 'motion', 'color'] as Family[]) score.delete(family);
+  // a value with no number in it is never a length, a layer or an amount: `--my-stack: Georgia` (or `"Times New Roman"`)
+  // read as font-family is a typeface, whatever its name says. CSS's own keywords for each stay (neon, turns 20 and 21)
+  const plain = resolved?.trim() ?? '';
+  if (plain && !/\d/.test(plain)) {
+    if (!/^(?:auto|none|inherit|initial|unset)$/i.test(plain)) for (const family of ['spacing', 'radius', 'z', 'opacity'] as Family[]) score.delete(family);
+    if (!/^(?:auto|none|inherit|initial|unset|min-content|max-content|fit-content|stretch)$/i.test(plain)) score.delete('size');
+  }
   const ranked = [...score].sort((a, b) => b[1] - a[1]);
   if (!ranked.length || ranked[1]?.[1] === ranked[0]![1]) return;
   const family = ranked[0]![0];

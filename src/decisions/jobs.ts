@@ -87,7 +87,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Variables named after a component or a group, from the last analysis (see classifyDecisions). */
 export let ownedVariables = new Set<string>();
-export function classifyDecisions(root: string, decisions: readonly Decision[], declarations: readonly Declaration[], config: PlumbConfig, wholeProject: boolean): JobReading {
+export function classifyDecisions(root: string, decisions: readonly Decision[], declarations: readonly Declaration[], config: PlumbConfig, wholeProject: boolean, sourceFiles: Iterable<string> = []): JobReading {
   const start = performance.now();
   for (const d of decisions) { delete d.job; delete d.role; delete d.pair; delete d.scope; delete d.layer; delete d.namedFor; delete d.sharedWith; }
   let uses = wholeProject ? tokenUsage(declarations) : undefined;
@@ -187,9 +187,14 @@ export function classifyDecisions(root: string, decisions: readonly Decision[], 
 
   // ── private tokens: named after one component and read only there ───────────────────────
   const units = new Set<string>();
-  for (const file of files) {
+  // a component is a script (`Button.tsx`, `button/index.tsx`), whether or not it writes a style itself (a `Card.tsx`
+  // styled from `Card.css`): a stylesheet's name or folder names no component, and neither does a folder or file that
+  // only groups code (`vendor/theme.css` made `--vendor-well` a component's private value, judged nowhere; neon, turn 21)
+  const GROUPING = /^(?:src|app|pages|routes|styles|css|theme|tokens|vendor|lib|utils|shared|common|components|ui|features|sections|index)$/;
+  for (const file of new Set([...files, ...sourceFiles])) if (/\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/i.test(file)) {
     const parts = file.split(/[\\/]/), stem = (parts.at(-1) ?? '').replace(/\..*$/, '').replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-    units.add(stem.split('-')[0]!); units.add(stem); units.add(stem.replace(/-/g, '')); units.add((parts.at(-2) ?? '').toLowerCase()); units.add((parts.at(-2) ?? '').toLowerCase().replace(/-/g, ''));
+    const folder = (parts.at(-2) ?? '').toLowerCase();
+    for (const name of [stem.split('-')[0]!, stem, stem.replace(/-/g, ''), folder, folder.replace(/-/g, '')]) if (name && !GROUPING.test(name)) units.add(name);
   }
   const kinds = /^(?:color|spacing|radius|shadow|text|font|leading|tracking|ease|easing|duration|dur|motion|anim|transition|curve|z|mu|r|type|spring|blur|container|inset|drop|animate|perspective|aspect|breakpoint)$/;
   // named after a component: two words or more, the first a component's name (`cue-chip-ink` is Cue's; a bare

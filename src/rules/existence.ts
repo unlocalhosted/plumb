@@ -130,7 +130,12 @@ function existenceParts(sites: ClassSite[], candidates: Map<string, CandidateCss
       if (sharesStart && !near) continue;
       // a theme utility (`m-` with the token `palette-lip-y`) answers a class that doesn't start with it only as a typo
       // of the utility itself, its token word for word: `mu-palette-empty` is not a margin (MetalUI rc.7)
-      if (hint.theme && !sharesStart && input.base.slice(input.base.indexOf('-') + 1) !== hint.base.slice(hint.prefix.length)) continue;
+      // A variable's name is no class: `--colr-brand` is a typo of `--color-brand` by spelling alone
+      // A project's own utility has no prefix (`@utility close-name`): it is a whole name, matched by spelling
+      // A bare word (`surface`) is a leftover name, not a typo of `bg-surface`; a prefix of several words (`border-t-`,
+      // `mu-focus-`) is compared by the token word at the end, so `bordre-t-primary` still finds `border-t-primary`
+      // (neon, turn 21)
+      if (hint.theme && hint.prefix && !sharesStart && !input.base.startsWith('--') && (!input.base.includes('-') || !input.base.endsWith(`-${hint.base.slice(hint.prefix.length)}`))) continue;
       const samePrefix = sharesStart;
       const length = Math.max(input.base.length, hint.base.length);
       const suffix = input.base.endsWith(`-${hint.base}`);
