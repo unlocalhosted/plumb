@@ -172,6 +172,15 @@ export const SLOP = {
       return { ...marked(s, [x], ['outlined', 'quiet fill'], { round: 14 }), at: (p) => { x.style.borderColor = p ? 'transparent' : '#d1d5db'; x.style.background = p ? '#f3f4f6' : '#fff'; } };
     },
   },
+  'tells/side-stripe': {
+    code: ['border-l-4 border-blue-500 bg-blue-50', 'bg-blue-50 rounded-xl'],
+    note: ['A coloured edge down one side marks the box without saying why.', 'The heading says what it is; a quiet fill holds it.'],
+    scene: (s) => {
+      scene(s, '<div class="x" style="width:200px;padding:12px 14px;border-left:4px solid #3b82f6;border-radius:0;background:#eff6ff;font:400 12.5px/1.45 system-ui;color:#4b5563"><b style="display:block;margin-bottom:4px;font:700 14px system-ui;color:#111827">Heads up</b>Billing changes apply next cycle.</div>');
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['side stripe', 'quiet fill'], { round: 12 }), at: (p) => { x.style.borderLeftColor = p ? 'transparent' : '#3b82f6'; x.style.borderLeftWidth = p ? '0px' : '4px'; x.style.paddingLeft = p ? '18px' : '14px'; x.style.borderRadius = p ? '12px' : '0px'; } };
+    },
+  },
   'tells/detailed-diagram': {
     code: ['<svg> with 40 parts', 'one line and a label'],
     note: ['Forty marks to say one thing: nobody reads it.', 'The one idea, drawn with a few marks.'],

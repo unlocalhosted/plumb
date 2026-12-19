@@ -20,6 +20,8 @@ const UNSLOP = (n, name) => ({ id: `pstack-unslop-${n}`, name: `pstack unslop ${
 const ADVISORY = { tier: 'advisory' };
 // the owner's list of slop marks (2026-11-20, docs/references.md)
 const OWN = (name) => ({ id: `owner-slop-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, name: `Owner's slop list: ${name}` });
+// impeccable's craft floor, the things it refuses on a built page (impeccable 4.3.1, Apache 2.0, reference/craft-floor.md)
+const IMPECCABLE = (name) => ({ id: `impeccable-floor-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, name: `impeccable craft floor: ${name}` });
 
 // rule short name → [the rule it comes from, its spec entry, its words]
 const TABLE = {
@@ -47,6 +49,7 @@ const TABLE = {
   'negative-tracking': [OWN('Negative kerning'), ADVISORY, ({ em }) => ({ label: 'Letters squeezed', line: `The letters are pulled ${Math.abs(em)}em closer together.`, reason: 'Squeezed headings are a template look. The type was spaced by the people who drew it.' })],
   divider: [OWN('Dividers'), ADVISORY, ({ count }) => ({ label: count > 1 ? 'Lines between rows' : 'Divider line', line: count > 1 ? `${count} rows are split by lines.` : 'A line splits these parts.', reason: 'Lines cut the page into strips. Space does the same job and keeps it calm.' })],
   'bordered-box': [OWN('Containers with borders'), ADVISORY, () => ({ label: 'Outlined box', line: 'A border runs round this box.', reason: 'Boxes inside boxes make every part shout "card". A quiet fill or space groups it.' })],
+  'side-stripe': [IMPECCABLE('Side stripes'), ADVISORY, ({ side, w, count }) => ({ label: 'Coloured side stripe', line: count > 1 ? `A ${w}px coloured edge runs down the ${side} of each of these ${count} items.` : `A ${w}px coloured edge runs down the ${side} of this box.`, reason: 'A coloured edge down one side is what generated pages put on every callout, so it reads as a template. It marks the box without saying why.' })],
   'detailed-diagram': [OWN('Diagrams'), ADVISORY, ({ parts }) => ({ label: 'Busy diagram', line: `This drawing has ${parts} parts.`, reason: 'The more a diagram draws, the less anyone reads it. One idea needs few marks.' })],
   'code-breadcrumb': [OWN('Code breadcrumbs'), ADVISORY, ({ text }) => ({ label: 'Path as decoration', line: `"${text}" is set like code.`, reason: 'A file path on a page dresses it up as a terminal. People need the name of the thing, not where it lives.' })],
   'tag-row': [OWN('Tags'), ADVISORY, ({ count, text }) => ({ label: 'Row of tags', line: `${count} tags: ${text}.`, reason: 'Tags that do nothing when pressed are labels pretending to be data.' })],
@@ -58,7 +61,7 @@ export const TELLS = {
   id: 'tells',
   title: 'Tells',
   ground: 'unslop-ui (MIT): the marks of a generated screen that the drawn page shows',
-  source: { package: 'unslop-ui', version: 'main 2026-11-19', guide: 'U1–U4, U6, U9–U13, U17, U19, U20; pstack unslop 7, 13; the owner\'s slop list (2026-11-20)' },
+  source: { package: 'unslop-ui', version: 'main 2026-11-19', guide: 'U1–U4, U6, U9–U13, U17, U19, U20; pstack unslop 7, 13; the owner\'s slop list (2026-11-20); impeccable 4.3.1 craft floor, side stripes (2026-12-19)' },
   runs: 'page',
   guides: Object.fromEntries(Object.entries(TABLE).map(([short, [law]]) => [short, law.id])),
   // taste, tier 4: a generated look is a judgement a person may disagree with, shown softly and never failing a run

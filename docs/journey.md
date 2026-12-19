@@ -9923,6 +9923,35 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 296. The coloured side stripe (2026-12-19)
+
+**The itch.** The owner asked whether plumber catches "the left border ai slop ... container having one coloured left
+side border", and, told it didn't: "no it should have".
+
+**How we found it.** Plumber's generated-look checks came from two lists, the owner's of 2026-11-20 and unslop-ui's
+rules. Neither names the stripe. The nearest check, the outlined box, fires only on a border round all four sides, so
+a `border-l-4 border-blue-500` callout passed clean.
+
+**The system behind it.** The look checks were only ever as wide as the lists they were built from. A look the owner
+knows by sight but never wrote down had no way in.
+
+**What we chose.** The ground is impeccable's craft floor: its list of what never ships includes a coloured left or
+right border above 1px on cards, list items, callouts and alerts. The new check reads the drawn page: an edge of 2px or more on the left or
+right, in a colour (a grey rule is a margin mark or a thread line, and stays quiet), with the other sides thin or bare.
+It also reads the same stripe drawn with an inset shadow. It stays quiet on quotes, code, tables, navs, tab rows and
+menus, on anything marked as the current or chosen item, and on the one item of a list that wears the edge while its
+neighbours don't (that edge says which one is chosen). A row of items that all wear it is said once. A box that is
+outlined and striped gets one finding, whose advice takes both away, rather than two.
+
+**The proof.** On its test page (four faults, six near misses) it finds the callout, the outlined callout, the
+shadow-drawn one and the striped list once; the grey rule, the quote, the 1px line, the current nav link, the chosen
+list row and the selected tab stay quiet. Run with the check on and off, nothing else on the page changed and no
+check threw. On crafting-ui's principle page it finds the two blue-edged quote patterns at their source lines
+(`PrinciplePage.tsx:90` and `:204`); the skills page's grey edge stays quiet.
+
+**Media hooks.** The check's demo in the docs' anti-slop section (the stripe fading to a quiet fill); the test page at
+`scripts/proof/pages/side-stripe.jsx`; crafting-ui's principle page, its quote rows.
+
 ### 295. Neon's last token items, the report schema and old tests (2026-12-19)
 
 **The itch.** The owner: "keep going with the rest of the backlog". Left on the token side were three faults from
@@ -15367,6 +15396,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- Plumber catches the coloured stripe down one side of a card, a callout or a list (`border-l-4 border-blue-500`), and
+  leaves a chosen item's edge, a quote and a grey rule alone. [Entry 296](#296-the-coloured-side-stripe-2026-12-19)
 - A token's raw value is judged where it is set when it's read inside a function, a font list or `calc()`; one variable
   read as two properties is judged on both; every raw colour in a gradient or light/dark pair is named at once; the
   report schema accepts every field the report sends. [Entry 295](#295-neons-last-token-items-the-report-schema-and-old-tests-2026-12-19)

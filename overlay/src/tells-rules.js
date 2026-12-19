@@ -455,9 +455,60 @@ export const borderedBox = rule('bordered-box', 'border', 'div,section,article,a
   const r = facts.rect(el);
   if (r.width < 120 || r.height < 56 || wordsIn(trimmed(el.textContent)) < 2) return;
   if (el.closest(`${CODE}, table`) || el.matches('fieldset, [role="dialog"], [role="alertdialog"]') || !ringed(facts.style(el)) || !shown(el, facts)) return;
+  // an outline with a coloured stripe on one side is said once, by the stripe, whose advice takes both away
+  if (stripeOf(el, facts)?.ringed) return;
   // the outline of a drawn thing (a phone, a device, a figure) is the drawing: dropping the border deletes it
   if (el.matches('figure') || el.closest('[aria-hidden="true"], figure') || px(facts.style(el).borderTopLeftRadius) >= 24) return;
   return found(this, el, {}, { value: 'border', confidence: 0.8, advice: 'Drop the border. A quiet fill or space around the part holds it together.' });
+});
+
+// A box marked by a coloured edge down one side: the accent stripe on a card, a callout, an alert or a list item
+// (`border-l-4 border-blue-500`). impeccable's craft floor refuses it: "A colored border-left or border-right above 1px
+// on cards, list items, callouts, or alerts" (impeccable 4.3.1, Apache 2.0); the owner named it (2026-12-19). A grey
+// rule down one side is a quote mark or a thread line, and a stripe on the one item of a list that is current, or on
+// an item of a menu, a tab row or a nav, says which one is chosen: both are left alone.
+const edgeOf = (s, k) => (s[`border${k}Style`] !== 'none' && (rgb(s[`border${k}Color`])?.[3] ?? 0) > 0.05 ? px(s[`border${k}Width`]) : 0);
+const STRIPE_C = 0.04; // OKLCH chroma: Tailwind's gray-400 is 0.022, slate-400 0.031, sky-300 0.11
+function stripeOf(el, facts) {
+  const s = facts.style(el);
+  const [t, r, b, l] = ['Top', 'Right', 'Bottom', 'Left'].map((k) => edgeOf(s, k));
+  for (const [side, w, others, colour] of [['left', l, [t, r, b], s.borderLeftColor], ['right', r, [t, l, b], s.borderRightColor]]) {
+    if (w < 2 || others.some((o) => o * 2 > w)) continue;
+    if ((lch(colour)?.C ?? 0) < STRIPE_C) continue;
+    return { side, w, ringed: others.every((o) => o > 0) || ringed(s) };
+  }
+  // the same stripe drawn with an inset shadow: `inset 4px 0 0 0 <colour>`
+  for (const part of String(s.boxShadow).split(/,(?![^()]*\))/)) {
+    if (!/inset/.test(part)) continue;
+    const [x = 0, y = 0, blur = 0, spread = 0] = part.replace(/(?:rgba?|oklch|oklab|color)\([^()]*\)/g, '').replace('inset', '').trim().split(/\s+/).map(px);
+    if (Math.abs(x) < 2 || y || blur || spread || (lch(coloursIn(part)[0])?.C ?? 0) < STRIPE_C) continue;
+    return { side: x > 0 ? 'left' : 'right', w: Math.abs(x), ringed: [t, r, b, l].every((o) => o > 0) };
+  }
+  return null;
+}
+const CHOSEN = '[aria-current]:not([aria-current="false"]), [aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], [data-state="active"], [data-state="open"], [data-active]:not([data-active="false"]), [data-selected]:not([data-selected="false"])';
+export const sideStripe = rule('side-stripe', 'border', 'div,section,article,aside,li,a,p,figure,dl,dd,details,form', function (el, facts) {
+  const r = facts.rect(el);
+  if (r.width < 120 || r.height < 18 || wordsIn(trimmed(el.textContent)) < 2) return;
+  if (el.closest(`${CODE}, table, blockquote, nav, [role="navigation"], [role="tablist"], [role="menu"], [role="menubar"], [role="listbox"], [role="tree"], [role="radiogroup"]`)) return;
+  const stripe = stripeOf(el, facts);
+  if (!stripe || !shown(el, facts)) return;
+  // the edge says which one is chosen: marked so, or the only one of its row of like items that wears it
+  if (el.matches(CHOSEN) || el.querySelector(`:scope > ${CHOSEN.split(', ').join(', :scope > ')}`) || el.closest(CONTROL)?.matches(CHOSEN)) return;
+  // like items: a list's rows, or a run where every child of the parent is the same kind of element (a mapped row)
+  const p = el.parentElement, kids = p ? [...p.children].filter((k) => drawn(k, facts)) : [];
+  const row = p && (p.matches('ul, ol, menu, dl, [role="list"]') || (kids.length >= 3 && kids.every((k) => k.localName === el.localName)));
+  const like = row ? kids.filter((k) => k !== el && k.localName === el.localName) : [];
+  if (like.length >= 2 && like.every((k) => !stripeOf(k, facts))) return;
+  // a row of like items that all wear it is said once, on the first
+  const striped = [el, ...like].filter((k) => k === el || stripeOf(k, facts));
+  if (striped.length > 1 && striped.some((k) => k !== el && (k.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))) return;
+  return found(this, el, { side: stripe.side, w: stripe.w, ringed: stripe.ringed, count: striped.length }, {
+    value: `border-${stripe.side}: ${stripe.w}px`, confidence: 0.8,
+    advice: stripe.ringed
+      ? 'Drop the coloured edge and the outline. A quiet fill holds the box together. If it marks a kind, like a warning or a tip, say so in its heading.'
+      : 'Drop the coloured edge. If it marks a kind, like a warning or a tip, say so in its heading or with an icon by the words. A quiet fill can hold the box together.',
+  });
 });
 
 // a drawing made of many parts: the more detail, the less it says
@@ -569,4 +620,4 @@ export const manyShades = rule('many-shades', 'colour', null, function (el, fact
 
 export const TELLS_RULES = [eyebrow, numbering, statusChain, flavourBadge, statusDot, emoji, iconTile, chartTypeTitle, readingInstructions, narrating, subtitleEcho, emDash, stockWords,
   hueGradient, glow, transitionAll, hoverGrow, heavyWeight,
-  capsSubtitle, italicWords, displaySerif, negativeTracking, divider, borderedBox, detailedDiagram, codeBreadcrumb, tagRow, busyCard, manyShades];
+  capsSubtitle, italicWords, displaySerif, negativeTracking, divider, borderedBox, sideStripe, detailedDiagram, codeBreadcrumb, tagRow, busyCard, manyShades];

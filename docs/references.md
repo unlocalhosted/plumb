@@ -802,3 +802,13 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   are the ground: "$NaN" is the program's word for an error the app never reported.
 - What it changed: the page check `experience/broken-value` cites both heuristics in its reasons.
 - Used in: [journey entry 293](journey.md#293-working-through-round-8s-open-list-2026-12-17).
+
+## 2026-12-19 · The coloured side stripe (shared by the owner, in words) and impeccable's craft floor (found by us)
+
+- What: the owner named "the left border ai slop ... container having one coloured left side border". The written
+  ground is impeccable 4.3.1 (Paul Bakaus, Apache 2.0), `reference/craft-floor.md`, whose refuse list includes a
+  coloured `border-left` or `border-right` above 1px on cards, list items, callouts or alerts.
+- Why: the owner asked whether plumber already catches it, said it should, and that it belonged with the slop checks.
+- What it changed: the generated-look check `tells/side-stripe`; the outlined-box check now leaves a box with a
+  stripe to it, so one finding takes both away.
+- Used in: [journey entry 296](journey.md#296-the-coloured-side-stripe-2026-12-19).

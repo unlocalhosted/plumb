@@ -2766,6 +2766,15 @@
    "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
   },
   {
+   "id": "tells/side-stripe",
+   "concern": "slop",
+   "name": "Coloured side stripe",
+   "why": "A coloured edge down one side is what generated pages put on every callout, so it reads as a template. It marks the box without saying why.",
+   "where": "page",
+   "tile": null,
+   "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
+  },
+  {
    "id": "tells/detailed-diagram",
    "concern": "slop",
    "name": "Busy diagram",
