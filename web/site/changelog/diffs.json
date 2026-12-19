@@ -441,5 +441,37 @@
    "added": 41,
    "removed": 4
   }
+ },
+ "0.13.0": {
+  "commits": 16,
+  "files": 138,
+  "added": 3902,
+  "removed": 303,
+  "areas": {
+   "docs": {
+    "added": 948,
+    "removed": 30,
+    "files": 9
+   },
+   "tests": {
+    "added": 824,
+    "removed": 114,
+    "files": 89
+   },
+   "overlay": {
+    "added": 653,
+    "removed": 37,
+    "files": 15
+   },
+   "engine": {
+    "added": 1477,
+    "removed": 122,
+    "files": 25
+   }
+  },
+  "data": {
+   "added": 1222,
+   "removed": 46
+  }
  }
 }
