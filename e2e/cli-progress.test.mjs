@@ -117,7 +117,9 @@ export default {};
   assert.match(lines.at(-1), /^#{24} +100% +Done(?: \| (?:[3-9]|[1-9]\d+)s)?$/);
   assert.doesNotMatch(tty.stderr, /\x1b\[2m/);
   const piped = await run(project, [], { pipe: true });
-  assert.equal(piped.stderr, '');
+  // piped, there's no bar: a run over 2 s says so in plain lines (since 0.12.0), opening first; a quick one says nothing
+  assert.doesNotMatch(piped.stderr, /\x1b|\r|#{3}|-{8}/);
+  if (piped.stderr) assert.match(piped.stderr, /^Checking the project…\n[^]*Checked in [\d.]+ s\.\n$/);
   assert.equal(tty.status, piped.status);
   assert.equal(normalizeTiming(tty.stdout), normalizeTiming(piped.stdout));
   // This report has no timing fields: byte-for-byte stdout equality too.

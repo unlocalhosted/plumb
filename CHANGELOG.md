@@ -33,7 +33,7 @@
   into the cache folder. A dev server's first read after an edit no longer fails with "started over by a newer
   edit". A class that renders nothing is no longer offered a token kept for another job (`bg-on-accent` for
   `bg-white`): it's named, and the theme is told to add one for fills. A colour group's places each take the token for
-  their own property. `plumber decisions` fits 80 columns. The report schema accepts every field the report sends.
+  their own property. `plumber decisions` fits 80 columns. Piped, a slow run's progress lines start with "Checking the project…", never a step before it. The report schema accepts every field the report sends.
 
 ## 0.12.0 · 2026-12-12
 

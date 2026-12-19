@@ -38,12 +38,16 @@ export async function withCliProgress<T>(root: string, disabled: boolean, run: (
   // work moves to a new phase, at most every 5 s; nothing for a run that is over in 2 s.
   if (!process.stderr.isTTY) {
     const began = Date.now();
-    let last = 0, phase = '';
-    const opening = setTimeout(() => { process.stderr.write('Checking the project…\n'); last = Date.now(); }, 2000);
+    let last = 0, phase = '', opened = false;
+    // the opening line goes first even when a busy event loop hands a phase over before the timer fires
+    const open = () => { if (opened) return; opened = true; process.stderr.write('Checking the project…\n'); last = Date.now(); };
+    const opening = setTimeout(open, 2000);
     const off = onProgress(progress => {
       // a phase in words: `phase:stylesheets` is reading stylesheets, `rule:existence/dead-var` is the existence checks
       const now = Date.now(), name = progress.phase.startsWith('rule:') ? `checking ${progress.phase.slice(5).split('/')[0]}` : `reading ${progress.phase.replace(/^phase:/, '').replace(/-/g, ' ')}`;
-      if (now - began < 2000 || name === phase || now - last < 5000) return;
+      if (now - began < 2000 || name === phase) return;
+      if (!opened) { open(); phase = name; return; }
+      if (now - last < 5000) return;
       phase = name; last = now;
       process.stderr.write(`  …${name}${progress.total ? ` ${progress.current ?? 0} of ${progress.total}` : progress.files ? `, ${progress.files} files` : ''}, ${Math.round((now - began) / 1000)} s\n`);
     });
