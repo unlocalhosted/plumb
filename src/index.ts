@@ -259,7 +259,7 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
     }
     finding.action = finding.fix = near.offJob
       // broken today: the colour meant, from a token kept for another job, beats a class that paints nothing
-      ? `No token in your theme is meant for ${near.placeJob} in this colour. \`${near[0]}\` paints the same colour from a token meant for ${near.offJob}, and puts the page back as it was. To keep the jobs apart, add a token for ${near.placeJob} to the theme.`
+      ? `No token in your theme is meant for ${near.placeJob} in this colour. The only one that matches is meant for ${near.offJob} (\`${near[0]}\`), so add a token for ${near.placeJob} to the theme.`
       : `Did you mean ${near.map(name => `\`${name}\``).join(' or ')}?`;
     // the choices the overlay and agents take are the ones the words name, not the spelling answers they replace
     const variants = splitVariants(finding.declaration.value).variants, site = finding.sites[0]!;
@@ -271,6 +271,9 @@ export async function analyze(options: CheckOptions, snippet?: Snippet, runtime?
       const value = token.value.trim(), resolved = token.resolved?.trim();
       return `${token.name} is ${resolved && resolved !== value ? `${value} (${resolved})` : value}${token.why ? `: ${token.why}` : ''}.`;
     };
+    // a token kept for another job is named in the words but never offered as a choice: taking it would fail plumber's
+    // own token-job check on the next run, and agents and apply-all take choices, not caveats (neon, turn 24)
+    if (near.offJob) { delete finding.choices; continue; }
     finding.choices = near.map(name => ({ family: 'existence' as Decision['family'], name, value: name, refs: [], origin: 'project', tier: 'semantic', why: said(name), source: { file: site.file, line: site.line }, use: { class: name.slice(variants.length).replace(/^!/, ''), css: '' } }));
   }
   const decisionsMs = performance.now() - decisionsStart;

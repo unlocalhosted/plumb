@@ -590,7 +590,7 @@ const DOCK_LIB = `import { LibButton } from 'fakelib';
 export function Dock() {
   return (
     <div>
-      <LibButton id="lib-usage">Notes</LibButton>
+      <LibButton id="lib-usage" tabIndex={2}>Notes</LibButton>
     </div>
   );
 }
@@ -605,7 +605,9 @@ const failOnce = () => { let failed = false; return { name: 'fail-once', configu
 test('a part a library draws is named where your code uses it, even when that code could not be read once', { timeout: 240000 }, async (t) => {
   if (!await built()) return t.skip('Run npm run build first.');
   const by = await said(t, DOCKED_LIB, { files: { 'src/Dock.jsx': DOCK_LIB, 'node_modules/fakelib/package.json': JSON.stringify({ name: 'fakelib', version: '1.0.0', type: 'module', main: 'index.js' }), 'node_modules/fakelib/index.js': FAKELIB }, plugins: [failOnce()] });
-  assert.deepEqual(by.get('a11y/tabindex-redundant'), [lineOf(DOCK_LIB, 'lib-usage')], JSON.stringify(ofPacks(by)));
+  // the tab order is yours (the dock passes tabIndex={2}); the button is the library's. A library's own tabindex="0"
+  // isn't reported at all: there is nothing in your code to remove
+  assert.deepEqual(by.get('a11y/tabindex-positive'), [lineOf(DOCK_LIB, 'lib-usage')], JSON.stringify(ofPacks(by)));
 });
 
 // React records where at most 10,000 elements were made in one burst and marks the rest UnknownOwner. On algorecall's

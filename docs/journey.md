@@ -9923,6 +9923,55 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 298. Four bugs found while getting 0.13.0's tests green (2026-12-19)
+
+**The itch.** "also lets prepare to release this asap." Before a release the whole suite runs once. On the machine
+that runs it, 102 tests failed.
+
+**How we found it.** One full run, then the failures sorted by kind before anything was fixed. About 80 were one
+thing: since journey 274, `check --json` leaves out the list of every declaration unless asked, and older tests
+still read it. The rest were spread over 30 files, each read on its own.
+
+**The system behind it.** Tests had stopped running as we built (the global rule since 2026-11-10), so each deliberate
+change of the last five weeks left one test behind that still described what plumber used to do. Most of the red was that:
+a one-line heading no longer judged for line spacing, a 1px value read as a hairline, a library's own
+`tabindex="0"` not reported, a stylesheet alone not counted as a component, a `vw` width not called a mobile
+height, a generated file outside the theme not judged, a text colour token not offered to a background. Each of
+those tests was updated to keep checking what it was written for, with the reason beside it.
+
+**Four were real bugs.**
+- *Setup, then "3 new problems".* `plumber --yes` saves today's state, and the next run said there were 3 new
+  problems since setup. The three were classes that compile to no CSS. These are left out of the saved state on
+  purpose, so they fail until they are fixed. But they were there at setup, so the summary no longer calls them
+  new. One written after setup still is.
+- *The background rebuild that broke the next request.* The dev server rebuilds the whole-app report in the
+  background and starts over after an edit. One step of it kept its result between runs, including a cancelled
+  attempt, so the next request was handed the cancellation as an error ("started over by a newer edit"). A
+  cancelled attempt is now forgotten.
+- *A broken `bg-white` offered `bg-on-accent`.* When the theme's only white was the one for words on the accent
+  colour, plumber offered it as the one-click fix for a background. Taking it fails plumber's own token-job check
+  on the next run. Neon was asked before the change (its turn 24, in the session's notes) and agreed. The finding
+  now names that token in its words and offers nothing to click. Agents and "apply all" take what is offered,
+  not the caveats. The grouped view did the same thing a second way: it read the CSS property from a group's first
+  place, so `bg-[#ffffff]` next to `text-[#fff]` was treated as text. Each place now uses its own property. With a
+  white for fills in the theme, backgrounds go to it and text goes to the white for words, in one request.
+- *Two small ones.* A setup that failed left an empty cache folder in the project, and one line of
+  `plumber decisions` ran past 80 columns in a terminal.
+
+**One question left open.** In one test the project declares its spacing scale in a token file, but the theme also
+has a 1px `--spacing` ladder, and a 13px gap is offered the ladder's exact step instead of the nearest declared token.
+It is in the backlog.
+
+**The proof.** The 30 files that failed on vm-agent, and 11 more that share the changed code, were rerun on the
+laptop at the rebuilt version: all 41 pass (the server file in its no-watch mode only). Two of them were made steady first. The dev-server restart test failed 3
+runs of 3 before the fix and passed 2 of 2 after. The causes file hung or failed 1 run in 3, because its cleanup
+deleted the project before closing the server; with the server closed first it passed 3 of 3. One failure was neither
+plumber nor its test: a template project in fixtures/ had a leftover cache folder from an earlier local run, and the
+test copied it. The full suite runs once more on vm-agent before the tag.
+
+**Media hooks.** The before and after of the setup summary ("3 new problems since you set up" against "Nothing new
+since you set up. 3 causes are still open") is the clearest single picture.
+
 ### 297. Borrowing impeccable's eye for generated pages (2026-12-19)
 
 **The itch.** The owner sent a screenshot of a wealth-ledger app's "Margin notes" panel, outlined cards each with an
@@ -15462,6 +15511,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- Right after setup, plumber says "nothing new since you set up" even when classes that render nothing were already
+  there, and a class that renders nothing is never offered a colour token kept for text. A dev server's first read
+  after an edit no longer fails. [Entry 298](#298-four-bugs-found-while-getting-0130s-tests-green-2026-12-19)
 - Plumber catches twelve more habits of generated pages, borrowed from impeccable's detector: flat headings, cards in
   cards, fake cursors, coloured haze, self-scrolling rows, "Not X. Y." copy, giant sentence headlines, graph-paper
   backgrounds, unreadably small text, sections that never appear, grey on colour and spaced-out sentences. Four

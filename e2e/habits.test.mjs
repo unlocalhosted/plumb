@@ -31,7 +31,8 @@ test('every built-in and custom DSL run through CLI over fixture, with conservat
   assert.equal(breaks(r, 'transition-named').length, 2);
   assert.equal(breaks(r, 'no-ease-in').length, 2);
   assert.equal(breaks(r, 'logical-inline').length, 6);
-  assert.equal(breaks(r, 'viewport-dynamic').length, 2);
+  // only heights move with a phone's toolbars: `100vw` is not this habit's (0.12.0-rc.6 review)
+  assert.equal(breaks(r, 'viewport-dynamic').length, 1);
   assert.equal(breaks(r, 'safe-area-fallback').length, 2);
   assert.deepEqual(owners(r, 'overflow-clip'), ['.decor']);
   assert.deepEqual(owners(r, 'overscroll-contain'), ['.scroll', '.scroll-wrong-axis', '.scroll-auto']);

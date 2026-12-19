@@ -115,7 +115,7 @@ test('Base UI states: variants, stylesheet selectors, className and style functi
       "    <Checkbox.Indicator className={(state) => state.checked ? 'p-[13px]' : 'p-[9px]'} />",
       "    <Checkbox.Indicator className={({ disabled, indeterminate }) => cn('m-[3px]', disabled && 'm-[5px]', indeterminate === true && 'm-[6px]')} />",
       '    <Slider.Thumb className="thumb" style={(state) => ({ padding: state.dragging ? 13 : 7 })} />',
-      "    <Slider.Thumb className={(state) => { if (state.dragging) return 'p-[11px]'; return 'p-[1px]'; }} />",
+      "    <Slider.Thumb className={(state) => { if (state.dragging) return 'p-[11px]'; return 'p-[2px]'; }} />",
       "    <div className={(state) => state.checked ? 'p-[13px]' : 'p-[9px]'} />",
       '  </Checkbox.Root>',
       ');',
@@ -133,7 +133,8 @@ test('Base UI states: variants, stylesheet selectors, className and style functi
   const style = at(report, 8).filter(declaration => declaration.origin === 'inline');
   assert.deepEqual(style.map(declaration => [declaration.value, states(declaration)]), [['13px', ['dragging']], ['7px', ['!dragging']]]);
   assert.deepEqual(states(at(report, 9, 'p-[11px]')[0]), ['dragging']);
-  assert.deepEqual(states(at(report, 9, 'p-[1px]')[0]), ['!dragging']);
+  // 2px, not 1px: 1px is a hairline, never judged as a step (round 8)
+  assert.deepEqual(states(at(report, 9, 'p-[2px]')[0]), ['!dragging']);
   const sheet = report.findings.flatMap(finding => finding.occurrences ?? [finding.declaration]).find(declaration => declaration.origin === 'stylesheet' && declaration.value === '13px');
   assert.deepEqual(states(sheet), ['dragging'], 'a stylesheet rule on the attribute names the state too');
   // A plain element's className function is not a library state: the class is opaque, as before.

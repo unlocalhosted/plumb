@@ -83,7 +83,9 @@ export function plainVersion(report: Report, gaps: boolean | { devConfig: boolea
   const causes = (report.causes ?? []).slice(0, 3);
   const open = report.causes?.length ?? 0;
   // what would fail a pull request: new problems the ledger doesn't know (a value off your theme warns, it doesn't fail)
-  const fresh = report.ledger?.new ?? 0;
+  // A broken style is never saved with today's state (it fails until fixed): one that was there at setup, on a line
+  // unchanged since, isn't "new since you set up"; one written after is
+  const fresh = Math.max(0, (report.ledger?.new ?? 0) - (report.ledger?.brokenBefore ?? 0));
   const lines = [`Plumber · ${count(filesCount(report), 'file')} in ${seconds(report.timing.totalMs)}`];
   if (!open) lines.push(setUp ? '  Nothing to fix. Nothing new since you set up.' : '  Nothing to fix in your styles.');
   else {

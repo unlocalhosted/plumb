@@ -19,10 +19,16 @@ export const App = () => <>
 `;
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.causes-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  // the server closes before its folder goes: a server still writing its cache made the delete fail and stayed open
+  let server;
+  t.after(async () => { await server?.close(); await rm(root, { recursive: true, force: true }); });
   await cp(join(repo, 'fixtures/messages'), root, { recursive: true });
+  // a theme that names line heights, weights and letter spacing of its own: Tailwind's defaults are then outside it (a
+  // theme with none of a kind isn't held to Tailwind's)
+  const sheet = join(root, 'src/styles.css');
+  await writeFile(sheet, (await readFile(sheet, 'utf8')).replace('--text-body: 16px;', '--text-body: 16px; --leading-body: 1.5; --font-weight-body: 400; --tracking-body: 0em;'));
   await writeFile(join(root, 'src/App.tsx'), source);
-  const server = await serve({ root, watch: false }); t.after(() => server.close());
+  server = await serve({ root, watch: false });
   const base = `http://127.0.0.1:${server.info.port}`;
   const call = async (method, params, verb = 'GET') => {
     const url = new URL('/__plumb/' + method, base);
@@ -33,7 +39,7 @@ async function project(t) {
   const lineOf = (id) => source.split('\n').findIndex((l) => l.includes(`id="${id}"`)) + 1;
   const site = async (id) => { const r = await call('site', { file: 'src/App.tsx', line: lineOf(id), column: 3 }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
   const cli = () => {
-    const result = spawnSync(process.execPath, [join(repo, 'dist/cli.js'), 'check', '--root', root, '--json'], { encoding: 'utf8', timeout: 30_000, maxBuffer: 32 * 1024 * 1024 });
+    const result = spawnSync(process.execPath, [join(repo, 'dist/cli.js'), 'check', '--root', root, '--json', '--declarations'], { encoding: 'utf8', timeout: 30_000, maxBuffer: 32 * 1024 * 1024 });
     assert.equal(result.stderr, ''); assert.ok([0, 1].includes(result.status), result.stdout);
     return JSON.parse(result.stdout);
   };

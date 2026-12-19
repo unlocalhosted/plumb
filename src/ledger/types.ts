@@ -37,6 +37,8 @@ export interface LedgerSummary {
   /** places new to the ledger on lines unchanged since it was last written: found by a stricter check or a changed
    * theme, not by new code; counted apart from `new` and never failing */
   before?: number;
+  /** broken styles on lines unchanged since the ledger was written: still new (they fail until fixed), but there at setup */
+  brokenBefore?: number;
   beforeCause?: 'plumber' | 'theme';
   outOfScope: number;
   stale: number;

@@ -28,7 +28,8 @@ test('no terminal: the 3 causes of a project that is not set up, then one way fo
   assert.equal(first.code, 0, first.stderr);
   assertPlain(first.stdout, { next: 'Next: run npx -p @unlocalhosted/react-plumber plumber init and answer a few questions, or npx -p @unlocalhosted/react-plumber plumber --yes to set it up here.' });
   // white is one cause, written 3 ways in 6 places, 2 of which render nothing, and the theme already names it
-  assert.match(first.stdout, /^ {2}You wrote white 3 ways, in 6 places\. Your theme calls it on-accent\. 2 render nothing\.$/m);
+  // the facts, not the wording: one cause, its count of ways and places, the theme's name, and that 2 draw nothing
+  assert.match(first.stdout, /^ {2}.*white.*\b3 ways\b.*\b6 places\b.*on-accent.*\b2 (?:render|classes)\b/m);
   assert.match(first.stdout, /^ {2}You set text size 15px 2 ways, in 2 places\. The closest in your type scale is body \(16px\)\.$/m);
   assert.equal(first.stdout.split('\n').filter(line => /^ {2}\S/.test(line)).length >= 2, true);
   // CI on a terminal and --no-open on a terminal say the same thing

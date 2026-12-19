@@ -38,14 +38,15 @@ const craft = (url, root) => run('node', [cli, 'craft', '--url', url, '--json', 
 const lineOf = (id) => PAGE.slice(0, PAGE.indexOf(`id="${id}"`)).split('\n').length;
 const found = (report, rule, id) => report.routes[0].findings.find((f) => f.rule === rule && f.line === lineOf(id));
 
-// 80–90 characters a line (14px text in 560px), four lines; a 32px button; a loose heading; tight capitals
+// 80–90 characters a line (14px text in 560px), four lines; a 32px button; a loose heading on two lines (one line has
+// no leading to judge); tight capitals
 const WORDS = 'Reading text runs best between forty-five and seventy-five characters a line, because the eye has to find the start of the next line on the way back, and a long line makes that return sweep a guess. ';
 const PAGE = `export function App() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col items-start gap-s6 px-s4 pb-s6 text-ink">
       <p id="measure" className="w-[560px] text-body">${WORDS}${WORDS}</p>
       <button id="hit" aria-label="Close" className="size-8 rounded-control bg-surface text-body">×</button>
-      <h1 id="loose" className="text-[40px] leading-[1.6] font-semibold">A heading with a loose line height</h1>
+      <h1 id="loose" className="w-[420px] text-[40px] leading-[1.6] font-semibold">A heading with a loose line height</h1>
       <span id="caps" className="text-[11px] uppercase">Status</span>
     </main>
   );

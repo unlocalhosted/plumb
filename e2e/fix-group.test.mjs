@@ -31,7 +31,8 @@ test('fix writes the app\'s own files and names the generated file and the theme
   const generated = await read(directory, 'src/Generated.tsx'), styles = await read(directory, 'src/styles.css');
   const result = plumber(directory, ['fix', spacingKey(directory), '--token=--spacing-step-small']);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Not written: generated files[^\n]*\n\s+src\/Generated\.tsx:1/);
+  // a generated file that isn't the theme is tooling's output: never judged, so never in the group, never written
+  assert.doesNotMatch(result.stdout.split('Not written')[0], /src\/Generated\.tsx/);
   assert.match(result.stdout, /src\/styles\.css\s+cannot edit config or a stylesheet that defines the theme/);
   assert.equal(await read(directory, 'src/Generated.tsx'), generated);
   assert.equal(await read(directory, 'src/styles.css'), styles);

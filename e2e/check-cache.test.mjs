@@ -22,7 +22,7 @@ test('validated check cache preserves CLI/API evidence and invalidates source, m
   assert.deepEqual(stable(warm), stable(cold));
   assert.ok(Object.values(warm.timing.phases).every(ms => ms === 0), 'complete-result cache hit');
   const cli = () => {
-    const result = spawnSync(process.execPath, ['dist/cli.js', 'check', '--root', root, '--config', config, '--json'], { cwd: repo, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    const result = spawnSync(process.execPath, ['dist/cli.js', 'check', '--root', root, '--config', config, '--json', '--declarations'], { cwd: repo, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
     assert.equal(result.stderr, ''); assert.ok([0, 1].includes(result.status));
     return JSON.parse(result.stdout);
   };

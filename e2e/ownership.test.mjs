@@ -57,18 +57,19 @@ test('contracts judge compiled properties, static recipes, arbitrary values, cla
  assert.ok(!findings.some(f=>['size','layout','position'].includes(f.family)));
 });
 
+// each part below has a look of its own: a part whose class is only the caller's is never judged (0.12, styledByCaller)
 test('discovery honors directory, import prefix, shadcn aliases and exported React fallback', async t => {
  const source=`import { Button } from './design/button'; <Button className="bg-brand" />;`;
  for (const from of ['directory:src/design', './design', 'import:./design']) {
-  const dir=await project(t, source, { components: { from } }, { 'src/design/button.tsx': `export const Button=({className})=><button className={className}/>;` });
+  const dir=await project(t, source, { components: { from } }, { 'src/design/button.tsx': `export const Button=({className})=><button className={'bg-ink ' + className}/>;` });
   assert.ok(ownership(run(dir)).some(f=>f.rule==='ownership/Button'),from);
  }
- const dir=await project(t, `import { Button } from './kit/button'; <Button className="bg-brand" />;`, {}, { 'components.json': '{"aliases":{"ui":"./kit"}}', 'src/kit/button.tsx': `export function Button({className}) { return <button className={className}/>; }` });
+ const dir=await project(t, `import { Button } from './kit/button'; <Button className="bg-brand" />;`, {}, { 'components.json': '{"aliases":{"ui":"./kit"}}', 'src/kit/button.tsx': `export function Button({className}) { return <button className={'bg-ink ' + className}/>; }` });
  assert.equal(ownership(run(dir)).length,1);
  await rm(join(dir,'components.json'));
  await rm(join(dir,'src/components/ui'), {recursive:true});
  await writeFile(join(dir,'src/App.tsx'), `import { Local } from './components/local'; <Local className="bg-brand"/>;`);
- await writeFile(join(dir,'src/components/local.tsx'), `export const Local=({className})=><div className={className}/>;`);
+ await writeFile(join(dir,'src/components/local.tsx'), `export const Local=({className})=><div className={'bg-ink ' + className}/>;`);
  assert.equal(ownership(run(dir))[0].rule,'ownership/Local');
 });
 
@@ -81,8 +82,8 @@ test('package discovery reads actual source unions, tv configs and compound name
  interface ControlProps { kind?: Kind; scale?: 'small'|'large' }
  const looks=tv({variants:{tone:{neutral:'',danger:''}}});
  export const Control=({className}:ControlProps)=><button className={looks({className})}/>;
- const Root=({className})=><div className={className}/>;
- const Screen=({className})=><div className={className}/>;
+ const Root=({className})=><div className={'p-2 ' + className}/>;
+ const Screen=({className})=><div className={'bg-ink ' + className}/>;
  export const Panel=Object.assign(Root,{Root,Screen});`,
  });
  const findings=ownership(run(dir));
@@ -161,7 +162,7 @@ test('published JS components keep source variants and declaration unions, memo 
 
 test('default-only named exports retain real component name and single-property contracts do not allow a family', async t => {
  const dir=await project(t, `import Button from './components/ui/default'; <Button className="bg-brand" style={{color:'red',backgroundPosition:'center',textAlign:'center'}}/>;`, {components:{contracts:{Button:{allow:['color']}}}}, {
-  'src/components/ui/default.tsx': `export default function Button({className}) {return <button className={className}/>;}`,
+  'src/components/ui/default.tsx': `export default function Button({className}) {return <button className={'bg-ink ' + className}/>;}`,
  });
  const findings=ownership(run(dir));
  assert.equal(findings.length,1); assert.equal(findings[0].rule,'ownership/Button'); assert.equal(findings[0].declaration.prop,'background-color');

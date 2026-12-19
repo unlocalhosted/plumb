@@ -18,7 +18,7 @@ async function put(root, file, text) {
   await writeFile(join(root, file), text);
 }
 function check(root, args = []) {
-  const result = spawnSync(process.execPath, [join(repo, 'dist/cli.js'), '--root', root, '--json', ...args],
+  const result = spawnSync(process.execPath, [join(repo, 'dist/cli.js'), '--root', root, '--json', '--declarations', ...args],
     { encoding: 'utf8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
   assert.ifError(result.error); assert.equal(result.stderr, ''); assert.ok([0, 1].includes(result.status), result.stdout);
   return { report: JSON.parse(result.stdout), status: result.status };
@@ -173,6 +173,6 @@ test('static bundler inputs choose entries without executing config; graph ties 
   await put(root, 'src/landing.ts', 'import "./home.css";');
   await put(root, 'src/main.tsx', 'import "./index.css";');
   await put(root, 'vite.config.ts', 'export default { build: { rollupOptions: { input: ["src/main.tsx", "src/landing.ts"] } } };');
-  const result = spawnSync(process.execPath, [join(repo, 'dist/cli.js'), '--root', root, '--json'], { encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [join(repo, 'dist/cli.js'), '--root', root, '--json', '--declarations'], { encoding: 'utf8' });
   assert.equal(result.status, 2); assert.match(result.stderr, /set css in plumber.config.ts/);
 });

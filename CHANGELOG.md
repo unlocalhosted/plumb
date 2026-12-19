@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## 0.13.0 · 2026-12-19
+
+- **One class name styled by two stylesheets.** Plumber names both rules and what leaks from one into the other. It
+  sees the pairs that meet only after a click (one page's stylesheet still loaded on the next), works out which rule
+  wins after layers, specificity and `!important`, catches a plain rule beating a Tailwind class, and follows
+  `@import`. This was the bug that broke three of a team's pages and plumber's own changelog.
+- **Broken values on screen.** "$NaN", "Page 1 of undefined" and "[object Object]" are found where a person would
+  read them.
+- **A coloured stripe down one side.** A card, callout or list marked by a coloured left or right edge
+  (`border-l-4 border-blue-500`) is a new generated-look note. It reads the edge however it's drawn: a border, an inset
+  shadow, a `::before` bar or an empty child. A chosen item's edge, a quote and a grey rule are left alone.
+- **Twelve more habits of generated pages,** borrowed from impeccable's detector: headings barely bigger than the
+  words, cards inside a card, a fake blinking cursor, a coloured haze behind a section, a row that scrolls by itself,
+  "Not a tool. A teammate." copy, a whole sentence filling the first screen, stripes or graph paper behind words, text
+  too small to read, a section on the first screen that never appears, grey words on a coloured fill, and sentences
+  spaced out letter by letter. Gradient text, glows, labels over a heading and stock words each catch more cases.
+- **Tokens are judged where they are set.** A raw value read inside `calc()`, a font list or a colour function
+  (`rgb(var(--x) / .5)`) is judged at its definition. A variable read as two properties is judged on both. Every raw
+  colour in a gradient or a light/dark pair is named in one finding.
+- **Fewer findings that are true and worth nothing.** 1px hairlines, aliased tokens, a theme's own steps, the spare
+  steps of a scale you use, and removed tokens are quiet. Unused tokens are set aside as steps of a scale only when
+  they sit on a real ladder. A design system published from inside a monorepo, or through a wildcard CSS export,
+  keeps its tokens out of "never used".
+- **A page check that came back short says so.** A page whose questions to the dev server got no answer, or that lost
+  a view its checks need (larger text, dark, a phone scrolled), is reported as not finished and exits with 2.
+- **Fixed.** "Did you mean" suggestions came back for a misspelt variable and a misspelt utility of your own. A
+  `vendor/` folder's stylesheet is judged again. `ledger --record` no longer saves broken styles as debt, and the
+  summary after setup no longer calls those broken styles "new since you set up". A setup that fails writes nothing
+  into the cache folder. A dev server's first read after an edit no longer fails with "started over by a newer
+  edit". A class that renders nothing is no longer offered a token kept for another job (`bg-on-accent` for
+  `bg-white`): it's named, and the theme is told to add one for fills. A colour group's places each take the token for
+  their own property. `plumber decisions` fits 80 columns. The report schema accepts every field the report sends.
+
 ## 0.12.0 · 2026-12-12
 
 - **`plumber system`.** `system --state` says whether your spacing, type, colours, corners, motion and layers hold

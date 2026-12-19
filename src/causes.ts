@@ -123,7 +123,7 @@ function spellingOf(text: string, declaration: Declaration): string {
   return 'in code';
 }
 
-interface Raw { family: string; id: string; value: string; label: string; place: CausePlace; token?: string; finding?: Finding }
+interface Raw { family: string; id: string; value: string; label: string; place: CausePlace; token?: string; finding?: Finding; prop?: string }
 
 /** Every place a finding puts a value on, one `Raw` per (place, value). */
 function gather(report: Report): Raw[] {
@@ -166,7 +166,7 @@ function gather(report: Report): Raw[] {
       }
       const edit = edits.get(place(declaration.site));
       add({ family: finding.family, id, value, label, place: { file: declaration.site.file, line: declaration.site.line, column: declaration.site.column, text: declaration.site.text, rule: finding.rule, spelling: spellingOf(declaration.site.text, declaration), rendersNothing: false, ...(declaration.site.ledger ? { ledger: declaration.site.ledger } : {}) },
-        ...(edit?.token ? { token: edit.token } : {}), finding });
+        ...(edit?.token ? { token: edit.token } : {}), finding, prop: declaration.prop });
     }
   }
   return raw;
@@ -232,7 +232,8 @@ function suggestColour(report: Report, cause: Cause, entries: Raw[]): void {
   // job fits its own property (docs/briefs/token-jobs.md §5), never the first token that happens to be white
   const propOf = (entry: Raw) => {
     const named = namedColour(entry.place.text);
-    return (named ? prefixProperty(named.utility) : undefined) ?? (entry.finding?.declaration?.prop || 'color');
+    // the place's own property: a group's first place (`text-[#fff]`) says nothing of `bg-[#ffffff]` beside it
+    return (named ? prefixProperty(named.utility) : undefined) ?? (entry.prop || entry.finding?.declaration?.prop || 'color');
   };
   const fitting = new Map(entries.map(entry => [entry, exact.filter(d => compatible(d, { prop: propOf(entry), file: entry.place.file }))] as const));
   const votes = new Map<string, number>();

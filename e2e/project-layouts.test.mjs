@@ -114,7 +114,9 @@ test('checkout-as-app: a submodule under apps/ is listed as an app and runs with
 });
 
 test('two-host-configs: vite wins by registry order, next.config.js is kept as a conflict; locate.host is ok, not unknown', async t => {
+  // an app with a dev script: one without has no page of its own, and says so
   const project = await fixture(t, viteApp({
+    'package.json': { name: 'site', type: 'module', scripts: { dev: 'vite' }, dependencies: { react: '*', vite: '*', tailwindcss: '^4' } },
     'vite.config.ts': "import { defineConfig } from 'vite';\nexport default defineConfig({ plugins: [] });\n",
     'next.config.js': 'module.exports = {};\n',
   }));

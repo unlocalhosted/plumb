@@ -19,8 +19,8 @@ export function App() {
         <div><button id="button-padding-good" className="rounded-control bg-surface px-s4 py-s2 text-body">Save</button></div>
         <div><button id="icon-side-bad" className="flex items-center gap-s2 rounded-control bg-surface px-s4 py-s2 text-body">{ICON}Add</button></div>
         <div><button id="icon-side-good" className="flex items-center gap-s2 rounded-control bg-surface pl-s3 pr-s4 py-s2 text-body">{ICON}Add</button></div>
-        <div><h2 id="leading-bad" className="text-[40px] leading-[1.6]">Big</h2></div>
-        <div><h2 id="leading-good" className="text-[40px] leading-tight">Big</h2></div>
+        <div className="w-[240px]"><h2 id="leading-bad" className="text-[40px] leading-[1.6]">Big words, two lines</h2></div>
+        <div className="w-[240px]"><h2 id="leading-good" className="text-[40px] leading-tight">Big words, two lines</h2></div>
         <div><span id="tracking-bad" className="text-[11px] uppercase">Status</span></div>
         <div><span id="tracking-good" className="text-[11px] uppercase tracking-wider">Status</span></div>
         <div>{table(false)}</div>

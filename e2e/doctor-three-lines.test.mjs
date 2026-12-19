@@ -13,7 +13,7 @@ async function app(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.doctor-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(join(repo, 'fixtures/onboard-framework'), root, { recursive: true });
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', private: true, type: 'module', dependencies: { react: '^19.0.0', tailwindcss: '^4.1.0' }, devDependencies: { vite: '^8.0.0' } }));
+  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', private: true, type: 'module', scripts: { dev: 'vite' }, dependencies: { react: '^19.0.0', tailwindcss: '^4.1.0' }, devDependencies: { vite: '^8.0.0' } }));
   await writeFile(join(root, 'vite.config.ts'), viteConfig);
   await writeFile(join(root, '.gitignore'), 'node_modules\n.plumber/cache\n');
   git(root, 'init', '-q'); git(root, 'add', '.'); git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'start');

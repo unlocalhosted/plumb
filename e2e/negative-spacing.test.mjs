@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 const root = fileURLToPath(new URL('../', import.meta.url));
 function run() {
-  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), 'check', '--root', join(root, 'fixtures/negative-spacing'), '--all', '--json'], { encoding: 'utf8', timeout: 15000 });
+  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), 'check', '--root', join(root, 'fixtures/negative-spacing'), '--all', '--json', '--declarations'], { encoding: 'utf8', timeout: 15000 });
   assert.ifError(result.error); assert.equal(result.stderr, ''); assert.equal(result.status, 1, result.stdout.slice(0, 1000));
   return JSON.parse(result.stdout);
 }

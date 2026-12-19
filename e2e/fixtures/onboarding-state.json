@@ -99,6 +99,87 @@
       ]
     },
     "evidence": [],
+    "system": [
+      {
+        "kind": "spacing",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 16,
+          "total": 17,
+          "share": 0.94
+        },
+        "why": [
+          "your spacing is Tailwind's numeric scale (0.25rem a step)"
+        ]
+      },
+      {
+        "kind": "type",
+        "rating": "coherent",
+        "tokens": 3,
+        "coverage": {
+          "used": 14,
+          "total": 14,
+          "share": 1
+        },
+        "why": [
+          "3 steps"
+        ]
+      },
+      {
+        "kind": "color",
+        "rating": "coherent",
+        "tokens": 7,
+        "coverage": {
+          "used": 18,
+          "total": 18,
+          "share": 1
+        },
+        "why": [
+          "7 colours with their jobs: ground, line, fg, surface, on-accent, accent"
+        ],
+        "offerable": false
+      },
+      {
+        "kind": "radius",
+        "rating": "coherent",
+        "tokens": 2,
+        "coverage": {
+          "used": 3,
+          "total": 3,
+          "share": 1
+        },
+        "why": [
+          "2 tokens"
+        ]
+      },
+      {
+        "kind": "motion",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "z",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      }
+    ],
     "facts": {
       "experimental": true,
       "root": {
@@ -456,17 +537,17 @@
         },
         "radius": {
           "total": 2,
-          "onTokens": 0,
-          "off": 2,
-          "percent": 0,
+          "onTokens": 2,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         },
         "type": {
           "total": 16,
-          "onTokens": 0,
-          "off": 16,
-          "percent": 0,
+          "onTokens": 16,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         }
@@ -500,8 +581,8 @@
       },
       "unusedTokens": {
         "total": 7,
-        "dead": 1,
-        "percent": 14
+        "dead": 0,
+        "percent": 0
       },
       "darkColours": {
         "total": 7,
@@ -519,6 +600,87 @@
       ]
     },
     "evidence": [],
+    "system": [
+      {
+        "kind": "spacing",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 8,
+          "total": 8,
+          "share": 1
+        },
+        "why": [
+          "your spacing is Tailwind's numeric scale (0.25rem a step)"
+        ]
+      },
+      {
+        "kind": "type",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 16,
+          "total": 16,
+          "share": 1
+        },
+        "why": [
+          "your text sizes are Tailwind's (text-xs to text-9xl)"
+        ]
+      },
+      {
+        "kind": "color",
+        "rating": "coherent",
+        "tokens": 7,
+        "coverage": {
+          "used": 13,
+          "total": 16,
+          "share": 0.81
+        },
+        "why": [
+          "7 colours with their jobs: ground, line, fg, surface, on-accent, accent"
+        ],
+        "offerable": false
+      },
+      {
+        "kind": "radius",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 2,
+          "total": 2,
+          "share": 1
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "motion",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "z",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      }
+    ],
     "facts": {
       "experimental": true,
       "root": {
@@ -853,33 +1015,33 @@
         },
         "color": {
           "total": 11,
-          "onTokens": 0,
-          "off": 11,
-          "percent": 0,
+          "onTokens": 11,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         },
         "radius": {
           "total": 4,
-          "onTokens": 0,
-          "off": 4,
-          "percent": 0,
+          "onTokens": 4,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         },
         "type": {
           "total": 13,
-          "onTokens": 0,
-          "off": 13,
-          "percent": 0,
+          "onTokens": 13,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         },
         "elevation": {
           "total": 2,
-          "onTokens": 0,
-          "off": 2,
-          "percent": 0,
+          "onTokens": 2,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         }
@@ -929,6 +1091,86 @@
       "libraries": []
     },
     "evidence": [],
+    "system": [
+      {
+        "kind": "spacing",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 7,
+          "total": 8,
+          "share": 0.88
+        },
+        "why": [
+          "your spacing is Tailwind's numeric scale (0.25rem a step)"
+        ]
+      },
+      {
+        "kind": "type",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 13,
+          "total": 13,
+          "share": 1
+        },
+        "why": [
+          "your text sizes are Tailwind's (text-xs to text-9xl)"
+        ]
+      },
+      {
+        "kind": "color",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 11,
+          "total": 11,
+          "share": 1
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "radius",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 4,
+          "total": 4,
+          "share": 1
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "motion",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "z",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      }
+    ],
     "facts": {
       "experimental": true,
       "root": {
@@ -1209,6 +1451,86 @@
       "libraries": []
     },
     "evidence": [],
+    "system": [
+      {
+        "kind": "spacing",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 1,
+          "total": 14,
+          "share": 0.07
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "type",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 11,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "color",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 1,
+          "total": 18,
+          "share": 0.06
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "radius",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 4,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "motion",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 2,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "z",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      }
+    ],
     "facts": {
       "experimental": true,
       "root": {
@@ -1437,9 +1759,9 @@
         },
         "type": {
           "total": 17,
-          "onTokens": 0,
-          "off": 17,
-          "percent": 0,
+          "onTokens": 12,
+          "off": 5,
+          "percent": 71,
           "tokened": false,
           "frameworkKeys": 0
         }
@@ -1473,8 +1795,8 @@
       },
       "unusedTokens": {
         "total": 28,
-        "dead": 21,
-        "percent": 75
+        "dead": 20,
+        "percent": 71
       },
       "darkColours": {
         "total": 7,
@@ -1504,6 +1826,87 @@
         "files": [
           "src/index.css",
           "src/legacy.css"
+        ]
+      }
+    ],
+    "system": [
+      {
+        "kind": "spacing",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 7,
+          "total": 14,
+          "share": 0.5
+        },
+        "why": [
+          "your spacing is Tailwind's numeric scale (0.25rem a step)"
+        ]
+      },
+      {
+        "kind": "type",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 12,
+          "total": 17,
+          "share": 0.71
+        },
+        "why": [
+          "your text sizes are Tailwind's (text-xs to text-9xl)"
+        ]
+      },
+      {
+        "kind": "color",
+        "rating": "coherent",
+        "tokens": 27,
+        "coverage": {
+          "used": 13,
+          "total": 18,
+          "share": 0.72
+        },
+        "why": [
+          "27 colours with their jobs: ground, line, fg, surface, on-accent, accent"
+        ],
+        "offerable": false
+      },
+      {
+        "kind": "radius",
+        "rating": "coherent",
+        "tokens": 1,
+        "coverage": {
+          "used": 2,
+          "total": 3,
+          "share": 0.67
+        },
+        "why": [
+          "1 tokens"
+        ]
+      },
+      {
+        "kind": "motion",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "z",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
         ]
       }
     ],
@@ -2321,7 +2724,7 @@
       "tokens-from-package"
     ],
     "sentence": "Tailwind's scale, no decisions of your own: 3 type sizes, 4 spacing steps in use, tokens come from @fixtures/ui.",
-    "next": "plumber init",
+    "next": "plumber check",
     "numbers": {
       "files": {
         "source": 1,
@@ -2344,17 +2747,17 @@
         },
         "radius": {
           "total": 3,
-          "onTokens": 0,
-          "off": 3,
-          "percent": 0,
+          "onTokens": 3,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         },
         "type": {
           "total": 11,
-          "onTokens": 0,
-          "off": 11,
-          "percent": 0,
+          "onTokens": 11,
+          "off": 0,
+          "percent": 100,
           "tokened": false,
           "frameworkKeys": 0
         }
@@ -2403,6 +2806,86 @@
       "libraries": []
     },
     "evidence": [],
+    "system": [
+      {
+        "kind": "spacing",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 7,
+          "total": 7,
+          "share": 1
+        },
+        "why": [
+          "your spacing is Tailwind's numeric scale (0.25rem a step)"
+        ]
+      },
+      {
+        "kind": "type",
+        "rating": "coherent",
+        "tokens": 0,
+        "coverage": {
+          "used": 11,
+          "total": 11,
+          "share": 1
+        },
+        "why": [
+          "your text sizes are Tailwind's (text-xs to text-9xl)"
+        ]
+      },
+      {
+        "kind": "color",
+        "rating": "incoherent",
+        "tokens": 3,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "missing two levels of text, a line colour"
+        ]
+      },
+      {
+        "kind": "radius",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 3,
+          "total": 3,
+          "share": 1
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "motion",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "z",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      }
+    ],
     "facts": {
       "experimental": true,
       "root": {
@@ -2674,6 +3157,86 @@
       "libraries": []
     },
     "evidence": [],
+    "system": [
+      {
+        "kind": "spacing",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 1,
+          "total": 6,
+          "share": 0.17
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "type",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 3,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "color",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 4,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "radius",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 1,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "motion",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      },
+      {
+        "kind": "z",
+        "rating": "missing",
+        "tokens": 0,
+        "coverage": {
+          "used": 0,
+          "total": 0,
+          "share": 0
+        },
+        "why": [
+          "no tokens of your own"
+        ]
+      }
+    ],
     "facts": {
       "experimental": true,
       "root": {

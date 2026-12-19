@@ -27,11 +27,12 @@ export const App = () => <>
   <div id="e" style={{ background: '#FFFFFF' }} />
 </>;
 `;
-export async function project(t) {
+// `surface: true` adds a white kept for fills beside the white kept for words, the way crafting-ui's theme has both
+export async function project(t, { surface = false } = {}) {
   const root = await mkdtemp(join(repo, 'fixtures/.causes-model-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(join(repo, 'fixtures/messages'), root, { recursive: true });
-  await writeFile(join(root, 'src/styles.css'), theme);
+  await writeFile(join(root, 'src/styles.css'), surface ? theme.replace('--color-on-accent: #ffffff;', '--color-on-accent: #ffffff; --color-surface: #ffffff;') : theme);
   await writeFile(join(root, 'src/App.tsx'), source);
   return root;
 }

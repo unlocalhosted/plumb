@@ -80,7 +80,8 @@ test('suggestions are exclusive root fingerprints, count raw elements once, and 
   // The human list shows what is copied; a component with no raw copies is counted, not listed.
   const human = spawnSync(process.execPath,[join(root,'dist/cli.js'),'imitation','--suggest','--root',dir],{encoding:'utf8'}).stdout;
   assert.match(human,/^Textarea  4 raw elements$/m); assert.doesNotMatch(human,/^Panel /m); assert.match(human,/other components?: no raw copies found\./);
-  assert.equal(imitation(run(dir)).length,0);
+  // what is left is two leftover class names, which warn and fail nothing
+  assert.equal(imitation(run(dir,[],0)).length,0);
   assert.equal(await readFile(join(dir,'plumber.config.ts'),'utf8'),before);
 });
 test('imitation validates config and suggestion command boundaries', async t => {
@@ -130,7 +131,7 @@ export const App = () => <>
     assert.equal(result.status, status, result.stdout);
     return result.stdout;
   };
-  assert.match(agent(0), /^0 new\n/);
+  assert.match(agent(0), /^0 new\b/);
   await writeFile(app, source('<textarea className="kit-well-next" />'));
   const report = run(dir), findings = imitation(report);
   assert.equal(report.ledger.new, 1);
@@ -144,7 +145,7 @@ export const App = () => <>
   assert.match(output, /src\/App\.tsx:4:/);
   assert.doesNotMatch(output, /src\/App\.tsx:3:/);
   await writeFile(app, source('<Textarea />'));
-  assert.match(agent(0), /^0 new\n/);
+  assert.match(agent(0), /^0 new\b/);
   assert.equal(await readFile(ledgerFile, 'utf8'), ledger);
 });
 

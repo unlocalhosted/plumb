@@ -114,6 +114,9 @@ test('places answers every finding at the places in a set of files, rendered or 
 
 test('once a theme write lands, the next page and places readings no longer report the adopted default', { timeout: 60000 }, async (t) => {
   const api = await project(t);
+  // a theme that names line heights of its own: Tailwind's are then outside it (a theme with none isn't held to them)
+  const sheet = join(api.root, 'src/styles.css');
+  await writeFile(sheet, (await readFile(sheet, 'utf8')).replace('--text-body: 16px;', '--text-body: 16px; --leading-body: 1.5;'));
   await writeFile(join(api.root, 'src/App.tsx'), `import './styles.css';\nexport const App = () => <p id="type" className="leading-relaxed">x</p>;\n`);
   await new Promise(resolve => setTimeout(resolve, 300));
   const type = await api.stampOf('type', 'p');

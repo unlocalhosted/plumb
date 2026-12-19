@@ -218,12 +218,13 @@ test('warm collection keeps inline companion identity and revalidates imported c
   await writeFile(join(directory, 'external/one.ts'), 'export const paint = { outline: "none", color: "green" }; export const classes = "new-dead-class";');
   const edited = report();
   assert.ok(edited.findings.some(f => f.rule === 'existence/dead-class' && f.declaration.value === 'new-dead-class'));
-  assert.ok(edited.declarations.some(d => d.origin === 'inline' && d.value === 'green'));
+  // declarations are opt-in in --json (journey 274)
+  assert.ok(JSON.parse(run(directory, cache, ['--json', '--declarations']).stdout).declarations.some(d => d.origin === 'inline' && d.value === 'green'));
   assert.deepEqual(report().findings, edited.findings);
   await writeFile(join(directory, 'tsconfig.json'), JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@paint': ['external/two.ts'] } } }));
   const remapped = report();
   assert.ok(!remapped.findings.some(f => f.rule === 'existence/dead-class'));
-  assert.ok(remapped.declarations.some(d => d.origin === 'inline' && d.value === 'blue'));
+  assert.ok(JSON.parse(run(directory, cache, ['--json', '--declarations']).stdout).declarations.some(d => d.origin === 'inline' && d.value === 'blue'));
   assert.deepEqual(report().findings, remapped.findings);
   // A normal text check must never serialize the complete report. Execute the
   // real CLI with a guard around JSON.stringify, allowing small cache payloads.
@@ -236,6 +237,8 @@ test('warm collection keeps inline companion identity and revalidates imported c
 
 test('a class the project uses as a selector is a hook, not a broken style; a class nobody selects still is', async t => {
   const { directory, cache } = await setup(t);
+  // its own repository: the search for test folders stops at a repository's root, never reaching plumb's own e2e/
+  await mkdir(join(directory, '.git'), { recursive: true });
   await writeFile(join(directory, 'src/hooks.tsx'), [
     'export function Hooks({ root }: { root: HTMLElement }) {',
     "  root.querySelectorAll('.hook-query svg.hook-tagged, .hook-list');",

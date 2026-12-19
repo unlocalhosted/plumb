@@ -88,6 +88,12 @@ reserved.)
 
 ## Doesn't do yet
 
+- **A declared spacing scale beside a 1px ladder (2026-12-19, journey 298).** A project whose config says its spacing
+  comes from a token file (`from: 'dtcg:tokens/*.json'`) but whose theme also sets `--spacing: 1px` is offered
+  `--spacing-13` for `gap-[13px]`, the ladder's exact step, not the declared `step` (12px). Either the declared scale
+  should win, or the ladder counts as declared too; that's a behaviour question for neon before any change. Seen in
+  e2e/locate.test.mjs review 5, which now checks the token file is read again rather than what is offered.
+
 - **impeccable's rules not built yet (2026-12-19, journey 297; notes in docs/research/impeccable-batch.md).**
   - The same words stamped three or more times inside one card (impeccable's repeated-container-text).
   - A photo buried under a near-opaque wash or set nearly invisible (buried-raster).

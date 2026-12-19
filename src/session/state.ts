@@ -467,7 +467,11 @@ export class WarmState implements AnalysisRuntime {
       }
       const refs = signature([inputs[3], custom, [...read].sort()]);
       if (this.dead?.refs === refs && this.dead.record === inputs[1] && this.dead.config === inputs[2]) return this.dead.value as T;
-      const value = compute(); this.dead = { refs, record: inputs[1], config: inputs[2], value }; return value;
+      const value = compute(), entry = { refs, record: inputs[1], config: inputs[2], value }; this.dead = entry;
+      // a background build an edit started over rejects its judgement half way: forget it, so the request that asks next
+      // judges again instead of being handed the cancelled one ("started over by a newer edit" on the first edit read)
+      if (value instanceof Promise) value.catch(() => { if (this.dead === entry) this.dead = undefined; });
+      return value;
     }
     if (this.snippet && ['provenance', 'ownership', 'habits', 'imitation'].includes(name)) return compute();
     if (name === 'provenance') return await this.judgement.provenance(...inputs as [Declaration[], DecisionRecord, PlumbConfig, Set<string>, boolean | undefined], undefined, this.pause) as T;

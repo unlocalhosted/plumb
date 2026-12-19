@@ -23,15 +23,16 @@ function run(dir, args = [], json = true) {
 const findings = (r, rule) => r.findings.filter(f => f.rule === rule);
 const sites = fs => fs.flatMap(f => f.sites.map(s => [s.file, s.line, s.column, s.text])).sort();
 
+// `panel` is a colour for fills: a background is offered it (a words colour like `ink` it never is, token jobs)
 test('equal literals warn once per family; every site has its own token, verbose/config/agent restore individual values', async t => {
-  const css = '@import "tailwindcss"; @theme { --*: initial; --color-brand: #123456; --color-ink: #654321; --duration-feedback: 123ms; } .a { color: #123456; } .b { background-color: #654321; } .c { color: #123456; transition-duration: 123ms; }';
+  const css = '@import "tailwindcss"; @theme { --*: initial; --color-brand: #123456; --color-panel: #654321; --duration-feedback: 123ms; } .a { color: #123456; } .b { background-color: #654321; } .c { color: #123456; transition-duration: 123ms; }';
   const dir = await project(t, css, '<div className="bg-[#123456]" />;');
   const r = run(dir), color = findings(r, 'provenance/color/by-value');
   assert.equal(color.length, 1); assert.equal(color[0].severity, 'warn');
   assert.equal(color[0].title, "4 colour values match tokens but don't use them");
   assert.equal(color[0].sites.length, 4); assert.equal(color[0].edits.length, 4);
   for (const edit of color[0].edits) {
-    const expected = edit.site.text.includes('#654321') ? '--color-ink' : '--color-brand';
+    const expected = edit.site.text.includes('#654321') ? '--color-panel' : '--color-brand';
     assert.equal(edit.token, expected); assert.ok(edit.text.includes(expected) || edit.text.includes('bg-brand'));
     assert.ok(color[0].action.includes(`src/styles.css:${edit.site.line}:${edit.site.column}`) || color[0].action.includes(`src/App.tsx:${edit.site.line}:${edit.site.column}`));
   }
@@ -42,11 +43,11 @@ test('equal literals warn once per family; every site has its own token, verbose
   const text = run(dir, ['--all'], false);
   assert.ok(!color[0].action.includes(dir)); assert.match(text, /token copy/);
   assert.match(text, /→ bg-brand \(/);
-  assert.match(text, /→ var\(--color-ink\) \(/);
+  assert.match(text, /→ var\(--color-panel\) \(/);
   assert.doesNotMatch(text, /Use the matching token at each site/);
   assert.ok(color[0].edits.every(e => text.includes(`${basename(e.site.file)}:${e.site.line}`)));
   const agent = run(dir, ['--agent'], false);
-  assert.ok(!agent.includes('values in your color')); assert.match(agent, /background-color: var\(--color-ink\)/);
+  assert.ok(!agent.includes('values in your color')); assert.match(agent, /background-color: var\(--color-panel\)/);
   await writeFile(join(dir, 'plumber.config.ts'), "export default { decisions: { color: { byValue: 'each' } } };");
   const configured = run(dir);
   assert.deepEqual(sites(findings(configured, 'provenance/color/by-value')), sites(color));

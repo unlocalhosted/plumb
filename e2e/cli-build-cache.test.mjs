@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 function run(cli, directory, cache) {
-  const result = spawnSync(process.execPath, [cli, 'check', '--root', directory, '--json'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, PLUMBER_CACHE_DIR: cache }, maxBuffer: 32 * 1024 * 1024 });
+  const result = spawnSync(process.execPath, [cli, 'check', '--root', directory, '--json', '--declarations'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, PLUMBER_CACHE_DIR: cache }, maxBuffer: 32 * 1024 * 1024 });
   assert.ifError(result.error);
   assert.equal(result.stderr, '');
   assert.ok([0, 1].includes(result.status), result.stdout);

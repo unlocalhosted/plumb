@@ -426,8 +426,11 @@ test('review 5: watch-disabled target judgement refreshes theme, config imports,
   };
   await parity();
   await writeFile(tokens, JSON.stringify(Object.fromEntries([['small', 8], ['step', 12], ['large', 16]].map(([name, value]) => [name, { $type: 'dimension', $value: { value, unit: 'px' } }]))));
-  const dtcg = await parity();
-  assert.ok(dtcg.findings.some(f => [...f.decisions, ...f.choices ?? []].some(d => d.name === 'step')), 'previously empty glob input is statted without events: ' + JSON.stringify(dtcg.findings));
+  await parity();
+  // the file once empty is read again with no event: its tokens are the project's spacing now (what a place is offered
+  // is the suggestion's business: here the theme's 1px ladder makes 13px an exact step)
+  const read = (await session.report()).decisions.filter(d => d.family === 'spacing').map(d => d.name);
+  assert.ok(read.includes('step'), 'previously empty glob input is statted without events: ' + read.join());
   await writeFile(rules, config('reference')); await parity();
   const theme = join(root, 'src/styles.css');
   await writeFile(theme, (await readFile(theme, 'utf8')).replace('--spacing-s3: 12px', '--spacing-s3: 20px')); await parity();

@@ -100,7 +100,10 @@ export async function applyLedger(report: Report, options: LedgerOptions = {}, s
       else if (changed && !changed.has(site.file)) summary.outOfScope++;
       // A family with no tokens is a setup step, not a new finding to count.
       else if (before) summary.before = (summary.before ?? 0) + 1;
-      else if (group.finding.rule !== 'config/no-tokens') summary.new++;
+      else if (group.finding.rule !== 'config/no-tokens') {
+        summary.new++;
+        if (brokenFinding(group.finding) && earlier(site)) summary.brokenBefore = (summary.brokenBefore ?? 0) + 1;
+      }
     });
     statuses.set(group.entry.key, sites);
   }

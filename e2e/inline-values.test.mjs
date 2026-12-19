@@ -8,7 +8,7 @@ import { Session } from '../dist/index.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 function run(directory, args = []) {
-  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), '--root', directory, ...args, '--json'], { encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), '--root', directory, ...args, '--json', '--declarations'], { encoding: 'utf8', timeout: 10_000 });
   assert.ifError(result.error);
   assert.equal(result.stderr, '');
   assert.ok([0, 1].includes(result.status), result.stdout);

@@ -3,7 +3,7 @@ import './native-memory.js';
 import { onboardingPage } from './flags.js';
 import { printWith, runnable, runnerOf } from './runner.js';
 import { cacheDirectory, ignoreCache, migrationNotice, statePath } from './paths.js';
-import { existsSync as cacheExists } from 'node:fs';
+import { existsSync as cacheExists, readdirSync } from 'node:fs';
 import { CheckCache } from './check-cache.js';
 import { count } from './messages.js';
 import { createReadStream } from 'node:fs';
@@ -233,7 +233,11 @@ async function main(): Promise<void> {
   if (project.notice) process.stderr.write(project.notice);
   // whatever wrote the cache (the bare look, a check, the compile cache), it is never committed: its .gitignore is there
   // when the command ends, even when no check cache was written (crafting-ui: 70 MB left for git add .)
-  process.once('exit', () => { if (cacheExists(cacheDirectory(project.root))) ignoreCache(project.root); });
+  // An empty folder (a setup that failed before writing anything) gets nothing: a command that stopped writes no file
+  process.once('exit', () => {
+    const directory = cacheDirectory(project.root);
+    if (cacheExists(directory) && readdirSync(directory).some(name => name !== '.gitignore')) ignoreCache(project.root);
+  });
   const options = {
     // Agent edits need a single matching value, not a family's token inventory.
     // `why <key>` (run as `show`) names a finding as `check --agent` prints it, one per copied value
@@ -896,7 +900,7 @@ function jobLine(record: import('./report.js').Decision): string {
 function jobFooter(report: import('./report.js').Report, family: string | undefined): string {
   const jobs = report.tokenJobs;
   if (!jobs || family !== undefined && family !== 'color') return '';
-  const lines = [`\nColour jobs: ${jobs.known} known, ${jobs.unknown.length} not known${jobs.unknown.length ? ` (${jobs.unknown.slice(0, 8).join(', ')}${jobs.unknown.length > 8 ? ', …' : ''})` : ''}. Plumber judges only the known ones; name the rest in the config's tokens.jobs.`];
+  const lines = [wrap(`\nColour jobs: ${jobs.known} known, ${jobs.unknown.length} not known${jobs.unknown.length ? ` (${jobs.unknown.slice(0, 8).join(', ')}${jobs.unknown.length > 8 ? ', …' : ''})` : ''}. Plumber judges only the known ones; name the rest in the config's tokens.jobs.`)];
   for (const note of jobs.notes) lines.push(wrap(note.message));
   return `${lines.join('\n')}\n`;
 }

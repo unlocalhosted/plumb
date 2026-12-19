@@ -9,14 +9,15 @@ import { check, project } from './helpers/causes-project.mjs';
 
 const line = (f) => `${f.rule} ${f.text} -> ${f.choice}`;
 
-test('white is one cause across three rules: every way it was written, which render nothing, and the theme name for it', { timeout: 90000 }, async (t) => {
-  const report = check(await project(t));
+test('white is one cause across three rules: every way it was written, which render nothing, and the theme name for each job', { timeout: 90000 }, async (t) => {
+  // a theme with a white for words (on-accent) and a white for fills (surface), as crafting-ui's has
+  const report = check(await project(t, { surface: true }));
   // today's findings, per rule: the same white sits under several of them
   const rules = new Set(report.findings.filter(f => f.sites.some(s => /white|#fff/i.test(s.text))).map(f => f.rule));
   assert.ok(rules.has('existence/dead-class') && rules.has('provenance/color/by-value'), [...rules].join());
-  // and the dead class's own finding offers the theme's white, alone: the amber `bg-warning` is near by spelling and by
-  // rank, but it is not white
-  assert.deepEqual(report.findings.find(f => f.rule === 'existence/dead-class' && f.sites[0].text === 'bg-white').choices.map(c => c.name), ['bg-on-accent']);
+  // the dead class's own finding offers the theme's white for fills, alone: the amber `bg-warning` is near by spelling
+  // and by rank, but it is not white, and on-accent is white kept for words
+  assert.deepEqual(report.findings.find(f => f.rule === 'existence/dead-class' && f.sites[0].text === 'bg-white').choices.map(c => c.name), ['bg-surface']);
 
   assert.ok(Array.isArray(report.causes), 'the report carries causes');
   const white = report.causes.filter(c => c.family === 'color' && c.label === 'white');
@@ -31,19 +32,32 @@ test('white is one cause across three rules: every way it was written, which ren
   assert.deepEqual(Object.fromEntries(cause.spellings.map(s => [s.text, s.count])), { white: 2, '#fff': 1, '#ffffff': 3 });
   assert.deepEqual(cause.status, { new: 6, debt: 0, exception: 0 });
 
-  // the answer is the theme's own name for white, for the dead class too; never the nearest-looking class
-  assert.equal(cause.suggestion.token, '--color-on-accent');
-  assert.equal(cause.suggestion.name, 'on-accent'); assert.equal(cause.suggestion.exact, true);
+  // each place takes the theme's white for its own job: fills the surface, words on-accent; never the nearest-looking class
   assert.ok(!JSON.stringify(cause).includes('warning'), 'the dead class must not point at bg-warning');
-  assert.deepEqual(cause.places.filter(p => p.text === 'bg-white').map(p => p.to), ['bg-on-accent', 'bg-on-accent']);
+  assert.deepEqual(cause.places.filter(p => p.text === 'bg-white').map(p => p.to), ['bg-surface', 'bg-surface']);
+  assert.ok(cause.places.some(p => p.text === 'bg-[#ffffff]' && p.to === 'bg-surface'));
   assert.ok(cause.places.some(p => p.text === 'text-[#fff]' && p.to === 'text-on-accent'));
   // one request per spelling, in the shape apply-all takes (the inline style is a place of the cause, edited as a property, so it has none)
   assert.deepEqual(cause.fixes.map(line).sort(), [
-    'existence/dead-class bg-white -> bg-on-accent',
-    'provenance/color/by-value bg-[#ffffff] -> --color-on-accent',
+    'existence/dead-class bg-white -> bg-surface',
+    'provenance/color/by-value bg-[#ffffff] -> --color-surface',
     'provenance/color/by-value text-[#fff] -> --color-on-accent',
     'provenance/color/by-value text-[#ffffff] -> --color-on-accent',
   ]);
+});
+
+test('a theme whose only white is for words offers it to words only: a fill is told to add a white for fills', { timeout: 90000 }, async (t) => {
+  const report = check(await project(t));
+  // taking bg-on-accent would trade a class that renders nothing for a token used outside its job, which plumber's own
+  // token-job check then fails (neon, turn 24): it is named in the words, never offered
+  const dead = report.findings.find(f => f.rule === 'existence/dead-class' && f.sites[0].text === 'bg-white');
+  assert.ok(!dead.choices?.length, JSON.stringify(dead.choices));
+  assert.match(dead.fix, /add a token for fills/);
+  const cause = report.causes.find(c => c.id === 'value:color:#ffffff');
+  assert.equal(cause.suggestion.token, '--color-on-accent');
+  assert.ok(cause.places.filter(p => /^bg-/.test(p.text)).every(p => p.to === undefined), JSON.stringify(cause.places));
+  assert.ok(!cause.fixes.some(f => f.text.startsWith('bg-')), JSON.stringify(cause.fixes));
+  assert.ok(cause.places.some(p => p.text === 'text-[#fff]' && p.to === 'text-on-accent'));
 });
 
 test('a different alpha is a different value: white at 15% is its own cause and keeps its alpha in the suggestion', { timeout: 90000 }, async (t) => {

@@ -30,7 +30,7 @@ function run(root, args = [], input) {
   const result = spawnSync(process.execPath, [cli, ...args, '--root', root], { input, encoding: 'utf8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
   assert.ifError(result.error); assert.ok([0, 1].includes(result.status), result.stderr); return result;
 }
-const cold = root => JSON.parse(run(root, ['check', '--json']).stdout);
+const cold = root => JSON.parse(run(root, ['check', '--json', '--declarations']).stdout);
 async function daemon(t, root) {
   const child = spawn(process.execPath, [cli, 'serve', '--port', '0', '--root', root], { stdio: ['ignore', 'pipe', 'pipe'] });
   let errors = ''; child.stderr.on('data', chunk => errors += chunk); child.stdout.resume();
@@ -299,7 +299,7 @@ test('incremental messages and by-value groups match cold checks across files an
     assert.deepEqual(semantic(actual), semantic(cold(root)));
     assert.ok(actual.findings.some(f => f.key === 'by-value:color' && f.sites.length >= 2));
     assert.ok(actual.findings.every(f => f.title && f.because && f.accept));
-    assert.deepEqual(semantic(await session.report({ verbose: true })), semantic(JSON.parse(run(root, ['check', '--json', '--verbose']).stdout)));
+    assert.deepEqual(semantic(await session.report({ verbose: true })), semantic(JSON.parse(run(root, ['check', '--json', '--verbose', '--declarations']).stdout)));
     assert.deepEqual(semantic(await session.report()), semantic(cold(root)));
   };
   await parity();
@@ -317,7 +317,7 @@ test('daemon try preserves verbose JSON and agent messages without changing grou
     if (flags.includes('--agent')) assert.equal(actual, expected[i]);
     else assert.deepEqual(semantic(JSON.parse(actual)), semantic(JSON.parse(expected[i])));
   }
-  assert.deepEqual(semantic(await request('/report?verbose=true')), semantic(JSON.parse(run(root, ['check', '--json', '--verbose']).stdout)));
+  assert.deepEqual(semantic(await request('/report?verbose=true')), semantic(JSON.parse(run(root, ['check', '--json', '--verbose', '--declarations']).stdout)));
   assert.deepEqual(semantic(await request('/report')), base);
 });
 

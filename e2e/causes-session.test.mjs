@@ -31,8 +31,8 @@ test('GET causes answers with the same causes the CLI prints, white first among 
   assert.deepEqual(summary(answer.body), summary(check(root).causes));
 });
 
-test('a cause is taken in one request: its fixes go to apply-all, the dead class and the copies move to on-accent together, in one request', { timeout: 120000 }, async (t) => {
-  const root = await project(t);
+test('a cause is taken in one request: its fixes go to apply-all, the dead class and the copies each move to the white for their job, together', { timeout: 120000 }, async (t) => {
+  const root = await project(t, { surface: true });
   const call = await api(t, root);
   const before = (await call('causes')).body.find(c => c.id === 'value:color:#ffffff');
   const file = 'src/App.tsx';
@@ -41,8 +41,9 @@ test('a cause is taken in one request: its fixes go to apply-all, the dead class
   assert.ok(applied.body.results.swaps.every(swap => swap.ok), JSON.stringify(applied.body.results.swaps));
   const source = await readFile(join(root, file), 'utf8');
   assert.ok(!/\bbg-white\b/.test(source.replace('text-white/15', '')), source);
-  assert.match(source, /className="bg-on-accent text-on-accent px-s4"/);
-  assert.match(source, /className="bg-on-accent bg-on-accent text-ink"/);
+  // fills take the white for fills, words the white for words: never white words on a white fill from one token
+  assert.match(source, /className="bg-surface text-on-accent px-s4"/);
+  assert.match(source, /className="bg-surface bg-surface text-ink"/);
   assert.match(source, /text-white\/15 text-on-accent/);
   // what remains of white is only what a class swap cannot reach: the inline style
   const after = (await call('causes')).body.find(c => c.id === 'value:color:#ffffff');

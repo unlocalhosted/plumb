@@ -26,6 +26,8 @@ test('a raw stacking order is never told to take another component\'s private to
 `);
   await writeFile(join(dir, 'src/tooltip.css'), '.tooltip { z-index: var(--mu-r-tooltip-z); }\n.tooltip-arrow { z-index: 50; }\n');
   await writeFile(join(dir, 'src/xray.css'), '.xray { z-index: 50; }\n');
+  // the tooltip is a component (a script styled from its stylesheet); a stylesheet alone names none (neon, turn 21)
+  await writeFile(join(dir, 'src/tooltip.tsx'), "import './tooltip.css';\nexport const Tooltip = () => <div className=\"tooltip\" />;\n");
   await writeFile(join(dir, 'plumber.config.ts'), `export default { css: 'src/styles.css', decisions: { spacing: { from: 'theme:--spacing-step-*' }, z: { from: 'theme:--mu-r-*-z' } } };`);
   const result = spawnSync(process.execPath, [join(root, 'dist/cli.js'), 'check', '--root', dir, '--json', '--verbose'], { encoding: 'utf8', timeout: 100_000 });
   const report = JSON.parse(result.stdout);
