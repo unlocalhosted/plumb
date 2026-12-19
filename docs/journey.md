@@ -9936,18 +9936,30 @@ a `border-l-4 border-blue-500` callout passed clean.
 knows by sight but never wrote down had no way in.
 
 **What we chose.** The ground is impeccable's craft floor: its list of what never ships includes a coloured left or
-right border above 1px on cards, list items, callouts and alerts. The new check reads the drawn page: an edge of 2px or more on the left or
-right, in a colour (a grey rule is a margin mark or a thread line, and stays quiet), with the other sides thin or bare.
-It also reads the same stripe drawn with an inset shadow. It stays quiet on quotes, code, tables, navs, tab rows and
-menus, on anything marked as the current or chosen item, and on the one item of a list that wears the edge while its
-neighbours don't (that edge says which one is chosen). A row of items that all wear it is said once. A box that is
-outlined and striped gets one finding, whose advice takes both away, rather than two.
+right border above 1px on cards, list items, callouts and alerts. The check reads the drawn page. A stripe is an edge
+over 1px and up to 12px down the left or right, in a colour (OKLCH chroma 0.05 or more, so slate and grey rules stay
+quiet), drawn as a border, an inset shadow, a `::before` or `::after` bar, or an empty child bar at one edge. Wider is
+a band or a data bar, and edges on both sides are a frame.
 
-**The proof.** On its test page (four faults, six near misses) it finds the callout, the outlined callout, the
-shadow-drawn one and the striped list once; the grey rule, the quote, the 1px line, the current nav link, the chosen
-list row and the selected tab stay quiet. Run with the check on and off, nothing else on the page changed and no
-check threw. On crafting-ui's principle page it finds the two blue-edged quote patterns at their source lines
-(`PrinciplePage.tsx:90` and `:204`); the skills page's grey edge stays quiet.
+**Neon's review (turn 22)** listed the ways the stripe is drawn and the edges that mean something, before reading the
+code, then found eleven holes. A lone warning box among plain sections was read as "the chosen item of a row" and
+missed. A stat card holding one word and a number had too few words to count. Slate greys passed as colour. Bars drawn
+with `::before` or an empty child were invisible. Unread rows, an invalid field's group, diff rows, tall panes and data
+bars would have been flagged. All were taken except one: a coloured top edge stays out of this check, because tabs,
+nav bars and progress bars use it for real.
+
+So it stays quiet on: quotes, code and diff rows, tables and grids, navs, menus and tab rows; anything marked current,
+chosen, checked or open; the edge on some items of a list but not all (it says which is chosen, unread or done); an
+invalid field's group; a pane as tall as the screen. A row of items that all wear the edge is said once. A box that is
+outlined and striped gets one finding, whose advice takes both away. impeccable's own detector fires only on rounded
+boxes; plumber flags square callouts too, because the owner's complaint is the stripe itself.
+
+**The proof.** The test page has eleven faults, including the owner's screenshot (outlined, rounded margin notes with
+an orange or green left edge), a row of four stat cards, a lone alert with a right edge, a `::before` bar, a child bar
+and a 2px grey outline with one coloured side. It also has eleven near misses. Each fault is found once, and no near
+miss is. With the check on and off, nothing else on the page changed and no check threw. On crafting-ui's principle
+page it finds the two blue-edged quote patterns at their source lines (`PrinciplePage.tsx:90` and `:204`); the skills
+page's grey edge stays quiet.
 
 **Media hooks.** The check's demo in the docs' anti-slop section (the stripe fading to a quiet fill); the test page at
 `scripts/proof/pages/side-stripe.jsx`; crafting-ui's principle page, its quote rows.
