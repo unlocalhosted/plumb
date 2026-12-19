@@ -15511,6 +15511,9 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- React Plumber 0.13.0 is on GitHub (tag `v0.13.0`, 2026-12-19), after a full run on vm-agent (1,034 of 1,035; the
+  one failure was an old test, fixed and rerun) and the release gate (25 of 25). The npm package is packed from the
+  tagged commit and waits for an npm sign-in to publish.
 - Right after setup, plumber says "nothing new since you set up" even when classes that render nothing were already
   there, and a class that renders nothing is never offered a colour token kept for text. A dev server's first read
   after an edit no longer fails. [Entry 298](#298-four-bugs-found-while-getting-0130s-tests-green-2026-12-19)
