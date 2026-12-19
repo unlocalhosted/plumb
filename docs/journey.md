@@ -9923,6 +9923,60 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 297. Borrowing impeccable's eye for generated pages (2026-12-19)
+
+**The itch.** The owner sent a screenshot of a wealth-ledger app's "Margin notes" panel, outlined cards each with an
+orange or green left edge: "its a clear ai tell ... we need to look for such ai slop things, also do a research and look
+into impeccable package it does the same thing, see if we can borrow some ideas from there."
+
+**How we found what was missing.** impeccable (Paul Bakaus, Apache 2.0) ships a detector with 63 named rules
+(`crates/live/assets/antipatterns.json`). Neon read all 63 against plumber's 309 checks, without my list first: 20
+covered, 21 partly, 22 not at all. Its ranking put the coloured haze behind a hero, graph-paper backgrounds, text below a
+readable size, and logo rows that scroll by themselves at the top.
+
+**The system behind it.** plumber's generated-look checks grew from the owner's own lists, one look at a time. Nobody had
+walked a whole catalogue of generated-page habits against them, so whole families (motion that never stops, sections
+that never appear, type that never steps up) had no check.
+
+**What we chose, and why.** Twelve new checks, and four older ones widened:
+- New: headings barely bigger than the words; cards inside a card; a fake blinking cursor; a coloured haze or blurred
+  blob behind a section; a row that scrolls by itself; three or more "set-up, rebuttal" lines ("Not a tool. A
+  teammate."); a whole sentence at display size filling the first screen; stripes or graph paper behind words; text
+  below 12px in sentences or 11px on controls; words on the first screen that never appear (a scroll reveal that never
+  fired); grey words on a coloured fill; sentences spaced out letter by letter.
+- Widened: gradient text now includes one-hue and white fades; the glow check reads text shadows, drop shadows and a
+  vivid offset shadow on a dark page; the label-over-a-heading check reads a pill chip over the main headline, small
+  caps and labels typed in capitals; the stock words gained "world-class", "enterprise-grade", "blazing fast" and six
+  more.
+
+I also drafted four that neon argued down, and I agreed: Inter or Geist as the main face, a cream page, a purple
+palette, and the word "theater". Real, well-made products choose all of them, so the checks would accuse good pages.
+Bounce easing and hard offset shadows stay out too: plumber's own principles use springs and solid sides on purpose.
+
+**Dead ends, and what they taught.** The first run found half the new checks silent. Two engine facts explained it:
+- plumber never shows a finding under 0.8 confidence, and the quiet ones were at 0.7.
+- The engine only judges elements it can trace to a source line. React's root container has none, so the whole-page
+  checks anchor on the first traced element.
+- It also never judges what is moving, so the cursor and the sliding row are said on the element that holds them, as
+  the coloured-dot check already does.
+
+On crafting-ui three findings were wrong and were fixed before anything shipped:
+- A headline counted the CSS in a `<style>` tag inside it as words.
+- A page's 37px title was outvoted by its many 17px subheadings; the check now compares the biggest heading with the
+  body.
+- 10.5px toggle labels in capitals got a pixel of grace, because capitals stand as tall as bigger lowercase letters.
+
+**The fix and the proof.** Three test pages: one per page-wide fault, one per element fault, and one of near misses (a
+spinner, a grey vignette, a ruled drawing board, a closed tab, a hover overlay, two rebuttal lines and three "No credit
+card" lines, white on blue, amber on amber, a section below the fold waiting for its reveal). Each fault is found once
+and each near miss stays quiet. With the batch on and off, nothing else changed and no check threw, on these pages and
+on the side-stripe page. On 10 crafting-ui pages the batch adds two places, both real: 9px labels under a gauge and a
+10.5px paragraph of timing notes. Every check has a broken-and-fixed demo in the docs' anti-slop section, looked at in
+the browser.
+
+**Media hooks.** The twelve demos side by side, broken then fixed; the elements test page with its findings pinned; the
+owner's margin-notes screenshot beside the stripe finding.
+
 ### 296. The coloured side stripe (2026-12-19)
 
 **The itch.** The owner asked whether plumber catches "the left border ai slop ... container having one coloured left
@@ -15408,6 +15462,10 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W51
 
+- Plumber catches twelve more habits of generated pages, borrowed from impeccable's detector: flat headings, cards in
+  cards, fake cursors, coloured haze, self-scrolling rows, "Not X. Y." copy, giant sentence headlines, graph-paper
+  backgrounds, unreadably small text, sections that never appear, grey on colour and spaced-out sentences. Four
+  older checks read more cases. [Entry 297](#297-borrowing-impeccables-eye-for-generated-pages-2026-12-19)
 - Plumber catches the coloured stripe down one side of a card, a callout or a list (`border-l-4 border-blue-500`), and
   leaves a chosen item's edge, a quote and a grey rule alone. [Entry 296](#296-the-coloured-side-stripe-2026-12-19)
 - A token's raw value is judged where it is set when it's read inside a function, a font list or `calc()`; one variable

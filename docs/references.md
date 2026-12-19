@@ -803,6 +803,17 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: the page check `experience/broken-value` cites both heuristics in its reasons.
 - Used in: [journey entry 293](journey.md#293-working-through-round-8s-open-list-2026-12-17).
 
+## 2026-12-19 · impeccable's detector rule catalogue (found by us, at the owner's ask)
+
+- What: impeccable's 63 detector rules, `crates/live/assets/antipatterns.json` in github.com/pbakaus/impeccable
+  (Apache 2.0), with thresholds read in `crates/core/src/checks/rules.rs`. Copied for reading to
+  `docs/research/impeccable/` (local).
+- Why: the owner sent a screenshot of margin-note cards with coloured left edges and asked to "look into impeccable
+  package it does the same thing, see if we can borrow some ideas from there".
+- What it changed: twelve new generated-look checks and four widened ones; ideas and thresholds only, no code or text
+  copied. Neon's audit decided what not to port.
+- Used in: [journey entry 297](journey.md#297-borrowing-impeccables-eye-for-generated-pages-2026-12-19).
+
 ## 2026-12-19 · The coloured side stripe (shared by the owner, in words) and impeccable's craft floor (found by us)
 
 - What: the owner named "the left border ai slop ... container having one coloured left side border". The written

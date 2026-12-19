@@ -62,23 +62,32 @@ function headingAfter(el, facts) {
 
 // ── words ───────────────────────────────────────────────────
 // U1: small capitals, spaced out, right above a bigger heading; or a small coloured label over one twice its size. A table header, a key cap and a control are not it.
-export const eyebrow = rule('eyebrow', 'case', 'p,div,span,small,strong,em,h5,h6,dt', function (el, facts) {
+export const eyebrow = rule('eyebrow', 'case', 'p,div,span,small,strong,em,h5,h6,dt,a', function (el, facts) {
   const s = facts.style(el);
   const text = trimmed(el.textContent);
-  if (!text || wordsIn(text) > 6 || text.length > 48 || el.closest(`th, ${CONTROL}, ${CODE}, nav, [role="navigation"], table, thead`)) return;
+  if (!text || wordsIn(text) > 8 || text.length > 64) return;
+  // impeccable's hero eyebrow chip: a small pill over the page's headline ("New: v2 is here →"), a link chip too
+  const rr = facts.rect(el);
+  const chip = rr.height > 0 && rr.height <= 40 && px(s.borderTopLeftRadius) >= rr.height / 2 - 1 && ((rgb(s.backgroundColor)?.[3] ?? 0) > 0.05 || ringed(s) || edgeOf(s, 'Top') > 0);
+  if (el.closest(`th, ${CODE}, nav, [role="navigation"], table, thead`) || (el.closest(CONTROL) && !chip)) return;
+  if (!chip && (wordsIn(text) > 6 || text.length > 48)) return;
   // an identifier people cite (STD-MOT-001, RFC 9110, ISO 8601) names the thing; it does not repeat the heading
   if (/^[A-Z]{2,}[-_ ]?(?:[A-Z]+[-_ ]?)*\d[\w.-]*$/.test(text)) return;
   const size = px(s.fontSize), tracking = s.letterSpacing === 'normal' ? 0 : px(s.letterSpacing);
   // two kinds: small capitals spaced out, or (the owner's list, 2026-11-20) a small label in a colour, or in a coloured
   // pill, over a heading at least twice its size
-  const caps = s.textTransform === 'uppercase' && tracking >= size * 0.04;
+  // capitals by text-transform, by small caps, or typed in capitals (impeccable's kicker-above-heading)
+  const capital = s.textTransform === 'uppercase' || /small-caps/.test(s.fontVariantCaps || s.fontVariant || '') || (/\p{Lu}{3}/u.test(text) && text === text.toUpperCase());
+  const caps = capital && tracking >= size * 0.04;
   const tinted = !caps && ((lch(inkCss(el, s) ?? 'transparent')?.C ?? 0) >= 0.06 || (lch(s.backgroundColor)?.C ?? 0) >= 0.04 || (lch(facts.style(el.parentElement ?? el).backgroundColor)?.C ?? 0) >= 0.04 && trimmed(el.parentElement?.textContent ?? '') === text);
-  if (!caps && !tinted) return;
-  // the label is the innermost element that holds the words: a pill around it is the same label
-  if ([...el.children].some((k) => trimmed(k.textContent) === text)) return;
+  if (!caps && !tinted && !chip) return;
+  // the label is the innermost element that holds the words: a pill around it is the same label (a chip is the pill)
+  if (!chip && [...el.children].some((k) => trimmed(k.textContent) === text)) return;
+  if (chip && el.parentElement && trimmed(el.parentElement.textContent) === text && px(facts.style(el.parentElement).borderTopLeftRadius) >= facts.rect(el.parentElement).height / 2 - 1) return;
   if (!shown(el, facts)) return;
   const h = headingAfter(el, facts);
   if (!h || px(facts.style(h).fontSize) < size * (caps ? 1.4 : 2) || !shown(h, facts)) return;
+  if (chip && !caps && !tinted && !h.matches('h1')) return;
   return found(this, el, { text: quote(text) }, { value: quote(text), confidence: 0.85, advice: 'Delete the label. If the heading needs it to make sense, rewrite the heading.' });
 });
 
@@ -244,7 +253,7 @@ export const emDash = rule('em-dash', 'punctuation', TEXT, function (el, facts) 
 });
 
 // pstack unslop 7 and 31: the stock words of generated product copy
-const STOCK = /\b(seamless(?:ly)?|effortless(?:ly)?|supercharge[sd]?|empower(?:s|ing)?|elevate[sd]?|unlock(?:s|ing)?|delve|leverag(?:e|es|ing)|utiliz(?:e|es|ing)|next-generation|reimagined|cutting-edge|game-chang(?:er|ing)|revolutioni[sz](?:e|es|ing)|unleash(?:es|ing)?|streamline[sd]?|harness(?:es|ing)?|robust|pivotal|vibrant|testament|transformative)\b/i;
+const STOCK = /\b(seamless(?:ly)?|effortless(?:ly)?|supercharge[sd]?|empower(?:s|ing)?|elevate[sd]?|unlock(?:s|ing)?|delve|leverag(?:e|es|ing)|utiliz(?:e|es|ing)|next-generation|reimagined|cutting-edge|game-chang(?:er|ing)|revolutioni[sz](?:e|es|ing)|unleash(?:es|ing)?|streamline[sd]?|harness(?:es|ing)?|robust|pivotal|vibrant|testament|transformative|world-class|enterprise-grade|production-ready|frictionless|best-in-class|state-of-the-art|mission-critical|blazing(?:ly)?[- ]fast|turnkey)\b/i;
 export const stockWords = rule('stock-words', 'wording', TEXT, function (el, facts) {
   const m = ownText(el).match(STOCK);
   if (!m || el.closest(CODE) || !shown(el, facts)) return;
@@ -260,8 +269,12 @@ export const hueGradient = rule('hue-gradient', 'background', null, function (el
   const stops = coloursIn(s.backgroundImage).map((c) => lch(c)).filter((c) => c && c.C >= 0.05);
   let widest = 0;
   for (let i = 0; i < stops.length; i++) for (let j = i + 1; j < stops.length; j++) widest = Math.max(widest, hueGap(stops[i].h, stops[j].h));
-  if (widest < 40) return;
   const text = /text/.test(s.backgroundClip || s.webkitBackgroundClip || '') || /text/.test(s.getPropertyValue('-webkit-background-clip'));
+  // words filled with any gradient whose colours can be told apart, a white or grey fade too (impeccable's gradient-text);
+  // a surface only when it fades across hues
+  const all = coloursIn(s.backgroundImage).map((c) => lch(c, 0) && { ...lch(c, 0), alpha: rgb(c)[3] ?? 1 }).filter(Boolean);
+  const apart = all.some((a, i) => all.slice(i + 1).some((b) => Math.abs(a.L - b.L) > 0.08 || Math.abs((a.alpha ?? 1) - (b.alpha ?? 1)) > 0.2 || (Math.min(a.C, b.C) >= 0.05 && hueGap(a.h, b.h) >= 20)));
+  if (text ? !apart : widest < 40) return;
   const r = facts.rect(el);
   // a sliver or a bar (a progress bar, a temperature range, a swatch): a gradient there carries a value
   const short = Math.min(r.width, r.height), long = Math.max(r.width, r.height);
@@ -271,20 +284,37 @@ export const hueGradient = rule('hue-gradient', 'background', null, function (el
 });
 
 // U17: a shadow with no offset, a wide blur and a coloured fill: a glow
+// the opaque colour behind an element (its own fill first), or null where a picture or gradient is behind it
+const groundBehind = (el, facts, self = true) => {
+  for (let n = self ? el : el.parentElement; n; n = n.parentElement) {
+    const s = facts.style(n);
+    if (s.backgroundImage && s.backgroundImage !== 'none') return null;
+    if ((rgb(s.backgroundColor)?.[3] ?? 0) >= 0.9) return s.backgroundColor;
+  }
+  return facts.style(document.documentElement).backgroundColor && (rgb(facts.style(document.documentElement).backgroundColor)?.[3] ?? 0) >= 0.9 ? facts.style(document.documentElement).backgroundColor : 'rgb(255, 255, 255)';
+};
+const GLOW_ADVICE = { box: 'Use a soft neutral shadow, like 0 1px 2px rgb(0 0 0 / 0.05), or a hairline border.', text: 'Delete the text shadow. Weight and size make words stand out without a halo.', drop: 'Delete the drop shadow, or make it a soft neutral one.' };
 export const glow = rule('glow', 'shadow', null, function (el, facts) {
   const s = facts.style(el);
-  if (s.boxShadow === 'none' || !s.boxShadow) return;
-  // each shadow: its colour, then its lengths
-  for (const part of s.boxShadow.split(/,(?![^()]*\))/)) {
-    if (/inset/.test(part)) continue;
-    const colour = coloursIn(part)[0], c = colour && lch(colour, 0.2);
-    const lengths = part.replace(colour ?? '', '').match(/-?[\d.]+px/g)?.map(px) ?? [];
-    const [x = 0, y = 0, blur = 0] = lengths;
-    if (!c || c.C < 0.08 || Math.abs(x) > 1 || Math.abs(y) > 2 || blur < 10) continue;
-    if (el.closest(CODE) || !shown(el, facts)) return;
-    // a focus ring is a glow on purpose, and only while focused
-    if (el.matches(':focus-visible, :focus')) return;
-    return found(this, el, { px: Math.round(blur) }, { value: 'box-shadow', confidence: 0.8, advice: 'Use a soft neutral shadow, like 0 1px 2px rgb(0 0 0 / 0.05), or a hairline border.' });
+  // each shadow: its colour, then its lengths. A box shadow, a text shadow, and filter: drop-shadow() (impeccable's dark-glow)
+  const sources = [['box', s.boxShadow], ['text', ownText(el) ? s.textShadow : 'none'], ['drop', (String(s.filter).match(/drop-shadow\([^()]*(?:\([^()]*\)[^()]*)*\)/g) ?? []).map((d) => d.slice(12, -1)).join(', ')]];
+  let dark;
+  for (const [kind, list] of sources) {
+    if (!list || list === 'none') continue;
+    for (const part of list.split(/,(?![^()]*\))/)) {
+      if (/inset/.test(part)) continue;
+      const colour = coloursIn(part)[0], c = colour && lch(colour, 0.2);
+      const lengths = part.replace(colour ?? '', '').match(/-?[\d.]+px/g)?.map(px) ?? [];
+      const [x = 0, y = 0, blur = 0] = lengths;
+      if (!c || c.C < 0.08 || blur < (kind === 'box' ? 10 : 6)) continue;
+      // an offset shadow in a vivid colour reads as a glow only on a dark ground (shadow-lg shadow-purple-500/50)
+      const still = Math.abs(x) <= 1 && Math.abs(y) <= 2;
+      if (!still) { dark ??= (lch(groundBehind(el, facts, false) ?? 'rgb(255,255,255)', 0)?.L ?? 1) < 0.3; if (!dark || c.C < 0.1 || (rgb(colour)[3] ?? 1) < 0.25) continue; }
+      if (el.closest(CODE) || !shown(el, facts)) return;
+      // a focus ring is a glow on purpose, and only while focused
+      if (el.matches(':focus-visible, :focus')) return;
+      return found(this, el, { px: Math.round(blur) }, { value: kind === 'box' ? 'box-shadow' : kind === 'text' ? 'text-shadow' : 'filter: drop-shadow', confidence: 0.8, advice: GLOW_ADVICE[kind] });
+    }
   }
 });
 
@@ -455,6 +485,7 @@ export const borderedBox = rule('bordered-box', 'border', 'div,section,article,a
   const r = facts.rect(el);
   if (r.width < 120 || r.height < 56 || wordsIn(trimmed(el.textContent)) < 2) return;
   if (el.closest(`${CODE}, table`) || el.matches('fieldset, [role="dialog"], [role="alertdialog"]') || !ringed(facts.style(el)) || !shown(el, facts)) return;
+  if (inNest(el, facts)) return;
   // an outline with a coloured stripe on one side is said once, by the stripe, whose advice takes both away
   if (stripeFinding(el, facts)?.ringed) return;
   // the outline of a drawn thing (a phone, a device, a figure) is the drawing: dropping the border deletes it
@@ -683,6 +714,269 @@ export const manyShades = rule('many-shades', 'colour', null, function (el, fact
   return found(this, el, { shades: worst?.n ?? 0, grey, opacities: alphas.size }, { value: `${worst?.n ?? 0} shades of one colour, ${alphas.size} opacities`, confidence: 0.8, advice: 'Pick three steps of each colour, text, quiet text and a line, and use only those.' });
 });
 
+
+// ── borrowed from impeccable's detector (pbakaus/impeccable, Apache-2.0, its rule catalogue of 2026-12-19) ─────────
+// Ideas and thresholds only; nothing of its code. Each says which of its rules it answers.
+
+// the page's first drawn child of <body>: where a check about the whole page is said once
+// the first judged element that is drawn: React's root container has no source line, so the engine never judges it
+const firstJudged = new WeakMap();
+const atRoot = (el, facts) => {
+  if (!firstJudged.has(facts)) firstJudged.set(facts, (facts.items ?? [...document.body.children]).find((k) => drawn(k, facts) && !k.closest('plumb-overlay')) ?? null);
+  return firstJudged.get(facts) === el;
+};
+const pageEls = () => [...document.body.querySelectorAll('*')].filter((k) => !k.closest('plumb-overlay, svg, script, style, noscript, template')).slice(0, 4000);
+// the keyframes of a running animation, as text, when the page's stylesheets can be read
+const keyframes = (name) => {
+  if (!name || name === 'none') return '';
+  let out = '';
+  for (const sheet of document.styleSheets) {
+    let rules; try { rules = sheet.cssRules; } catch { continue; }
+    const walk = (list) => { for (const r of list ?? []) { if (r.type === 7 && name.split(/,\s*/).includes(r.name)) out += r.cssText; else if (r.cssRules) walk(r.cssRules); } };
+    walk(rules);
+  }
+  return out;
+};
+const looping = (s) => s.animationName && s.animationName !== 'none' && /infinite/.test(s.animationIterationCount);
+
+// impeccable's flat-type-hierarchy: the page's heading and body sizes step up by less than 1.25 at every step, and no
+// heavier weight makes up for it
+const ROLE_OF = (k) => (/^h[1-6]$/.test(k.localName) ? k.localName : 'body');
+export const flatType = rule('flat-type', 'font-size', null, function (el, facts) {
+  if (!atRoot(el, facts)) return;
+  const roles = new Map();
+  for (const k of document.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,td,dd,blockquote,figcaption')) {
+    const t = ownText(k);
+    if (!t || k.closest(`plumb-overlay, ${CODE}, nav, footer, ${CONTROL}`) || !drawn(k, facts)) continue;
+    const s = facts.style(k), role = ROLE_OF(k), size = Math.round(px(s.fontSize) * 2) / 2, weight = parseFloat(s.fontWeight) || 400;
+    if (!roles.has(role)) roles.set(role, { sizes: new Map(), weights: [], first: k });
+    const r = roles.get(role);
+    r.sizes.set(size, (r.sizes.get(size) ?? 0) + t.length);
+    r.weights.push(weight);
+  }
+  if (roles.size < 3 || !roles.has('body') || [...roles.get('body').sizes.values()].reduce((a, b) => a + b, 0) < 120) return;
+  const sizeOf = (r) => [...r.sizes].sort((a, b) => b[1] - a[1])[0][0];
+  const ladder = [...roles].map(([role, r]) => ({ role, size: sizeOf(r), weight: r.weights.sort((a, b) => a - b)[Math.floor(r.weights.length / 2)], first: r.first })).sort((a, b) => b.size - a.size);
+  // the biggest heading on the page against the words: a title set big anywhere is a step, however many small
+  // headings there are
+  const body = ladder.find((l) => l.role === 'body');
+  const biggest = Math.max(...[...roles].filter(([role]) => role !== 'body').flatMap(([, r]) => [...r.sizes.keys()]));
+  if (biggest / body.size >= 1.25) return;
+  // headings set 200 heavier than the words they lead are told apart by weight
+  if (ladder.filter((l) => l.role !== 'body').every((l) => l.weight >= body.weight + 200)) return;
+  const top = ladder[0];
+  return found(this, top.first, { sizes: ladder.map((l) => `${l.role} ${l.size}px`).join(', ') }, { value: `font-size: ${top.size}px`, confidence: 0.8, advice: `Give the headings a real step: each level at least 1.25 times the one below (over ${body.size}px words, about ${Math.round(body.size * 1.25)}px, ${Math.round(body.size * 1.56)}px and ${Math.round(body.size * 1.95)}px).` });
+});
+
+// impeccable's nested-cards: a card holding cards. A card is a box with a border all round or a soft shadow, rounded,
+// at card size. Chips, fields, highlights, framed media and code, a band along the card's own edge, and a dialog's
+// panels are not cards in a card.
+const softShadow = (s) => String(s.boxShadow).split(/,(?![^()]*\))/).some((p) => !/inset/.test(p) && (rgb(coloursIn(p)[0])?.[3] ?? 0) > 0.04 && (p.replace(NO_COLOUR, '').match(/-?[\d.]+px/g)?.map(px)[2] ?? 0) > 0);
+const cardLike = (k, facts, filled = false) => {
+  const s = facts.style(k), r = facts.rect(k);
+  if (r.width < 120 || r.height < 56 || px(s.borderTopLeftRadius) < 4 || px(s.borderTopLeftRadius) >= r.height / 2 - 1) return false;
+  if (ringed(s) || softShadow(s)) return true;
+  // the outer card may be a fill on its ground (a card in dark mode); an inner box with only a fill is a panel, not a card
+  return filled && (rgb(s.backgroundColor)?.[3] ?? 0) >= 0.9 && s.backgroundColor !== groundBehind(k, facts, false);
+};
+// the cards directly inside a card (a card in a card in a card is said on its own card)
+const innerCards = (el, facts) => {
+  if (!cardLike(el, facts, true) || el.closest('[role="dialog"], [role="alertdialog"], dialog, [popover]') || el.closest(CODE)) return [];
+  const outer = facts.rect(el);
+  if (outer.width >= (globalThis.innerWidth || 1280) * 0.9) return [];
+  return [...el.querySelectorAll('div,section,article,aside,li,a,form')].filter((k) => {
+    if (k.closest(`mark, figure, pre, ${CODE}, [role="dialog"]`) || !cardLike(k, facts) || !drawn(k, facts)) return false;
+    for (let a = k.parentElement; a && a !== el; a = a.parentElement) if (cardLike(a, facts, true)) return false;
+    // a field's box around one control, a frame around media, a monospace block
+    if (k.querySelectorAll('input, select, textarea').length === 1 && wordsIn(trimmed(k.textContent)) <= 3) return false;
+    if (k.querySelector('img, video, iframe, canvas') && wordsIn(trimmed(k.textContent)) <= 3) return false;
+    if (/mono/i.test(facts.style(k).fontFamily)) return false;
+    // a band along the card's own edge is part of it
+    const r = facts.rect(k);
+    if (r.width >= outer.width - 4 && (Math.abs(r.top - outer.top) <= 2 || Math.abs(outer.bottom - r.bottom) <= 2)) return false;
+    return true;
+  });
+};
+// a card that holds cards, or a card held by one, is said once, by the nesting (its advice takes the inner edges away)
+const inNest = (el, facts) => {
+  if (innerCards(el, facts).length) return true;
+  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (cardLike(a, facts, true)) return innerCards(a, facts).includes(el);
+  return false;
+};
+export const nestedCard = rule('nested-card', 'nesting', 'div,section,article,aside,li,a,form', function (el, facts) {
+  const inner = innerCards(el, facts);
+  if (!inner.length || !shown(el, facts)) return;
+  return found(this, el, { count: inner.length }, { value: `${inner.length} cards inside`, confidence: 0.8, advice: 'Keep one edge: the outer card\'s. Take the border and shadow off the boxes inside, and let space and a small heading group them.' });
+});
+
+// impeccable's blinking-cursor: a thin bar, or a "|" drawn after the words, blinking for ever where nothing is typed
+const BLINK = /opacity|visibility/;
+const caretText = (t) => /^[|▌▍▎█_]$/.test(String(t).replace(/^["']|["']$/g, ''));
+export const blinkingCursor = rule('blinking-cursor', 'motion', 'p,div,span,h1,h2,h3,h4,li,section,main,header,label', function (el, facts) {
+  if (el.closest(`${CODE}, [role="textbox"], [role="log"], [aria-live], [aria-busy="true"], [role="progressbar"]`)) return;
+  // the cursor blinks, so the engine never judges it: the element that holds it says it (like a status dot)
+  for (const k of el.children) {
+    if (k.closest(`${CODE}, [role="textbox"]`)) continue;
+    const s = facts.style(k), r = facts.rect(k), frames = keyframes(s.animationName);
+    const bar = looping(s) && BLINK.test(frames) && !/transform|translate|scale|rotate/.test(frames) && r.height >= 8 && r.height <= 120 &&
+      ((r.width > 0 && r.width <= 6 && !trimmed(k.textContent)) || caretText(trimmed(k.textContent)));
+    let after = false;
+    if (!bar && typeof getComputedStyle === 'function' && ownText(k)) {
+      const a = getComputedStyle(k, '::after');
+      after = a.content && caretText(a.content) && looping(a) && BLINK.test(keyframes(a.animationName));
+    }
+    if ((!bar && !after) || !shown(el, facts)) continue;
+    return found(this, el, {}, { value: after ? '::after, a blinking caret' : 'a blinking caret', confidence: 0.8, advice: 'Delete the cursor. A real field draws its own caret; elsewhere the words hold attention without a fake prompt.' });
+  }
+});
+
+// impeccable's radial-halo and radial-spotlight-glow: a coloured haze behind a section: a radial gradient from a colour
+// to clear across a large area, or a large blurred blob of colour with nothing in it
+export const colourHaze = rule('colour-haze', 'background', 'div,section,span,main,header,aside,article', function (el, facts) {
+  if (el.closest(`canvas, [role="img"], figure, ${CODE}`)) return;
+  const s = facts.style(el), r = facts.rect(el);
+  let halo = false;
+  if (/radial-gradient\(/.test(s.backgroundImage) && !/url\(/.test(s.backgroundImage) && r.width >= 240 && r.height >= 160) {
+    for (const g of s.backgroundImage.split(/,(?![^()]*\))(?=\s*(?:radial|linear|conic|repeating|url))/)) {
+      if (!/radial-gradient\(/.test(g)) continue;
+      const cs = coloursIn(g), first = lch(cs[0] ?? '', 0.1);
+      if (first && first.C >= 0.05 && cs.slice(1).some((c) => (rgb(c)?.[3] ?? 1) <= 0.05)) { halo = true; break; }
+    }
+  }
+  const blob = !halo && !el.childElementCount && !trimmed(el.textContent) && /absolute|fixed/.test(s.position) && /blur\((\d+(?:\.\d+)?)px\)/.test(s.filter) && parseFloat(/blur\(([\d.]+)px\)/.exec(s.filter)[1]) >= 24 && ((lch(s.backgroundColor, 0.08)?.C ?? 0) >= 0.05 || coloursIn(s.backgroundImage).some((c) => (lch(c, 0.08)?.C ?? 0) >= 0.05)) && r.width >= 120 && r.height >= 120;
+  if ((!halo && !blob) || !shown(el, facts)) return;
+  return found(this, el, { blob }, { value: blob ? `filter: ${s.filter}` : 'background-image: radial-gradient', confidence: 0.8, advice: 'Delete the glow. Let the surface stand plain, or light the section with one solid colour on purpose.' });
+});
+
+// impeccable's marquee: a row that slides for ever (logos, quotes), half of it out of sight at any moment
+export const marquee = rule('marquee', 'motion', 'div,section,ul,nav,aside,footer,header', function (el, facts) {
+  if (el.closest(`${CODE}, [role="progressbar"], progress, [aria-busy="true"], [class*="skeleton"]`)) return;
+  const box = facts.rect(el);
+  // the row slides, so the engine never judges it: the box that holds it says it
+  for (const k of el.children) {
+    const s = facts.style(k);
+    if (!looping(s) || k.childElementCount < 3) continue;
+    const frames = keyframes(s.animationName);
+    if (!/translate|transform/.test(frames) || /scale|rotate/.test(frames)) continue;
+    const r = facts.rect(k);
+    if (r.width <= box.width * 1.1 && r.height <= box.height * 1.1) continue;
+    // decoration that drifts with nothing in it, and a ticker with its own pause, are not it
+    if (!trimmed(k.textContent) && !k.querySelector('img, svg, picture')) continue;
+    let paused = false;
+    for (let a = el, i = 0; a && i < 3 && !paused; a = a.parentElement, i++) paused = [...a.querySelectorAll('button')].some((b) => /pause|stop/i.test(`${b.textContent} ${b.getAttribute('aria-label') ?? ''}`));
+    if (paused || !shown(el, facts)) return;
+    return found(this, el, { count: k.childElementCount }, { value: `animation: ${s.animationName}`, confidence: 0.8, advice: 'Stop the scroll. Show the items still, in a row that wraps or a grid, and let people move through them at their own pace.' });
+  }
+});
+
+// impeccable's aphoristic-cadence: three or more blocks that land on a set-up and a short rebuttal ("Fast. No setup.",
+// "Not a tool. A teammate.")
+const REBUTTAL = /(?:^|[.!?]\s+)(?:not (?:a |an |just )?[\w'-]+(?: [\w'-]+){0,3}[.!]\s+(?:a |an |the |just |only )?[\w'-]+(?: [\w'-]+){0,3}[.!]|[\w'-]+(?: [\w'-]+){0,3}[.!]\s+(?:no|zero|just|only|never) [\w'-]+(?: [\w'-]+){0,2}[.!])\s*$/i;
+const DISCLAIMER = /\bno (?:credit card|card|hidden fees?|setup fees?|commitments?|contracts?|strings attached)\b/i;
+export const aphorism = rule('aphorism', 'sentence', null, function (el, facts) {
+  if (!atRoot(el, facts)) return;
+  const hits = [];
+  for (const k of document.body.querySelectorAll('p,h1,h2,h3,h4,li,span,div,blockquote')) {
+    const t = ownText(k);
+    if (!t || t.length > 90 || !REBUTTAL.test(t) || DISCLAIMER.test(t) || k.closest(`plumb-overlay, ${CODE}, ${CONTROL}, blockquote, nav, table`) || !drawn(k, facts)) continue;
+    if (!hits.some((h) => ownText(h) === t)) hits.push(k);
+  }
+  if (hits.length < 3) return;
+  return found(this, hits[0], { count: hits.length, text: quote(ownText(hits[0])) }, { value: quote(ownText(hits[0])), confidence: 0.8, advice: 'Keep one, if any. Say what the product does in one plain sentence instead of a set-up and a rebuttal.' });
+});
+
+// impeccable's oversized-h1: a whole sentence set at display size, filling the first screen
+export const longHeadline = rule('long-headline', 'font-size', 'h1,h2', function (el, facts) {
+  const s = facts.style(el), r = facts.rect(el), words = wordsIn(trimmed(el.innerText ?? el.textContent));
+  const line = px(s.lineHeight) || px(s.fontSize) * 1.2;
+  // it dominates the first screen (impeccable: "no room for anything else above the fold"); a designed specimen that
+  // leaves the page in view below it is the hero doing its job
+  if (words < 8 || px(s.fontSize) < 48 || r.height < line * 2.6 || r.height < (globalThis.innerHeight || 800) * 0.45 || !shown(el, facts)) return;
+  return found(this, el, { words, size: Math.round(px(s.fontSize)) }, { value: `font-size: ${Math.round(px(s.fontSize))}px`, confidence: 0.8, advice: 'Set a long headline smaller, about 40 to 48px, or cut it to a few words and move the rest to the line below.' });
+});
+
+// impeccable's repeating-stripes-gradient and codex-grid-background: a surface dressed in stripes or in a graph-paper
+// grid of hairlines, where nothing is measured or drawn on it
+const LAYERS = (img) => String(img).split(/,(?![^()]*\))(?=\s*(?:radial|linear|conic|repeating|url|none))/);
+export const patternedSurface = rule('patterned-surface', 'background', 'div,section,main,header,aside,article,body,footer', function (el, facts) {
+  if (el.closest(`canvas, [role="img"], [role="application"], [role="progressbar"], [role="meter"], [role="grid"], [aria-busy="true"], [aria-label*="map" i], .leaflet-container, .mapboxgl-map, .react-flow, .tl-container, figure, table, ${CODE}`)) return;
+  const s = facts.style(el), r = facts.rect(el);
+  if (r.width < 240 || r.height < 160 || !/gradient\(/.test(s.backgroundImage)) return;
+  const layers = LAYERS(s.backgroundImage);
+  const stripes = layers.some((l) => /repeating-(?:linear|radial|conic)-gradient\(/.test(l));
+  // a hairline layer: a colour for at most 2px, then clear
+  const hair = layers.filter((l) => /^\s*linear-gradient\(/.test(l) && /(?:rgba?|oklch|oklab|color)\([^()]*\)\s+(?:0px\s+)?[0-2](?:\.\d+)?px/.test(l) && /(?:transparent|rgba?\([^()]*,\s*0\)|\/\s*0\))/.test(l));
+  const cell = String(s.backgroundSize).split(',').some((v) => /\d+px/.test(v) && px(v) <= 200);
+  // a dot field: a radial dot of at most 2px, then clear, tiled small
+  const dots = layers.some((l) => /^\s*radial-gradient\(/.test(l) && /(?:rgba?|oklch|oklab|color)\([^()]*\)\s+(?:0px\s+)?[0-2](?:\.\d+)?px/.test(l) && /(?:transparent|rgba?\([^()]*,\s*0\)|\/\s*0\))/.test(l));
+  const grid = (hair.length >= 2 || dots) && cell;
+  if ((!stripes && !grid) || !trimmed(el.textContent) || !shown(el, facts)) return;
+  return found(this, el, { grid }, { value: grid ? 'a grid of hairlines' : 'repeating-linear-gradient', confidence: 0.8, advice: grid ? 'Drop the grid. Keep grid lines for a surface where something is measured, mapped or drawn.' : 'Drop the stripes, or keep them for space that is empty on purpose (a gap, a placeholder), not as a dress for the surface.' });
+});
+
+// one finding per look: the same class at the same size (or on the same fill) is said on its first element
+const told = new WeakMap();
+const firstOf = (facts, key) => { if (!told.has(facts)) told.set(facts, new Set()); const seen = told.get(facts); if (seen.has(key)) return false; seen.add(key); return true; };
+const shrunk = (el, facts) => { for (let n = el; n; n = n.parentElement) { const m = /matrix\(([^,]+),\s*([^,]+)/.exec(facts.style(n).transform); if (m && Math.hypot(+m[1], +m[2]) < 0.95) return true; } return false; };
+
+// impeccable's tiny-text and undersized-ui-text: words set below a size people can read. Running text under 12px, the
+// words of a control or a label under 11px, fine print under 10px.
+const FINE_PRINT = 'footer, small, [role="contentinfo"]';
+const UI_TEXT = `${CONTROL}, th, td, nav, time, [role="tab"], dt`;
+export const tinyText = rule('tiny-text', 'font-size', TEXT, function (el, facts) {
+  const t = ownText(el);
+  if (!t || !/\p{L}{2}/u.test(t) || el.closest(`sup, sub, ${CODE}, canvas, [aria-hidden="true"], figure, plumb-overlay`)) return;
+  const s = facts.style(el), size = px(s.fontSize);
+  if (size >= 12 || size <= 0) return;
+  // capitals stand as tall as lowercase letters a few pixels bigger: a label in capitals gets a pixel's grace
+  const capitals = s.textTransform === 'uppercase' || (/\p{Lu}{2}/u.test(t) && t === t.toUpperCase());
+  const floor = (el.closest(FINE_PRINT) ? 10 : el.matches('p, li, dd, blockquote, figcaption') && wordsIn(t) >= 8 ? 12 : 11) - (capitals ? 1 : 0);
+  if (size >= floor || shrunk(el, facts) || !shown(el, facts)) return;
+  if (!firstOf(facts, `tiny|${el.localName}.${el.className}|${size}`)) return;
+  return found(this, el, { size: Math.round(size * 10) / 10, floor }, { value: `font-size: ${Math.round(size * 10) / 10}px`, confidence: 0.85, advice: `Set it at ${floor}px or more. If it has to be small to fit, cut words instead.` });
+});
+
+// impeccable's content-hidden-at-rest: words laid out on the first screen that never show: a scroll reveal or an entrance
+// that waits for something that never comes, holding empty space where a section should be
+const CLOSED = '[hidden], [inert], [aria-hidden="true"], [data-state="closed"], [role="tabpanel"], dialog, [role="tooltip"], [role="menu"], [role="listbox"], [popover], details:not([open]) > :not(summary), template';
+export const hiddenAtRest = rule('hidden-at-rest', 'opacity', 'section,div,article,p,h1,h2,h3,h4,ul,ol,li,figure,main,header,aside,footer', function (el, facts) {
+  const s = facts.style(el);
+  if (!(parseFloat(s.opacity) < 0.05) && s.visibility !== 'hidden') return;
+  // the outermost faded box: everything above it shows
+  for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) { const as = facts.style(a); if (parseFloat(as.opacity) < 0.05 || as.visibility === 'hidden') return; }
+  if (/absolute|fixed/.test(s.position) || s.display === 'none' || el.closest(`${CLOSED}, plumb-overlay`)) return;
+  const r = facts.rect(el), H = globalThis.innerHeight || 800;
+  if (r.width < 120 || r.height < 48 || r.top >= H || r.bottom <= 0) return;
+  if (wordsIn(trimmed(el.textContent)) < 6) return;
+  // still on its way in
+  if (s.animationName !== 'none' || (typeof el.getAnimations === 'function' && el.getAnimations().some((a) => a.playState === 'running'))) return;
+  return found(this, el, { words: wordsIn(trimmed(el.textContent)) }, { value: s.visibility === 'hidden' ? 'visibility: hidden' : `opacity: ${s.opacity}`, confidence: 0.8, advice: 'Show it at rest: opacity 1. If it should arrive with motion, animate it in from a small offset on load, so nothing is blank when the reveal never fires.' });
+});
+
+// impeccable's gray-on-color: neutral grey words on a coloured fill. Grey reads as dirt on a hue; a shade of the fill's
+// own hue, or near-black and near-white, reads as part of it
+export const greyOnColour = rule('grey-on-colour', 'color', TEXT, function (el, facts) {
+  const t = ownText(el);
+  if (!t || !/\p{L}{2}/u.test(t) || el.closest(`${CODE}, :disabled, [aria-disabled="true"], plumb-overlay`)) return;
+  const s = facts.style(el), ink = lch(s.color, 0.3);
+  if (!ink || ink.C >= 0.035 || ink.L <= 0.22 || ink.L >= 0.92) return;
+  const g = groundBehind(el, facts), fill = g && lch(g, 0);
+  if (!fill || fill.C < 0.045 || !shown(el, facts)) return;
+  if (!firstOf(facts, `grey|${s.color}|${g}`)) return;
+  return found(this, el, { colour: s.color, fill: g }, { value: `color: ${s.color}`, confidence: 0.8, advice: 'Set the words in a deep shade of the fill\'s own hue, or near-black on a pale fill and near-white on a strong one.' });
+});
+
+// impeccable's wide-tracking: running text spaced out. Letter spacing suits a few capitals; sentences read slower spaced
+export const wideTracking = rule('wide-tracking', 'letter-spacing', 'p,li,dd,blockquote,figcaption,span,div,td', function (el, facts) {
+  const t = ownText(el);
+  if (wordsIn(t) < 6) return;
+  const s = facts.style(el);
+  if (s.textTransform === 'uppercase' || t === t.toUpperCase() || s.letterSpacing === 'normal' || px(s.letterSpacing) <= px(s.fontSize) * 0.05) return;
+  if (el.closest(`${HEADING}, ${CONTROL}, ${CODE}, nav, table, plumb-overlay`) || /[぀-ヿ一-鿿가-힯]/.test(t) || !shown(el, facts)) return;
+  return found(this, el, { em: Math.round((px(s.letterSpacing) / px(s.fontSize)) * 100) / 100 }, { value: `letter-spacing: ${s.letterSpacing}`, confidence: 0.8, advice: 'Set letter-spacing back to normal. A text face is spaced for sentences already.' });
+});
+
 export const TELLS_RULES = [eyebrow, numbering, statusChain, flavourBadge, statusDot, emoji, iconTile, chartTypeTitle, readingInstructions, narrating, subtitleEcho, emDash, stockWords,
   hueGradient, glow, transitionAll, hoverGrow, heavyWeight,
-  capsSubtitle, italicWords, displaySerif, negativeTracking, divider, borderedBox, sideStripe, detailedDiagram, codeBreadcrumb, tagRow, busyCard, manyShades];
+  capsSubtitle, italicWords, displaySerif, negativeTracking, divider, borderedBox, sideStripe, detailedDiagram, codeBreadcrumb, tagRow, busyCard, manyShades,
+  flatType, nestedCard, blinkingCursor, colourHaze, marquee, aphorism, longHeadline, patternedSurface, tinyText, hiddenAtRest, greyOnColour, wideTracking];

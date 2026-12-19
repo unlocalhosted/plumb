@@ -233,4 +233,116 @@ export const SLOP = {
       return { ...marked(s, [x], ['9 shades', '3 steps'], { round: 8 }), at: (p) => sw.forEach((e, i) => { e.style.background = p ? few[i] : many[i]; }) };
     },
   },
+  // borrowed from impeccable's detector (pbakaus/impeccable, Apache-2.0)
+  'tells/flat-type': {
+    code: ['h1 19px · h2 18px · body 16px', 'h1 28px · h2 21px · body 16px'],
+    note: ['Every level nearly the size of the words: nothing leads.', 'Each level a clear step up, so the eye finds the start.'],
+    scene: (s) => {
+      scene(s, card('<b class="h1" style="display:block;font:600 19px/1.25 system-ui;color:#111827">This week</b><b class="h2" style="display:block;margin-top:6px;font:600 18px/1.3 system-ui;color:#111827">Calendars</b><span style="display:block;margin-top:4px;font-size:16px">See everyone at once.</span>'));
+      const h1 = s.querySelector('.h1'), h2 = s.querySelector('.h2');
+      return { ...marked(s, [h1, h2], ['19 / 18 / 16', '28 / 21 / 16']), at: (p) => { h1.style.fontSize = `${19 + 9 * p}px`; h2.style.fontSize = `${18 + 3 * p}px`; } };
+    },
+  },
+  'tells/nested-card': {
+    code: ['rounded-xl border > rounded-lg border shadow-sm', 'rounded-xl border > divide-y'],
+    note: ['Cards in a card: edges and shadows stacked three deep.', 'One card, its parts set apart by space and a hairline.'],
+    scene: (s) => {
+      const inner = (t) => `<div class="in" style="margin-top:8px;padding:8px 10px;border-radius:8px;box-shadow:0 0 0 1px #e5e7eb,0 1px 2px rgb(0 0 0/.06)">${t}</div>`;
+      scene(s, card(`<b style="color:#111827">Usage</b>${inner('Storage: 40 of 100 GB')}${inner('Seats: 12 of 20')}`));
+      const ins = [...s.querySelectorAll('.in')];
+      return { ...marked(s, ins, ['card in a card', 'one card']), at: (p) => ins.forEach((e) => { e.style.boxShadow = p ? '0 1px 0 0 #f3f4f6' : '0 0 0 1px #e5e7eb,0 1px 2px rgb(0 0 0/.06)'; e.style.borderRadius = p ? '0' : '8px'; e.style.paddingLeft = p ? '0' : '10px'; }) };
+    },
+  },
+  'tells/blinking-cursor': {
+    code: ['<span class="animate-blink w-[2px]" />', 'the words alone'],
+    note: ['A fake cursor blinks where nothing can be typed.', 'The words hold attention on their own.'],
+    scene: (s) => {
+      scene(s, '<div style="font:600 20px system-ui;color:#111827">Ship faster<span class="x" style="display:inline-block;width:2px;height:22px;margin-left:3px;vertical-align:-4px;background:#111827"></span></div>');
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['fake cursor', 'gone']), at: (p) => { x.style.opacity = 1 - p; } };
+    },
+  },
+  'tells/colour-haze': {
+    code: ['radial-gradient(violet/45%, transparent)', 'a plain surface'],
+    note: ['A violet haze behind the section lights nothing.', 'The surface stands plain and the words lead.'],
+    scene: (s) => {
+      scene(s, '<div class="x" style="width:220px;padding:28px 16px;border-radius:12px;background:radial-gradient(circle at 50% 40%,rgb(168 85 247/.45),transparent 70%);font:600 16px system-ui;color:#111827;text-align:center">Build with your team</div>');
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['haze', 'plain'], { round: 12 }), at: (p) => { x.style.background = `radial-gradient(circle at 50% 40%,rgb(168 85 247/${0.45 * (1 - p)}),transparent 70%)`; } };
+    },
+  },
+  'tells/marquee': {
+    code: ['animate-[slide_20s_linear_infinite]', 'flex flex-wrap'],
+    note: ['Logos slide past for ever; half are always out of sight.', 'Still, in a row that wraps: all of them, at once.'],
+    scene: (s) => {
+      const names = ['Acme', 'Globex', 'Initech', 'Hooli', 'Umbrella', 'Vandelay'];
+      scene(s, `<div style="width:220px;overflow:hidden"><div class="x" style="display:flex;flex-wrap:nowrap;gap:14px;width:max-content;font:600 13px system-ui;color:#6b7280">${names.map((n) => `<span>${n}</span>`).join('')}</div></div>`);
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x.parentElement], ['slides by itself', 'still']), at: (p) => { x.style.flexWrap = p > 0.5 ? 'wrap' : 'nowrap'; x.style.width = p > 0.5 ? '220px' : 'max-content'; x.style.rowGap = '6px'; x.style.transform = p > 0.5 ? 'none' : `translateX(${-60 * (0.5 - p)}px)`; } };
+    },
+  },
+  'tells/aphorism': {
+    code: ['"Fast. No setup." · "Not a tool. A teammate."', 'one plain sentence'],
+    note: ['A set-up and a rebuttal, again and again: a generated cadence.', 'Say what it does, once, in plain words.'],
+    scene: (s) => {
+      scene(s, card(`<b style="display:block;color:#111827">Notes</b>${phrase('Not a tool. A teammate.', 'Notes your whole team can edit.', 'w')}`));
+      const w = s.querySelector('.w'), set = wirePhrase(w);
+      return { ...marked(s, [w], ['set-up, rebuttal', 'plain']), at: (p) => set(p) };
+    },
+  },
+  'tells/long-headline': {
+    code: ['text-7xl, 14 words', 'text-4xl, 6 words'],
+    note: ['A whole sentence at display size fills the first screen.', 'A few words big; the rest of the thought below them.'],
+    scene: (s) => {
+      scene(s, '<div class="x" style="width:220px;font:700 30px/1.05 system-ui;color:#111827">The only workspace your company will ever need</div>');
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['fills the screen', 'a few words']), at: (p) => { x.style.fontSize = `${30 - 10 * p}px`; } };
+    },
+  },
+  'tells/patterned-surface': {
+    code: ['bg-[linear-gradient(...1px,transparent_1px)] bg-[size:24px_24px]', 'a plain surface'],
+    note: ['Graph paper behind words, where nothing is measured.', 'A plain surface: the words are the only pattern.'],
+    scene: (s) => {
+      const grid = 'linear-gradient(to right,rgb(0 0 0/.08) 1px,transparent 1px),linear-gradient(rgb(0 0 0/.08) 1px,transparent 1px)';
+      scene(s, `<div class="x" style="width:220px;padding:26px 16px;border-radius:12px;background-image:${grid};background-size:16px 16px;font:600 16px system-ui;color:#111827">Made for builders</div>`);
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['graph paper', 'plain'], { round: 12 }), at: (p) => { x.style.backgroundImage = p > 0.5 ? 'none' : grid; } };
+    },
+  },
+  'tells/tiny-text': {
+    code: ['text-[10px]', 'text-xs (12px)'],
+    note: ['Words this small are squinted at or skipped.', 'The least that reads: 12px for sentences, 11px on a control.'],
+    scene: (s) => {
+      scene(s, card('<b style="color:#111827">Reports</b><span class="x" style="display:block;margin-top:4px;font-size:10px;color:#6b7280">Updated 3 minutes ago by the reporting service</span>'));
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['10px', '12px']), at: (p) => { x.style.fontSize = `${10 + 2 * p}px`; } };
+    },
+  },
+  'tells/hidden-at-rest': {
+    code: ['opacity-0 (waiting for a scroll)', 'opacity-100'],
+    note: ['A section on the first screen that never appears.', 'Shown at rest; any entrance animates from there.'],
+    scene: (s) => {
+      scene(s, card('<b style="color:#111827">Everything you plan</b><span class="x" style="display:block;margin-top:4px;opacity:0">Calendars, notes and tasks in one shared view.</span>'));
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['never shows', 'shown']), at: (p) => { x.style.opacity = p; } };
+    },
+  },
+  'tells/grey-on-colour': {
+    code: ['bg-blue-800 text-gray-300', 'bg-blue-800 text-blue-100'],
+    note: ['Grey on a hue looks dirty and washed out.', 'A pale shade of the fill\'s own hue reads as part of it.'],
+    scene: (s) => {
+      scene(s, '<div style="width:220px;padding:14px;border-radius:12px;background:#1e40af"><span class="x" style="font:400 13px/1.45 system-ui;color:#d1d5dc">Your trial ends in three days.</span></div>');
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['grey on blue', 'blue on blue']), at: (p) => { x.style.color = p > 0.5 ? '#dbeafe' : '#d1d5dc'; } };
+    },
+  },
+  'tells/wide-tracking': {
+    code: ['tracking-[0.2em]', 'tracking-normal'],
+    note: ['Sentences spaced out into separate letters.', 'The face\'s own spacing, made for reading.'],
+    scene: (s) => {
+      scene(s, '<div class="x" style="width:220px;font:400 13px/1.5 system-ui;letter-spacing:0.2em;color:#374151">Every plan comes with unlimited projects.</div>');
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['0.2em', 'normal']), at: (p) => { x.style.letterSpacing = `${0.2 * (1 - p)}em`; } };
+    },
+  },
 };

@@ -2818,6 +2818,114 @@
    "where": "page",
    "tile": null,
    "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
+  },
+  {
+   "id": "tells/flat-type",
+   "concern": "slop",
+   "name": "Headings barely bigger",
+   "why": "When each level is only a little bigger than the next, nothing leads and the page reads as one long paragraph.",
+   "where": "page",
+   "tile": "Text size",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/nested-card",
+   "concern": "slop",
+   "name": "Cards inside a card",
+   "why": "Boxes in boxes stack edges and shadows until nothing leads. Space and a heading group parts inside one card.",
+   "where": "page",
+   "tile": null,
+   "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
+  },
+  {
+   "id": "tells/blinking-cursor",
+   "concern": "slop",
+   "name": "Fake cursor",
+   "why": "It borrows a terminal's look to say \"something is happening\" when nothing is.",
+   "where": "page",
+   "tile": "Timing",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/colour-haze",
+   "concern": "slop",
+   "name": "Coloured haze",
+   "why": "A floating haze of colour is the default \"cool\" backdrop of generated pages. It lights nothing and muddies what sits on it.",
+   "where": "page",
+   "tile": "Colour",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/marquee",
+   "concern": "slop",
+   "name": "Scrolls by itself",
+   "why": "Moving content asks for attention it has not earned, and half of it is always out of sight.",
+   "where": "page",
+   "tile": "Timing",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/aphorism",
+   "concern": "slop",
+   "name": "Set-up and rebuttal",
+   "why": "Once is a voice. Again and again it is a cadence people recognise as generated, and it says less than a plain sentence.",
+   "where": "page",
+   "tile": null,
+   "fix": "Edit the words in place, or send a note to your agent."
+  },
+  {
+   "id": "tells/long-headline",
+   "concern": "slop",
+   "name": "Headline fills the screen",
+   "why": "A whole sentence at display size pushes everything else below the fold. Big type suits a few words.",
+   "where": "page",
+   "tile": "Text size",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/patterned-surface",
+   "concern": "slop",
+   "name": "Striped background",
+   "why": "Stripes as a dress for a surface are a generated habit. They add noise behind the words.",
+   "where": "page",
+   "tile": "Colour",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/tiny-text",
+   "concern": "slop",
+   "name": "Text too small",
+   "why": "Words this small are squinted at or skipped, and they are the first to vanish on a dim screen.",
+   "where": "page",
+   "tile": "Text size",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/hidden-at-rest",
+   "concern": "slop",
+   "name": "Never shows",
+   "why": "An entrance that waits for a scroll or a script leaves a blank hole when it never fires.",
+   "where": "page",
+   "tile": null,
+   "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
+  },
+  {
+   "id": "tells/grey-on-colour",
+   "concern": "slop",
+   "name": "Grey on colour",
+   "why": "Neutral grey on a hue looks dirty and washed out. A shade of the fill's own hue reads as part of it.",
+   "where": "page",
+   "tile": "Colour",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
+  },
+  {
+   "id": "tells/wide-tracking",
+   "concern": "slop",
+   "name": "Letters spaced out",
+   "why": "Spacing suits a few capitals. Spread across sentences it breaks words into letters and slows reading.",
+   "where": "page",
+   "tile": "Letter spacing",
+   "fix": "Take the suggested value in the fix bar or the X-ray. Plumber previews it on the element."
   }
  ]
 }

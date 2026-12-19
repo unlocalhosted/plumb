@@ -88,6 +88,15 @@ reserved.)
 
 ## Doesn't do yet
 
+- **impeccable's rules not built yet (2026-12-19, journey 297; notes in docs/research/impeccable-batch.md).**
+  - The same words stamped three or more times inside one card (impeccable's repeated-container-text).
+  - A photo buried under a near-opaque wash or set nearly invisible (buried-raster).
+  - Section numbers past 09, and inline forms like "01. Title" (numbered-section-labels).
+  - Cards and callouts with under 8px between words and edge; body text flush against the screen edge.
+  - A thick top or bottom edge, or a grey side edge, on a rounded card (border-accent-on-rounded).
+  - Script errors reported once per run, beside the findings (script-error).
+  - The many-shades check anchors on the body's first child, which has no source line in a React app, so it may never
+    speak in a headless run; move it to the first traced element like the new page-wide checks.
 - **A design-system team's round 8 (2026-12-15): what is left after the fixes in journey 290.**
   - Global classes colliding with page styles: built (`cascade/class-collision`, `cascade/utility-beaten`, journey
     291 to 293, named layer order included). Still open: the after-a-click pass follows only the first route's own
