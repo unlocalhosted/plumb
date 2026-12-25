@@ -8,10 +8,10 @@ const MOST = 158;
 const CHECKS = {
   'checks-system': 'Which values, classes and parts of your app are off your design system, and what React Plumber offers instead.',
   'checks-craft': 'The small things that make an interface feel finished, and how React Plumber checks each of them on your pages.',
-  'checks-access': 'Contrast, names, focus and targets: what React Plumber checks so that everyone can use your app.',
+  'checks-access': 'Checks contrast, missing names, focus and target sizes in your running app.',
   'checks-slop': 'The habits that make a page look generated, and how React Plumber finds them on yours.',
-  'checks-words': 'Labels, messages and empty states: what React Plumber checks in the words of your interface.',
-  'checks-states': 'Loading, empty, error and the states nobody drew: what React Plumber checks about how your app behaves.',
+  'checks-words': 'Checks the labels, error messages and empty states in your interface.',
+  'checks-states': 'Finds screens with no loading, empty or error state.',
 };
 const plain = (md) => md.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 
