@@ -13,7 +13,7 @@ export async function generateMetadata({ params }) {
   const { slug } = await params, page = find(slug);
   if (!page) return { title: 'Docs' };
   // /docs opens the first page, which has an address of its own: that one is the page's name everywhere
-  return { title: `${page.title} · Docs`, description: await firstWords(page.slug), alternates: { canonical: slug?.[0] ? './' : `/docs/${page.slug}` } };
+  return { title: page.search ?? `${page.title} · Docs`, description: await firstWords(page.slug), alternates: { canonical: slug?.[0] ? './' : `/docs/${page.slug}` } };
 }
 
 export default async function Docs({ params }) {
