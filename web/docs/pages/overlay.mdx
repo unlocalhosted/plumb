@@ -47,7 +47,7 @@ import { PlumbOverlay } from '@unlocalhosted/react-plumber/next/overlay'
 <PlumbOverlay />
 ```
 
-The folder is named `%5F_plumb` because Next.js treats folders that start with `_` as private. Keep the `.plumb.ts` ending on the route: it is what keeps the route out of production builds.
+The folder is named `%5F_plumb` because Next.js treats folders that start with `_` as private. Keep the `.plumb.ts` ending on the route, because that ending keeps it out of production builds.
 
 ### Other dev servers
 
@@ -64,7 +64,7 @@ The second command prints a tag with the running server’s port and token. Past
 
 | Gesture | What happens |
 | --- | --- |
-| Hold **Alt** (Option on a Mac) | The X-ray shows the element under the pointer: what it is, what is wrong and what to do. |
+| Hold **Alt** (Option on a Mac) | The X-ray shows what the element under the pointer is, what is wrong with it and what to do. |
 | **Alt + click** | Keeps it open as an editor, with its notes in the bar. |
 | **Alt + two-finger scroll** | Moves up to the parent or down to the child. |
 | **?** | Lists every shortcut. |
@@ -99,13 +99,13 @@ Press **Alt + S** for Break it. It stretches what can change on the page, such a
 
 ## See the page’s own system
 
-Press **Alt + D**. The page’s shape opens in the bar at the bottom: the lines its things keep, drawn over it, and the first thing that misses one. **← →** walk the rest. The bar’s keys show the page’s system in place: **R** outlines every piece of text in the colour of the role it plays, **T** redraws the page with its tidier system, **C** rings text too faint to read, and **S** rings spaces off the page’s own step. **Esc** closes it. Blueprint and this view never show at once: opening one closes the other.
+Press **Alt + D**. The bar at the bottom shows the page’s layout. The lines that things line up on are drawn over the page, and the first thing that misses one is marked. **← →** go through the others. Four keys show more: **R** outlines every piece of text in a colour for its role, **T** redraws the page with tidier spacing and type, **C** rings text that is too faint to read, and **S** rings spaces that are off the page’s usual step. **Esc** closes it. Opening this view closes Blueprint, and the other way round.
 
-At rest, nothing of Plumber is on your page. Hold **Alt** and its mark comes back with what it is doing.
+When you aren’t using Plumber, it shows nothing on your page. Hold **Alt** and its mark comes back, along with what it is doing.
 
 ## When a fix lands
 
-A fix lands as a hot update, so what you were doing on the page stays. On Vite this needs a React plugin with Fast Refresh. Without one, each fix reloads the page once. A change to the page’s HTML file also reloads it.
+A fix arrives as a hot update and the page keeps its state. On Vite this needs a React plugin with Fast Refresh. Without one, each fix reloads the page once. A change to the page’s HTML file also reloads it.
 
 ## What it won’t write
 
@@ -116,4 +116,4 @@ Plumber writes only an exact edit it can confirm, and says why when it can’t:
 - **The value is built at runtime**, like a class assembled from a variable, or text from an expression.
 - **No option is chosen**, because several tokens fit or none is close enough.
 
-Undo history lives in the dev server. After a restart, earlier writes can’t be undone from the overlay.
+The dev server keeps the undo history, so after a restart you can’t undo earlier writes from the overlay.

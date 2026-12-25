@@ -1,4 +1,4 @@
-In CI, Plumber checks each pull request against the branch it merges into. Drift that's new in the changed files fails the check; drift you already had, recorded in the [ledger](/docs/the-ledger), doesn't. Additions to the ledger need approval from someone you name.
+In CI, Plumber checks each pull request against the branch it merges into. New drift in the changed files fails the check. Drift recorded in the [ledger](/docs/the-ledger) doesn't. Someone you name has to approve anything added to the ledger.
 
 ## Set it up
 
@@ -71,7 +71,7 @@ npx plumber check --base main
 
 ## Ledger changes need approval
 
-Adding to the ledger lets drift in, so it needs a review. If a pull request adds an exception, accepts a changed decision or raises debt, one of your `ledger-approvers` must approve the pull request; if the author is an approver, that's enough. A later "changes requested" or a dismissed review cancels the approval.
+Adding to the ledger lets drift in, and that needs a review. If a pull request adds an exception, accepts a changed decision or raises debt, one of your `ledger-approvers` must approve it. If the author is an approver, that's enough. A later "changes requested" or a dismissed review cancels the approval.
 
 Growing debt is an error even with approval, and approval doesn't clear any other error.
 

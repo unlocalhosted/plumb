@@ -30,7 +30,7 @@ If your theme defines its own tokens for a family, Plumber reports Tailwind’s 
 
 - **In your terminal**, `npx plumber check` reports what is wrong, why it matters and what to do. It doesn’t edit your code.
 - **On your page**, the overlay shows what any element is made of and writes the fix you pick to the source file.
-- **In CI**, a ledger records the drift you already have and any exceptions you accept with a reason, so that only new drift fails a pull request.
+- **In CI**, a ledger records today's drift and any exceptions you accept with a reason. Only new drift fails a pull request.
 
 <Callout kind="why" title="Why it compiles first">
 The same value can be written as a class, in a stylesheet, through `@apply` or as an inline style. A rule about class names would miss the last three and misread classes that compile to something else, so Plumber judges the CSS they compile to.

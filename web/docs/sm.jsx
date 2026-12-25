@@ -50,7 +50,7 @@ export function SmTree() {
         <text x={T.x[0] - 14} y={T.start + 5} textAnchor="end" fontSize="14" fill="var(--pl-ink-2)">start</text>
       </svg>
       <ol className="sm-steps" aria-label="The order that breaks the promise"><li><b>1</b>notice.show</li><li><b>2</b>upload.send</li><li><b>3</b>upload.cancel</li></ol>
-      <figcaption>Every order of three events, tried from one start. Seven keep the promise; this one breaks it, in three steps.</figcaption>
+      <figcaption>Every order of three events, tried from one start. Seven of them end well, and this one breaks the rule in three steps.</figcaption>
     </figure>
   );
 }

@@ -2,9 +2,9 @@ import { SmFeatures, SmTree } from '../sm.jsx';
 
 sm finds every implicit state machine in your code. It is a package of its own, `@unlocalhosted/sm`, and Plumber installs it for you.
 
-A state machine is a value that moves between a few known states: a form that goes from idle to sending to sent, a wizard's steps, a socket that opens and closes. Most apps are full of them, and nobody writes them down. They hide in a `useState`, a class field or a couple of booleans, and that is where a lot of bugs live: the save button that stays disabled after a request fails, the answer that lands after you pressed Cancel, the second click that creates two records.
+A state machine is a value that moves between a few known states: a form that goes from idle to sending to sent, a wizard's steps, a socket that opens and closes. Most apps are full of them, and hardly anyone writes them down. You'll find them in a `useState`, a class field or a couple of booleans, and they cause a lot of bugs, such as a save button that stays disabled after a request fails, an answer that arrives after you pressed Cancel, or a second click that creates two records.
 
-sm reads your code, writes each machine down as a small table, and tells you which of those bugs your code has. It doesn't run your app, doesn't use an LLM, and never edits your code: everything it writes goes in a `.state/` folder. Plumber uses the same tables for the [states row](/docs/states-row): hold Alt over a component and its states are there to play on your page.
+sm reads your code, writes each machine down as a small table, and tells you which of those bugs your code has. It doesn't run your app, use an LLM or edit your code. What it writes goes in a `.state/` folder. Plumber uses the same tables for the [states row](/docs/states-row): hold Alt over a component and its states are there to play on your page.
 
 <SmTree />
 
@@ -53,7 +53,7 @@ None of them overwrite a file that is already there. `init`, `sync`, the hooks a
 
 ## For agents
 
-Every command answers in JSON, and every finding carries its `fix`:
+Every command answers in JSON, and each finding includes its `fix`:
 
 ```sh
 # findings for these files, or the whole repo (--text for short text)
@@ -86,7 +86,7 @@ State kept in a store counts from sm 0.13: an atom (`useAtom`, `useRecoilState`)
 
 ## Compared with other tools
 
-XState is for writing a machine into your app on purpose; everystate and Spock check a model you wrote by hand. sm starts from the code you already have, finds the machines nobody wrote down and the bugs that need no model, and uses [everystate](https://www.npmjs.com/package/everystate) to try every order of events.
+With XState you write the machine into your app yourself. Everystate and Spock check a model you wrote by hand. sm starts from your existing code and finds the machines in it, along with the bugs it can spot without a model. It uses [everystate](https://www.npmjs.com/package/everystate) to try every order of events.
 
 ## Learn more
 
