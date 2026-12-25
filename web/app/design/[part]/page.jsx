@@ -6,7 +6,7 @@ import { Toy } from '../../../site/Toy.jsx';
 import { tokenFile } from '../../../site/tokens.js';
 
 export function generateStaticParams() { return PARTS.filter((p) => p.ready).map((p) => ({ part: p.id })); }
-export async function generateMetadata({ params }) { const part = partOf((await params).part); return { title: part ? `${part.name} · Design` : 'Design' }; }
+export async function generateMetadata({ params }) { const part = partOf((await params).part); return { title: part ? `${part.name} · Design` : 'Design', description: part?.says }; }
 
 export default async function Page({ params }) {
   const part = partOf((await params).part);

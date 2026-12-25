@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SECTIONS, PAGES } from '../../../docs/manifest.js';
+import { firstWords } from '../../../docs/first-words.js';
 import { Toy } from '../../../site/Toy.jsx';
 import { SmTitle } from '../../../docs/sm.jsx';
 
@@ -8,7 +9,12 @@ const HUE = { Start: ['mint', 'direction'], 'What it checks': ['pink', 'search']
 const find = (slug) => PAGES.find((p) => p.slug === (slug?.[0] ?? PAGES[0].slug) && p.load);
 
 export function generateStaticParams() { return [{ slug: [] }, ...PAGES.filter((p) => p.load).map((p) => ({ slug: [p.slug] }))]; }
-export async function generateMetadata({ params }) { const page = find((await params).slug); return { title: page ? `${page.title} · Docs` : 'Docs' }; }
+export async function generateMetadata({ params }) {
+  const { slug } = await params, page = find(slug);
+  if (!page) return { title: 'Docs' };
+  // /docs opens the first page, which has an address of its own: that one is the page's name everywhere
+  return { title: `${page.title} · Docs`, description: await firstWords(page.slug), alternates: { canonical: slug?.[0] ? './' : `/docs/${page.slug}` } };
+}
 
 export default async function Docs({ params }) {
   const page = find((await params).slug);

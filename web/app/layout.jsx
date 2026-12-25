@@ -19,6 +19,8 @@ export const metadata = {
   metadataBase: new URL('https://react-plumber.com'),
   title: { default: 'React Plumber', template: '%s · React Plumber' },
   description: 'Keep your app on your design system.',
+  // './' is the page's own address, so each page names itself to search engines
+  alternates: { canonical: './' },
   openGraph: { type: 'website', siteName: 'React Plumber', images: [SHARE], videos: [{ url: 'https://react-plumber.com/media/launch.mp4', type: 'video/mp4', width: 1280, height: 720 }] },
   twitter: { card: 'summary_large_image', images: [SHARE] },
 };
@@ -32,6 +34,8 @@ export default async function Layout({ children }) {
         {/* the saved scheme, before the first paint: read after, every dark visit flashed light */}
         <script dangerouslySetInnerHTML={{ __html: "try{var s=localStorage.getItem('plumber:scheme');if(s==='dark'||s==='light')document.documentElement.setAttribute('data-scheme',s)}catch(e){}" }} />
         <style dangerouslySetInnerHTML={{ __html: tokens + SOFT_CSS }} />
+        {/* Footfall counts visits, errors and speed on the published site: no cookies, no address, nothing anyone types. The key is public. */}
+        {process.env.SITE_EXPORT === '1' && <script async src="https://footfall.unlocalhosted.com/ff.js" data-ff-key="ff_2611670f5a959e84f11069c4" />}
       </head>
       <body>
         {/* the patterns two toys use (padding's hatch, the checker of see-through), once for the page */}

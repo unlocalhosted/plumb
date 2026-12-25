@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { GROUPS } from '../../design/registry.js';
 import { Toy } from '../../site/Toy.jsx';
 
-export const metadata = { title: 'Design' };
+export const metadata = { title: 'Design', description: 'The design system React Plumber is drawn with: its toys, hues, type, spacing and motion, each on a page you can try.' };
 
 function Box({ part }) {
   const inside = <span className="in"><span className="plate"><Toy name={part.toy} size={part.ready ? 42 : 24} /></span><b>{part.name}</b><em>{part.says}</em></span>;
