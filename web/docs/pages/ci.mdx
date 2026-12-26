@@ -1,4 +1,4 @@
-In CI, Plumber checks each pull request against the branch it merges into. New drift in the changed files fails the check. Drift recorded in the [ledger](/docs/the-ledger) doesn't. Someone you name has to approve anything added to the ledger.
+In CI, Plumber diffs each pull request against its target branch. New drift introduced in changed files fails the check, while existing drift recorded in the [ledger](/docs/the-ledger) passes. Any new entry added to the ledger requires approval from a reviewer you designate.
 
 ## Set it up
 

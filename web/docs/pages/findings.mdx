@@ -26,10 +26,10 @@ Findings that the [ledger](/docs/the-ledger) fully covers show as one summary li
 
 ## Status
 
-The ledger gives each site a status:
+The ledger tracks a status for each site:
 
-- **new**: not in the ledger. An error with this status fails the check.
-- **debt**: drift from before you adopted Plumber. It's recorded and doesn't block you.
+- **new**: missing from the ledger. Any error with this status fails the check.
+- **debt**: existing drift from before you adopted Plumber. It's tracked in the ledger without blocking your checks.
 - **exception**: accepted on purpose, with the reason someone gave.
 
 A finding is new if any of its sites is new.

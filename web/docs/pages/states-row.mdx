@@ -1,4 +1,4 @@
-A component can be loading, empty, failed or half-way through a save. The states row lets you put it in each of those states on your page, in the app you are working on, and see what a person will see.
+A component might be loading, empty, in an error state, or halfway through a save. The states row lets you switch it into each state right inside your running app so you can see exactly what a user sees.
 
 ## Open it
 
@@ -11,7 +11,7 @@ Hold **Alt** over a component. A row of its states appears beside it, as small c
 | Press on the row and drag along it | Each state passes under the pointer as you pass it. |
 | **Esc** | The component goes back to how it was. |
 
-The row reaches a state the way your app does, by going through the same steps or by answering its request in a certain way. If a state only changes the component's own values, the row goes straight to it the next time.
+The row reaches each state the same way your app does, either by replaying the steps or returning a chosen response to its request. If a state only changes the component's local values, the row jumps straight there next time.
 
 ## The states it offers
 
@@ -22,11 +22,11 @@ The row reaches a state the way your app does, by going through the same steps o
 | Only *price* fails | One of several requests failing while the others answer, when it asks for more than one |
 | Sending, Couldn't send | A request a press sends, such as a save. Offered once you have pressed it yourself in this tab |
 
-When the row holds back a request or makes it fail, that request doesn't leave your page and your server doesn't see it. The row doesn't press buttons for you. It learns what a press sends when you press it yourself.
+When the row delays a request or forces it to fail, nothing leaves the page and your server never sees it. The row won't click buttons for you. It learns what a click sends once you click it yourself.
 
 ## Warnings on a state
 
-A dot on a chip marks a state that is likely to trip someone up, and the row says why:
+A dot on a chip flags a state that can trip users up, and the row explains why:
 
 | The row says | What happens on the page |
 | --- | --- |
@@ -42,4 +42,4 @@ A dot on a chip marks a state that is likely to trip someone up, and the row say
 
 Vite and Next.js, both with the overlay set up ([The overlay in your app](/docs/overlay)). A component needs a table for its own states, and a request for its data states. A component with neither has no row.
 
-Three things don't work yet. State kept outside React, in a store or a class, isn't shown in the row. When a press sends two requests, the row holds or fails only the one its chip names. And you can't change Slow's three seconds.
+There are three current limits. State stored outside React, in a store or a class, doesn't show up in the row. When one click sends two requests, the row only delays or fails the one named on its chip. Also, you can't change Slow's three-second delay.

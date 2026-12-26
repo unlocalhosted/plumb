@@ -2,7 +2,7 @@ import { SmFeatures, SmTree } from '../sm.jsx';
 
 sm finds every implicit state machine in your code. It is a package of its own, `@unlocalhosted/sm`, and Plumber installs it for you.
 
-A state machine is a value that moves between a few known states: a form that goes from idle to sending to sent, a wizard's steps, a socket that opens and closes. Most apps are full of them, and hardly anyone writes them down. You'll find them in a `useState`, a class field or a couple of booleans, and they cause a lot of bugs, such as a save button that stays disabled after a request fails, an answer that arrives after you pressed Cancel, or a second click that creates two records.
+A state machine is any value that moves through a fixed set of states: a form going from idle to sending to sent, the steps of a wizard, or a socket opening and closing. Most apps are packed with them even when nobody writes them out explicitly. Instead they hide inside a `useState`, a class field, or a pair of booleans, leading to familiar bugs like a save button stuck disabled after a failed request, a response arriving after the user clicked Cancel, or a double click creating duplicate records.
 
 sm reads your code, writes each machine down as a small table, and tells you which of those bugs your code has. It doesn't run your app, use an LLM or edit your code. What it writes goes in a `.state/` folder. Plumber uses the same tables for the [states row](/docs/states-row): hold Alt over a component and its states are there to play on your page.
 
@@ -53,7 +53,7 @@ None of them overwrite a file that is already there. `init`, `sync`, the hooks a
 
 ## For agents
 
-Every command answers in JSON, and each finding includes its `fix`:
+Commands return JSON, and each finding includes its `fix`:
 
 ```sh
 # findings for these files, or the whole repo (--text for short text)
@@ -86,7 +86,7 @@ State kept in a store counts from sm 0.13: an atom (`useAtom`, `useRecoilState`)
 
 ## Compared with other tools
 
-With XState you write the machine into your app yourself. Everystate and Spock check a model you wrote by hand. sm starts from your existing code and finds the machines in it, along with the bugs it can spot without a model. It uses [everystate](https://www.npmjs.com/package/everystate) to try every order of events.
+XState asks you to author the state machine directly inside your app, while Everystate and Spock verify a model you write by hand. sm starts from your existing code, discovers the state machines already in it, and flags bugs it can catch without a hand-written model, using [everystate](https://www.npmjs.com/package/everystate) to explore every sequence of events.
 
 ## Learn more
 

@@ -1,4 +1,4 @@
-The ledger records the drift in your project on the day you set Plumber up. That's how Plumber tells old drift from drift you just added. It is `.plumber/ledger.jsonl`, with one entry per line. Commit it and review it with your code.
+The ledger snapshots all existing drift on the day you add Plumber, letting Plumber separate old debt from brand-new drift. It's stored in `.plumber/ledger.jsonl` with one entry per line, meant to be committed and reviewed alongside your code.
 
 ## What's in it
 
@@ -27,7 +27,7 @@ npx plumber ledger --ratchet   # lower each debt count to what's left, drop what
 npx plumber ledger --prune     # drop entries for findings and tokens that no longer exist
 ```
 
-`baseline` won't record more debt than the ledger has now, unless you pass `--force` after a review.
+`baseline` refuses to raise the debt count already in the ledger unless you pass `--force` after reviewing the changes.
 
 ## Accepting an exception
 

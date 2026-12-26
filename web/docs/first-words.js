@@ -6,12 +6,12 @@ import path from 'node:path';
 const PAGES = path.join(process.cwd(), 'docs/pages');
 const MOST = 158;
 const CHECKS = {
-  'checks-system': 'Which values, classes and parts of your app are off your design system, and what React Plumber offers instead.',
-  'checks-craft': 'The small things that make an interface feel finished, and how React Plumber checks each of them on your pages.',
-  'checks-access': 'Checks contrast, missing names, focus and target sizes in your running app.',
-  'checks-slop': 'The habits that make a page look generated, and how React Plumber finds them on yours.',
-  'checks-words': 'Checks the labels, error messages and empty states in your interface.',
-  'checks-states': 'Finds screens with no loading, empty or error state.',
+  'checks-system': 'Finds values, classes, and UI pieces that stray from your design system, and shows what React Plumber suggests in their place.',
+  'checks-craft': 'Covers the visual details that make an interface look polished, and how React Plumber inspects each one across your pages.',
+  'checks-access': 'Inspects contrast, missing names, focus, and target sizes in your running app.',
+  'checks-slop': 'The visual habits that make a page look generated, and how React Plumber spots them on yours.',
+  'checks-words': 'Reviews UI copy across labels, error messages, and empty states.',
+  'checks-states': 'Flags screens that are missing a loading, empty, or error state.',
 };
 const plain = (md) => md.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 

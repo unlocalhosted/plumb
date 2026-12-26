@@ -64,7 +64,7 @@ The second command prints a tag with the running server’s port and token. Past
 
 | Gesture | What happens |
 | --- | --- |
-| Hold **Alt** (Option on a Mac) | The X-ray shows what the element under the pointer is, what is wrong with it and what to do. |
+| Keep **Alt** pressed (Option on a Mac) | Opens X-ray view to show what the element under your pointer is, what's off about it, and how to fix it. |
 | **Alt + click** | Keeps it open as an editor, with its notes in the bar. |
 | **Alt + two-finger scroll** | Moves up to the parent or down to the child. |
 | **?** | Lists every shortcut. |
@@ -99,9 +99,9 @@ Press **Alt + S** for Break it. It stretches what can change on the page, such a
 
 ## See the page’s own system
 
-Press **Alt + D**. The bar at the bottom shows the page’s layout. The lines that things line up on are drawn over the page, and the first thing that misses one is marked. **← →** go through the others. Four keys show more: **R** outlines every piece of text in a colour for its role, **T** redraws the page with tidier spacing and type, **C** rings text that is too faint to read, and **S** rings spaces that are off the page’s usual step. **Esc** closes it. Opening this view closes Blueprint, and the other way round.
+Press **Alt + D** to open the layout bar at the bottom of the screen. Plumber overlays the page's alignment guides and highlights the first element that misses one, and **← →** step through the rest. Four shortcuts add extra overlays: **R** outlines each text block in a color matching its role, **T** previews the page with cleaner spacing and type, **C** circles text that's too faint to read, and **S** circles gaps that fall off the page's usual spacing step. Press **Esc** to close it. Opening this view closes Blueprint, and opening Blueprint closes this one.
 
-When you aren’t using Plumber, it shows nothing on your page. Hold **Alt** and its mark comes back, along with what it is doing.
+When Plumber is idle, it draws nothing on your page. Pressing **Alt** brings its mark back along with what it's doing.
 
 ## When a fix lands
 
@@ -116,4 +116,4 @@ Plumber writes only an exact edit it can confirm, and says why when it can’t:
 - **The value is built at runtime**, like a class assembled from a variable, or text from an expression.
 - **No option is chosen**, because several tokens fit or none is close enough.
 
-The dev server keeps the undo history, so after a restart you can’t undo earlier writes from the overlay.
+The dev server stores the undo history, so restarting it means you can't undo earlier writes from the overlay.

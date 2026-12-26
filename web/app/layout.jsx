@@ -17,8 +17,8 @@ const body = Instrument_Sans({ subsets: ['latin'], variable: '--font-body', disp
 const SHARE = { url: '/share.png', width: 1200, height: 630, alt: 'React Plumber: a design engineer on every screen. Ten toys stand on a lilac ground.' };
 export const metadata = {
   metadataBase: new URL('https://react-plumber.com'),
-  title: { default: 'React Plumber: find and fix design system drift in React', template: '%s · React Plumber' },
-  description: 'A tool that checks your running React app against your Tailwind theme, marks every value that isn’t in it, and writes the fix into your JSX.',
+  title: { default: 'React Plumber: catch and fix design system drift in React', template: '%s · React Plumber' },
+  description: 'Inspects your running React app against your Tailwind theme, flags any off-theme value, and writes the fix straight into your JSX.',
   // './' is the page's own address, so each page names itself to search engines
   alternates: { canonical: './' },
   openGraph: { type: 'website', siteName: 'React Plumber', images: [SHARE], videos: [{ url: 'https://react-plumber.com/media/launch.mp4', type: 'video/mp4', width: 1280, height: 720 }] },
