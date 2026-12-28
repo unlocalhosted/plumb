@@ -91,3 +91,6 @@ docs/films/*-draft/
 /.state/models/
 .test-map/
 bench/states/out/
+
+# a release packed from a clean commit (scripts/pack-release.sh)
+.release/

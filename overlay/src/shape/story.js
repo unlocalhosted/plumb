@@ -72,7 +72,7 @@
 //                   likely, weighs, eye, rank }]
 //   storyLines(story, cut) → the "What to fix first" section, as lines of words
 
-import { bits as whole, slip, told, WORTH, WEBER, SAME } from './chance.js';
+import { offLine, offStep, bits as whole, slip, told, WORTH, WEBER, SAME } from './chance.js';
 import { jnds, rgb, oklab, GREY_C } from './roles.js';
 import { within } from './pull.js';
 import { tell } from './busy.js';
@@ -127,10 +127,10 @@ export function cues(d) {
   // be moved. And a line or a step is a habit to miss only when at least half of what could keep it does: a space
   // that 2 of 7 share is nobody's rule. (Both found by use on live pages, 2026-12-29.) What fails either stays in
   // the full reading (`WHAT MISSES IT`), and is no finding.
-  const habit = (keep, of) => keep * 2 >= of, held = (e) => habit(e.keep, e.of) && !(e.code && !e.code.found && e.code.boxes === 'agree');
-  for (const e of (m.edges ?? []).filter(held)) out.push({ kind: 'edge', what: e.what, at: e.at, adds: e.adds, evidence: ev(e.saved), says: `${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share`,
+  // The live view walks the same ones (onpage.js).
+  for (const e of (m.edges ?? []).filter(offLine)) out.push({ kind: 'edge', what: e.what, at: e.at, adds: e.adds, evidence: ev(e.saved), says: `${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share`,
     fix: e.code?.found ? `${e.code.property} ${e.code.from} → ${e.code.to} on ${e.code.on}` : `line its ${e.edge} up with the others in its ${e.in} (${Math.abs(e.by)}px)` });
-  for (const s of (m.spaces ?? []).filter((s) => habit(s.keep, s.of))) out.push({ kind: 'space', what: `${s.between[0]}" and "${s.between[1]}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `the space between them is ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px`, fix: `make the space ${s.step}px` });
+  for (const s of (m.spaces ?? []).filter(offStep)) out.push({ kind: 'space', what: `${s.between[0]}" and "${s.between[1]}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `the space between them is ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px`, fix: `make the space ${s.step}px` });
   for (const f of m.sizes ?? []) out.push({ kind: 'type', what: f.what, at: f.at, adds: f.adds, evidence: ev(f.saved), says: `${f.pieces > 1 ? `${f.pieces} pieces` : 'set'} at ${f.size}px where ${f.kept} drawn the same are ${f.near}px`, fix: `font-size ${f.code?.from ?? `${f.size}px`} → ${f.code?.to ?? `${f.near}px`} on ${f.code?.on ?? 'it'}` });
   for (const s of m.shapes ?? []) out.push({ kind: 'shape', what: `a picture ${s.wide} by ${s.tall}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `${Math.abs(s.by)}% off the shape the page's other pictures keep`, fix: 'crop it to the shape the others keep' });
   for (const c of m.copies ?? []) out.push({ kind: 'copy', what: c.what, at: c.at, adds: c.adds ?? 1, evidence: ev(c.saved), says: c.part === 'look' ? `one of ${c.of} copies, with text drawn differently (${c.by})` : `one of ${c.of} copies, off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part] ?? c.part}`, fix: 'build it as its copies are built' });
@@ -306,6 +306,10 @@ export function drift(d, where = () => null) {
     for (const x of [...vals].sort((a, b) => count.get(a) - count.get(b))) {
       const near = vals.filter((y) => y !== x && more(x, y) && like(x, y) && (name === 'size' || name === 'weight' || name === 'corner' || on(x) === on(y)) && !(name === 'fill' && (on(x) === y || on(y) === x)) && !folds.some((f) => f.from === y)).map((y) => ({ y, steps: dist(x, y) })).filter((o) => Number.isFinite(o.steps) && (o.steps < 1 || (count.get(x) <= 2 && count.get(o.y) >= 3))).sort((a, b) => a.steps - b.steps || count.get(b.y) - count.get(a.y))[0];
       if (!near) continue;
+      // One answer for a value. Where a look that wears it is already moved somewhere else by the tidier sheet, which
+      // knows the look's job, that is the answer, and the palette says nothing: the messy dashboard was told 16px → 15px
+      // here and 16px → 17px there, for one heading (found by use, 2026-12-29).
+      if ((d.folds ?? []).some((f) => (f.kind === 'box') === (kind === 'box') && f.from.split('|')[j] === x && ![x, near.y].includes(f.to.split('|')[j]))) continue;
       into.add(near.y);
       // under one step the eye takes them for one value: nothing is left to say but which
       const slipped = near.steps < 1 ? 0 : 1 + whole(Math.max(1, Math.round(near.steps))), evidence = own - slipped;

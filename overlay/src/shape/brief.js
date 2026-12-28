@@ -12,6 +12,7 @@
 //
 //   formatBrief(reading) → string
 
+import { offLine } from './chance.js';
 import { rowLine } from './rows.js';
 
 const CHANGE = { // how each property is headed, and which part of a look (read.js) holds its value: [text, box]
@@ -61,7 +62,7 @@ export function findings(d) {
   const list = [...groups].map(([property, rows]) => ({ property, rows: rows.sort((a, b) => b.pieces * b.sure - a.pieces * a.sure), weight: rows.reduce((s, r) => s + r.pieces * r.sure, 0) })).sort((a, b) => b.weight - a.weight);
   // things off a line, where the reading can name what puts them back: a label in a list (rows.js), and an edge whose
   // declaration was found (code.js). The rest of what misses the page's lines and spaces is a hint, and is counted
-  const edges = (d.misses?.edges ?? []).filter((e) => e.code?.found && e.keep * 2 >= e.of);
+  const edges = (d.misses?.edges ?? []).filter((e) => e.code?.found && offLine(e));
   const off = [
     ...(d.rows ?? []).map((x) => ({ says: rowLine(x), at: x.icon ? place(x.icon) : '' })),
     ...edges.map((e) => ({ says: `"${cut(e.what, 40)}" is ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share; ${e.code.property} ${e.code.from} → ${e.code.to} puts it back`, at: place(e.code) })),
@@ -75,7 +76,7 @@ export function formatBrief(d) {
   if (d.failed?.length) out.push(`While it loaded, ${many(d.failed.length, 'connection')} failed (${d.failed.slice(0, 3).join(', ')}${d.failed.length > 3 ? ', …' : ''}). If this is a loading or error screen, that is what was read.`);
   const { list, off, maybe } = findings(d), count = used(d), n = list.reduce((s, g) => s + g.rows.length, 0) + off.length;
   out.push('');
-  if (!n) out.push(`Nothing here looks like a slip. ${many(d.things, 'thing')} read: the page keeps to its own ${many(count['font-size'].size, 'text size')}, ${many(count['font-weight'].size, 'weight')} and ${many(count['border-radius'].size, 'corner')}.`);
+  if (!n) out.push(`Nothing here looks like a slip. The page draws its ${many(d.things, 'thing')} with ${many(count['font-size'].size, 'text size')}, ${many(count['font-weight'].size, 'weight')} and ${count['border-radius'].size ? many(count['border-radius'].size, 'corner size') : 'no rounded corners'}.`);
   else out.push(`${many(n, 'thing')} to fix.${list.length ? ' Each value below sits next to one the page already uses.' : ''}`);
   let k = 0;
   for (const g of list) {
@@ -95,7 +96,7 @@ export function formatBrief(d) {
   out.push('');
   if (maybe) out.push(`${many(maybe, 'weaker hint')} about spacing and emphasis ${maybe === 1 ? 'is' : 'are'} in the full reading.`, '');
   if (mine) out.push('Write the ones with a file beside them:     plumber shape --write');
-  if (n) out.push('See them on the page:                       plumber shape --live');
+  if (n) out.push('See them on the page:                       plumber shape --live, then F');
   out.push('Everything it measured:                     plumber shape --verbose');
   return `${out.join('\n')}\n`;
 }

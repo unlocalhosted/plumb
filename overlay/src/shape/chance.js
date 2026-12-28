@@ -139,6 +139,12 @@ export const slip = (saved, prior = 0) => 1 / (1 + 2 ** -((saved ?? 0) + (prior 
 //   base(on, of) → log2 of the odds, (on + 1) / (of − on + 1); 0 when nothing was counted
 export const base = (on, of) => (of > 0 ? Math.round(Math.log2((Math.min(on, of) + 1) / (of - Math.min(on, of) + 1)) * 100) / 100 : 0);
 
+// Which misses are findings (story.js, brief.js, onpage.js). A line or a step is a habit to miss only when at least half
+// of what could keep it does; and a thing whose own box is on the line, with only its ink off it, is laid out right.
+const habit = (keep, of) => keep * 2 >= of;
+export const offLine = (e) => habit(e.keep, e.of) && !(e.code && !e.code.found && e.code.boxes === 'agree');
+export const offStep = (s) => habit(s.keep, s.of);
+
 // Whether k pieces drawn one way are more than the page's slips would make (the Helmholtz test, as `shared` makes it
 // for places): `rate` is the chance one piece slips, the page's own (the share of its pieces drawn a way no other
 // piece is, by the rule of succession), and the test is passed when, of `n` pieces, k or more landing on one look by

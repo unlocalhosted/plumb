@@ -44,7 +44,8 @@
  * Reduced motion: lines and moves appear at once.
  * ───────────────────────────────────────────────────────── */
 import { survey } from './survey.js';
-import { slip } from './chance.js';
+import { slip, offLine, offStep } from './chance.js';
+import { rowLine } from './rows.js';
 import { folds } from './roles.js';
 // what a designer calls each part and component (names.js): said on every pill, in the legend and, with Shift held, in the bar
 import * as NAMES from './names.js';
@@ -969,24 +970,16 @@ class ShapeView {
   #weigh(reading) {
     const m = reading.misses, n = (v) => Math.abs(v);
     const all = [
-      ...m.edges.map((e) => ({ kind: 'edge', ...e, value: `${n(e.by)}px off`, landed: 'on its line', words: `"${e.what}" sits ${n(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.` })),
-      ...m.spaces.map((s) => ({ kind: 'space', ...s, value: `${s.is}px`, landed: `${s.step}px`, words: `The space between "${s.between[0]}" and "${s.between[1]}" is ${s.is}px where ${s.keep} of ${s.of} spaces beside it are ${s.step}px.` })),
+      ...m.edges.filter(offLine).map((e) => ({ kind: 'edge', ...e, value: `${n(e.by)}px off`, landed: 'on its line', words: `"${e.what}" sits ${n(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.` })),
+      ...m.spaces.filter(offStep).map((s) => ({ kind: 'space', ...s, value: `${s.is}px`, landed: `${s.step}px`, words: `The space between "${s.between[0]}" and "${s.between[1]}" is ${s.is}px where ${s.keep} of ${s.of} spaces beside it are ${s.step}px.` })),
       ...m.sizes.map((f) => ({ kind: 'size', ...f, value: `${f.size}px`, landed: `${f.near}px`, words: `"${f.what}" is ${f.size}px where ${f.kept} ${f.kept === 1 ? 'piece' : 'pieces'} of text drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px.` })),
       ...m.shapes.map((s) => ({ kind: 'shape', ...s, value: `${n(s.by)}%`, landed: '', words: `A picture ${s.wide} by ${s.tall} is ${n(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the shape the page keeps.` })),
       ...m.copies.map((c) => ({ kind: 'copy', ...c, value: typeof c.by === 'number' ? `${n(c.by)}px` : 'differs', landed: '', words: `One of ${c.of} things built the same way ("${c.what}") differs from the rest.` })),
     ];
-    // A look that stands for one thing and that a few things break (section 21.23): each odd thing is one stop of the
-    // walk, shown with the things it is drawn like. A look that was never tied to one deed is not a miss.
-    const DOES = { heading: 'is a heading', plain: 'does nothing', page: 'opens a page', jump: 'jumps within the page', leaves: 'leaves the site', control: 'does something here' };
-    const DO = { heading: 'are headings', plain: 'do nothing', page: 'open a page', jump: 'jump within the page', leaves: 'leave the site', control: 'do something here' };
-    for (const set of reading.looks?.sets ?? []) {
-      if (!(set.saved > 0) || !set.odd?.length) continue;
-      const [role, n] = set.does[0], kind = set.kind === 'box' ? 'boxes' : 'pieces of text';
-      for (const o of set.odd) all.push({ kind: 'look', at: o.at, like: set.most, value: `drawn like ${n}`, landed: '', adds: set.bits / set.odd.length, saved: set.saved,
-        words: `"${o.text}" ${DOES[o.role]}, and is drawn exactly like ${n} ${kind} that ${DO[role]}.` });
-    }
+    // labels off the line their list keeps (rows.js)
+    for (const x of reading.rows ?? []) all.push({ kind: 'copy', at: x.at, value: `${n(x.by)}px`, landed: '', adds: 4, saved: 4, words: `${rowLine(x)}.` });
     // the page's own odds for each kind of slip (survey.js `prior`): what share of its values land on values it keeps
-    const PRIOR = { size: 'type', look: 'deed' };
+    const PRIOR = { size: 'type' };
     for (const x of all) { x.likely = slip(x.saved, reading.prior?.[PRIOR[x.kind] ?? x.kind]?.bits); x.weighs = (x.adds ?? 0) * x.likely; }
     return all.sort((a, b) => b.weighs - a.weighs);
   }
