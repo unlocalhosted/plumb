@@ -576,6 +576,12 @@ export function folds(list) {
     const far = f.kind === 'box' && f.parts?.includes(3) && Math.abs(parseFloat(cut(f.from)[3]) - parseFloat(cut(f.to)[3])) >= 4;
     if (far || (f.odds && f.odds.sure < 0.75)) Object.assign(f, { to: null, why: 'choice', slip: false, reason: far ? 'a corner of another size, not a step off one' : 'as likely chosen as slipped' });
   }
+  // Never both ways at once: where more pieces are moved from one value to a second, none is moved from the second back
+  // to the first (resend.com's two greys, each a style of another role, 2026-12-29)
+  const shifts = (f) => { const p = cut(f.from), q = cut(f.to); return p.flatMap((v, j) => (v !== q[j] && [1, 2, 3].includes(j) && (!f.parts || f.parts.includes(j)) ? [`${f.kind === 'box'}|${j}|${v}|${q[j]}`] : [])); };
+  const reverse = (s) => { const [k, j, a, b] = s.split('|'); return `${k}|${j}|${b}|${a}`; }, shifted = new Map();
+  for (const f of out) if (f.to) for (const s of shifts(f)) shifted.set(s, (shifted.get(s) ?? 0) + f.pieces);
+  for (const f of out) if (f.to && shifts(f).some((s) => { const mine = shifted.get(s), theirs = shifted.get(reverse(s)) ?? 0; return theirs > mine || (theirs === mine && reverse(s) < s); })) Object.assign(f, { to: null, why: 'choice', slip: false, reason: 'more of the page moves the other way' });
   return out.sort((a, b) => Number(!a.to) - Number(!b.to) || b.pieces - a.pieces);
 }
 

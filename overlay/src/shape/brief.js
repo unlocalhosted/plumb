@@ -44,19 +44,19 @@ const place = (c) => { const at = /^(.*?):(\d+):\d+/.exec(c.written?.at ?? ''); 
 
 export function findings(d) {
   const groups = new Map(), add = (property, row) => (groups.get(property) ?? groups.set(property, []).get(property)).push(row);
-  const moved = new Set();
+  const moved = new Set(), taken = new Set(); // values the list moves away from, and values it moves things to
   for (const f of d.folds ?? []) {
     const parts = (f.changes ?? []).map((c) => ({ ...c, a: valueOf(c.property, f.from, f.kind) ?? c.from, b: valueOf(c.property, f.to, f.kind) ?? c.to })).filter((c) => CHANGE[c.property] && c.a !== c.b);
     if (!parts.length) continue;
     // a look changed in several parts is one thing to do, said under its first
-    for (const c of parts) moved.add(`${c.property}|${c.a}`);
+    for (const c of parts) { moved.add(`${c.property}|${c.a}`); taken.add(`${c.property}|${c.b}`); }
     const words = /^<(\w+)> (".*")$/.exec(f.on ?? ''), said = words && JSON.parse(words[2]);
     add(parts[0].property, { change: parts.map((c) => `${c.a} → ${c.b}`).join(', '), what: said ? `"${cut(said, 28)}"` : words ? `a <${words[1]}>` : '', more: Math.max(0, (f.pieces ?? 1) - 1), at: place(parts[0]), sure: f.odds?.sure ?? 0.5, pieces: f.pieces ?? 1 });
   }
   for (const t of d.story?.twins ?? []) {
     const property = TWIN[t.of], a = shown(property, t.from), b = shown(property, t.to);
     // what the list above already moves is said there, once and one way
-    if (!property || a === b || moved.has(`${property}|${a}`)) continue;
+    if (!property || a === b || moved.has(`${property}|${a}`) || taken.has(`${property}|${a}`)) continue;
     add(property, { change: `${a} → ${b}`, what: `in ${many(t.pieces, 'place')}; ${CLOSE[property] ?? 'two colours nobody can tell apart'}`, more: 0, at: '', sure: 1, pieces: t.pieces, twin: true });
   }
   const list = [...groups].map(([property, rows]) => ({ property, rows: rows.sort((a, b) => b.pieces * b.sure - a.pieces * a.sure), weight: rows.reduce((s, r) => s + r.pieces * r.sure, 0) })).sort((a, b) => b.weight - a.weight);
@@ -73,7 +73,8 @@ export function findings(d) {
 
 export function formatBrief(d) {
   const out = [`${d.address}  at ${d.width} wide`];
-  if (d.failed?.length) out.push(`While it loaded, ${many(d.failed.length, 'connection')} failed (${d.failed.slice(0, 3).join(', ')}${d.failed.length > 3 ? ', …' : ''}). If this is a loading or error screen, that is what was read.`);
+  // a tracker or a status badge that does not answer changes nothing on the page; an app whose data never came draws little
+  if (d.failed?.length && d.things < 30) out.push(`While it loaded, ${many(d.failed.length, 'connection')} failed (${d.failed.slice(0, 3).join(', ')}${d.failed.length > 3 ? ', …' : ''}). If this is a loading or error screen, that is what was read.`);
   const { list, off, maybe } = findings(d), count = used(d), n = list.reduce((s, g) => s + g.rows.length, 0) + off.length;
   out.push('');
   if (!n) out.push(`Nothing here looks like a slip. The page draws its ${many(d.things, 'thing')} with ${many(count['font-size'].size, 'text size')}, ${many(count['font-weight'].size, 'weight')} and ${count['border-radius'].size ? many(count['border-radius'].size, 'corner size') : 'no rounded corners'}.`);
