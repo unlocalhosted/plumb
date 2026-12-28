@@ -493,6 +493,10 @@ export function pieces(win, site, seen, { past = false } = {}) {
     const raw = colour(st.backgroundColor), fill = raw[3] ? `${hex(raw)}${raw[3] < 250 ? `/${Math.round(raw[3] / 2.55)}%` : ''}` : '';
     const edge = parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none' ? `${Math.round(parseFloat(st.borderTopWidth) * 10) / 10}px ${hex(colour(st.borderTopColor))}` : '';
     const corner = Math.round(parseFloat(st.borderTopLeftRadius) || 0), shade = st.boxShadow !== 'none', picture = st.backgroundImage !== 'none';
+    // A box painted by a gradient and no fill of its own is still a painted box: its paint is the gradient's colours,
+    // when they are opaque. Kept beside the look and never in it, since no declaration writes one fill. (Found by use, 2026-12-29: plumber's own pink Copy button is a gradient, and the page was said to have no main action.)
+    const stops = !raw[3] && /gradient\(/.test(st.backgroundImage) && !/url\(/.test(st.backgroundImage) ? (st.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(colour) : [];
+    const paint = stops.length && stops.every((c) => c[3] >= 230) ? stops.map(hex) : null;
     // a box drawn only by a picture behind it is a picture: two of them are not "drawn alike"
     if (!fill && !edge && !shade) return;
     const look = ['box', fill, edge, corner, shade ? 's' : '', picture ? `i${st.backgroundImage.length}:${st.backgroundImage.slice(0, 60)}` : ''].join('|');
@@ -506,7 +510,7 @@ export function pieces(win, site, seen, { past = false } = {}) {
     const chosen = !field && [el, link].some((e) => e?.matches?.(CHOSEN)), choice = !field && [el, link].some((e) => e?.matches?.(CHOICE));
     // what is behind the box: the first thing round it that paints a fill of its own
     let ground = [255, 255, 255, 255]; for (let e = el.parentElement; e; e = e.parentElement) { const c = colour(win.getComputedStyle(e).backgroundColor); if (c[3] >= 128) { ground = c; break; } }
-    rows.push({ look, words, role, field, chosen, choice, ground: hex(ground), ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
+    rows.push({ look, words, role, field, chosen, choice, ...(paint ? { paint } : {}), ground: hex(ground), ...(role === 'leaves' ? gone(link) : {}), carrier: -1, size: 0, weight: 0, contrast: 0, kind: 'box', unit: i, scope: 'ground', row: -1, group: -1, place: '', up: -1, text: (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) || 'a box with no words' });
     els.push({ el, parts: null });
   });
   return { rows, els };

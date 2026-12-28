@@ -97,8 +97,9 @@ Usage: ${onboardingPage() ? 'plumber [--yes] [--no-open]   Open a page about you
        plumber fix --notes [--done <id>]   The notes the person left for their agent on the page
        plumber fix <setup check> [--yes]   Make one setup change --status names
 
-       plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--live] [--system] [--tokens] [--json]
-                                     How one page is laid out: the lines, spaces and sizes it keeps, and what misses them
+       plumber shape [--url <dev server>] [<route>...] [--narrow <width>] [--text-size <px>] [--live] [--system] [--tokens] [--verbose] [--json]
+                                     What to fix on one page: sizes, colours and corners beside ones it already uses, and labels off their line
+                                     --verbose says everything it measured
        plumber shape --write [<route>...] [--tokens]
                                      The tidier system written into your code, every route read first
        plumber shape --site [--write] [--max <routes>] [--no-open]
@@ -447,9 +448,7 @@ async function main(): Promise<void> {
     if (args.values.live) {
       // The reading on the page itself, in a window: the page's own lines drawn over it, the first miss lit, the
       // fix played as a move. It needs a screen, so it is its own launch and not the headless one.
-      const { chromium } = await import('playwright').catch(() => { throw new UsageError('plumber shape --live needs Playwright.\n  → npm i -D playwright && npx playwright install chromium'); }) as unknown as { chromium: import('playwright').BrowserType };
-      const executablePath = process.env.PLUMBER_CHROMIUM || process.env.PLUMB_CHROMIUM || undefined;
-      const window = await chromium.launch({ headless: false, ...(executablePath ? { executablePath } : {}) }).catch((error: Error) => { throw new UsageError(`A browser window could not be opened: ${error.message.split('\n')[0]}\n  → npx playwright install chromium`); });
+      const window = await (await import('./craft-run.js')).launchChromium({ headless: false }).catch((error: Error) => { if (error instanceof UsageError) throw error; throw new UsageError(`A browser window could not be opened: ${error.message.split('\n')[0]}\n  → npx playwright install chromium`); });
       const { shapeLive } = await import('../overlay/src/shape/run.js');
       // W in the view writes the tidy into the code, as `plumber shape --write` does: the page is read in a headless
       // browser of its own, so the window you are looking at is not touched; U takes it back, as `plumber fix --undo`
@@ -566,7 +565,7 @@ async function main(): Promise<void> {
     const failed = Array.isArray(reading.failed) ? (reading.failed as string[]) : [];
     if (!reading.things) throw new UsageError(`Nothing is drawn at ${address}: the page is empty, still loading, or behind a sign-in.${failed.length ? ` While it loaded, ${failed.length === 1 ? 'a connection' : `${failed.length} connections`} failed (${failed.slice(0, 3).join(', ')}).` : ''}\n  → give it longer (plumber shape --wait 5000), or pass the page's address: plumber shape --url http://localhost:5173/`);
     if (found.length) process.stderr.write(`Reading ${reading.address}, ${found.length > 1 ? 'the dev server in this project that draws a page' : 'the dev server running in this project'}${found.length > 1 ? ` (also running: ${found.filter(url => !String(reading.address).startsWith(url)).join(', ')}; --url picks one)` : ''}.\n`);
-    process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...reading }, null, 2)}\n` : args.values.tokens ? formatTokens(reading) : args.values.system ? formatSystem(reading) : formatShape(reading));
+    process.stdout.write(args.values.json ? `${JSON.stringify({ schemaVersion: 1, tool, ...reading }, null, 2)}\n` : args.values.tokens ? formatTokens(reading) : args.values.system ? formatSystem(reading) : formatShape(reading, { verbose: Boolean(args.values.verbose) }));
     if (ask.picture && !args.values.json) process.stderr.write(`Drawn over the page: ${ask.picture}-recipe.png and ${ask.picture}-eye.png\n`);
     return;
   }

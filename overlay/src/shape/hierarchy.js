@@ -122,6 +122,7 @@ export function louder(a, b) {
   const d = a.lift - b.lift; return d >= EMPHASIS_L ? 1 : d <= -EMPHASIS_L ? -1 : 0;
 }
 // how far a piece's words stand from grey: the chroma of their colour in OKLab
+const sameLine = (a, b) => { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(), m = q.top + q.height / 2; return m >= p.top && m <= p.bottom; };
 const hasWords = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
 export const chromaOf = (win, el) => {
   const t = hasWords(el) ? el : [...el.querySelectorAll("*")].find(hasWords) ?? el, m = /rgba?\(([^)]+)\)/.exec(win.getComputedStyle(t).color);
@@ -171,6 +172,10 @@ export function hierarchy(win, reading) {
       // two pieces are one pair once, in the largest component that holds them (a card and the row inside it both
       // hold its title and its date)
       const pair = `${pid(hi.el)}|${pid(lo.el)}`; if (paired.has(pair)) continue;
+      // A time or a small fact on the same line as the words that name it is a value beside its key ("Design 12:06:18"), and
+      // a sheet of keys and values draws the value louder on purpose, as a <dl> of short values does (below). Found
+      // by use, 2026-12-29: a list of hours per project came out as "the time is louder than the title".
+      if (factsOf(textOf(lo.el)) && sameLine(hi.el, lo.el)) continue;
       const v = louder(hi.shown, lo.shown); if (!v) continue;
       compared.add(hi.el); compared.add(lo.el); paired.add(pair);
       const t = `${hi.name}>${lo.name}`, x = tally.get(t) ?? tally.set(t, { hi, lo, right: 0, wrong: 0, how: new Set(), at: null, built: hi.built || hi.ordered || lo.ordered }).get(t);
@@ -181,6 +186,10 @@ export function hierarchy(win, reading) {
   const decide = (tally, list, name, label = null) => {
     for (const x of tally.values()) {
       if (x.built) built++;
+      // which way round a kind is drawn is a habit of its copies, held to the bar every habit is (base, WORTH): 9 of 16 is
+      // no habit either way, and is counted for neither
+      const way = Math.log2((x.wrong + 0.5) / (x.right + 0.5));
+      if (x.wrong > x.right && way < WORTH && x.wrong + x.right > 1) continue;
       if (x.wrong > x.right) { wrong++; found.push({ x, list, name, label }); } else right++;
     }
   };

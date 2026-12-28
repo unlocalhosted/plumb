@@ -387,12 +387,17 @@ export async function reachable(base: string): Promise<string> {
   return base;
 }
 
-/** Headless Chromium for a run that reads pages (craft, census): Playwright's, or the Chrome PLUMBER_CHROMIUM names. */
-export async function launchChromium(): Promise<Browser> {
+/** Chromium for a run that reads pages: the one PLUMBER_CHROMIUM names, else Playwright's, else the Chrome or Edge installed
+ *  on this machine (a Playwright update removes its old browser, and the person has one right there). */
+export async function launchChromium({ headless = true }: { headless?: boolean } = {}): Promise<Browser> {
   const { chromium } = await playwright();
   const executablePath = process.env.PLUMBER_CHROMIUM || process.env.PLUMB_CHROMIUM || undefined;
-  try { return await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) }); }
+  try { return await chromium.launch({ headless, ...(executablePath ? { executablePath } : {}) }); }
   catch (error) {
+    if (!executablePath && /Executable doesn't exist/.test((error as Error).message)) for (const channel of ['chrome', 'msedge']) {
+      const browser = await chromium.launch({ headless, channel }).catch(() => null);
+      if (browser) return browser;
+    }
     if (/Executable doesn't exist|Failed to launch/.test((error as Error).message)) throw new UsageError(`Chromium is not installed.\n  → npx playwright install chromium\n  Set PLUMBER_CHROMIUM to use an installed Chrome or Chromium instead.`);
     throw error;
   }

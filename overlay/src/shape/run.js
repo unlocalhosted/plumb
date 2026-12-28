@@ -21,11 +21,13 @@ import { slip } from './chance.js';
 import { pull, stops, shares, colours } from './pull.js';
 import { png } from './png.js';
 import { story, storyLines } from './story.js';
-import { folds, contrast, sameColour } from './roles.js';
+import { folds, contrast, sameColour, rgb } from './roles.js';
 import { scale } from './chance.js';
 import { boxOf } from './seen.js';
 import { regularOf, kindsOf, across as acrossKinds, regularLines, siteLines } from './kinds.js';
 import { roleName } from './names.js';
+import { formatBrief } from './brief.js';
+import { rowLine } from './rows.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PRESS = new Set(['page', 'jump', 'leaves', 'control']);
@@ -136,8 +138,15 @@ function together(d, a, b) {
 function mainOf(d, things, all = things) {
   const roleOf = (t) => d.shape.roleOf?.[t.i] ?? null, lookOf = (t) => d.shape.lookOf?.[t.i] ?? null, ground = d.ground ?? '#ffffff';
   const pressed = things.map((t, k) => ({ t, k })).filter(({ t }) => PRESS.has(t.does) && (t.kind === 'box' || t.kind === 'picture' || /^(Link|Control)/.test(roleOf(t) ?? '')));
-  const fillOf = (t) => (lookOf(t) ?? '').split('|')[1]?.replace(/\/\d+%$/, '') || null, stands = (t) => contrast(fillOf(t), d.shape.groundOf?.[t.i] ?? ground) ?? 0;
-  const strong = (t) => roleOf(t) === 'Button, filled' && stands(t) >= 3, alike = (t) => all.filter((u) => strong(u) && lookOf(u) === lookOf(t)).length;
+  // a see-through fill is judged as it lands on its ground: white at 5% on a dark page is a dark button, not a white one
+  // (found by use, 2026-12-29: linear.app's quiet "Contact sales" was named the main action over its white "Get started")
+  const lands = (fill, on) => { const [h, p] = (fill ?? '').split('/'); if (!h) return null; if (!p) return h; const a = parseFloat(p) / 100, x = rgb(h), y = rgb(on); return x && y ? `#${[0, 1, 2].map((k) => Math.round((x[k] * a + y[k] * (1 - a)) * 255).toString(16).padStart(2, '0')).join('')}` : h; };
+  // a gradient is seen where it stands out most from its ground: the strongest of its colours is the one it is known by
+  const painted = (t) => d.shape.paintOf?.[t.i] ?? null, onto = (t) => d.shape.groundOf?.[t.i] ?? ground;
+  const stands = (t) => Math.max(0, ...(painted(t) ?? [lands((lookOf(t) ?? '').split('|')[1], onto(t))]).map((c) => contrast(c, onto(t)) ?? 0));
+  const strong = (t) => (roleOf(t) === 'Button, filled' || (roleOf(t) === 'Button' && painted(t))) && stands(t) >= 3, alike = (t) => things.filter((u) => strong(u) && lookOf(u) === lookOf(t)).length;
+  // (counted on this screen: the one action offered again further down a long page is still its one action; found by
+  // use on plumber's own site, 2026-12-29)
   // A button with a twin drawn alike beside it in its row is one of a set (two pills, Work and About; Download for Mac
   // and for Windows): neither stands out from the other, so neither is the main action (found by the empirical run,
   // where a pair of navigation pills was named the main action on two pages). Beside: rows overlapping, and the two in
@@ -857,9 +866,12 @@ export function called(data) {
   return data;
 }
 
-export function formatShape(data) {
+// The reading in words: what to change (brief.js), or with `verbose` everything that was measured. A second width or a
+// larger text size is only told whole, so asking for either gives the whole.
+export function formatShape(data, { verbose = false } = {}) {
   called(data);
   if (!data.things) return `Nothing is drawn at ${data.address}: the page is empty, still loading, or behind a sign-in.${data.failed?.length ? ` While it loaded, ${data.failed.length === 1 ? 'a connection' : `${data.failed.length} connections`} failed (${data.failed.slice(0, 3).join(', ')}).` : ''}\n`;
+  if (!verbose && !data.narrow && !data.larger) return formatBrief(data);
   const narrow = data.narrow ?? null, kept = narrow?.kept ?? null;
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`, list = (xs, unit = 'px') => xs.map(([v, n]) => `${v}${unit} (${n})`).join(', ') || 'none that chance could not have made';
   const DOING = { heading: 'are headings', plain: 'do nothing', page: 'open another page of the site', jump: 'jump within this page', leaves: 'leave the site', control: 'do something here' };
@@ -974,6 +986,7 @@ export function formatShape(data) {
     : `\n               In the code: no single declaration found that puts it right (${c.tried ? `${c.tried} tried` : 'it has no side set unlike its opposite, and no neighbour built like it to differ from'}).${c.boxes === 'agree' ? ' Its box sits where the boxes of the things on the line sit: what differs is what is drawn inside them.' : ''}`);
   for (const x of rows) out.push(`  ${bitsOf(x.weighs)}  ${x.kind.padEnd(5)}  ${x.text}  [adds ${x.adds} bits; ${x.saved != null ? `a slip ${pct(x.likely)} likely, ${x.saved} bits saved` : 'nothing says whether it was meant'}]${inCode(x.code)}`);
   if (!total) out.push('  nothing.');
+  for (const x of data.rows ?? []) out.push(`  In a list: ${rowLine(x)}.`);
   if (data.mend.before) {
     const DIR = { x: ['left', 'right'], y: ['up', 'down'] }, way = (v) => `${Math.abs(v.by)}px ${DIR[v.along][v.by < 0 ? 0 : 1]}`;
     out.push('', `PUT RIGHT TOGETHER  (the ${many(data.mend.before, 'miss', 'misses')} of edge and space)`);

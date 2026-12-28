@@ -122,9 +122,15 @@ function finder(d) {
 export function cues(d) {
   const out = [], where = finder(d), m = d.misses ?? {}, B = d.busy;
   const ev = (saved) => (saved == null ? 0 : saved);
-  for (const e of m.edges ?? []) out.push({ kind: 'edge', what: e.what, at: e.at, adds: e.adds, evidence: ev(e.saved), says: `${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share`,
+  // An edge is off its line only when the thing itself is. Where its box already sits on the line and only its ink does
+  // not (`boxes: agree`, code.js: a menu whose first item is a padded pill), it is laid out right and nothing would
+  // be moved. And a line or a step is a habit to miss only when at least half of what could keep it does: a space
+  // that 2 of 7 share is nobody's rule. (Both found by use on live pages, 2026-12-29.) What fails either stays in
+  // the full reading (`WHAT MISSES IT`), and is no finding.
+  const habit = (keep, of) => keep * 2 >= of, held = (e) => habit(e.keep, e.of) && !(e.code && !e.code.found && e.code.boxes === 'agree');
+  for (const e of (m.edges ?? []).filter(held)) out.push({ kind: 'edge', what: e.what, at: e.at, adds: e.adds, evidence: ev(e.saved), says: `${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share`,
     fix: e.code?.found ? `${e.code.property} ${e.code.from} → ${e.code.to} on ${e.code.on}` : `line its ${e.edge} up with the others in its ${e.in} (${Math.abs(e.by)}px)` });
-  for (const s of m.spaces ?? []) out.push({ kind: 'space', what: `${s.between[0]}" and "${s.between[1]}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `the space between them is ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px`, fix: `make the space ${s.step}px` });
+  for (const s of (m.spaces ?? []).filter((s) => habit(s.keep, s.of))) out.push({ kind: 'space', what: `${s.between[0]}" and "${s.between[1]}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `the space between them is ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px`, fix: `make the space ${s.step}px` });
   for (const f of m.sizes ?? []) out.push({ kind: 'type', what: f.what, at: f.at, adds: f.adds, evidence: ev(f.saved), says: `${f.pieces > 1 ? `${f.pieces} pieces` : 'set'} at ${f.size}px where ${f.kept} drawn the same are ${f.near}px`, fix: `font-size ${f.code?.from ?? `${f.size}px`} → ${f.code?.to ?? `${f.near}px`} on ${f.code?.on ?? 'it'}` });
   for (const s of m.shapes ?? []) out.push({ kind: 'shape', what: `a picture ${s.wide} by ${s.tall}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `${Math.abs(s.by)}% off the shape the page's other pictures keep`, fix: 'crop it to the shape the others keep' });
   for (const c of m.copies ?? []) out.push({ kind: 'copy', what: c.what, at: c.at, adds: c.adds ?? 1, evidence: ev(c.saved), says: c.part === 'look' ? `one of ${c.of} copies, with text drawn differently (${c.by})` : `one of ${c.of} copies, off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part] ?? c.part}`, fix: 'build it as its copies are built' });
@@ -179,8 +185,9 @@ export function cues(d) {
     out.push({ kind: 'heading', what: t.what, at: t.at, adds: round(1 + whole(Math.max(1, Math.round(steps)))), evidence: t.kind === 'nearer-before' && t.ratio > 1 ? Math.round(6.6 * (t.ratio - 1) * Math.LOG2E * 100) / 100 : 0, says: `${t.above}px from what is above it and ${t.below}px from what it heads, so it reads with what is above`, fix: `swap the spaces: less under it than over it (now ${t.below}px under, ${t.above}px over)` });
   }
   // Which cues can stand as a finding on their own. A miss of an edge, a space, a size, a shape or a copy, and a
-  // heading set nearer what is above it, are already said by their own readings, which test them. A deed is said
-  // where its look is a rule (maps.js). A look nearly a style does not stand on its element: it is a part of the page's
+  // heading set nearer what is above it, are already said by their own readings, which test them. A deed does not stand
+  // alone: on live pages it named a menu's "Home" for looking like plain text and a name in a drawing of the product
+  // (2026-12-29, both wrong by eye), since where a thing sits says what it does as much as its look. A look nearly a style does not stand on its element: it is a part of the page's
   // drift, priced and said with the rest of its family (`drift`, below). A group the eye makes that the code does not
   // never stands alone: it says the two pictures disagree, not that either is a slip. A cue that does not stand can still
   // add to a finding on its element, and is otherwise left out of what mending saves.
@@ -192,7 +199,7 @@ export function cues(d) {
   // a copy or a section that leans where its siblings do not (balance.js): mending it saves where its weight sits, one
   // decision; its evidence is the test's own, the bits by which it beats chance (the number of false alarms, as bits)
   for (const x of weighed(d)?.leans ?? []) out.push({ kind: 'lean', what: x.what ?? (x.section ? 'a section' : 'a copy'), at: x.at, adds: round(1 + whole(1)), evidence: round(Math.max(0, -Math.log2(x.nfa))), says: balanceLine(x), fix: `set its weight as its siblings set theirs: ${x.even ? 'even about its middle' : `towards its ${x.side === 'left' ? 'right' : 'left'}`}` });
-  for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind !== 'group' && c.kind !== 'style'; c.prior = d.prior?.[c.kind]?.bits ?? 0; }
+  for (const c of out) { c.part = PART[c.kind]; c.stands = c.kind !== 'group' && c.kind !== 'style' && c.kind !== 'deed'; c.prior = d.prior?.[c.kind]?.bits ?? 0; }
   return out;
 }
 
@@ -244,7 +251,11 @@ function apart(name, a, b, ga, gb = ga) {
   if (name === 'outline') { const [wa, ca] = a.split(' '), [wb, cb] = b.split(' '); return Math.max(Math.abs(told(px(wa)) - told(px(wb))), jnds(ca, cb, ga, gb) ?? Infinity); }
   return jnds(a, b, ga, gb) ?? Infinity;
 }
-const grey = (hex) => { const c = rgb(hex); if (!c) return false; const [, a, b] = oklab(c); return Math.hypot(a, b) < GREY_C; }; // under 0.05 of OKLab chroma reads as a grey
+// (Near white the eye has little chroma to go on and a tint has little to give: a badge's #ffe2e2 is under 0.05 and
+// is plainly red. So past a lightness of 0.8 chroma is held against what is left up to white, a quarter of it: the
+// slate and zinc greys sit under 0.2 there, red, blue and amber tints over 0.35. *Ours, from Tailwind's ramps.* Found by use,
+// 2026-12-29: the red badge was told to turn grey.)
+const grey = (hex) => { const c = rgb(hex); if (!c) return false; const [L, a, b] = oklab(c), C = Math.hypot(a, b); return C < GREY_C && !(L > 0.8 && L < 0.995 && C / (1 - L) > 0.25); }; // under 0.05 of OKLab chroma reads as a grey
 // A hue says something a grey does not (a red count, a pink tag), so a colour folds only into its own kind: a grey
 // into a grey, a hue into a hue within a twelfth of the circle. *Both bounds are ours.*
 const hue = (hex) => { const c = rgb(hex); if (!c) return null; const [, a, b] = oklab(c); return Math.atan2(b, a); };
@@ -287,11 +298,13 @@ export function drift(d, where = () => null) {
     // Two values the eye cannot tell apart (under one noticeable step) are one value written twice, however many
     // pieces carry each: the less used folds into the more used. A value a step or a few away folds only where one
     // or two pieces carry it and the other is a value the page uses a lot, and where calling it a slip is shorter.
+    // (a fill laid straight on the other is the step between a surface and the page: folding one into the other would
+    // rub the card out; found by use on linear.app and shadcn, 2026-12-29)
     const like = (x, y) => name === 'size' || name === 'weight' || name === 'corner' || kin(x.split(' ').pop(), y.split(' ').pop());
     const more = (x, y) => count.get(y) > count.get(x) || (count.get(y) === count.get(x) && vals.indexOf(y) < vals.indexOf(x));
     const into = new Set();
     for (const x of [...vals].sort((a, b) => count.get(a) - count.get(b))) {
-      const near = vals.filter((y) => y !== x && more(x, y) && like(x, y) && (name === 'size' || name === 'weight' || name === 'corner' || on(x) === on(y)) && !folds.some((f) => f.from === y)).map((y) => ({ y, steps: dist(x, y) })).filter((o) => Number.isFinite(o.steps) && (o.steps < 1 || (count.get(x) <= 2 && count.get(o.y) >= 3))).sort((a, b) => a.steps - b.steps || count.get(b.y) - count.get(a.y))[0];
+      const near = vals.filter((y) => y !== x && more(x, y) && like(x, y) && (name === 'size' || name === 'weight' || name === 'corner' || on(x) === on(y)) && !(name === 'fill' && (on(x) === y || on(y) === x)) && !folds.some((f) => f.from === y)).map((y) => ({ y, steps: dist(x, y) })).filter((o) => Number.isFinite(o.steps) && (o.steps < 1 || (count.get(x) <= 2 && count.get(o.y) >= 3))).sort((a, b) => a.steps - b.steps || count.get(b.y) - count.get(a.y))[0];
       if (!near) continue;
       into.add(near.y);
       // under one step the eye takes them for one value: nothing is left to say but which
@@ -300,7 +313,7 @@ export function drift(d, where = () => null) {
       folds.push({ kind, j, from: x, to: near.y, steps: near.steps, evidence, pieces: count.get(x), onto: count.get(near.y) });
     }
     // a value that was folded into and folds on itself: what folded into it goes where it goes
-    for (const f of folds) for (let g = folds.find((h) => h.from === f.to), k = 0; g && k < folds.length; g = folds.find((h) => h.from === f.to), k++) { f.to = g.to; f.onto = count.get(g.to); }
+    for (const f of folds) for (let g = folds.find((h) => h.from === f.to), k = 0; g && k < folds.length; g = folds.find((h) => h.from === f.to), k++) { f.to = g.to; f.onto = count.get(g.to); f.steps = dist(f.from, f.to); }
     if (!folds.length) continue;
     const sizes = vals.map(px).filter((v) => v > 0), greys = name === 'colour' && folds.every((f) => grey(f.from) && grey(f.to));
     const label = name === 'size' ? `text is set in ${vals.length} sizes, from ${Math.min(...sizes)} to ${Math.max(...sizes)}px` : name === 'colour' ? `text is drawn in ${vals.length} colours` : name === 'weight' ? `text is set in ${vals.length} weights` : name === 'fill' ? `boxes are filled ${vals.length} ways` : name === 'outline' ? `boxes are outlined ${vals.length} ways` : `corners are rounded ${vals.length} ways`;
@@ -411,6 +424,8 @@ export function story(d) {
   return { bits: round(bits), recipeBits: round(recipeBits), dataBits: round(bits - recipeBits), perThing: Math.round((bits / Math.max(1, every)) * 100) / 100, perScreen: round(bits / screens), things: every,
     saved: round(saved), likely: round(likely), after: round(bits - saved), cues: own.length + D.families.reduce((x, f) => x + f.folds.length, 0), heard: all.length, findings: findings.length, changes: mended.changes + D.families.reduce((x, f) => x + f.changes.length, 0),
     looks: { bits: D.before, after: D.after, ways: D.ways, waysAfter: D.waysAfter ?? D.ways, families: D.families.length }, first: findings,
+    // values of one palette the eye cannot tell apart (under one noticeable step): one value written twice
+    twins: D.families.flatMap((fam) => fam.folds.filter((f) => !f.look && f.steps < 1).map((f) => ({ of: fam.name, kind: f.kind, part: f.j, from: f.from, to: f.to, pieces: f.pieces, onto: f.onto }))),
     // copies on the first screen that lean where their siblings sit even (balance.js); it needs the screen's pixels,
     // which only this moment of the reading still holds
     balance: weighed(d) };

@@ -33,6 +33,7 @@ import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
 import { roles, folds, jnds, rgb } from './roles.js';
 import { hierarchy } from './hierarchy.js';
+import { rowsOff } from './rows.js';
 import { hiddenRows, withHidden } from './alike.js';
 
 // The page's own design system, as far as its root declares it: the custom properties on :root that name a colour of
@@ -213,6 +214,8 @@ export function survey(win, site, { live = false } = {}) {
     const p = (l.look ?? '').split('|'), ink = system.inks.find((t) => (jnds(p[3], t.hex, l.ground ?? ground) ?? Infinity) < 1), size = system.sizes.find((t) => Math.abs(t.px - l.size) < 0.01), weight = system.weights.find((t) => t.weight === l.weight);
     if (ink) l.inkToken = ink.name; if (size) l.sizeToken = size.name; if (weight) l.weightToken = weight.name;
   }
+  // the ground a box is laid on, so a surface is never folded into the one under it (story.js `drift`)
+  for (const r of played.roles) for (const l of r.kind === 'box' ? r.looks ?? [] : []) l.ground ??= boxRows.find((x) => x.look === l.look)?.ground;
   // a box's corner the page declares for a job, so a fold of corners knows which corner is the page's own
   for (const r of played.roles) for (const l of r.kind === 'box' ? r.looks ?? [] : []) { const c = parseFloat((l.look ?? '').split('|')[3]), t = system.corners.find((x) => Math.abs(x.px - c) < 0.01); if (t) l.cornerToken = t.name; }
   // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
@@ -231,7 +234,7 @@ export function survey(win, site, { live = false } = {}) {
     const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
     const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
     if (!changes.length) return null;
-    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', pieces: f.pieces ?? 1, ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
   }).filter(Boolean);
   // for the code (code.js `foldSources`): the piece each fold takes its values from, under the look it would take, where the
   // page draws that look nowhere whole
@@ -265,7 +268,7 @@ export function survey(win, site, { live = false } = {}) {
   torn.sort((a, b) => b.ratio - a.ratio);
 
   // what each unit plays: a block of text by its look, a box by its own
-  const boxLook = new Map(boxRows.map((r) => [r.unit, r.look])), boxGround = new Map(boxRows.map((r) => [r.unit, r.ground]));
+  const boxLook = new Map(boxRows.map((r) => [r.unit, r.look])), boxGround = new Map(boxRows.map((r) => [r.unit, r.ground])), boxPaint = new Map(boxRows.filter((r) => r.paint).map((r) => [r.unit, r.paint]));
 
   // Every edge miss is asked of the page's code (section 23): which declaration, changed to a value the page already
   // has, puts the thing on its line and moves nothing else. Where none is found, the miss says so, and says whether
@@ -417,7 +420,8 @@ export function survey(win, site, { live = false } = {}) {
       bound: mended.bound.map((b) => ({ kind: b.kind, what: b.nodes.map(words), by: b.by, costs: b.costs, at: round(b.nodes.map(boxOf)) })) },
     // enough of the reading to set it against another of the same page (change.js): the groups, and each block's words
     // and enough to say what a place on the screen is (pull.js): each unit's box, what it does, how large its text is
-    shape: { tree: tree2, ...(hid ? { hidden: { units: hid.units.slice(hid.n).map((u) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: 'plain', size: 0, ...(u.turned ? { turned: true } : {}) })), lookOf: hid.lookOf, says: hid.says, whole: hid.whole, trees: hid.trees } } : {}), units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i)) ?? null), lookOf: got.units.map((u, i) => drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i) ?? null), groundOf: got.units.map((u, i) => boxGround.get(i) ?? null),
+    rows: rowsOff(win),
+    shape: { tree: tree2, ...(hid ? { hidden: { units: hid.units.slice(hid.n).map((u) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: 'plain', size: 0, ...(u.turned ? { turned: true } : {}) })), lookOf: hid.lookOf, says: hid.says, whole: hid.whole, trees: hid.trees } } : {}), units: got.units.map((u, i) => ({ kind: u.kind, x: Math.round(u.x), y: Math.round(u.y), w: Math.round(u.w), h: Math.round(u.h), does: doing.get(i) ?? 'plain', size: drawnAs.get(i)?.size ?? 0 })), texts: got.units.map((u, i) => (u.kind === 'text' ? (got.els[i].el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 80) : null)), says: got.units.map((u, i) => (u.kind === 'text' ? said(i) : null)), roleOf: got.units.map((u, i) => played.byLook.get(drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i)) ?? null), lookOf: got.units.map((u, i) => drawnAs.get(i)?.look ?? boxLook.get(i) ?? picLook.get(i) ?? null), groundOf: got.units.map((u, i) => boxGround.get(i) ?? null), paintOf: got.units.map((u, i) => boxPaint.get(i) ?? null),
       // each piece of text with its role and size, so a second reading of the page can be set against this one
       sized: textRows.map(({ r, i }) => { const b = onPage(found.els[i].el); return [r.text, played.byLook.get(r.look) ?? null, r.size, r.look, Math.round(b.x), Math.round(b.y)]; }), names: got.units.map((u, i) => { const el = got.els[i].el, at = el.nodeType === 1 ? el : el.parentElement, own = at?.closest?.('a, button, [role="button"], [aria-label], [title]'); return (at?.getAttribute?.('aria-label') || at?.getAttribute?.('alt') || own?.getAttribute('aria-label') || own?.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null; }) },
     marks: bullets(win).map(({ el, li, ...k }) => ({ ...k, first: li.textContent.trim().slice(0, 40) })),

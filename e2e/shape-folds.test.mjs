@@ -121,7 +121,7 @@ test('what to fix first puts a messy page\'s drift families first, and says noth
   assert.equal(tidy.story.cues, 0); assert.deepEqual(tidy.story.first, []);
   // in the text, the list is the first section, numbered; on the tidy page the first section has no list
   const sections = (out) => out.split(/\n(?=[A-Z][A-Z ]{3,}(?:\s{2}|\n|$))/).slice(1);
-  const [m, t] = await Promise.all([plumber(['shape', '--url', `${base}messy`, '--wait', '0']), plumber(['shape', '--url', `${base}tidy`, '--wait', '0'])]);
+  const [m, t] = await Promise.all([plumber(['shape', '--url', `${base}messy`, '--wait', '0', '--verbose']), plumber(['shape', '--url', `${base}tidy`, '--wait', '0', '--verbose'])]);
   assert.equal(m.code, 0, m.stderr); assert.equal(t.code, 0, t.stderr);
   const numbered = (s) => (s.match(/^\s+\d+\. /gm) ?? []).length;
   assert.equal(numbered(sections(m.stdout)[0]), Math.min(5, messy.story.first.length), sections(m.stdout)[0]);

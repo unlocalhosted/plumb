@@ -556,6 +556,26 @@ export function folds(list) {
       out.push({ ...base, to: pick.m.look, into: r.name, style: pick.at, why: null, slip: false, parts: pick.parts, kept: pick.kept, odds: boxOdds, signals: [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times`} ${pick.consensus ? 'in a role every look of which is drawn once; its consensus' : `beside a style of ${pick.m.pieces}`}`, ...pick.signals, ...(pick.kept.length ? [`kept: ${pick.kept.join('; ')}`] : [])] });
     }
   }
+  // One set, coloured apart: a tag set in the size and weight that other tags carry in other colours ("Low" in grey beside
+  // "High" in red and "Medium" in amber) belongs to that set, however few carry its own colour. Changing its size or
+  // weight would take it out of the set. (Found by use on the messy dashboard, 2026-12-29.) A level the page's
+  // jobs do not need is another matter: the whole set moves then, and `level` says so.
+  const every = texts.flatMap((r) => r.looks), cut = (look) => (look ?? '').split('|'), set = (p) => [p[0], p[1], p[2], p[5], p[6]].join('|');
+  for (const f of out) {
+    if (!f.to || f.kind === 'box' || f.level) continue;
+    const p = cut(f.from), q = cut(f.to); if (p[1] === q[1] && p[2] === q[2]) continue;
+    const others = every.filter((l) => { const o = cut(l.look); return set(o) === set(p) && o[3] !== p[3]; }), n = others.reduce((t, l) => t + l.pieces, 0);
+    if (others.length >= 2 && n >= 2) Object.assign(f, { to: null, why: 'choice', slip: false, reason: `set in the size and weight of ${n} pieces in other colours: one of a set, coloured apart` });
+  }
+  // An edit is asked for when it is at least three times in four a slip, the bar every other reading is held to
+  // (Jeffreys' 1.66 bits, chance.js WORTH); under that the look is kept. And a corner moves by a few pixels: 28px beside
+  // 20px is the larger corner of a larger box, however few wear it. *The 4px is ours.* (Both judged by eye on live
+  // pages, 2026-12-29.)
+  for (const f of out) {
+    if (!f.to) continue;
+    const far = f.kind === 'box' && f.parts?.includes(3) && Math.abs(parseFloat(cut(f.from)[3]) - parseFloat(cut(f.to)[3])) >= 4;
+    if (far || (f.odds && f.odds.sure < 0.75)) Object.assign(f, { to: null, why: 'choice', slip: false, reason: far ? 'a corner of another size, not a step off one' : 'as likely chosen as slipped' });
+  }
   return out.sort((a, b) => Number(!a.to) - Number(!b.to) || b.pieces - a.pieces);
 }
 

@@ -15,4 +15,5 @@ export function formatSystem(reading: ShapeReading): string;
 export function formatTokens(reading: ShapeReading): string;
 export function pooled(site: { pages: ShapeReading[]; across: Record<string, unknown> }): ShapeReading | null;
 export function formatSiteSystem(site: { pages: ShapeReading[]; across: Record<string, unknown> }): string;
-export function formatShape(reading: ShapeReading): string;
+/** What to change on the page, in a few lines; `verbose` gives everything that was measured. */
+export function formatShape(reading: ShapeReading, options?: { verbose?: boolean }): string;

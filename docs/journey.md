@@ -9923,6 +9923,47 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 299. The shape report, cut to what a person can trust (2026-12-29)
+
+**The itch.** The owner: "I am not able to ship it properly, and I have no confidence in this, like if it is actually
+doing things and finding issues."
+
+**How we found it.** We used `plumber shape` the way a stranger would, on seven live pages and the messy dashboard, and
+held each claim against a screenshot. The first run didn't start: Playwright had been updated, its browser was gone,
+and plumber said so while Chrome sat in Applications. The second printed 126 lines about plumber's own site, in bits.
+
+**The system behind it.** There were two lists. One is what `--write` puts in the code, with a file and line, and
+11 of its 13 edits on the dashboard were ones we would make. The other is what a person read, built separately
+from whole palettes. It was noisier, and it could contradict the first: 13px → 14px in one, 13px → 12px in the other.
+
+**What was wrong, by eye.**
+- Plumber's site "has no main button", with a pink Copy button in the middle: a gradient didn't count as paint.
+- Linear's main button was said to be the quiet "Contact sales": white at 5% was read as white.
+- A red badge was told to turn grey, and a card's fill to become the surface under it.
+- "Low" was told to take another size and weight than "High" and "Medium" beside it.
+- A list of hours came out as "the time is louder than the title". The hours are the point of that list.
+- Anton Sten's menu was told to move 6px. The menu is centred; its first item is padded, so its ink isn't.
+- A real one was missed: in the dashboard's menu "Reports" starts 2px left of the other four labels, because its icon
+  is 16px and theirs are 18px.
+
+**What we chose and why.** One list, the one that gets written. An edit is offered only at three to one odds or better,
+the bar the other readings already used. Claims about a single element stay in the full reading (`--verbose`) unless
+the code that fixes them was found. Labels in a list are now held to the line the list keeps, a new reading. Most of
+what the engine measures is as it was; what changed is which of it is said, and how.
+
+**The proof.** Thirteen pages after the change. Seven of the eight designers' portfolios get "nothing here looks like a
+slip", and the eighth gets one size, 15px beside 16px. Linear gets 1 finding, shadcn 5, plumber's site 17, cal.com 23,
+the dashboard 17. The new label reading finds "Reports" and nothing on the twelve live pages. `--write` made 11 edits
+on the dashboard; the page then drew 12px, 14px, 17px and 8px where it said it would, a second read found 10 things
+where there had been 17, and undo put the file back byte for byte. The judging was by our eye, not the owner's. No
+test suite was run.
+
+**Still open.** cal.com's drawings of its own product are read as part of the page, so some of its 23 are about a
+picture. Colours "nobody can tell apart" have no file and line, and `--write` doesn't write them or a wrong icon size.
+Plumber's site has 26 text sizes, and that one is true.
+
+**Media hooks.** The old report beside the new one for react-plumber.com; the dashboard's menu with "Reports" 2px off.
+
 ### 298. Four bugs found while getting 0.13.0's tests green (2026-12-19)
 
 **The itch.** "also lets prepare to release this asap." Before a release the whole suite runs once. On the machine
