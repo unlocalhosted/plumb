@@ -15554,6 +15554,13 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The 152 checks from Chrome's guides are on main, with their tests, after a full suite run; a blocking-script false hit that every Next app would have seen is fixed on the way ([entry](#the-checks-from-chromes-guides-go-to-main-2026-11-14)).
 - **React Plumber 0.5.0 is released on GitHub** (tag `v0.5.0`, 2026-11-14): Alt+B X-ray with a readable card that waits for you to stop, a change lands in the class that is showing, resize by edges, repeated parts change every copy, big pages stay smooth. Proof: the full suite on vm-agent, 1061 passed; the 3 files that failed under load passed alone (14 of 14). The warm start that reached main the same day is held for 0.6.0, so GitHub's main stops at the tested commit. npm publish is the owner's step.
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
+## Shipped · 2026-W53
+
+- React Plumber 0.14.0 is on GitHub (tag `v0.14.0`, 2026-12-29). `plumber shape` now answers in a few lines what to fix on
+  a page, with the file and line, and it's the same list `--write` puts in the code. On seventeen live sites, the ones
+  a designer keeps tidy get "nothing here looks like a slip". The full test suite had not run when it was tagged, and it
+  is not on npm yet ([entry](#299-the-shape-report-cut-to-what-a-person-can-trust-2026-12-29)).
+
 ## Shipped · 2026-W51
 
 - React Plumber 0.13.0 is out on npm and GitHub (tag `v0.13.0`, 2026-12-19), after a full run on vm-agent (1,034 of
