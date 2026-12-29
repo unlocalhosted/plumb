@@ -9951,12 +9951,16 @@ the bar the other readings already used. Claims about a single element stay in t
 the code that fixes them was found. Labels in a list are now held to the line the list keeps, a new reading. Most of
 what the engine measures is as it was; what changed is which of it is said, and how.
 
-**The proof.** Thirteen pages after the change. Seven of the eight designers' portfolios get "nothing here looks like a
-slip", and the eighth gets one size, 15px beside 16px. Linear gets 1 finding, shadcn 5, plumber's site 17, cal.com 23,
-the dashboard 17. The new label reading finds "Reports" and nothing on the twelve live pages. `--write` made 11 edits
-on the dashboard; the page then drew 12px, 14px, 17px and 8px where it said it would, a second read found 10 things
-where there had been 17, and undo put the file back byte for byte. The judging was by our eye, not the owner's. No
-test suite was run.
+**An independent read.** Neon reviewed the change and found about twenty faults, two of which would have broken tests we
+already had: tags counted as a coloured set when they shared one colour, and a fill nobody can tell apart being
+dropped for want of odds. It also showed that the site-wide write already had one test for "sure enough". The report,
+`--write` and the site's write all use it now.
+
+**The proof.** Seventeen live sites and the dashboard, on the final code. Eight of the nine designers' portfolios, and
+Supabase, get "nothing here looks like a slip". The ninth has 15px beside 16px, twice. Vercel gets 1 finding, Linear 2,
+Stripe and shadcn 4, Resend 8, plumber's site 15, cal.com 22, the dashboard 17. The new label reading finds "Reports" and
+nothing on the seventeen sites. `--write` made its edits on the dashboard, the page drew 12px, 14px, 17px and 8px where
+it said it would, and undo put the file back byte for byte. The judging was by our eye, not the owner's.
 
 **Still open.** cal.com's drawings of its own product are read as part of the page, so some of its 23 are about a
 picture. Colours "nobody can tell apart" have no file and line, and `--write` doesn't write them or a wrong icon size.

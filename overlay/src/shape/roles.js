@@ -340,7 +340,12 @@ export const EMPHASIS_L = (() => {
   const systems = [['#1f2328', '#59636e'], ['#292a2e', '#505258', '#6b6e76'], ['#1c2024', '#60646c'], ['#202020', '#646464'], ['#1d1b20', '#49454f']];
   return Math.min(...systems.flatMap((s) => s.slice(1).map((h, k) => (band(h) === band(s[k]) ? Math.abs(L(h) - L(s[k])) : Infinity))));
 })();
-const grey = (c) => Math.hypot(c[1], c[2]) < GREY_C;
+// Near white the eye has little chroma to go on and a tint has little to give: a badge's #ffe2e2 is under 0.05 and is
+// plainly red. So past a lightness of 0.8 chroma is held against what is left up to white, a quarter of it: the slate and
+// zinc greys sit under 0.2 there, red, blue and amber tints over 0.35. *Ours, from Tailwind's ramps.* Found by use,
+// 2026-12-29: the red badge was told to turn grey. `c` is an OKLab colour, [L, a, b].
+export const greyish = (c) => { const C = Math.hypot(c[1], c[2]); return C < GREY_C && !(c[0] > 0.8 && c[0] < 0.995 && C / (1 - c[0]) > 0.25); };
+const grey = greyish;
 const dE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 export function folds(list) {
   // a look's `style` and `held` are set by `roles`; a list made elsewhere without them takes its first look only
@@ -552,7 +557,9 @@ export function folds(list) {
       // (a corner is one of the page's palette of corners, counted on every box; a fill or an outline within its role)
       const want = (j) => (pick.consensus ? consensus[j] : (pick.m.look ?? '').split('|')[j]);
       const carry = Math.min(...pick.parts.map((j) => (j === 3 ? boxRoles.flatMap((x) => x.looks).filter((x) => Math.abs((corner((x.look ?? '').split('|')[3]) ?? -9) - corner(want(3))) < 0.5) : looks.filter(({ q: m }) => m[j] === want(j)).map(({ l: x }) => x)).reduce((t, x) => t + x.pieces, 0)));
-      const boxOdds = odds({ n: l.pieces, N: carry, takes: pick.parts.every((j) => j === 3) && forJob(r.name, pick.m.cornerToken), leaves: pick.parts.includes(3) && forJob(r.name, l.cornerToken) });
+      const boxOdds = odds({ n: l.pieces, N: carry, takes: pick.parts.every((j) => j === 3) && forJob(r.name, pick.m.cornerToken), leaves: pick.parts.includes(3) && forJob(r.name, l.cornerToken),
+        // a fill or an outline under one noticeable step from the one it takes: nothing a person sees is lost
+        unseen: pick.parts.every((j) => { if (j === 3) return false; const a = lab(q[j].split(' ').pop()), b = lab((want(j) ?? '').split(' ').pop()); return !!a && !!b && dE(a, b) < JND_OK; }) });
       out.push({ ...base, to: pick.m.look, into: r.name, style: pick.at, why: null, slip: false, parts: pick.parts, kept: pick.kept, odds: boxOdds, signals: [`drawn ${l.pieces === 1 ? 'once' : l.pieces === 2 ? 'twice' : `${l.pieces} times`} ${pick.consensus ? 'in a role every look of which is drawn once; its consensus' : `beside a style of ${pick.m.pieces}`}`, ...pick.signals, ...(pick.kept.length ? [`kept: ${pick.kept.join('; ')}`] : [])] });
     }
   }
@@ -560,28 +567,30 @@ export function folds(list) {
   // "High" in red and "Medium" in amber) belongs to that set, however few carry its own colour. Changing its size or
   // weight would take it out of the set. (Found by use on the messy dashboard, 2026-12-29.) A level the page's
   // jobs do not need is another matter: the whole set moves then, and `level` says so.
-  const every = texts.flatMap((r) => r.looks), cut = (look) => (look ?? '').split('|'), set = (p) => [p[0], p[1], p[2], p[5], p[6]].join('|');
+  const every = texts.flatMap((r) => r.looks), cut = (look) => (look ?? '').split('|'), set = (p) => [p[0], p[1], p[2], p[4], p[5], p[6], p[7]].join('|');
   for (const f of out) {
     if (!f.to || f.kind === 'box' || f.level) continue;
     const p = cut(f.from), q = cut(f.to); if (p[1] === q[1] && p[2] === q[2]) continue;
     const others = every.filter((l) => { const o = cut(l.look); return set(o) === set(p) && o[3] !== p[3]; }), n = others.reduce((t, l) => t + l.pieces, 0);
-    if (others.length >= 2 && n >= 2) Object.assign(f, { to: null, why: 'choice', slip: false, reason: `set in the size and weight of ${n} pieces in other colours: one of a set, coloured apart` });
+    if (new Set(others.map((l) => cut(l.look)[3])).size >= 2) Object.assign(f, { to: null, why: 'choice', slip: false, signals: [], reason: `set in the size and weight of ${n} pieces in other colours: one of a set, coloured apart` });
   }
-  // An edit is asked for when it is at least three times in four a slip, the bar every other reading is held to
-  // (Jeffreys' 1.66 bits, chance.js WORTH); under that the look is kept. And a corner moves by a few pixels: 28px beside
+  // An edit is asked for when it is sure enough to write (`sure`, above: Jeffreys' 1.66 bits, and nothing against it), so
+  // the report, `--write` and the whole site's write all hold to one bar; under it the look is kept. And a corner moves by a few pixels: 28px beside
   // 20px is the larger corner of a larger box, however few wear it. *The 4px is ours.* (Both judged by eye on live
   // pages, 2026-12-29.)
   for (const f of out) {
     if (!f.to) continue;
     const far = f.kind === 'box' && f.parts?.includes(3) && Math.abs(parseFloat(cut(f.from)[3]) - parseFloat(cut(f.to)[3])) >= 4;
-    if (far || (f.odds && f.odds.sure < 0.75)) Object.assign(f, { to: null, why: 'choice', slip: false, reason: far ? 'a corner of another size, not a step off one' : 'as likely chosen as slipped' });
+    // (a box that drifts in its fill too still takes the fill)
+    if (far && f.parts.length > 1) f.parts = f.parts.filter((j) => j !== 3);
+    else if (far || (f.odds && !sure(f.odds))) Object.assign(f, { to: null, why: 'choice', slip: false, signals: [], reason: far ? 'a corner of another size, not a step off one' : f.odds.against.length ? f.odds.against.join('; ') : 'as likely chosen as slipped' });
   }
   // Never both ways at once: where more pieces are moved from one value to a second, none is moved from the second back
   // to the first (resend.com's two greys, each a style of another role, 2026-12-29)
   const shifts = (f) => { const p = cut(f.from), q = cut(f.to); return p.flatMap((v, j) => (v !== q[j] && [1, 2, 3].includes(j) && (!f.parts || f.parts.includes(j)) ? [`${f.kind === 'box'}|${j}|${v}|${q[j]}`] : [])); };
   const reverse = (s) => { const [k, j, a, b] = s.split('|'); return `${k}|${j}|${b}|${a}`; }, shifted = new Map();
   for (const f of out) if (f.to) for (const s of shifts(f)) shifted.set(s, (shifted.get(s) ?? 0) + f.pieces);
-  for (const f of out) if (f.to && shifts(f).some((s) => { const mine = shifted.get(s), theirs = shifted.get(reverse(s)) ?? 0; return theirs > mine || (theirs === mine && reverse(s) < s); })) Object.assign(f, { to: null, why: 'choice', slip: false, reason: 'more of the page moves the other way' });
+  for (const f of out) if (f.to && shifts(f).some((s) => { const mine = shifted.get(s), theirs = shifted.get(reverse(s)) ?? 0; return theirs > mine || (theirs === mine && reverse(s) < s); })) Object.assign(f, { to: null, why: 'choice', slip: false, signals: [], reason: 'more of the page moves the other way' });
   return out.sort((a, b) => Number(!a.to) - Number(!b.to) || b.pieces - a.pieces);
 }
 

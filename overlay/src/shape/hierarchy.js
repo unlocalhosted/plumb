@@ -185,11 +185,11 @@ export function hierarchy(win, reading) {
   // one decision a kind of component and pair of names: the way most of its copies draw it
   const decide = (tally, list, name, label = null) => {
     for (const x of tally.values()) {
-      if (x.built) built++;
       // which way round a kind is drawn is a habit of its copies, held to the bar every habit is (base, WORTH): 9 of 16 is
       // no habit either way, and is counted for neither
       const way = Math.log2((x.wrong + 0.5) / (x.right + 0.5));
-      if (x.wrong > x.right && way < WORTH && x.wrong + x.right > 1) continue;
+      if (Math.abs(way) < WORTH && x.wrong + x.right > 1) continue;
+      if (x.built) built++;
       if (x.wrong > x.right) { wrong++; found.push({ x, list, name, label }); } else right++;
     }
   };

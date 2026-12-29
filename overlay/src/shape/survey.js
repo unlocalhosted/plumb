@@ -214,8 +214,8 @@ export function survey(win, site, { live = false } = {}) {
     const p = (l.look ?? '').split('|'), ink = system.inks.find((t) => (jnds(p[3], t.hex, l.ground ?? ground) ?? Infinity) < 1), size = system.sizes.find((t) => Math.abs(t.px - l.size) < 0.01), weight = system.weights.find((t) => t.weight === l.weight);
     if (ink) l.inkToken = ink.name; if (size) l.sizeToken = size.name; if (weight) l.weightToken = weight.name;
   }
-  // the ground a box is laid on, so a surface is never folded into the one under it (story.js `drift`)
-  for (const r of played.roles) for (const l of r.kind === 'box' ? r.looks ?? [] : []) l.ground ??= boxRows.find((x) => x.look === l.look)?.ground;
+  // the ground a box is laid on (the one most of its kind sit on), so a surface is never folded into the one under it (story.js `drift`)
+  for (const r of played.roles) for (const l of r.kind === 'box' ? r.looks ?? [] : []) l.ground ??= [...boxRows.filter((x) => x.look === l.look).reduce((m, x) => m.set(x.ground, (m.get(x.ground) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0]?.[0];
   // a box's corner the page declares for a job, so a fold of corners knows which corner is the page's own
   for (const r of played.roles) for (const l of r.kind === 'box' ? r.looks ?? [] : []) { const c = parseFloat((l.look ?? '').split('|')[3]), t = system.corners.find((x) => Math.abs(x.px - c) < 0.01); if (t) l.cornerToken = t.name; }
   // Each fold of the tidier sheet, asked of the page's code (section 35): for every part of the look that changes,
@@ -234,7 +234,7 @@ export function survey(win, site, { live = false } = {}) {
     const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
     const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
     if (!changes.length) return null;
-    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', pieces: f.pieces ?? 1, ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', pieces: f.pieces ?? 1, at: el.getAttribute('data-plumb-source'), ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
   }).filter(Boolean);
   // for the code (code.js `foldSources`): the piece each fold takes its values from, under the look it would take, where the
   // page draws that look nowhere whole

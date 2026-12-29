@@ -8,9 +8,9 @@
   advice could disagree with what `--write` then wrote. Now it prints the list `--write` works from: each value that
   sits next to one the page already uses, where it is, and the file and line. A page with nothing wrong says so in
   one line. `--verbose` prints the full reading.
-- **Fewer wrong findings.** Tried on twelve live sites and judged by eye. A red badge is no longer told to turn grey, a
+- **Fewer wrong findings.** Tried on seventeen live sites and judged by eye. A red badge is no longer told to turn grey, a
   card's fill isn't folded into the surface under it, a tag stays in the size its sibling tags have, a large corner on
-  a large box is left alone, and an edit is offered only when it's at least three times in four a slip.
+  a large box is left alone, and the report, `--write` and `--site --write` now offer an edit at the same odds.
 - **The main button is read right.** A button painted with a gradient counts, a see-through fill is judged by how it
   looks on its background, and a button repeated further down a long page is still the main one.
 - **A label off its list's line.** In a menu or list, a label that starts a pixel or more off the others is found,

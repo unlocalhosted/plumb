@@ -498,7 +498,8 @@ export function pieces(win, site, seen, { past = false } = {}) {
     const stops = !raw[3] && /gradient\(/.test(st.backgroundImage) && !/url\(/.test(st.backgroundImage) ? (st.backgroundImage.match(/(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\([^)]*\)|#[0-9a-f]{3,8}\b/gi) ?? []).map(colour) : [];
     const paint = stops.length && stops.every((c) => c[3] >= 230) ? stops.map(hex) : null;
     // a box drawn only by a picture behind it is a picture: two of them are not "drawn alike"
-    if (!fill && !edge && !shade) return;
+    // (a thing to press painted by a gradient alone is a button, not a picture)
+    if (!fill && !edge && !shade && !(paint && role !== 'plain' && role !== 'part')) return;
     const look = ['box', fill, edge, corner, shade ? 's' : '', picture ? `i${st.backgroundImage.length}:${st.backgroundImage.slice(0, 60)}` : ''].join('|');
     const words = [fill ? `filled ${fill}` : 'no fill', edge ? `outline ${edge}` : 'no outline', corner ? (corner >= Math.min(own.width, own.height) / 2 ? 'round ends' : `${corner}px corners`) : 'square corners', shade ? 'a shadow' : '', picture ? 'a picture or gradient behind' : ''].filter(Boolean).join(', ');
     // A box a person types or picks in is a field, whatever it is drawn like: the field itself, or a box round one

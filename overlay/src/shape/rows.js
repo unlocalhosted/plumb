@@ -43,9 +43,10 @@ export function rowsOff(win) {
         return { label, set: label.x - r.left, pic, align: win.getComputedStyle(label.el).textAlign };
       }).filter(Boolean);
       if (read.length < 4 || !read.every((x) => /start|left/.test(x.align) && x.pic)) continue;
-      const near = (v) => read.filter((x) => Math.abs(x.set - v) <= 0.5), line = read.map((x) => near(x.set)).reduce((a, b) => (b.length > a.length ? b : a)), at = line[0].set;
+      const near = (v) => read.filter((x) => Math.abs(x.set - v) <= 0.5), line = read.map((x) => near(x.set)).reduce((a, b) => (b.length > a.length ? b : a)), at = line.map((x) => x.set).sort((a, b) => a - b)[Math.floor(line.length / 2)];
       if (line.length < 3 || line.length < read.length * 0.75) continue;
       for (const x of read) {
+        if (line.includes(x)) continue;
         const by = x.set - at; if (Math.abs(by) < 0.95 || Math.abs(by) > at / 4 || done.has(x.label.el)) continue;
         done.add(x.label.el);
         // the cause, where the row says it: its picture is another size than the ones on the line, all of one size

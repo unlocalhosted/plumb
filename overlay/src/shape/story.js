@@ -73,7 +73,7 @@
 //   storyLines(story, cut) → the "What to fix first" section, as lines of words
 
 import { offLine, offStep, bits as whole, slip, told, WORTH, WEBER, SAME } from './chance.js';
-import { jnds, rgb, oklab, GREY_C } from './roles.js';
+import { jnds, rgb, oklab, greyish } from './roles.js';
 import { within } from './pull.js';
 import { tell } from './busy.js';
 import { together } from './mend.js';
@@ -251,11 +251,7 @@ function apart(name, a, b, ga, gb = ga) {
   if (name === 'outline') { const [wa, ca] = a.split(' '), [wb, cb] = b.split(' '); return Math.max(Math.abs(told(px(wa)) - told(px(wb))), jnds(ca, cb, ga, gb) ?? Infinity); }
   return jnds(a, b, ga, gb) ?? Infinity;
 }
-// (Near white the eye has little chroma to go on and a tint has little to give: a badge's #ffe2e2 is under 0.05 and
-// is plainly red. So past a lightness of 0.8 chroma is held against what is left up to white, a quarter of it: the
-// slate and zinc greys sit under 0.2 there, red, blue and amber tints over 0.35. *Ours, from Tailwind's ramps.* Found by use,
-// 2026-12-29: the red badge was told to turn grey.)
-const grey = (hex) => { const c = rgb(hex); if (!c) return false; const [L, a, b] = oklab(c), C = Math.hypot(a, b); return C < GREY_C && !(L > 0.8 && L < 0.995 && C / (1 - L) > 0.25); }; // under 0.05 of OKLab chroma reads as a grey
+const grey = (hex) => { const c = rgb(hex); return !!c && greyish(oklab(c)); }; // under 0.05 of OKLab chroma reads as a grey
 // A hue says something a grey does not (a red count, a pink tag), so a colour folds only into its own kind: a grey
 // into a grey, a hue into a hue within a twelfth of the circle. *Both bounds are ours.*
 const hue = (hex) => { const c = rgb(hex); if (!c) return null; const [, a, b] = oklab(c); return Math.atan2(b, a); };

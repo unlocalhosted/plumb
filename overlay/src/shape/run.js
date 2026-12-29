@@ -144,9 +144,7 @@ function mainOf(d, things, all = things) {
   // a gradient is seen where it stands out most from its ground: the strongest of its colours is the one it is known by
   const painted = (t) => d.shape.paintOf?.[t.i] ?? null, onto = (t) => d.shape.groundOf?.[t.i] ?? ground;
   const stands = (t) => Math.max(0, ...(painted(t) ?? [lands((lookOf(t) ?? '').split('|')[1], onto(t))]).map((c) => contrast(c, onto(t)) ?? 0));
-  const strong = (t) => (roleOf(t) === 'Button, filled' || (roleOf(t) === 'Button' && painted(t))) && stands(t) >= 3, alike = (t) => things.filter((u) => strong(u) && lookOf(u) === lookOf(t)).length;
-  // (counted on this screen: the one action offered again further down a long page is still its one action; found by
-  // use on plumber's own site, 2026-12-29)
+  const strong = (t) => (roleOf(t) === 'Button, filled' || (/^Button(, outlined)?$/.test(roleOf(t) ?? '') && painted(t))) && stands(t) >= 3, alike = (t) => all.filter((u) => strong(u) && lookOf(u) === lookOf(t)).length;
   // A button with a twin drawn alike beside it in its row is one of a set (two pills, Work and About; Download for Mac
   // and for Windows): neither stands out from the other, so neither is the main action (found by the empirical run,
   // where a pair of navigation pills was named the main action on two pages). Beside: rows overlapping, and the two in

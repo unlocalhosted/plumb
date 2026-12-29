@@ -395,10 +395,12 @@ export async function launchChromium({ headless = true }: { headless?: boolean }
   try { return await chromium.launch({ headless, ...(executablePath ? { executablePath } : {}) }); }
   catch (error) {
     if (!executablePath && /Executable doesn't exist/.test((error as Error).message)) for (const channel of ['chrome', 'msedge']) {
-      const browser = await chromium.launch({ headless, channel }).catch(() => null);
-      if (browser) return browser;
+      const browser = await chromium.launch({ headless, channel }).catch((why: Error) => why);
+      if (!(browser instanceof Error)) return browser;
+      // one that is installed and would not open says why; one that is not installed is passed over
+      if (!/is not found|Executable doesn't exist/.test(browser.message)) throw new UsageError(`${channel === 'chrome' ? 'Chrome' : 'Edge'} is installed, and could not be opened: ${browser.message.split('\n')[0]}\n  → npx playwright install chromium`);
     }
-    if (/Executable doesn't exist|Failed to launch/.test((error as Error).message)) throw new UsageError(`Chromium is not installed.\n  → npx playwright install chromium\n  Set PLUMBER_CHROMIUM to use an installed Chrome or Chromium instead.`);
+    if ((headless ? /Executable doesn't exist|Failed to launch/ : /Executable doesn't exist/).test((error as Error).message)) throw new UsageError(`Chromium is not installed.\n  → npx playwright install chromium\n  Set PLUMBER_CHROMIUM to use an installed Chrome or Chromium instead.`);
     throw error;
   }
 }
