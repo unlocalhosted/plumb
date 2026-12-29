@@ -465,6 +465,7 @@ and icon passes' cases, and the palette after a write, were tested again through
   would go to 22px). A figure of 60px or more that is not a heading is still left out as a drawing (the messy page's "78%").
 - A control's label takes its line height from the most common one among buttons, often 1; a button with a roomier
   line would be tightened (three more low-confidence places on crafting-ui).
+- The release's test run on GitHub is never green (2026-12-29). The progress bar test (`cli-progress`, "real CLI bar advances") failed for 0.13.0 and 0.14.0; one other file fails or times out, a different one each time (`session-crash`, `locate` on Next 16 webpack, `change-trace`). Two runs go at once there, and a failure's log is not kept, so the cause can't be read afterwards: upload `.test-logs/` when a run fails, then fix the progress bar test.
 - Links in a nav are not read as control labels; only buttons, tabs, menu items, summaries and form labels are.
 - A hero title written to grow with the screen stays in the ordinary display style (its drawn size is not read).
 - The job is read only from the tag and "is it a sentence". What it sits inside, and its size against its

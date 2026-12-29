@@ -15558,8 +15558,8 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 
 - React Plumber 0.14.0 is on GitHub (tag `v0.14.0`, 2026-12-29). `plumber shape` now answers in a few lines what to fix on
   a page, with the file and line, and it's the same list `--write` puts in the code. On seventeen live sites, the ones
-  a designer keeps tidy get "nothing here looks like a slip". The full test suite had not run when it was tagged, and it
-  is not on npm yet ([entry](#299-the-shape-report-cut-to-what-a-person-can-trust-2026-12-29)).
+  a designer keeps tidy get "nothing here looks like a slip". The full test suite ran on GitHub after it was tagged:
+  1,033 passed and 2 failed on Node 22, neither about shape. It is not on npm yet ([entry](#299-the-shape-report-cut-to-what-a-person-can-trust-2026-12-29)).
 
 ## Shipped · 2026-W51
 
