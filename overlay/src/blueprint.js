@@ -143,6 +143,7 @@ export class Blueprint {
       tool: (name) => this.#host.tool?.(name), setupLeft: () => this.#host.setupLeft?.() ?? 0, openSetup: () => this.#host.openSetup?.(),
       // the last write, still undoable when Blueprint closes: History's toast keeps its Undo once the bar is gone
       handOff: (result, text) => this.#host.wrote?.(result, text),
+      shapeFirst: () => this.#host.shapeFirst?.() ?? null,
       view: () => this.#selection.view,
       pick: (i) => this.#selection.pick(i),
       take: () => this.#selection.accept(),
@@ -793,6 +794,8 @@ export class Blueprint {
   get cleaning() { return !!this.#fix.cleaning; }
   get menuOpen() { return !!this.#fix.menuOpen; }
   closeMenu() { this.#fix.closeMenu(); }
+  /** Another tab learnt how many things it has, or Start here has something new. */
+  retab() { if (this.active) this.#fix.render(); }
   // the element being read (an Alt+click), or null for the whole page
   get scope() { return this.#scope; }
   // from one element to the whole page (Alt+B while one element is read)

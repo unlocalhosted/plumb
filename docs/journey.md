@@ -9923,6 +9923,37 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 304. The bar's rough parts (2026-12-31)
+
+**The itch.** The owner: "fix the still rough parts of the new bar". We had listed them the same day: Shape and Break it showed
+no number until you opened them, a misalignment never made it into Start here, the bar over a request looked like another
+tool's, and nobody had looked at a dark app.
+
+**How we found the rest.** By opening a dark app. Break it's bar was white on AlgoRecall's near-black page: it read the
+page's colour only when it was written as `rgb`, and that app writes `oklch`. The first line of Start here also blinked out and
+back every seven seconds, because the page redraws its moving hero. A press could land on another line.
+
+**The system behind it.** Each tab knew only about itself. Fix finished reading and nothing told the other two it was a good
+moment to look.
+
+**What we chose and why.**
+- **Read ahead, when the page is left alone.** Once Fix has settled, Shape reads the page in one go: about 0.1 s on pages of
+  334 and 1,177 elements. Break it then tries its ways on the hidden copy it already used. The numbers arrive after 2 seconds, then
+  over the next 4 to 15. A tab with nothing wrong shows ✓, so a blank means "not known yet".
+- **A page that saves something as it opens isn't opened a second time.** Its number waits until you open Break it.
+- **What a person sees comes before what only the code shows.** We first put the misalignment after hard-coded values. The
+  picture showed why that was wrong: "Customers" sat 6px out of line and the list offered one hard-coded padding.
+- **A request is one of Break it's stops,** in the same bar. Once a fault is armed the bar looks like a fix in hand. It goes
+  to the top of the window only when it would cover the button it's about.
+- **A line that blinks keeps its place** for two and a half seconds, and a press goes by what the line is about.
+
+**The proof.** Every way between the tabs walked by keys and clicks: one bar at each step, 720px wide, at the same foot. Looked at
+on the messy dashboard, crafting-ui, a small app that makes real requests, and AlgoRecall in the dark; at 1280, 390 and 360
+wide. No test suite was run, and the end-to-end tests that knew the old request bar aren't updated beyond one selector.
+
+**Media hooks.** Break it's white bar on the dark page, before and after; "“Customers” starts 6px off its list’s line" with its ring;
+the request bar at the top of the page, then as a stop.
+
 ### 303. One plumber instead of four (2026-12-31)
 
 **The itch.** The owner: "hey consolidate the ux right now things are too scattered and we dont surface things well".

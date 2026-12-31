@@ -664,7 +664,7 @@ export const FIX = {
   // all: the picker's first row; thisElement: the same row after an Alt+click, when only that element is read (U31, U50)
   // using: while Space is held, the page takes the clicks (U53); picking: Inspect an element has started (U51)
   look: 'Show me',
-  bar: { startHere: 'Start here', ofKind: 'Of this kind', all: 'Everything', allCovers: 'Counted on this screen at this width. The page check also reads other widths, states and the keyboard, so its count differs.', thisElement: 'This element', using: 'Using the page', spaceHint: 'To click the page itself, hold Space.', picking: 'Click an element to inspect it. Esc stops.', more: 'More', less: 'Fewer tools', close: 'Close', setup: (n) => count(n, 'setup step', 'setup steps'), setupOptional: 'Setup steps (optional)', review: 'Review',
+  bar: { startHere: 'Start here', inShape: 'In Shape', ofKind: 'Of this kind', all: 'Everything', allCovers: 'Counted on this screen at this width. The page check also reads other widths, states and the keyboard, so its count differs.', thisElement: 'This element', using: 'Using the page', spaceHint: 'To click the page itself, hold Space.', picking: 'Click an element to inspect it. Esc stops.', more: 'More', less: 'Fewer tools', close: 'Close', setup: (n) => count(n, 'setup step', 'setup steps'), setupOptional: 'Setup steps (optional)', review: 'Review',
     tools: { history: 'History', help: 'Help', pick: 'Inspect an element' } },
   fixes: (n) => count(n, 'fix', 'fixes'),
   notes: (n) => count(n, 'note', 'notes'),

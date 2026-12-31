@@ -48,7 +48,7 @@ import { TOY_DEFS } from './toys.js'; // what each note is about: Blueprint open
 import { Claims, LEVEL } from './claims.js';
 import { BUTTON_CSS, button, KEEP_ICON, SKIP_ICON } from './kit.js'; // the soft button (design site: Buttons)
 import { soften } from './soft.js'; // its press
-import { TABS_CSS, close as closeButton, found, keepFocus, tabPress, tabs, worstFirst } from './surface.js'; // the one bar: its tabs, and what to look at first
+import { STEP, TABS_CSS, close as closeButton, found, go as goTo, keepFocus, stepOf, tabPress, tabs, worstFirst } from './surface.js'; // the one bar: its tabs, and what to look at first
 import { toyOf } from './toys.js'; // the property's toy, at the head of the bar
 import { stepper, radius as radiusControl, swatches, bind as bindControl } from './editor-primitives.js'; // the property's control on the element (design site: Pickers)
 
@@ -138,6 +138,8 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   .fx .starts .go1 { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 38px; padding: 5px 10px; border-radius: 12px; cursor: pointer; }
   .fx .starts .go1 .mi { width: 20px; height: 20px; } .fx .starts .go1 .mi svg { display: block; width: 100%; height: 100%; overflow: visible; }
   .fx .starts .go1 .nm { font: 600 13.5px/1.3 var(--pl-sans); color: var(--pl-ink); text-wrap: pretty; }
+  .fx-shape { position: fixed; z-index: 1; box-sizing: border-box; pointer-events: none; border-radius: 6px; border: 1.5px solid var(--pl-coral); box-shadow: 0 0 0 1.5px var(--pl-halo), inset 0 0 0 1px var(--pl-halo); }
+  .fx-shape[hidden] { display: none; }
   .fx .starts .go1 .at { font: 500 12.5px/1.3 var(--pl-sans); color: var(--pl-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .fx .starts .go1:focus-visible { box-shadow: 0 0 0 2px var(--pl-border-focus); }
   @media (hover: hover) and (pointer: fine) { .fx .starts .go1:hover { background: var(--pl-bg-surface-hover); } }
@@ -267,6 +269,7 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
     box-shadow: 0 0 0 1px var(--pl-border-default), 0 8px 20px -10px rgb(28 27 25 / .3); white-space: nowrap; font-weight: 500; opacity: 0; translate: 0 4px; pointer-events: none;
     transition: opacity 120ms ${SPRING}, translate 120ms ${SPRING}; }
   .fx .status:hover .readout, .fx .status:focus-visible .readout { opacity: 1; translate: 0 0; }
+  .fx .starts .quiet-line { white-space: normal; color: var(--pl-text-primary); }
   .fx .quiet-line { flex: 1; min-width: 0; color: var(--pl-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .fx .notice { display: inline-flex; align-items: center; gap: 8px; flex: none; padding-left: 10px; box-shadow: inset 1px 0 0 var(--pl-border-default); white-space: nowrap; }
   .fx .notice b { color: var(--pl-text-soft); font-weight: 600; }
@@ -275,14 +278,8 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   .fx .bar .more:hover, .fx .bar .tool:hover, .fx .bar .more[aria-expanded="true"] { background: var(--pl-bg-surface-hover); color: var(--pl-text-primary); }
   .fx .bar .more svg, .fx .bar .tool svg { width: 16px; height: 16px; }
   .fx .bar .tools { display: inline-flex; gap: 2px; animation: pl-pop 260ms var(--pl-spring-pop) both; }
-  .fx .bar .bar-close:not(.tb) { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px; border-radius: 8px; color: var(--pl-text-secondary); font-weight: 600; font-size: 12px; flex: none; }
-  .fx .bar .bar-close:not(.tb):hover { background: var(--pl-bg-surface-hover); color: var(--pl-text-primary); }
-  .fx .bar .bar-close:not(.tb) kbd { display: inline-grid; place-items: center; height: 18px; padding: 0 5px; margin: 0; border-radius: 4px; font: 600 11px/1 var(--pl-mono, ui-monospace, monospace);
-    background: var(--pl-bg-inset); box-shadow: inset 0 0 0 1px var(--pl-border-default); color: var(--pl-text-secondary); }
-  .fx .bar .bar-close:not(.tb) .x { display: none; width: 16px; height: 16px; }
   .fx .bar.has-notice .long { display: none; }
   /* the tools out take the room Close's word had: Esc says it */
-  .fx .bar:has(.tools) .bar-close .word { display: none; }
   /* with the tools out, the setup note steps aside too: nothing else in the bar can give, and on a system whose
      text runs wider (Linux, Windows) the tools pushed Close past the bar's edge */
   .fx .bar:has(.tools) .notice { display: none; }
@@ -298,9 +295,10 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
     .fx .bar { padding: 0 4px 0 12px; gap: 4px; }
     /* a phone's bar keeps the count, Fix, ··· and Close: ··· is the only way to setup, Clean up, History and Help while
        Blueprint is open (U57: it was hidden, and with it the way to undo) */
-    .fx .bar .long, .fx .bar .notice, .fx .bar .tools, .fx .bar .bar-close .word, .fx .bar .bar-close kbd { display: none; }
+    .fx .bar .long, .fx .bar .notice, .fx .bar .tools { display: none; }
+    /* three counts and the way out fit on one line: the key on the button goes, a phone has none */
+    .fx[data-rest] .line.bar { padding: 0 6px 0 8px; gap: 2px; } .fx .bar .start kbd { display: none; }
     .fx .bar .pl-act.quiet kbd { display: none; } .fx .bar .pl-act { padding: 0 11px; }
-    .fx .bar .bar-close:not(.tb) .x { display: block; }
   }
   @media (prefers-reduced-motion: reduce) { .fx .readout { transition: none; } .fx .bar .tools { animation: none; } }
   ${FIX_BUTTONS_CSS}
@@ -463,6 +461,7 @@ const nameOf = (g) => {
 // a place is a spot in your code (file, line, column); the elements that render it are drawn, but counted once
 const fileOf = (m) => m.mark.file ?? m.item?.site?.file ?? m.item?.file;
 const FIRST_WAIT = 4000; // the first reading of a page longer than this shows its count so far
+const BLINK = 2500; // a thing the page takes away and puts back within this keeps its line in Start here
 const BRIEF = 600; // a check again this short keeps the last settled line as it was
 // the fixes written in this tab a moment ago, by cause key: kept out of the list across a reload, while the readings
 // after a theme write may still have them (sessionStorage, a few minutes; a convenience, so every access may fail)
@@ -662,8 +661,8 @@ export class FixPanel {
       if (tabPress(e)) return;
       const b = e.target.closest('button');
       if (!b) return;
-      if (b.classList.contains('start')) this.hold(0);
-      else if (b.classList.contains('go1')) this.hold(+b.dataset.at, null, 'show');
+      if (b.classList.contains('start')) this.#start();
+      else if (b.classList.contains('go1')) { if (b.dataset.line === 'shape') { this.#shapeRing(null); goTo('shape'); } else { const at = this.#atOf(b.dataset.line); if (at >= 0) this.hold(at, null, 'show'); } }
       else if (b.classList.contains('cleanup')) { this.#menu = null; this.#host.claim?.('task'); this.#cleanup.start(); }
       else if (b.classList.contains('cpick')) { this.#menu = this.#menu === 'concern' ? null : 'concern'; if (this.#menu) this.#host.claim?.('menu'); this.#html = ''; this.render(); }
       else if (b.classList.contains('pick') && 'c' in b.dataset) { this.#concern = b.dataset.c || null; this.#menu = null; this.#host.spotlight(this.#concernLit()); this.#html = ''; this.render(); }
@@ -683,8 +682,8 @@ export class FixPanel {
     };
     this.#el.addEventListener('click', onClick);
     // a line of Start here, pointed at or focused, lights the things it is about on the page (feedback before the click)
-    const light = (e) => { const row = e.target.closest?.('.go1'), g = row && !this.#holding ? this.#live()[+row.dataset.at] : null; if (g) this.#host.spotlight(g.members.map((m) => m.id)); };
-    const dim = (e) => { if (e.target.closest?.('.go1') && !e.relatedTarget?.closest?.('.go1') && !this.#holding) this.#host.spotlight(this.#concernLit()); };
+    const light = (e) => { const row = e.target.closest?.('.go1'), g = row && !this.#holding ? this.#live()[this.#atOf(row.dataset.line)] : null; this.#shapeRing(row?.dataset.line === 'shape' ? this.#host.shapeFirst?.() : null); if (g) this.#host.spotlight(g.members.map((m) => m.id)); };
+    const dim = (e) => { if (e.target.closest?.('.go1') && !e.relatedTarget?.closest?.('.go1') && !this.#holding) { this.#shapeRing(null); this.#host.spotlight(this.#concernLit()); } };
     this.#el.addEventListener('pointerover', light); this.#el.addEventListener('focusin', light);
     this.#el.addEventListener('pointerout', dim); this.#el.addEventListener('focusout', dim);
     this.#choice.addEventListener('click', onClick);
@@ -801,16 +800,49 @@ export class FixPanel {
     const allName = this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.all;
     return `<button class="cpick" aria-haspopup="true" aria-expanded="${this.#menu === 'concern'}"><span class="cname">${esc(c ? FIX.bar.ofKind : allName)}</span><b>${c ? n.get(c.id) ?? 0 : all}</b><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 6.2L5 3.8l2.5 2.4"/></svg></button>`;
   }
+  // the lines of Start here: the first three causes, and what the page's shape misses most, in the same order of harm. A
+  // person sees it, so it comes after what is broken or shuts someone out, and before what only the code shows (a value
+  // that isn't yours). Not when a cause is already about that very thing, nor while one concern or one element is looked at
+  // A page that draws itself again (a slide, a ticking demo) takes a thing away and puts it back a moment later. Its line
+  // stays through that: the list never jumps under the hand. A cause that was taken goes at once
+  #kept = null; // { of, rows, since }
+  #starts(live) {
+    const rows = this.#worst(live), of = `${location.pathname}|${this.#concern ?? ''}|${this.#host.scope?.() ? 'one' : ''}`, was = this.#kept?.of === of ? this.#kept : null;
+    const now = new Map(live.map((g) => [g.key, g]));
+    if (was?.rows.some((g) => !g.shape && !now.has(g.key) && !this.#taken.has(g.key))) {
+      if (!was.since) { was.since = performance.now(); this.#life.timeout(() => this.render(), BLINK + 20); }
+      if (performance.now() - was.since < BLINK) return was.rows.map((g) => now.get(g.key) ?? g);
+    }
+    this.#kept = { of, rows, since: 0 };
+    return rows;
+  }
+  #worst(live) {
+    const shape = this.#concern || this.#host.scope?.() ? null : this.#host.shapeFirst?.();
+    if (!shape || live.some((g) => g.members[0].mark.family === 'craft' && g.members.some((m) => m.el && shape.els.includes(m.el)))) return live.slice(0, 3);
+    const k = live.findIndex((g) => stepOf(g.members[0].mark) >= STEP.system), at = k < 0 ? live.length : k;
+    return [...live.slice(0, at), { shape }, ...live.slice(at)].slice(0, 3);
+  }
+  // the thing a line about the shape is about, ringed while the line is pointed at: it has no mark of its own here
+  #ringed = null;
+  #shapeRing(s) {
+    if (!s) { this.#ringed?.remove(); this.#ringed = null; return; }
+    const el = (this.#ringed ??= Object.assign(document.createElement('div'), { className: 'fx-shape' }));
+    el.style.cssText = `left:${s.at.x - scrollX - 4}px;top:${s.at.y - scrollY - 4}px;width:${s.at.w + 8}px;height:${s.at.h + 8}px`;
+    if (!el.isConnected) this.#el.before(el);
+  }
+  // Start, or Enter: the first line, whatever it is
+  #start() { const g = this.#starts(this.#live())[0]; if (g?.shape) goTo('shape'); else this.hold(Math.max(0, this.#atOf(g?.key))); }
+  #atOf(key) { return this.#live().findIndex((g) => g.key === key); }
   // Start here: the first three things to look at, each a different kind (surface.js worstFirst), said as the problem
   #startsHtml(live) {
-    const c = CONCERNS.find((x) => x.id === this.#concern), rows = live.slice(0, 3);
+    const c = CONCERNS.find((x) => x.id === this.#concern), rows = this.#starts(live);
     const says = (g) => {
       const mark = g.members[0].mark, prop = propWord(mark, nameOf(g)), n = placesOf(g), kind = KIND_OF_WORD[prop] ?? kindOf(mark), what = String(FIX.what(mark));
       const title = mark.family === 'craft' ? what : prop && /framework/.test(mark.rule ?? '') ? `Tailwind’s ${prop}, not yours` : prop ? `Hard-coded ${prop}` : what;
       return { toy: mark.family === 'craft' && !prop ? toyOf(CONCERNS.find((x) => x.id === concernOf(mark))?.toy) : toyFor(mark, kind), title, at: `${n} ${nounOf(g, n)}` };
     };
-    return `<div class="starts"><p class="sh"><span class="ptitle">${esc(c ? c.name : this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.startHere)}</span>${this.#concernPick()}</p>`
-      + rows.map((g, i) => { const s = says(g); return `<button type="button" class="go1" data-at="${i}"><span class="mi">${s.toy}</span><span class="nm">${esc(s.title)}</span><span class="at">${esc(s.at)}</span></button>`; }).join('') + '</div>';
+    return `<div class="starts"><p class="sh"><span class="ptitle">${esc(c ? c.name : this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.startHere)}</span>${live.length || this.#concern ? this.#concernPick() : ''}</p>`
+      + rows.map((g) => { const s = g.shape ? { toy: toyOf('alignment'), title: g.shape.say, at: FIX.bar.inShape } : says(g); return `<button type="button" class="go1" data-line="${g.shape ? 'shape' : esc(g.key)}"><span class="mi">${s.toy}</span><span class="nm">${esc(s.title)}</span><span class="at">${esc(s.at)}</span></button>`; }).join('') + '</div>';
   }
   // the list that opens above its button: toy rows (overlay/demo/concern-menu.html, A), the pick a solid pink block
   #menuHtml() {
@@ -1202,7 +1234,7 @@ export class FixPanel {
     }
     if (!this.#holding) {
       if ((k === 'c' || k === 'C') && !this.#editor.open) { this.#host.claim?.('task'); this.#cleanup.start(); return true; }
-      if (k === 'Enter' && this.#live().length) { this.hold(0); return true; }
+      if (k === 'Enter' && this.#starts(this.#live()).length) { this.#start(); return true; }
       return false;
     }
     const v = this.#viewOf(this.#cause());
@@ -1324,9 +1356,10 @@ export class FixPanel {
       void unchecked;
       // the line's count is the concern picker: what it shows and how many (a problem's places and a note's elements)
       void status; void tidy;
-      html = ((places || notes) && !firstReading
-        ? `${this.#startsHtml(live)}<div class="line bar${notice ? ' has-notice' : ''}">${tabs('fix')}${this.#error ? `<span class="quiet-line err">${esc(this.#error)}</span>` : ''}${notice}<span class="using" role="status">${esc(FIX.bar.using)}</span><span class="grow"></span>${button(esc(live[0] && noteOf(live[0]) ? FIX.look : FIX.start), { cls: 'sm start', key: '↵', attrs: 'aria-keyshortcuts="Enter"' })}${end}</div>`
-        : `<div class="line bar${notice ? ' has-notice' : ''}">${tabs('fix')}<span class="quiet-line">${esc(this.#error ?? (!settled ? (this.#host.health?.() === 'starting' ? FIX.reading : this.#host.scope?.() ? FIX.checkingElement : FIX.checking) : this.#progress?.notChecked ? FIX.clearChecked(this.#progress.notChecked) : this.#host.scope?.() ? FIX.elementClear : FIX.clear))}</span>${notice}${end}</div>`);
+      html = ((places || notes || this.#starts(live).length) && !firstReading
+        ? `${this.#startsHtml(live)}<div class="line bar${notice ? ' has-notice' : ''}">${tabs('fix')}${this.#error ? `<span class="quiet-line err">${esc(this.#error)}</span>` : ''}${notice}<span class="using" role="status">${esc(FIX.bar.using)}</span><span class="grow"></span>${button(esc(((g) => g && (g.shape || noteOf(g)))(this.#starts(live)[0]) ? FIX.look : FIX.start), { cls: 'sm start', key: '↵', attrs: 'aria-keyshortcuts="Enter"' })}${end}</div>`
+        // reading, or nothing to say: the words are above and the controls below, as in every tab
+        : `<div class="starts"><p class="sh"><span class="ptitle quiet-line" role="status">${esc(this.#error ?? (!settled ? (this.#host.health?.() === 'starting' ? FIX.reading : this.#host.scope?.() ? FIX.checkingElement : FIX.checking) : this.#progress?.notChecked ? FIX.clearChecked(this.#progress.notChecked) : this.#host.scope?.() ? FIX.elementClear : FIX.clear))}</span></p></div><div class="line bar${notice ? ' has-notice' : ''}">${tabs('fix')}${notice}<span class="grow"></span>${end}</div>`);
     } else {
       const mark = g.members[0].mark, kind = kindOf(mark);
       // a craft finding's name carries an "i": its rule's page, where the why is told in full

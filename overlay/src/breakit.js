@@ -71,7 +71,8 @@ import { BUTTON_CSS, button } from './kit.js';
 import { TOY_DEFS, toyOf } from './toys.js';
 import { soften } from './soft.js';
 import { Scope } from './scope.js';
-import { TABS_CSS, arriving, close as closeButton, found, keepFocus, go as goTo, tabPress, tabs } from './surface.js'; // the one bar
+import { groundIsDark } from './geometry.js';
+import { STOPS_CSS, TABS_CSS, arriving, close as closeButton, found, keepFocus, go as goTo, tabPress, tabs } from './surface.js'; // the one bar
 
 const tokensCss = await send(new URL('./tokens.css', import.meta.url)).then((response) => response.text()).catch((error) => {
   console.warn('[plumb] React Plumber could not load its styles, so it stays hidden. Your app is not affected; reload to try again.', error);
@@ -540,15 +541,7 @@ svg.page { position: absolute; inset: 0; width: 100%; height: 100%; overflow: vi
 .dial { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .dial .say { display: grid; gap: 2px; min-width: 0; }
 .dial .head { margin: 0; font: var(--pl-round-w2, 700) 14px/18px var(--pl-round); color: var(--pl-ink); }
-.stops { display: inline-flex; gap: 1px; min-width: 0; margin-left: auto; }
-.stop { all: unset; box-sizing: border-box; display: inline-grid; justify-items: center; gap: 3px; padding: 5px 5px 4px; border-radius: 10px; cursor: pointer; transition: background-color 160ms var(--pl-ease-out); }
-.stop i { display: block; width: 18px; height: 18px; } .stop i svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.stop b { font: 600 10px/10px var(--pl-sans); font-variant-numeric: tabular-nums; min-height: 10px; color: var(--pl-text-secondary); }
-.stop b.ok { color: var(--pl-mint-ink, var(--pl-text-secondary)); }
-.stop[aria-pressed="true"] { background: var(--pl-bg-inset, var(--pl-paper-2)); box-shadow: inset 0 0 0 1.5px var(--pl-pink-block); }
-.stop:focus-visible { outline: 2px solid var(--pl-instrument); outline-offset: 1px; }
-@media (hover: hover) and (pointer: fine) { .stop:not([aria-pressed="true"]):hover { background: var(--pl-bg-surface-hover); } }
-@media (max-width: 720px) { .line { flex-wrap: wrap; } .stops { order: 3; margin: 0; flex-basis: 100%; justify-content: space-between; } .pclose { margin-left: auto; } }
+${STOPS_CSS}@media (max-width: 720px) { .line { flex-wrap: wrap; } .stops { order: 3; margin: 0; flex-basis: 100%; justify-content: space-between; } .pclose { margin-left: auto; } }
 .stop .ic { display: block; width: 18px; height: 18px; } .stop .ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .stop .top { padding: 0 9px; gap: 5px; }
 .stop .n { font: 600 11px/1 var(--pl-mono); opacity: .8; }
@@ -596,7 +589,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 // ── narrower: a copy of the page, squeezed ──────────────────
 
-let stage = null, ground = [255, 255, 255];   // { frame, from, width, sweeping }
+let stage = null, ground = '#fff';   // { frame, from, width, sweeping }
 // a frame, or 50ms when the tab is in the background and frames stop: the sweep never stalls
 const frames = (n = 1) => new Promise((r) => { let left = n, done = false, raf = 0, to = 0; const tick = () => { if (done) return; if (--left <= 0) { done = true; cancelAnimationFrame(raf); clearTimeout(to); r(); } else wait(); }; const wait = () => { raf = requestAnimationFrame(tick); to = setTimeout(tick, 50); }; wait(); });
 const STEP = 16, NARROWEST = 320;
@@ -617,7 +610,7 @@ async function narrower() {
   box.classList.add('on');
   setWidth(stage.from);
   const loaded = new Promise((r) => stage.frame.addEventListener('load', r, { once: true }));
-  stage.frame.style.background = `rgb(${ground.slice(0, 3).join(' ')})`;   // the page's own ground: an app with a transparent body is not see-through
+  stage.frame.style.background = ground;   // the page's own ground: an app with a transparent body is not see-through
   stage.frame.src = location.href;
   await loaded; await new Promise((r) => setTimeout(r, 900));   // the app's first render, its fonts
   const mine = stage; if (run !== runs || !mine || toy !== 'narrower') return;
@@ -1350,7 +1343,7 @@ async function picturesFail() {
   box.innerHTML = '<span class="wpx">Pictures fail</span><iframe name="plumb-stage" title="This page, with its pictures failing"></iframe>';
   const mine = stage = { frame: box.querySelector('iframe'), from: innerWidth - 32, width: innerWidth - 32, sweeping: true };
   box.classList.add('on'); mine.frame.style.width = `${mine.width}px`; paint();
-  mine.frame.style.background = `rgb(${ground.slice(0, 3).join(' ')})`;
+  mine.frame.style.background = ground;
   const loaded = new Promise((r) => mine.frame.addEventListener('load', r, { once: true }));
   mine.frame.src = location.href;
   await loaded; await pause(1200);
@@ -1565,14 +1558,14 @@ function verdict() {
   }
   if (toy === 'lists') {
     const missed = unreached ? ` ${count(unreached, 'list is', 'lists are')} drawn from words written into the part itself, left alone.` : '';
-    if (!renderer()) return 'This page’s React does not let plumber hand a list other items (a production build). Try it on the dev server.';
+    if (!renderer()) return 'This page’s React does not let plumber hand a list other items. It needs your dev server’s React plugin, or the React DevTools extension.';
     if (listing) return `Giving each list no items, one, two alike and a hundred… (list ${listed} of ${sizedLists.length})`;
     if (isWrecked()) return `The page crashed and React took it down, so plumber stopped there. Turning Lists off reloads the page.`;
     if (!sizedLists.length) return `No list on this page is fed from data or passed in.${missed}`;
     return `Gave ${count(sizedLists.length, 'list', 'lists')} no items, one, two alike and a hundred: ${notes.length ? count(notes.length, 'thing breaks', 'things break') : 'nothing breaks'}. Each is back as it was.${missed}`;
   }
   if (toy === 'values') {
-    if (!renderer()) return 'This page’s React does not let plumber take a value away (a production build). Try it on the dev server.';
+    if (!renderer()) return 'This page’s React does not let plumber take a value away. It needs your dev server’s React plugin, or the React DevTools extension.';
     if (work === 'valuing') return values ? `Taking away each number, date and field a person sees, in a hidden copy of this page… (${valued} of ${values})` : 'Opening a hidden copy of this page to try it on…';
     if (copyFailed) return 'This page won’t open inside a copy of itself, so plumber could not try it safely.';
     if (!values) return 'No part of this page draws a number, a date or a record plumber can reach.';
@@ -1654,31 +1647,42 @@ class AheadCount {
   get counting() { return !!this.#mine; }
   async start() {
   if (window.name === AHEAD || window.name === COPY || this.#mine) return;   // a copy never makes a copy
+  forget();
   const todo = AHEAD_ORDER.filter((id) => !seen.has(id));
   if (!todo.length) return;
-  const frame = document.createElement('iframe'), mine = this.#mine = { frame };
+  // the copy sits in a place of its own, not in the bar: the Fix tab counts too, with no bar of Break it's open
+  const frame = document.createElement('iframe'), hold = document.createElement('div'), mine = this.#mine = { frame }, of = location.pathname;   // the page of the app it counts for: gone to another, it ends
+  hold.setAttribute('data-plumb-layer', 'ahead'); hold.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none';
   frame.name = AHEAD; frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = `position:fixed;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px;border:0;visibility:hidden;pointer-events:none`;
   try {
     const loaded = new Promise((r) => frame.addEventListener('load', r, { once: true }));
-    frame.src = location.href; host.shadowRoot.append(frame);
+    frame.src = location.href; hold.attachShadow({ mode: 'open' }).append(frame); document.documentElement.append(hold);
     await loaded; await nap(900);   // the app's first render, its fonts
-    if (this.#mine !== mine) return;
+    if (this.#mine !== mine || location.pathname !== of) return;
     const copy = await new frame.contentWindow.Function('u', 'return import(u)')(import.meta.url);
     copy.showBreakIt();
     for (const id of todo) {
       copy.setToy(id); await nap(400);
       let n = null;
-      for (const until = performance.now() + 25000; performance.now() < until && this.#mine === mine; await nap(150)) { n = copy.readAhead(); if (n != null) { await nap(150); n = copy.readAhead(); if (n != null) break; } }
-      if (this.#mine !== mine) return;
-      if (n != null && n >= 0 && !seen.has(id)) { seen.set(id, n); if (toy !== id) life.frame(paint); }   // the bar shows the new count on its next frame
+      for (const until = performance.now() + 25000; performance.now() < until && this.#mine === mine && location.pathname === of; await nap(150)) { n = copy.readAhead(); if (n != null) { await nap(150); n = copy.readAhead(); if (n != null) break; } }
+      if (this.#mine !== mine || location.pathname !== of) return;
+      if (n != null && n >= 0 && !seen.has(id)) { seen.set(id, n); tell(); if (toy !== id) later(); }   // the bar shows the new count on its next frame
       copy.setToy(null); await nap(500);   // the copy back as it was, and settled, before the next stop is measured against it
     }
   } catch (error) { console.debug('[plumb] Break it could not count ahead on a copy of this page; each stop still counts when you visit it.', error); }
-  finally { frame.remove(); if (this.#mine === mine) { this.#mine = null; if (host && life.open) life.frame(paint); } }
+  finally { hold.remove(); if (this.#mine === mine) { this.#mine = null; later(); } }
   }
 }
 const ahead = new AheadCount();
+/** How the page holds up, tried on a hidden copy with no bar open (ahead.js); ends when every stop has been. */
+export const countBreaks = () => ahead.start();
+export const stopCounting = () => ahead.stop();
+// the counts are this address's: another page of the app starts without any
+let seenAt = location.pathname;
+function forget() { if (seenAt !== location.pathname) { seenAt = location.pathname; seen.clear(); } }
+// how many ways of breaking it found something
+const tell = () => found('break', [...seen.values()].filter(Boolean).length || (seen.size ? 0 : null));
 
 // a stop that needs React's development hook, on a page without it, or a copy that would not open: nothing was tried
 const untried = () => (toy === 'lists' || toy === 'values') && !renderer() || toy === 'values' && copyFailed;
@@ -1689,6 +1693,11 @@ function headline(busy) {
   if (untried()) return `${name}: can’t be tried here`;
   return notes.length ? `${name}: ${notes.length === 1 ? '1 thing doesn’t' : `${notes.length} things don’t`} hold up` : `${name}: everything holds up`;
 }
+
+/** The stops as markup, `now` the one that is on. */
+export const stopsHtml = (now) => `<span class="stops" role="toolbar" aria-label="Ways to break this page">${STOPS.map(([id, name, face]) => { const k = seen.get(id); return `<button type="button" class="stop" data-toy="${id ?? ''}" aria-pressed="${now === id}" aria-label="${name}${k ? `, ${k} to look at` : k === 0 ? ', everything holds up' : ''}" title="${name}"><i>${toyOf(face)}</i><b${k === 0 ? ' class="ok"' : ''}>${k ? k : k === 0 ? '✓' : ''}</b></button>`;  }).join('')}</span>`;
+/** What a stop is called and what it does, for pointing at it. */
+export const stopSays = (id) => ({ name: STOPS.find(([x]) => (x ?? '') === id)?.[1] ?? '', does: `${cap(DOES[id] ?? '')}.` });
 
 function skeleton() {
   host.shadowRoot.innerHTML = `<style>${tokensCss}${BUTTON_CSS}${CSS_TEXT}${TABS_CSS}</style>${TOY_DEFS}<div class="stage"></div>
@@ -1727,11 +1736,10 @@ function paint() {
   const root = host.shadowRoot;
   root.querySelector('.marks').innerHTML = toy && !busy ? marks() : '';
   if (toy && !busy) { if (untried()) seen.delete(toy); else seen.set(toy, notes.length); }   // what could not be tried is not a pass
-  found('break', [...seen.values()].filter(Boolean).length || (seen.size ? 0 : null));   // how many ways of breaking it found something
-  const stop = ([id, name, face]) => { const k = seen.get(id); return `<button type="button" class="stop" data-toy="${id ?? ''}" aria-pressed="${toy === id}" aria-label="${name}${k ? `, ${k} to look at` : k === 0 ? ', everything holds up' : ''}" title="${name}"><i>${toyOf(face)}</i><b${k === 0 ? ' class="ok"' : ''}>${k ? k : k === 0 ? '✓' : ''}</b></button>`; };
+  tell();
   const bar = root.querySelector('.bar'); keepFocus(bar, () => { bar.innerHTML = `<div class="words"><div class="say"><p class="ptitle head">${esc(headline(busy))}</p><p class="pdetail verdict">${esc(verdict())}</p></div>
       ${toy === 'action' ? `<div class="modes" role="group" aria-label="How it goes wrong">${[['fail', 'Fails'], ['slow', 'Slow']].map(([id, l]) => `<button data-mode="${id}" aria-pressed="${mode === id}">${l}</button>`).join('')}</div>` : ''}
-      ${note}</div><div class="line">${tabs('break')}<span class="stops" role="toolbar" aria-label="Ways to break this page">${STOPS.map(stop).join('')}</span>${closeButton()}</div>`; });
+      ${note}</div><div class="line">${tabs('break')}${stopsHtml(toy)}${closeButton()}</div>`; });
 }
 const later = () => { if (host && !frame) frame = requestAnimationFrame(paint); };
 
@@ -1764,11 +1772,14 @@ function go(dir) {
 
 export function showBreakIt() {
   if (host) return;
+  forget();
   host = document.createElement('div');
   host.setAttribute('data-plumb-layer', 'break-it');
   host.attachShadow({ mode: 'open' });
-  ground = [document.body, document.documentElement].map((e) => /rgba?\(([^)]+)\)/.exec(getComputedStyle(e).backgroundColor)?.[1].split(/[,/]/).map(parseFloat)).find((c) => c && (c[3] ?? 1) > 0.5) ?? [255, 255, 255];
-  host.setAttribute('data-scheme', 0.2126 * ground[0] + 0.7152 * ground[1] + 0.0722 * ground[2] < 128 ? 'dark' : 'light');
+  // the page's own ground, in whatever colour its code is written (rgb, oklch, a wide-gamut one), as the other tabs read it
+  const dark = groundIsDark();
+  ground = [document.body, document.documentElement].map((e) => getComputedStyle(e).backgroundColor).find((c) => c !== 'transparent' && !/(?:,|\/)\s*0\s*\)$/.test(c)) ?? (dark ? '#121214' : '#fff');
+  host.setAttribute('data-scheme', dark ? 'dark' : 'light');
   host.setAttribute('data-arrive', '');
   if (!life.open) life = new Scope();
   life.timeout(() => host?.removeAttribute('data-arrive'), 600);

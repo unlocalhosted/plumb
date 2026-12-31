@@ -32,6 +32,7 @@ import { post } from './api.js';
 import { grouped, kindsFor, rank, said, shortName } from './fault-rank.js';
 import { FAULT_LABEL, alertsNow, failedAs, failureWords, issue, judge, snapshot } from './fault-oracle.js';
 import { FAULTS_WORDS, GLYPH, KINDS, code, faultBar, faultButton, faultStrip, faultWhy } from './fault-pieces.js';
+import { close as closeButton, keepFocus } from './surface.js';
 
 export { FAULTS_CSS, FAULTS_ICON, FAULTS_WORDS } from './fault-pieces.js';
 // what the scrubber took out of the answers, for the line after a save: ", with 2 secret fields and 1 email taken out"
@@ -178,6 +179,10 @@ export class Faults {
       // only a field of ours takes it
       this.#life.listen(el, 'mousedown', (e) => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
     }
+    // another way to break the page, pointed at, says what it does in the bar's words, as it does in Break it
+    let was = null;
+    this.#life.listen(this.#bar, 'pointerover', (e) => { const s = e.target.closest?.('.stop'); if (!s || !this.#host.says) return; const say = this.#bar.querySelector('.say'), w = this.#host.says(s.dataset.toy); was ??= { say, html: say.innerHTML }; say.innerHTML = `<b class="head">${esc(w.name)}</b><span class="sub">${esc(w.does)}</span>`; });
+    this.#life.listen(this.#bar, 'pointerout', (e) => { if (!was || e.relatedTarget?.closest?.('.stop')) return; if (was.say.isConnected) was.say.innerHTML = was.html; was = null; });
     // the sentence is for the fault in hand; while the pointer is on another it is for that one, and goes back after
     this.#life.listen(this.#strip, 'pointerover', (e) => { const k = e.target.closest?.('[data-kind]')?.dataset.kind ?? null; if (k !== this.#over) { this.#over = k; this.#say(); } });
     this.#life.listen(this.#strip, 'pointerleave', () => { this.#over = null; this.#say(); });
@@ -206,6 +211,12 @@ export class Faults {
   /** Something of the fault picker is open and wants the keys and the screen: the suggestions, the list, the recorder. */
   get open() { return this.#phase === 'suggesting' || this.#phase === 'browsing' || this.#phase === 'recording' || this.#phase === 'keeping'; }
   get phase() { return this.#phase; }
+  /** The bar's element while it is up. */
+  get bar() { return this.#phase === 'closed' ? null : this.#bar; }
+  /** Another tab is opened: what is up goes, and a fault that waits is let go. Two bars are never up. */
+  leave() { if (this.open) this.toggle(false); else if (this.#phase !== 'closed') this.#letGo(); }
+  /** The tabs drawn again (one learnt how many things it has). */
+  retab() { if (!this.open || this.#bar.contains(this.#root.activeElement)) return; const ours = this.#strip.contains(this.#root.activeElement); this.#paint(); if (ours) this.#focus(); }
   /** Where its pieces are, for what must not sit on them. */
   occluders() { return [this.#bar, this.#strip, this.#pop].filter((el) => !el.hidden).map((el) => el.getBoundingClientRect()); }
   destroy() { this.#flight = null; this.#send('close'); this.#scope.end(); this.#life.end(); for (const el of [this.#bar, this.#strip, this.#why, this.#pop, this.#ring, ...this.#pins]) el.remove(); }
@@ -521,6 +532,8 @@ export class Faults {
   #pressed(e) {
     const b = e.target.closest?.('button');
     if (!b || b.disabled) return;
+    if (this.#host.press?.(e)) return; // a tab, or another way to break the page
+    if (b.classList.contains('pclose')) { if (this.open) this.escape(); else this.#letGo(); return; }
     const n = net(), d = b.dataset;
     if (b.classList.contains('fl-pin')) { this.#step(this.#pins.indexOf(b) - this.#at); return; }
     if (d.kind) { this.#arm(d.kind, { key: d.key || undefined, anyPress: d.any === '1' }); return; }
@@ -644,9 +657,10 @@ export class Faults {
     this.#button.setAttribute('aria-pressed', String(this.open));
     this.#button.toggleAttribute('data-on', !!n?.rec.on);
     const up = phase !== 'closed';
+    this.#host.shown?.(up); // the dock steps aside, as for every tab
     this.#bar.hidden = !up; this.#pop.hidden = phase !== 'browsing';
     this.#follow?.end(); this.#follow = null;
-    if (!up) { this.#strip.hidden = this.#why.hidden = this.#ring.hidden = true; for (const p of this.#pins) p.hidden = true; return; }
+    if (!up) { delete this.#bar.dataset.at; delete this.#bar.dataset.dodged; this.#strip.hidden = this.#why.hidden = this.#ring.hidden = true; for (const p of this.#pins) p.hidden = true; return; }
     const btn = faultButton;
     let tone = 'paper', hue = 'butter', head = '', sub = '', acts = '';
     const f = this.#fault, who = f?.label ? said(f.label) : null;
@@ -701,7 +715,10 @@ export class Faults {
     }
     this.#bar.dataset.tone = tone; this.#bar.dataset.phase = phase;
     this.#bar.setAttribute('role', tone === 'wrong' ? 'alert' : 'status');
-    this.#bar.innerHTML = faultBar({ hue, head, sub, acts });
+    // being chosen, it is a stop of Break it's bar; armed and after, the one thing in hand, with one way out
+    const choosing = this.open;
+    this.#bar.toggleAttribute('data-hand', !choosing);
+    keepFocus(this.#bar, () => { this.#bar.innerHTML = faultBar({ hue, head, sub, acts, line: choosing ? this.#host.line?.() ?? closeButton() : '', end: choosing || acts.includes('data-do="let-go"') ? '' : closeButton() }); });
     if (phase === 'browsing') this.#list(true);
     this.#draw();
     this.#dodge();
@@ -728,18 +745,18 @@ export class Faults {
   }
   #placed = '';
   #place_() {
-    const phase = this.#phase, bar = this.#bar.getBoundingClientRect();
+    const phase = this.#phase, bar = this.#bar.getBoundingClientRect(), low = this.#bar.dataset.at !== 'top';
     const put = (el, x, y) => { const v = `${Math.round(x)}px ${Math.round(y)}px`; if (el.dataset.at !== v) { el.dataset.at = v; el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y)}px`; } };
     if (phase === 'suggesting') {
       const pick = this.#picks[this.#at], box = onScreen(this.#target(pick));
       if (pick) {
         const w = this.#strip.offsetWidth, h = this.#strip.offsetHeight;
-        // beside the control, 8px under it (over it when there is no room), never on it; with no control on screen, under the bar
-        let x = box ? box.left : bar.left + bar.width / 2 - w / 2, y = box ? box.bottom + 8 : bar.bottom + 8, flipped = false;
-        if (box && y + h + 30 > innerHeight) { y = box.top - h - 8; flipped = true; }
+        // beside the control, 8px under it (over it when there is no room), never on it; with no control on screen, beside the bar
+        let x = box ? box.left : bar.left + bar.width / 2 - w / 2, y = box ? box.bottom + 8 : low ? bar.top - h - 8 : bar.bottom + 8, flipped = !box && low;
+        if (box && y + h + 30 > (low ? bar.top : innerHeight)) { y = box.top - h - 8; flipped = true; }
         x = Math.max(12, Math.min(x, innerWidth - w - 12));
-        // never on the bar: a control at the top of the page has its strip under the bar, clear of the bar's own controls
-        if (this.#bar.dataset.at !== 'bottom' && x < bar.right + 8 && x + w > bar.left - 8 && y < bar.bottom + 8 && y + h > bar.top - 8) { y = bar.bottom + 8; flipped = false; }
+        // never on the bar when it is at the top: the strip of a control up there is under the bar
+        if (!low && x < bar.right + 8 && x + w > bar.left - 8 && y < bar.bottom + 8 && y + h > bar.top - 8) { y = bar.bottom + 8; flipped = false; }
         put(this.#strip, x, y);
         if (!this.#why.hidden) put(this.#why, x, flipped ? y - this.#why.offsetHeight - 6 : y + h + 6);
       }
@@ -759,21 +776,21 @@ export class Faults {
         this.#ring.dataset.tone = phase === 'verdict' || phase === 'saving' ? 'stuck' : 'armed';
       }
     }
-    if (phase === 'browsing') put(this.#pop, innerWidth / 2, this.#bar.dataset.at === 'bottom' ? Math.max(12, bar.top - 8 - this.#pop.offsetHeight) : bar.bottom + 8);
+    if (phase === 'browsing') put(this.#pop, innerWidth / 2, low ? Math.max(12, bar.top - 8 - this.#pop.offsetHeight) : bar.bottom + 8);
   }
-  // the bar never sits on the page's own controls: with something to press under it, it goes to the bottom. Least
-  // of all on the control the fault is about (the one suggested, armed, or left stuck), wherever under the bar it is
+  // the bar is at the foot of the window, where every tab is. It goes to the top for one reason: what it is about (the
+  // control suggested, armed or left stuck) is under it, or, once a fault waits for the page to be used, something else
+  // to press is. There it stays until it closes: a bar that comes and goes is two bars
   #dodge() {
     const phase = this.#phase;
-    if (this.#bar.dataset.dodged === phase) return;
+    if (this.#bar.dataset.dodged === phase || this.#bar.dataset.at === 'top' && phase !== 'suggesting') return;
     if (phase !== 'suggesting' && phase !== 'armed' && phase !== 'judging' && phase !== 'verdict') return;
-    this.#bar.dataset.dodged = phase;
-    const was = this.#bar.dataset.at; delete this.#bar.dataset.at;
+    this.#bar.dataset.dodged = phase; delete this.#bar.dataset.at;
     const b = this.#bar.getBoundingClientRect();
-    const under = [0.04, 0.2, 0.5, 0.8, 0.96].flatMap((t) => document.elementsFromPoint(b.left + b.width * t, b.top + b.height / 2)).some((el) => !el.closest('plumb-overlay') && el.matches('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="menuitem"]'));
-    const about = phase === 'suggesting' ? this.#picks.map((p) => this.#target(p)) : [this.#verdict?.stuck, this.#fault?.control];
+    const under = phase !== 'suggesting' && [0.04, 0.2, 0.5, 0.8, 0.96].flatMap((t) => document.elementsFromPoint(b.left + b.width * t, b.top + b.height / 2)).some((el) => !el.closest('plumb-overlay') && el.matches('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="menuitem"]'));
+    const about = phase === 'suggesting' ? [this.#target(this.#picks[this.#at])] : [this.#verdict?.stuck, this.#fault?.control];
     const on = about.some((el) => { const c = onScreen(el); return !!c && c.left < b.right && c.right > b.left && c.top < b.bottom && c.bottom > b.top; });
-    if (under || on || (was === 'bottom' && phase !== 'suggesting')) this.#bar.dataset.at = 'bottom';
+    if (under || on) this.#bar.dataset.at = 'top';
   }
   // every request, in three groups; a row opens in place to its faults
   #list(fresh = false) {

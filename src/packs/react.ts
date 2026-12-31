@@ -56,7 +56,7 @@ export const enterComposing: SourceRule = {
       const given = unwrap(n.value.expression), fn = given.type === 'Identifier' ? namesOf(context).get(given.name) : given;
       if (!fn || fn === 'import') return null;
       // `useCallback((e) => …)`: the function handed in
-      const body = isFunction(fn) ? fn : fn.type === 'CallExpression' && isFunction(fn.arguments?.[0]) ? fn.arguments[0] as N : null;
+      const call = fn as N, body: N | null = isFunction(call) ? call : (fn as N).type === 'CallExpression' && isFunction((fn as N).arguments?.[0]) ? (fn as N).arguments[0] as N : null;
       if (!body) return null;
       const text = context.text.slice(body.start, body.end);
       if (!/['"]Enter['"]/.test(text) || /\b(?:metaKey|ctrlKey)\b/.test(text)) return null; // Cmd+Return is not how a word is picked

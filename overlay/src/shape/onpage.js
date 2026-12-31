@@ -352,7 +352,7 @@ class ShapeView {
     const win = this.#win, doc = win.document, was = [win.scrollX, win.scrollY];
     win.scrollTo({ left: 0, top: 0, behavior: 'instant' });
     let reading; try { reading = survey(win, win.location.host, { live: true }); } finally { win.scrollTo({ left: was[0], top: was[1], behavior: 'instant' }); }
-    this.#misses = this.#weigh(reading);
+    this.#misses = weigh(reading);
     // the pieces drawn exactly alike are the ones outlined: all the links of a page are one role and many looks
     this.#roles = new Map((reading.roleEls ?? []).map((x) => [x.el, x])); this.#byRole = new Map();
     for (const x of reading.roleEls ?? []) (this.#byRole.get(x.look) ?? this.#byRole.set(x.look, []).get(x.look)).push(x.el);
@@ -996,23 +996,6 @@ class ShapeView {
   }
 
   // every miss in one order: the bits it adds times how likely it is a slip (section 21.23)
-  #weigh(reading) {
-    const m = reading.misses, n = (v) => Math.abs(v);
-    const all = [
-      ...m.edges.filter(offLine).map((e) => ({ kind: 'edge', ...e, value: `${n(e.by)}px off`, landed: 'on its line', words: `"${e.what}" sits ${n(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.` })),
-      ...m.spaces.filter(offStep).map((s) => ({ kind: 'space', ...s, value: `${s.is}px`, landed: `${s.step}px`, words: `The space between "${s.between[0]}" and "${s.between[1]}" is ${s.is}px where ${s.keep} of ${s.of} spaces beside it are ${s.step}px.` })),
-      ...m.sizes.map((f) => ({ kind: 'size', ...f, value: `${f.size}px`, landed: `${f.near}px`, words: `"${f.what}" is ${f.size}px where ${f.kept} ${f.kept === 1 ? 'piece' : 'pieces'} of text drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px.` })),
-      ...m.shapes.map((s) => ({ kind: 'shape', ...s, value: `${n(s.by)}%`, landed: '', words: `A picture ${s.wide} by ${s.tall} is ${n(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the shape the page keeps.` })),
-      ...m.copies.map((c) => ({ kind: 'copy', ...c, value: typeof c.by === 'number' ? `${n(c.by)}px` : 'differs', landed: '', words: `One of ${c.of} things built the same way ("${c.what}") differs from the rest.` })),
-    ];
-    // labels off the line their list keeps (rows.js)
-    for (const x of reading.rows ?? []) all.push({ kind: 'copy', at: x.at, value: `${n(x.by)}px`, landed: '', adds: 4, saved: 4, words: `${rowLine(x)}.` });
-    // the page's own odds for each kind of slip (survey.js `prior`): what share of its values land on values it keeps
-    const PRIOR = { size: 'type' };
-    for (const x of all) { x.likely = slip(x.saved, reading.prior?.[PRIOR[x.kind] ?? x.kind]?.bits); x.weighs = (x.adds ?? 0) * x.likely; }
-    return all.sort((a, b) => b.weighs - a.weighs);
-  }
-
   // the lit miss: its mark, the thing to point at and press, and its pill
   #light() {
     const layer = this.#layer, doc = this.#win.document;
@@ -1187,7 +1170,7 @@ class ShapeView {
     return bar;
   }
   // the bar's line at rest: what the reading found, and how to walk it
-  #rest() { const n = this.#misses.length; if (this.#surface) { this.#surface.found?.(n); const m = this.current; this.#say(n ? `${m?.words ? m.words.replace(/^./, (c) => c.toUpperCase()) : `${n} things miss a line your page keeps`}${n > 1 ? ` · ${(m?.index ?? 0) + 1} of ${n}, ← → for the others` : ''}${m ? ' · ↵ shows it put right' : ''}` : 'Everything sits on a line your page keeps', n ? 'coral' : 'mint'); return; } this.#say(`${this.#lines} ${this.#lines === 1 ? 'line' : 'lines'} kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'} · ← → to walk them` : 'nothing misses them'}`, n ? 'coral' : 'mint'); }
+  #rest() { const n = this.#misses.length; if (this.#surface) { this.#surface.found?.(n); const m = this.current; this.#say(n ? `${m?.words ? m.words.replace(/^./, (c) => c.toUpperCase()) : `${n} things miss a line your page keeps`}${n > 1 ? ` · ${(m?.index ?? 0) + 1} of ${n}, ← → for the others` : ''}${!m ? '' : /^(?:edge|size)$/.test(this.#misses[this.#at].kind) ? ' · ↵ shows it put right' : m.seen ? '' : ' · ↵ goes to it'}` : 'Everything sits on a line your page keeps', n ? 'coral' : 'mint'); return; } this.#say(`${this.#lines} ${this.#lines === 1 ? 'line' : 'lines'} kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'} · ← → to walk them` : 'nothing misses them'}`, n ? 'coral' : 'mint'); }
   // the mode that is on is the bar's one pink Action (pink is what is current); the rest stay quiet
   #pressed(id) { const b = this.#one?.modes.get(id); if (b) { b.setAttribute('aria-pressed', 'true'); b.classList.remove('quiet'); } }
   // a fixed line of words at the foot of the window, for a mode
@@ -1761,6 +1744,32 @@ function takeHeld(win) {
 
 /** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
 /** The view, for a caller that already has the overlay's tokens (the installed overlay): nothing to wait for. */
+/** What misses the page's shape, worst first, read from its top as the view reads it, with nothing drawn (ahead.js). */
+export function missesOf(win) {
+  const was = [win.scrollX, win.scrollY], moved = was[0] || was[1];
+  if (moved) win.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+  try { return weigh(survey(win, win.location.host, { live: true })); } finally { if (moved) win.scrollTo({ left: was[0], top: was[1], behavior: 'instant' }); }
+}
+// every miss in words, with how likely it is a slip, the likeliest and costliest first. `brief` is one line of Start here
+function weigh(reading) {
+  const m = reading.misses, n = (v) => Math.abs(v);
+  // a thing by its words, or by what it is when it has none ("a picture or a box")
+  const it = (w) => (/^a (?:text|picture|box|line|thing|picture or a box)$/.test(w) ? w : `“${w}”`), up = (w) => w.replace(/^a /, 'A ');
+  const all = [
+    ...m.edges.filter(offLine).map((e) => ({ kind: 'edge', ...e, value: `${n(e.by)}px off`, landed: 'on its line', brief: up(`${it(e.what)} sits ${n(e.by)}px off its ${e.in}’s line`), words: up(`${it(e.what)} sits ${n(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share.`) })),
+    ...m.spaces.filter(offStep).map((s) => ({ kind: 'space', ...s, value: `${s.is}px`, landed: `${s.step}px`, brief: `The space after ${it(s.between[0])} is ${s.is}px, the others ${s.step}px`, words: `The space between ${it(s.between[0])} and ${it(s.between[1])} is ${s.is}px where ${s.keep} of ${s.of} spaces beside it are ${s.step}px.` })),
+    ...m.sizes.map((f) => ({ kind: 'size', ...f, value: `${f.size}px`, landed: `${f.near}px`, brief: up(`${it(f.what)} is ${f.size}px, the text like it ${f.near}px`), words: up(`${it(f.what)} is ${f.size}px where ${f.kept} ${f.kept === 1 ? 'piece' : 'pieces'} of text drawn the same in everything else ${f.kept === 1 ? 'is' : 'are'} ${f.near}px.`) })),
+    ...m.shapes.map((s) => ({ kind: 'shape', ...s, value: `${n(s.by)}%`, landed: '', brief: `A picture is ${n(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the others`, words: `A picture ${s.wide} by ${s.tall} is ${n(s.by)}% ${s.by > 0 ? 'wider' : 'taller'} than the shape the page keeps.` })),
+    ...m.copies.map((c) => ({ kind: 'copy', ...c, value: typeof c.by === 'number' ? `${n(c.by)}px` : 'differs', landed: '', brief: up(`${it(c.what)} differs from the ${c.of - 1} built like it`), words: `One of ${c.of} things built the same way (${it(c.what)}) differs from the rest.` })),
+  ];
+  // labels off the line their list keeps (rows.js)
+  for (const x of reading.rows ?? []) all.push({ kind: 'copy', at: x.at, value: `${n(x.by)}px`, landed: '', adds: 4, saved: 4, brief: `${it(x.what)} starts ${n(x.by)}px off its list’s line`, words: `${rowLine(x).replace(/^"([^"]*)"/, '“$1”')}.` });
+  // the page's own odds for each kind of slip (survey.js `prior`): what share of its values land on values it keeps
+  const PRIOR = { size: 'type' };
+  for (const x of all) { x.likely = slip(x.saved, reading.prior?.[PRIOR[x.kind] ?? x.kind]?.bits); x.weighs = (x.adds ?? 0) * x.likely; }
+  return all.sort((a, b) => b.weighs - a.weighs);
+}
+
 export function shapeViewWith(win, { tokensCss, eye = null, onClose = null, surface = null }) { loadStory(); loadLayouts(); loadEdit(); return new ShapeView(win, tokensCss, eye, onClose, surface); }
 
 export async function shapeView(win = window, { tokensCss, eye = null, onClose = null } = {}) {

@@ -3,6 +3,7 @@
 // bar, the strip, the marks and the list are the markup and the styles the product uses, laid out on a sheet instead
 // of over a page. Each state is on a realistic piece of someone's app, by day and by night.
 import { LANGUAGE_CSS } from '../../../overlay/src/language.js';
+import { TABS_CSS, close, tabs } from '../../../overlay/src/surface.js';
 import { FAULTS_CSS, faultArmed, faultBar, faultButton, faultStrip, faultToy, faultWhy } from '../../../overlay/src/fault-pieces.js';
 
 const code = (t) => `<code>${t}</code>`;
@@ -14,36 +15,38 @@ const app = ({ add = 'New task', addState = '', error = '', rows = ['Renew the d
     ${error ? `<p class="err">${error}</p>` : ''}
     <div class="acts"><span class="hold"><button class="go ${addState}" type="button" tabindex="-1">${add}</button>${marks}</span><button class="quiet" type="button" tabindex="-1">Refresh</button><button class="quiet" type="button" tabindex="-1">Archive done</button></div>
   </div>`;
-const bar = (tone, parts) => `<div class="fl-bar" data-tone="${tone}">${faultBar(parts)}</div>`;
+// while a request is chosen the bar is Break it's, tabs and all; from armed on it is the one thing in hand
+const bar = (tone, parts) => `<div class="fl-bar" data-tone="${tone}">${faultBar({ ...parts, line: `${tabs('break')}${close()}` })}</div>`;
+const hand = (tone, parts) => `<div class="fl-bar" data-hand data-tone="${tone}">${faultBar({ ...parts, end: /let-go/.test(parts.acts ?? '') ? '' : close() })}</div>`;
 const live = '<span class="live">Live, 1 run</span>';
 const KEY = 'POST /graphql CreateOneTask';
 
 // each state: its name, what it is for, and the pieces as the product draws them
 const STATES = [
-  ['Suggested', 'Alt+R. Up to three requests worth breaking, each marked on the control that sends it. The strip sits beside the first, with the fault to try lit. Enter arms it.',
+  ['Suggested', 'Alt+R. Up to three requests worth breaking, each marked on the control that sends it. The strip sits beside the first, with the fault to try lit. Enter arms it. It is one of Break it’s stops, so the bar is the one every tab has.',
     () => bar('paper', { head: '“New task” turns off while it saves. Check it comes back when the save fails.', sub: code(KEY),
       acts: `${faultButton('prev', '‹', { cls: 'step' })}<span class="count">1/3</span>${faultButton('next', '›', { cls: 'step' })}${faultButton('all', 'All (38)')}${faultButton('record', 'Record')}` }),
     () => app({ marks: `<span class="fl-pin" data-on>1</span><div class="fl-strip">${faultStrip(['fail-once', 'slow', 'double-trigger'], 'fail-once')}</div><div class="fl-why">${faultWhy('fail-once', KEY, '“New task”')}</div>` }), 'tall'],
   ['Armed', 'The strip and the marks go. The control gets a ring and the bar says what will happen, for as long as it will. It stays while you walk to the control: open a menu, change a view. Esc is your page’s key first (it closes your menu, not the fault), so the way out is on the bar: Let go.',
-    () => bar('armed', { head: faultArmed('fail-once', '“New task”', { times: 1, status: 500, endpoint: KEY }), sub: `${code(KEY)} · Not sent to your server`, acts: faultButton('let-go', 'Let go') }),
+    () => hand('armed', { head: faultArmed('fail-once', '“New task”', { times: 1, status: 500, endpoint: KEY }), sub: `${code(KEY)} · Not sent to your server`, acts: faultButton('let-go', 'Let go') }),
     () => app({ marks: '<span class="fl-ring"></span>' })],
   ['Watching', 'The fault has fired. The bar names the request and what it was given, and watches until the page is quiet: nothing out, nothing new for a second and a half. An app that waits and tries again is given the time to; the verdict comes once and does not change.',
-    () => bar('paper', { head: `<i class="dot live"></i>${code(KEY)} failed with a 500.`, sub: 'Watching… (the app is retrying)', acts: faultButton('judge', 'Judge now') }),
+    () => hand('paper', { head: `<i class="dot live"></i>${code(KEY)} failed with a 500.`, sub: 'Watching… (the app is retrying)', acts: faultButton('judge', 'Judge now') }),
     () => app({ add: 'Saving…', addState: 'busy' })],
   ['A bug you can see', 'Coral is only ever "this is wrong": the button never came back. A toast that said so and left the button off is the same bug, with the toast quoted. Copy issue is the one thing to press, and only coral has it.',
-    () => bar('wrong', { hue: 'coral', head: '“New task” stayed disabled (“Saving…”)', sub: `After a 500 on ${KEY} (not sent). No error showed. ${live}`,
+    () => hand('wrong', { hue: 'coral', head: '“New task” stayed disabled (“Saving…”)', sub: `After a 500 on ${KEY} (not sent). No error showed. ${live}`,
       acts: `${faultButton('copy', 'Copy issue', { main: true })}${faultButton('probe', 'Save probe')}${faultButton('agent', 'For agent')}` }),
     () => app({ add: 'Saving…', addState: 'busy', marks: '<span class="fl-ring" data-tone="stuck"></span>' })],
   ['Worth a look', 'Butter: nothing is stuck, and nothing on screen said the save failed either. There is nothing to file yet, so the one thing to press is the same fault once more.',
-    () => bar('advice', { head: 'Nothing on screen said it failed', sub: `${KEY} got a 500. “New task” came back with no message. ${live}`,
+    () => hand('advice', { head: 'Nothing on screen said it failed', sub: `${KEY} got a 500. “New task” came back with no message. ${live}`,
       acts: `${faultButton('retry', 'Try again', { main: true })}${faultButton('probe', 'Save probe')}` }),
     () => app({})],
   ['Handled', 'Mint: the app tried again by itself and got through, or it said so on the page. Not a bug, and the next suggestion is one press away.',
-    () => bar('ok', { hue: 'mint', head: 'Handled: the app retried', sub: `${KEY} was sent again after 1 failure and answered 200. ${live}`,
+    () => hand('ok', { hue: 'mint', head: 'Handled: the app retried', sub: `${KEY} was sent again after 1 failure and answered 200. ${live}`,
       acts: `${faultButton('next', 'Next →', { main: true })}${faultButton('again', 'Fail 4 in a row')}${faultButton('probe', 'Save probe')}` }),
     () => app({ rows: ['Renew the domain', 'Send the Q3 invoice', 'Book the venue', 'Untitled'] })],
   ['Sent twice', 'A button pressed twice sent its request twice. Neither has left the page until you say which; Esc sends neither.',
-    () => bar('wrong', { hue: 'coral', head: `“Archive done” sent ${code('POST /graphql ArchiveTasks')} twice. Neither has reached your server.`,
+    () => hand('wrong', { hue: 'coral', head: `“Archive done” sent ${code('POST /graphql ArchiveTasks')} twice. Neither has reached your server.`,
       acts: `${faultButton('choose', 'Send first only', { main: true })}${faultButton('choose', 'Send neither')}` }),
     () => app({})],
   ['Recording', 'A second job of the same bar, entered on purpose: each answer the page reads is kept, with secrets taken out, for sm fault to replay with no backend.',
@@ -70,7 +73,7 @@ const list = () => {
 export function mount(host, root, css) {
   const desk = (scheme, body, cls = '') => `<div class="desk pl-${scheme} ${cls}" data-scheme="${scheme}">${body}</div>`;
   const both = (body, cls) => `<div class="pair">${desk('light', body, cls)}${desk('dark', body, cls)}</div>`;
-  root.innerHTML = `<style>${css}${LANGUAGE_CSS}${FAULTS_CSS}
+  root.innerHTML = `<style>${css}${LANGUAGE_CSS}${TABS_CSS}${FAULTS_CSS}
     :host { display: block; font-family: var(--pl-sans); color: var(--pl-ink); }
     .scene { margin: 0 0 56px; } .scene > h2 { margin: 0 0 4px; } .scene > p { margin: 0 0 16px; max-width: 680px; }
     .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -81,8 +84,8 @@ export function mount(host, root, css) {
     /* on the sheet the pieces sit in the flow, where over a page they are held above it */
     .desk :is(.fl-bar, .fl-strip, .fl-why, .fl-pop, .fl-pin, .fl-ring) { animation: none; }
     .desk .fl-bar, .desk .fl-pop { position: static; translate: none; max-width: 100%; min-width: 0; }
-    .desk .fl-bar { width: auto; } .desk .fl-bar .say { flex: 1 1 220px; }
-    .desk .fl-bar { flex-wrap: wrap; }
+    .desk .fl-bar { width: min(720px, 100%); } .desk .fl-bar .say { flex: 1 1 220px; }
+    .desk .fl-bar :is(.words, .line) { flex-wrap: wrap; }
     .desk .fl-pop { max-height: none; }
     .desk .hold { position: relative; display: inline-flex; }
     .desk .fl-strip { position: absolute; inset: calc(100% + 8px) auto auto 0; width: max-content; max-width: min(440px, 70vw); height: auto; flex-wrap: wrap; }

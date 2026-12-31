@@ -36,7 +36,7 @@ export const countOf = (id) => here().get(id) ?? null;
 
 /** The tabs. The open one is raised; the others are pressed to go to. */
 export const tabs = (now) => `<span class="ptabs" role="tablist" aria-label="React Plumber">${TABS.map((t) => { const n = countOf(t.id);
-  return `<button type="button" class="ptab" role="tab" data-go="${t.id}" aria-selected="${t.id === now}" aria-keyshortcuts="${t.key}" title="${t.does} · ${t.key}"><i>${toyOf(t.toy)}</i><span>${t.name}</span>${n ? `<b>${n}</b>` : ''}</button>`; }).join('')}</span>`;
+  return `<button type="button" class="ptab" role="tab" data-go="${t.id}" aria-selected="${t.id === now}" aria-keyshortcuts="${t.key}" title="${t.does} · ${t.key}"><i>${toyOf(t.toy)}</i><span>${t.name}</span>${n ? `<b>${n}</b>` : n === 0 ? '<b class="ok" aria-label="nothing found">✓</b>' : ''}</button>`; }).join('')}</span>`;
 export const close = (cls = '') => `<button type="button" class="pclose ${cls}" aria-keyshortcuts="Escape" aria-label="Close"><span>Close</span><kbd aria-hidden="true">Esc</kbd></button>`;
 /** A press on a tab, from any bar's click listener: true when it was one. */
 export function tabPress(event) {
@@ -64,18 +64,31 @@ export const TABS_CSS = `
   .pclose kbd { font: 600 11px/1 var(--pl-mono); color: inherit; opacity: .75; }
   .pclose:focus-visible { outline: 2px solid var(--pl-instrument); outline-offset: 1px; }
   @media (hover: hover) and (pointer: fine) { .pclose:hover { background: var(--pl-bg-surface-hover); color: var(--pl-text-primary, var(--pl-ink)); } }
-  @media (max-width: 440px) { .pclose span { display: none; } }
+  @media (max-width: 440px) { .pclose { padding: 0 6px; } .pclose span { display: none; } }
   .ptabs { display: inline-flex; flex: none; gap: 2px; padding: 3px; border-radius: 13px; background: var(--pl-bg-inset, var(--pl-paper-2)); }
   .ptabs .ptab { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 7px; border-radius: 10px; cursor: pointer; white-space: nowrap;
     font: 600 13px/1 var(--pl-round, var(--pl-sans)); color: var(--pl-text-secondary, var(--pl-ink-2)); transition: background-color 160ms var(--pl-ease-out), color 160ms var(--pl-ease-out); }
   .ptabs .ptab i { display: block; width: 18px; height: 18px; flex: none; } .ptabs .ptab i svg { display: block; width: 100%; height: 100%; overflow: visible; }
   .ptabs .ptab b { font: 600 11.5px/1 var(--pl-sans); font-variant-numeric: tabular-nums; color: var(--pl-text-secondary, var(--pl-ink-2)); }
+  .ptabs .ptab b.ok { color: var(--pl-mint-ink, var(--pl-text-secondary)); }
   .ptabs .ptab[aria-selected="true"] { background: var(--pl-paper); color: var(--pl-text-primary, var(--pl-ink)); box-shadow: var(--pl-shadow-tag); cursor: default; }
   .ptabs .ptab:focus-visible { outline: 2px solid var(--pl-instrument); outline-offset: 1px; }
   @media (hover: hover) and (pointer: fine) { .ptabs .ptab:not([aria-selected="true"]):hover { color: var(--pl-text-primary, var(--pl-ink)); } }
   /* a narrow window keeps every way in: the ones not open are their toys alone, their names said by a screen reader */
-  @media (max-width: 620px) { .ptabs .ptab { padding: 0 6px; gap: 4px; } .ptabs .ptab:not([aria-selected="true"]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @media (max-width: 620px) { .ptabs .ptab { padding: 0 5px; gap: 4px; } .ptabs .ptab:not([aria-selected="true"]) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   @media (prefers-reduced-motion: reduce) { .ptabs .ptab { transition: none; } }
+`;
+
+// Break it's stops: its own bar has them, and the bar over a request, which is one of them (faults.js)
+export const STOPS_CSS = `
+.stops { display: inline-flex; gap: 1px; min-width: 0; margin-left: auto; }
+.stop { all: unset; box-sizing: border-box; display: inline-grid; justify-items: center; gap: 3px; padding: 5px 5px 4px; border-radius: 10px; cursor: pointer; transition: background-color 160ms var(--pl-ease-out); }
+.stop i { display: block; width: 18px; height: 18px; } .stop i svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.stop b { font: 600 10px/10px var(--pl-sans); font-variant-numeric: tabular-nums; min-height: 10px; color: var(--pl-text-secondary); }
+.stop b.ok { color: var(--pl-mint-ink, var(--pl-text-secondary)); }
+.stop[aria-pressed="true"] { background: var(--pl-bg-inset, var(--pl-paper-2)); box-shadow: inset 0 0 0 1.5px var(--pl-pink-block); }
+.stop:focus-visible { outline: 2px solid var(--pl-instrument); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .stop:not([aria-pressed="true"]):hover { background: var(--pl-bg-surface-hover); } }
 `;
 
 // ── one body ────────────────────────────────────────────────

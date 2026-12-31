@@ -421,7 +421,7 @@ test('whatever your next press saves: a menu’s row drawn with divs, and a fiel
   assert.deepEqual(await page.evaluate(() => { const f = window.__plumbNet.requests.filter((r) => r.fault).at(-1); return [f.key, f.by.sel]; }), ['DELETE /api/notes/:id', 'text="Delete note"']);
   assert.equal(v.tone, 'ok');
   assert.match(v.sub, /Showed “Couldn’t delete the note\.”/);
-  await barPress(page, 'button.fl-k');
+  await barPress(page, '.pclose');
   await bar(page).waitFor({ state: 'hidden' });
   // typing: the save goes out 0.8 s after the last key, with no button pressed at all. The tracker's report on the
   // way is not what a press saves

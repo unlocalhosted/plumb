@@ -7,6 +7,11 @@
 - **Fix opens on what matters.** *Start here* names the three worst things on the page in plain words: what is broken now,
   then what shuts someone out, then what is off your system. It used to open on a count, ordered by how often a thing
   appears. Point at a line to light it on the page.
+- **The other tabs are counted while you're in Fix.** Shape and Break it show how much they'd find before you open them, and
+  ✓ when there's nothing. The page's worst misalignment gets its own line in Start here.
+- **Breaking a request is part of the same bar.** It used to have its own, at the top of the page.
+- **Fixed:** Break it's bar was white on dark apps that write their colours in `oklch`. A line of Start here no longer
+  blinks away while a page animates.
 - **Shape names the thing that's off:** "“Reports” starts 2px left of the 4 other labels in its list". Its views that did
   another tab's job are gone from the page; `plumber shape --live` keeps them all.
 - **Holding Alt says one thing** and has one button. The help lists the few keys that work where you are.

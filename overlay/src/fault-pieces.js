@@ -31,31 +31,31 @@ export const FAULTS_CSS = `
   .fl-bar, .fl-strip, .fl-pop { --fl-shadow: 0 8px 28px -10px rgb(28 27 25 / 0.26), 0 2px 6px -2px rgb(28 27 25 / 0.16); box-shadow: var(--fl-shadow); pointer-events: auto; }
   :host([data-scheme="dark"]) :is(.fl-bar, .fl-strip, .fl-pop) { --fl-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.4); }
 
-  /* ── the bar: one place at the top of the page, through every state ── */
-  .fl-bar { inset-block-start: 16px; inset-inline-start: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(900px, calc(100vw - 32px)); min-height: 40px;
-    padding: 6px 8px 6px 10px; border-radius: 18px; background: var(--pl-paper); color: var(--pl-ink); font: 500 13px/18px var(--pl-sans); animation: fl-pop 220ms var(--pl-spring-pop); }
-  .fl-bar[data-at="bottom"] { inset-block-start: auto; inset-block-end: max(calc(var(--pl-space-6) + var(--pl-tag-h) + var(--pl-space-4)), var(--pl-floor, 0px)); }
-  /* like the fix bar: paper in every state. What happened is told by the toy's hue (butter armed or unsure, coral wrong,
-     mint handled), not by painting the bar; the sentence with the evidence is one hover away (visual-language, "Words
-     with pictures") */
-  .fl-bar .say .sub { display: none; }
-  .fl-bar:is(:hover, :focus-within) .say .sub { display: block; }
+  /* ── the bar: the one every tab wears (surface.js): its place, width and type. While a request is being chosen it is
+     Break it's bar, with this stop on: the words, then the tabs and the stops. Once a fault is armed it is the fix
+     bar's with a fix in hand: its toy, what will happen or what was seen, and what to press */
+  .fl-bar { inset-block: auto max(var(--pl-space-6, 24px), var(--lift, 0px)); inset-inline-start: 50%; translate: -50% 0; display: grid; gap: 8px; width: min(720px, calc(100vw - 32px));
+    padding: 13px 8px 8px; border-radius: 22px; background: var(--pl-paper); color: var(--pl-ink); font: 500 13px/18px var(--pl-sans); animation: fl-pop 220ms var(--pl-spring-pop); }
+  .fl-bar { box-shadow: var(--pl-shadow-card); }
+  /* what the fault is about is under the foot of the window: the bar goes to the top, and stays there */
+  .fl-bar[data-at="top"] { inset-block: 16px auto; }
+  .fl-bar .words { display: flex; align-items: center; gap: 12px; padding: 0 10px; }
+  .fl-bar .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .fl-bar[data-hand] { align-content: center; min-height: 64px; padding: 10px; }
+  .fl-bar[data-hand] .words { padding: 0 0 0 2px; }
+  .fl-bar .fl-toy { width: 32px; height: 32px; flex: none; }
   /* the sentence for a fault in the strip comes with the pointer, like every other word */
   .fl-strip:not(:hover) + .fl-why { display: none; }
-  /* at rest: the toy, one sentence, the one action. The quieter actions and the key cap come with the pointer */
-  .fl-bar .acts > .fl-b:not(.main), .fl-bar > .fl-k, .fl-bar .acts > .fl-k { display: none; }
-  .fl-bar:is(:hover, :focus-within) .acts > .fl-b:not(.main), .fl-bar:is(:hover, :focus-within) > .fl-k, .fl-bar:is(:hover, :focus-within) .acts > .fl-k { display: inline-flex; }
-  .fl-bar .fl-toy { width: 24px; height: 24px; flex: none; }
   .fl-toy .body { fill: var(--pl-butter); }
   .fl-toy[data-hue="coral"] .body { fill: var(--pl-coral); } .fl-toy[data-hue="mint"] .body { fill: var(--pl-mint); }
   .fl-bar .say { display: grid; gap: 1px; min-width: 0; flex: 1; }
-  .fl-bar .head { font: var(--pl-round-w, 700) 14px/19px var(--pl-round); text-wrap: balance; }
-  .fl-bar .sub { font: 500 12.5px/17px var(--pl-sans); text-wrap: pretty; font-variant-numeric: tabular-nums; }
+  .fl-bar .head { font: 700 15px/20px var(--pl-round); text-wrap: pretty; overflow-wrap: anywhere; }
+  .fl-bar .sub { font: 500 13px/18px var(--pl-sans); text-wrap: pretty; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .fl-bar .sub { color: var(--pl-ink-2); }
-  .fl-bar .live { white-space: nowrap; margin-inline-start: 6px; padding: 0 6px; border-radius: 6px; background: var(--pl-paper-2); color: var(--pl-ink-2); font-weight: 600; }
+  .fl-bar .sub .live { white-space: nowrap; margin-inline-start: 6px; padding: 0 6px; border-radius: 6px; background: var(--pl-paper-2); color: var(--pl-ink-2); font-weight: 600; }
   .fl-bar code { font: 600 12px/17px var(--pl-mono); }
   .fl-bar .acts { display: flex; align-items: center; gap: 4px; flex: none; }
-  .fl-bar .dot { width: 8px; height: 8px; margin: 0 4px 0 6px; flex: none; border-radius: 50%; background: var(--pl-ink-3); }
+  .fl-bar .dot { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 6px; flex: none; border-radius: 50%; background: var(--pl-ink-3); }
   .fl-bar .dot[data-on] { background: var(--pl-coral); }
   .fl-bar .dot.live { background: var(--pl-butter-line); animation: fl-breathe 1.2s ease-in-out infinite alternate; }
   /* buttons on the bar: the one to press is paper on a coloured bar and pink on a paper one; the rest are words */
@@ -65,19 +65,13 @@ export const FAULTS_CSS = `
   .fl-b:active { scale: .97; }
   .fl-b:focus-visible, .fl-pin:focus-visible, .fl-pop :is(input, button):focus-visible { outline: 2px solid var(--pl-sky); outline-offset: 2px; }
   .fl-b:disabled { cursor: default; opacity: .55; }
-  .fl-b.main { height: 30px; font-size: 14px; background: var(--pl-pink-block); color: var(--pl-pink-block-on); }
-  .fl-b.main:hover { background: var(--pl-action-bg-hover); }
-  .fl-b.done { background: var(--pl-mint-soft); color: var(--pl-mint-ink); }
+  /* the one to press is the soft pink block every action of plumber's is */
+  .fl-b.main { height: 32px; margin-block-end: 3px; padding: 0 14px; font-size: 14px; border-radius: 11px; }
+  .fl-b.main.done { background: var(--pl-mint-soft); color: var(--pl-mint-ink); box-shadow: none; }
   .fl-b.step { padding: 0; width: 24px; justify-content: center; }
   .fl-bar .count { min-width: 30px; text-align: center; color: var(--pl-ink-2); font: 600 12.5px/1 var(--pl-sans); font-variant-numeric: tabular-nums; }
   .fl-k { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 5px; background: color-mix(in oklab, currentColor 13%, transparent);
     font: 600 10.5px/1 var(--pl-sans); }
-  .fl-bar > .fl-k { margin-inline: 2px 4px; flex: none; }
-  button.fl-k { all: unset; position: relative; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 5px; background: color-mix(in oklab, currentColor 13%, transparent);
-    font: 600 10.5px/1 var(--pl-sans); cursor: pointer; transition: background-color 120ms var(--pl-ease-out); }
-  button.fl-k::after { content: ''; position: absolute; inset: -7px -5px; }
-  button.fl-k:hover { background: color-mix(in oklab, currentColor 24%, transparent); }
-  button.fl-k:focus-visible { outline: 2px solid var(--pl-sky); outline-offset: 2px; }
   .fl-bar textarea { width: 280px; height: 54px; resize: none; border: 0; border-radius: 8px; padding: 6px; background: var(--pl-paper); color: var(--pl-ink); font: 11px/14px var(--pl-mono); }
 
   /* ── the strip: the choice, beside the control it is about ── */
@@ -88,12 +82,13 @@ export const FAULTS_CSS = `
   .fl-chip:hover { background: var(--pl-paper-2); }
   .fl-chip:focus-visible { outline: 2px solid var(--pl-sky); outline-offset: 1px; }
   /* the one in hand is the action: a small soft block, pink, that goes down under the finger. Enter arms it */
-  .fl-chip[data-hand] { position: relative; height: 32px; padding: 0 12px; margin-block-start: -3px; border-radius: 11px; font-size: 14px; color: var(--pl-pink-block-on);
+  .fl-chip[data-hand] { position: relative; height: 32px; padding: 0 12px; margin-block-start: -3px; border-radius: 11px; font-size: 14px; }
+  .fl-chip[data-hand], .fl-b.main { color: var(--pl-pink-block-on);
     background: linear-gradient(180deg, color-mix(in oklab, var(--pl-pink-block) 90%, #fff), var(--pl-pink-block));
     box-shadow: inset 0 1.5px 0 0 color-mix(in oklab, #fff 45%, transparent), 0 3px 0 0 color-mix(in oklab, var(--pl-pink-block) 70%, #000), 0 8px 10px -6px color-mix(in oklab, var(--pl-pink-block) 75%, transparent);
     transition: translate 140ms var(--pl-spring-pop), box-shadow 140ms var(--pl-ease-out); }
-  .fl-chip[data-hand]:hover { background: linear-gradient(180deg, color-mix(in oklab, var(--pl-pink-block) 84%, #fff), var(--pl-pink-block)); }
-  .fl-chip[data-hand]:active { translate: 0 2.5px; box-shadow: inset 0 1.5px 0 0 color-mix(in oklab, #fff 45%, transparent), 0 0.5px 0 0 color-mix(in oklab, var(--pl-pink-block) 70%, #000); }
+  .fl-chip[data-hand]:hover, .fl-b.main:hover { background: linear-gradient(180deg, color-mix(in oklab, var(--pl-pink-block) 84%, #fff), var(--pl-pink-block)); }
+  .fl-chip[data-hand]:active, .fl-b.main:active { scale: none; translate: 0 2.5px; box-shadow: inset 0 1.5px 0 0 color-mix(in oklab, #fff 45%, transparent), 0 0.5px 0 0 color-mix(in oklab, var(--pl-pink-block) 70%, #000); }
   /* in the strip only the fault in hand carries its word; the others are their toy, and say their word when pointed at */
   .fl-strip .fl-chip:not([data-hand]) { width: 30px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
   .fl-strip .fl-chip:not([data-hand]):is(:hover, :focus-visible) { width: auto; padding: 0 9px; font-size: 13px; gap: 6px; }
@@ -141,7 +136,8 @@ export const FAULTS_CSS = `
   .dock .faults[data-on] { color: var(--pl-coral); }
   @keyframes fl-pop { from { scale: .92; opacity: 0; } }
   @keyframes fl-breathe { to { opacity: .35; } }
-  @media (max-width: 640px) { .fl-bar { flex-wrap: wrap; border-radius: 16px; } .fl-k { display: none; } }
+  @media (max-width: 720px) { .fl-bar .line { flex-wrap: wrap; } .fl-bar .stops { order: 3; margin: 0; flex-basis: 100%; justify-content: space-between; } .fl-bar .line .pclose { margin-left: auto; } }
+  @media (max-width: 640px) { .fl-bar .words { flex-wrap: wrap; } .fl-bar .say { flex: 1 1 220px; } .fl-bar .acts { flex-wrap: wrap; } .fl-k { display: none; } }
   @media (prefers-reduced-motion: reduce) { .fl-bar, .fl-strip, .fl-pop, .fl-pin, .fl-bar .dot.live { animation: none; } .fl-b, .fl-chip, .fl-chip .g *, .fl-pin { transition: none; } }
 `;
 
@@ -178,10 +174,10 @@ export const KINDS = {
 };
 export const code = (text) => `<code>${esc(text)}</code>`;
 // The pieces as markup, the same for the page and for the design site's sheet of them (web/design/parts/faults.js)
-// The way out, on the bar itself: Esc belongs to the page first while a fault is armed, so the bar never depends on it
-const ESC_CAP = '<button class="fl-k" type="button" data-do="let-go" title="Take this away (Esc, when focus is here or the page has no use for it)" aria-label="Take this away">Esc</button>';
 export const faultButton = (act, label, { main = false, title = '', off = false, cls = '', data = '' } = {}) => `<button class="fl-b${main ? ' main' : ''}${cls ? ` ${cls}` : ''}" type="button" data-do="${act}" ${data} ${title ? `title="${esc(title)}"` : ''} ${off ? 'disabled' : ''}>${label}</button>`;
-export const faultBar = ({ hue = 'butter', head = '', sub = '', acts = '' }) => `${faultToy(hue)}<div class="say"><b class="head">${head}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${acts ? `<div class="acts">${acts}</div>` : ''}${ESC_CAP}`;
+// `line`: the tabs, the stops and the way out, while a request is being chosen; without it the bar is a fault in hand, with
+// its toy, and `end` its way out (Esc is the page's first while a fault is armed, so the bar never depends on the key)
+export const faultBar = ({ hue = 'butter', head = '', sub = '', acts = '', line = '', end = '' }) => `<div class="words">${line ? '' : faultToy(hue)}<div class="say"><b class="head">${head}</b>${sub ? `<span class="sub">${sub}</span>` : ''}</div>${acts || end ? `<div class="acts">${acts}${end}</div>` : ''}</div>${line ? `<div class="line">${line}</div>` : ''}`;
 export const faultStrip = (kinds, hand) => kinds.map((k) => `<button class="fl-chip" type="button" data-kind="${k}" ${k === hand ? 'data-hand aria-current="true"' : ''}>${GLYPH[k]}${KINDS[k].label}${k === hand ? '<kbd class="fl-k">↵</kbd>' : ''}</button>`).join('');
 export const faultWhy = (kind, key, who) => { const text = esc(KINDS[kind].why(key ?? '', who)); return key ? text.replace(esc(key), code(key)) : text; };
 export const faultArmed = (kind, who, f) => KINDS[kind].armed(who, f);
