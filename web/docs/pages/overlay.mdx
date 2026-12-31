@@ -78,13 +78,19 @@ The second command prints a tag with the running server’s port and token. Past
 | **Enter**, or click away | Writes them to the string they came from. |
 | **Esc** | Puts the words back. |
 
-## Fix the page with Blueprint
+## Check the page
 
-Press **Alt + B**. The bar lists each group of checks with its count. Pick a group to see its notes on the page, or start fixing and take one cause at a time. A cause is one problem with every place it occurs, and one fix rewrites all of those places.
+Press **Alt + B**. One bar opens at the bottom of the page with three tabs: **Fix**, **Shape** and **Break it**. Press **1**, **2** or **3** to switch between them, and **Esc** to close.
+
+### Fix
+
+**Start here** names the three worst things on the page: what is broken now, then what shuts someone out, then what is off your design system. Point at a line to light it on the page, and press it to work on it. **Everything** opens the full list, by kind.
+
+Each problem comes with every place it occurs, and one fix rewrites all of those places.
 
 | Key | What it does |
 | --- | --- |
-| **Alt + B** | Turns Blueprint on or off. **Esc** also leaves. |
+| **Alt + B** | Opens or closes the bar. **Esc** also closes it. |
 | **Enter** | Starts, then writes the fix in hand to your code. |
 | **← →** | Goes to the previous or next fix. |
 | **↑ ↓** | Tries another option on the live page. |
@@ -93,13 +99,13 @@ Press **Alt + B**. The bar lists each group of checks with its count. Pick a gro
 
 When no token fits, Plumber can offer a new one. Taking it adds the token to your theme and uses it everywhere that cause occurs, with Undo. **Clean up**, in the bar’s menu, goes over the whole page one pass at a time.
 
-## Test with harder content
+### Shape
 
-Press **Alt + S** for Break it. It stretches what can change on the page, such as longer words, narrower widths, bigger text and empty or long lists, and shows what breaks. Press **F** on a note to see its fix.
+Press **2**, or **Alt + D** from anywhere. Plumber draws the lines your page keeps, lights the first thing that misses one, and says by how much. **← →** step through the rest, and **Enter** shows one put right. **R** outlines each text block in the color of its role, **T** previews the page with fewer text styles, and **S** marks spaces that are off the page’s own step.
 
-## See the page’s own system
+### Break it
 
-Press **Alt + D** to open the layout bar at the bottom of the screen. Plumber overlays the page's alignment guides and highlights the first element that misses one, and **← →** step through the rest. Four shortcuts add extra overlays: **R** outlines each text block in a color matching its role, **T** previews the page with cleaner spacing and type, **C** circles text that's too faint to read, and **S** circles gaps that fall off the page's usual spacing step. Press **Esc** to close it. Opening this view closes Blueprint, and opening Blueprint closes this one.
+Press **3**, or **Alt + S** from anywhere. It puts the page through what real content and real people do to it: longer words, narrower windows, bigger text, missing values, failed pictures, and lists with nothing or a hundred items. Each one shows how many things didn’t hold up. Press **F** on one that has a fix to see it fixed. The last one breaks a request, on the button that sends it.
 
 When Plumber is idle, it draws nothing on your page. Pressing **Alt** brings its mark back along with what it's doing.
 

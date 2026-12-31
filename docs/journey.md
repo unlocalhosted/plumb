@@ -9923,6 +9923,35 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 303. One plumber instead of four (2026-12-31)
+
+**The itch.** The owner: "hey consolidate the ux right now things are too scattered and we dont surface things well".
+
+**How we found it.** We opened every surface on the messy dashboard, alone and in pairs, and put the pictures side by side. Four
+modes had four shortcuts and four bars of different widths and places. Break it opened on top of the others and wasn't
+in the help. Fix opened on "All concerns 107". Shape said "27 lines kept · 1 miss" beside six letters.
+
+**The system behind it.** Each feature had brought its own door, its own bar and its own list, so nothing owned the question
+"what should I look at first?" The list was ordered by how many places a problem had.
+
+**What we chose and why.**
+- **One bar with three tabs,** in one place and one shape. Opening one closes the others.
+- **Start here:** three lines, each a different kind of problem, worst first. A broken thing with no edit to offer comes before
+  a tidy one that has it.
+- **Views that did another tab's job left the page:** Shape's contrast, stress and "fix first" views, and its hand editor.
+- **Shape says which thing is off, by how much and why,** in one sentence it already had and never showed.
+
+**What neon caught.** It made its own list first and agreed on the order. It found that Shape swallowed letters typed into the
+page's own fields, that hidden copies of the page used up its saved state, and that the keyboard lost its place between tabs.
+
+**What looking caught.** "Missing values: everything holds up" on a page where nothing could be tried. A check that can't run no
+longer counts as a pass. With a fix in hand the bar also moved and changed width; it stays put now.
+
+**The proof.** Every way between the tabs was walked by keys and by clicks: one bar up at each step, the same width and foot.
+Looked at in light and dark, at 1280 and 390 wide. At 390 "Page scrolls sideways" comes up by itself. No test suite was run.
+
+**Media hooks.** The eleven surfaces side by side, before and after; "Reports starts 2px left" on the dashboard.
+
 ### 302. What another project's bad day taught plumber (2026-12-31)
 
 **The itch.** The owner shared MetalUI's report on breaking its own components, with "check what plumber can add to its

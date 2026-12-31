@@ -663,7 +663,8 @@ export const FIX = {
   // the Blueprint bar (docs/design/one-bar.md)
   // all: the picker's first row; thisElement: the same row after an Alt+click, when only that element is read (U31, U50)
   // using: while Space is held, the page takes the clicks (U53); picking: Inspect an element has started (U51)
-  bar: { all: 'All concerns', allCovers: 'Counted on this screen at this width. The page check also reads other widths, states and the keyboard, so its count differs.', thisElement: 'This element', using: 'Using the page', spaceHint: 'To click the page itself, hold Space.', picking: 'Click an element to inspect it. Esc stops.', more: 'More', less: 'Fewer tools', close: 'Close', setup: (n) => count(n, 'setup step', 'setup steps'), setupOptional: 'Setup steps (optional)', review: 'Review',
+  look: 'Show me',
+  bar: { startHere: 'Start here', ofKind: 'Of this kind', all: 'Everything', allCovers: 'Counted on this screen at this width. The page check also reads other widths, states and the keyboard, so its count differs.', thisElement: 'This element', using: 'Using the page', spaceHint: 'To click the page itself, hold Space.', picking: 'Click an element to inspect it. Esc stops.', more: 'More', less: 'Fewer tools', close: 'Close', setup: (n) => count(n, 'setup step', 'setup steps'), setupOptional: 'Setup steps (optional)', review: 'Review',
     tools: { history: 'History', help: 'Help', pick: 'Inspect an element' } },
   fixes: (n) => count(n, 'fix', 'fixes'),
   notes: (n) => count(n, 'note', 'notes'),
@@ -990,7 +991,8 @@ export const DOCK = {
   needsEditNext: 'Save a fix and it reads it again.',
   back: 'Back. Plumber is ready again.',
   lostLong: 'Can’t reach your dev server. Is it still running?',
-  select: 'Click an element to inspect it · Esc',
+  open: 'Check this page',
+  select: 'Click anything to change it',
   idle: 'Hold Alt to inspect',
   // ready for pages, still reading every file for the whole-app list (setup steps, the project page)
   reading: 'Reading your whole app…',

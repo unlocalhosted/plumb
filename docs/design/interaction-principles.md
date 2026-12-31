@@ -24,6 +24,10 @@ pickers.
 
 ## 2. Information: what is shown, and in what order
 
+4b. **One door, worst first.** Plumber has one bar with three tabs (`overlay/src/surface.js`). A new feature is a line in
+   Start here, a stop in Break it or a view in Shape. It never brings its own bar, its own shortcut to learn, or its own
+   list. What is said first is what hurts a person most; how often a thing appears only matters where one edit moves
+   them all. (Owner, 2026-12-31: "things are too scattered and we dont surface things well".)
 5. **One job at a time.** A surface does one thing in any moment. The fix bar shows one place, or it carries the
    clean-up; never both. A second job is a second state of the same surface, entered on purpose (Clean up all).
 6. **The problem first, in plain words.** A headline that says what is wrong ("16 tags have a hard-coded border

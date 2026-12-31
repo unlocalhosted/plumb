@@ -240,6 +240,26 @@ const CSS = `
   @keyframes draw { from { scale: 1 0; opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .layer[data-opening] .ln, .fold, .left, .stop, .act, .done, .pick { animation: none; } .own, .ring, .pl-pill { transition: none; } }
 `;
+// In the overlay the bar is the one the other tabs wear (surface.js): the words above, the controls on the line below
+const SURFACE_BAR = `
+  .bar.one { width: min(720px, calc(100vw - 32px)); bottom: max(var(--pl-space-6, 24px), var(--lift, 0px)); border-radius: 22px; }
+  .bar.one .words { display: grid; gap: 3px; padding: 13px 18px 3px; }
+  .bar.one .status { align-items: baseline; } .bar.one .dot { translate: 0 -1px; }
+  .bar.one .head { max-width: none; white-space: normal; font: 700 15px/20px var(--pl-round, var(--pl-sans)); text-wrap: pretty; }
+  .bar.one .head > span:not(:first-child) { margin-left: 8px; } .bar.one .head > span:not(:first-child) { font: 500 13px/18px var(--pl-sans); color: var(--pl-ink-2); }
+  .bar.one .line { height: 54px; padding: 0 8px; flex-wrap: nowrap; }
+  .bar.one .modes { flex: 1 1 auto; justify-content: flex-end; gap: 2px; }
+  .bar.one .key { min-width: 32px; height: 32px; padding: 0 7px; border-radius: 10px; }
+  .bar.one .key i { display: block; width: 18px; height: 18px; } .bar.one .key i svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .bar.one .key[aria-pressed="true"] { padding: 0 11px 0 8px; }
+  .bar.one .open { padding: 10px 18px 0; max-width: none; }
+  .bar.one[data-open] { border-radius: 22px; }
+  @media (max-width: 600px) { .bar.one .line { padding: 0 8px; } .bar.one .key[aria-pressed="true"] { padding: 0 7px; } }
+  @media (max-width: 440px) { .bar.one .line { flex-wrap: wrap; height: auto; padding: 6px 8px 8px; } .bar.one .modes { justify-content: flex-start; } }
+`;
+// what each mode wears there: a toy, with its name on pointing. Text too faint to read, each part pushed, what to fix
+// first and changing a part by hand are done elsewhere (Fix, Break it, Alt+click), so they are not offered twice
+const MODE_TOY = { tidy: 'type', layouts: 'grid', roles: 'tag', eye: 'search', spaces: 'gap' };
 const px = (v) => `${Math.round(v * 10) / 10}px`;
 // each mode's name and what it shows, said in the bar's line when its key is pointed at (feedback before the click)
 const MODE_WORDS = {
@@ -298,7 +318,14 @@ class ShapeView {
   #said = ['', 'sky']; // what the bar's line says, put back after pointing at a key
   #wrote = null; // the last write: { edits, files, skipped, id }
   #before = null; // the page's looks just before a write: each piece's look, to outline what the update changed
-  constructor(win, tokensCss, eye = null, onClose = null) { this.#win = win; this.#tokens = tokensCss; this.#eye = eye; this.#onClose = onClose; }
+  // `surface`: the overlay's one bar (surface.js), handed in: its tabs and frame, and the toys its modes wear. Without it
+  // (plumber shape --live) the view is on its own, and its bar has every mode as a key
+  #surface = null;
+  constructor(win, tokensCss, eye = null, onClose = null, surface = null) { this.#win = win; this.#tokens = tokensCss; this.#eye = eye; this.#onClose = onClose; this.#surface = surface; }
+  /** The bar's element while the view is open. */
+  get bar() { return this.#one?.el ?? null; }
+  /** The tabs drawn again (another tab learnt how many things it has). */
+  retab() { const t = this.#one?.el.querySelector('.ptabs'); if (t && this.#surface) t.outerHTML = this.#surface.tabs('shape'); }
 
   /** Read the page and draw it, once it has come to rest. Resolves with what was found, as plain data. */
   async open() {
@@ -338,7 +365,7 @@ class ShapeView {
     host.setAttribute('data-plumber-shape', '');
     host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:2147483646;pointer-events:none';
     // two layers: the marks, on the page and moving with it, and above them the words at the foot of the window
-    root.innerHTML = `<style>${this.#tokens}${LANGUAGE_CSS}${CSS}</style><div class="layer"></div><div class="hud"></div>`;
+    root.innerHTML = `<style>${this.#tokens}${LANGUAGE_CSS}${CSS}${this.#surface ? this.#surface.css + SURFACE_BAR : ''}</style><div class="layer"></div><div class="hud"></div>`;
     this.#layer = root.querySelector('.layer'); this.#hud = root.querySelector('.hud');
     if (!this.#host) this.#layer.setAttribute('data-opening', '');
     this.#solid = reading.solid ?? [];
@@ -378,6 +405,7 @@ class ShapeView {
     // mark drawn there would sit on the bar's words: the marks are cut off under it while the page is scrolled.
     this.#bar = Math.max(0, ...[...doc.querySelectorAll('body *')].filter((e) => { const s = win.getComputedStyle(e); if (s.position !== 'fixed' && s.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.top <= 2 && r.height > 0 && r.height < win.innerHeight / 3 && r.width > win.innerWidth / 2; }).map((e) => e.getBoundingClientRect().bottom));
     this.#host?.remove();
+    if (this.#surface?.scheme) host.setAttribute('data-scheme', this.#surface.scheme()); // the page's own ground, as the other tabs read it
     doc.documentElement.append(host); this.#host = host;
     this.#clip();
     this.#seenTo = Math.max(this.#seenTo, was[1] + win.innerHeight);
@@ -410,6 +438,7 @@ class ShapeView {
     this.#fresh();
     this.#restore();
     this.#at = (this.#at + by + this.#misses.length) % this.#misses.length;
+    if (this.#surface) this.#rest(); // the one bar names the thing that is lit
     this.#light();
     this.#layer.setAttribute('data-point', '');
     this.#reveal();
@@ -952,7 +981,7 @@ class ShapeView {
     this.#explained = el;
     const head = this.#one.head, doc = this.#win.document;
     head.title = got.because; this.#one.dot.dataset.hue = 'sky';
-    head.replaceChildren(...got.line.split(' · ').map((p, k) => Object.assign(doc.createElement('span'), { textContent: k ? ` · ${p}` : p })));
+    head.replaceChildren(...got.line.split(' · ').map((p, k) => Object.assign(doc.createElement('span'), { textContent: !k ? p : this.#surface ? ` ${p}` : ` · ${p}` })));
     this.#fit();
     for (const e of [...this.#layer.querySelectorAll('.named')]) e.remove();
     const ring = (target, quiet) => { const b = this.#box(target); if (!b.w) return; const e = doc.createElement('div'); e.className = quiet ? 'named copy' : 'named'; e.style.cssText = `left:${px(b.x - 3)};top:${px(b.y - 3)};width:${px(b.w + 6)};height:${px(b.h + 6)}`; this.#layer.append(e); };
@@ -1038,11 +1067,12 @@ class ShapeView {
     if (this.#one) {
       const go = { holds: () => this.holds(), edit: () => this.edit(), layouts: () => this.layouts(), roles: () => this.roles(), tidy: () => this.tidy(), eye: () => this.eye(), first: () => this.first(), contrast: () => this.contrast(), spaces: () => this.spaces(), larger: () => this.larger(), narrow: () => this.narrow() };
       for (const [id, b] of this.#one.modes) scope.listen(b, 'click', (e) => { e.preventDefault(); go[id](); });
+      if (this.#surface) scope.listen(this.#one.el, 'click', (e) => { if (this.#surface.press(e)) e.preventDefault(); });
       scope.listen(this.#one.close, 'click', (e) => { e.preventDefault(); this.close(); });
       scope.listen(this.#one.do, 'click', (e) => { e.preventDefault(); if (this.#one.do.dataset.do === 'undo') this.undo(); else this.write(); });
       // Pointing at a key says in the line what it does, before the click; leaving puts the line back. A key's own
       // name shows only on the mode that is on.
-      const peek = (b) => { const [name, does] = MODE_WORDS[b.dataset.mode] ?? []; if (!name) return; this.#one.head.title = `${name} · ${does}`; this.#one.head.replaceChildren(Object.assign(this.#win.document.createElement('span'), { textContent: `${name} · ${does}` })); this.#fit(); };
+      const peek = (b) => { const [name, does] = MODE_WORDS[b.dataset.mode] ?? []; if (!name) return; this.#one.head.title = `${name} · ${does}`; this.#one.head.replaceChildren(Object.assign(this.#win.document.createElement('span'), { textContent: `${name}: ${does}${this.#surface && b.getAttribute('aria-keyshortcuts') ? ` · ${b.getAttribute('aria-keyshortcuts').replace('Escape', 'Esc')}` : ''}` })); this.#fit(); };
       const unpeek = () => this.#say(...this.#said);
       // (on a move of the pointer, not on its entering: a key that widens when its mode comes on slides under a pointer
       // that is still, and the line must say the mode, not the key now under it)
@@ -1093,21 +1123,23 @@ class ShapeView {
       // in edit, its own keys first: Alt, ↑ ↓, and Esc while a handle is held
       if (this.#phase === 'editing' && this.#ed?.key(e)) return;
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      // a letter typed into the page's own field is the field's: only Esc is the view's there
+      const into = e.composedPath?.()[0]; if (e.key !== 'Escape' && into && (into.isContentEditable || /^(?:input|textarea|select)$/i.test(into.localName ?? ''))) return;
       // in the layouts and in edit, Esc puts the page back and returns to it; a second Esc closes
       if (e.key === 'Escape') { e.preventDefault(); if (['picking', 'laid', 'kept'].includes(this.#phase)) this.layouts(); else if (this.#phase === 'editing') this.edit(); else if (this.#phase === 'held') this.holds(); else this.close(); }
       else if (e.key === 'g' || e.key === 'G') { e.preventDefault(); this.layouts(); }
-      else if ((e.key === 'm' || e.key === 'M') && EDIT) { e.preventDefault(); this.edit(); }
+      else if ((e.key === 'm' || e.key === 'M') && EDIT && !this.#surface) { e.preventDefault(); this.edit(); }
       else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); this.step(e.key === 'ArrowRight' ? 1 : -1); }
       else if (e.key === 'Enter' && layer.getRootNode().activeElement !== hit) { e.preventDefault(); this.press(); }
       else if (e.key === 't' || e.key === 'T') { e.preventDefault(); this.tidy(); }
       else if (e.key === 'e' || e.key === 'E') { e.preventDefault(); this.eye(); }
       else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); this.larger(); }
       else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); this.narrow(); }
-      else if (e.key === 'h' || e.key === 'H') { e.preventDefault(); this.holds(); }
-      else if (e.key === 'c' || e.key === 'C') { e.preventDefault(); this.contrast(); }
+      else if (!this.#surface && (e.key === 'h' || e.key === 'H')) { e.preventDefault(); this.holds(); }
+      else if (!this.#surface && (e.key === 'c' || e.key === 'C')) { e.preventDefault(); this.contrast(); }
       else if (e.key === 's' || e.key === 'S') { e.preventDefault(); this.spaces(); }
       else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); this.roles(); }
-      else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); this.first(); }
+      else if (!this.#surface && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); this.first(); }
       else if ((e.key === 'w' || e.key === 'W') && ['tidied', 'first', 'laid', 'kept', 'editing'].includes(this.#phase)) { e.preventDefault(); this.write(); }
       else if ((e.key === 'u' || e.key === 'U') && this.#wrote?.id) { e.preventDefault(); this.undo(); }
       else if (e.key === 'Shift' && !e.repeat) this.#explain(this.#over);
@@ -1132,28 +1164,30 @@ class ShapeView {
 
   // The one bar's parts. Each mode is an Action you can press or click; L and N only where the window is lent.
   #makeBar(doc) {
-    const el = doc.createElement('div'); el.className = 'bar'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'The page\'s shape');
+    const S = this.#surface, el = doc.createElement('div'); el.className = S ? 'bar one' : 'bar'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'The page\'s shape');
     el.innerHTML = '<div class="open"></div><div class="line"><span class="status"><i class="dot" aria-hidden="true"></i><span class="head" aria-live="polite"></span></span><span class="modes"></span></div>';
+    if (S) el.innerHTML = `<div class="words"><span class="status"><i class="dot" aria-hidden="true"></i><span class="head" aria-live="polite"></span></span></div><div class="open"></div><div class="line">${S.tabs('shape')}<span class="modes"></span></div>`;
     const modes = new Map(), wrap = el.querySelector('.modes');
     // Eye needs the screen's pixels, which only the command takes (shape --live); without them it is not offered
-    const MODES = [['first', 'F'], ['tidy', 'T'], ...(LAYOUTS ? [['layouts', 'G']] : []), ...(EDIT ? [['edit', 'M']] : []), ['roles', 'R'], ...(this.#eye ? [['eye', 'E']] : []), ['contrast', 'C'], ['spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'L'], ['narrow', 'N']] : []), ['holds', 'H']];
+    const MODES = [['first', 'F'], ['tidy', 'T'], ...(LAYOUTS ? [['layouts', 'G']] : []), ...(EDIT ? [['edit', 'M']] : []), ['roles', 'R'], ...(this.#eye ? [['eye', 'E']] : []), ['contrast', 'C'], ['spaces', 'S'], ...(this.#win.__plumberWindow ? [['larger', 'L'], ['narrow', 'N']] : []), ['holds', 'H']].filter(([id]) => !S || MODE_TOY[id]);
     for (const [id, key] of MODES) {
       const [label, does] = MODE_WORDS[id], b = doc.createElement('button'); b.type = 'button'; b.className = 'pl-act quiet key'; b.setAttribute('aria-pressed', 'false'); b.setAttribute('aria-keyshortcuts', key); b.setAttribute('aria-label', `${label}: ${does}`);
-      b.innerHTML = `<span>${label}</span><kbd aria-hidden="true">${key}</kbd>`; b.dataset.mode = id; wrap.append(b); modes.set(id, b);
+      b.innerHTML = S ? `<i>${S.toy(MODE_TOY[id])}</i><span>${label}</span>` : `<span>${label}</span><kbd aria-hidden="true">${key}</kbd>`; b.dataset.mode = id; wrap.append(b); modes.set(id, b);
     }
     // the one thing to do in a mode, the pink action, there only while it can be done (#offer)
     const act = doc.createElement('button'); act.type = 'button'; act.className = 'pl-act do'; act.hidden = true;
     const close = doc.createElement('button'); close.type = 'button'; close.className = 'pl-act quiet key close'; close.dataset.mode = 'close'; close.setAttribute('aria-keyshortcuts', 'Escape'); close.setAttribute('aria-label', 'Close'); close.innerHTML = '<span>Close</span><kbd aria-hidden="true">Esc</kbd>';
+    if (S) { close.className = 'pclose'; }
     el.querySelector('.line').append(act, close);
     // A bar the page keeps at the foot of the window (a cookie banner, a tab bar) is not covered: the bar sits above it
     const foot = Math.max(0, ...[...doc.querySelectorAll('body *')].filter((e) => { const s = this.#win.getComputedStyle(e); if (s.position !== 'fixed' && s.position !== 'sticky') return false; const r = e.getBoundingClientRect(); return r.bottom >= this.#win.innerHeight - 2 && r.height > 0 && r.height < this.#win.innerHeight / 3 && r.width > this.#win.innerWidth / 2; }).map((e) => this.#win.innerHeight - e.getBoundingClientRect().top));
-    if (foot + 16 > 72) el.style.setProperty('--lift', `${Math.round(foot + 16)}px`);
+    if (foot + 16 > (S ? 24 : 72)) el.style.setProperty('--lift', `${Math.round(foot + 16)}px`);
     this.#hud.append(el);
     const bar = { el, head: el.querySelector('.head'), dot: el.querySelector('.dot'), open: el.querySelector('.open'), modes, close, do: act };
     return bar;
   }
   // the bar's line at rest: what the reading found, and how to walk it
-  #rest() { const n = this.#misses.length; this.#say(`${this.#lines} ${this.#lines === 1 ? 'line' : 'lines'} kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'} · ← → to walk them` : 'nothing misses them'}`, n ? 'coral' : 'mint'); }
+  #rest() { const n = this.#misses.length; if (this.#surface) { this.#surface.found?.(n); const m = this.current; this.#say(n ? `${m?.words ? m.words.replace(/^./, (c) => c.toUpperCase()) : `${n} things miss a line your page keeps`}${n > 1 ? ` · ${(m?.index ?? 0) + 1} of ${n}, ← → for the others` : ''}${m ? ' · ↵ shows it put right' : ''}` : 'Everything sits on a line your page keeps', n ? 'coral' : 'mint'); return; } this.#say(`${this.#lines} ${this.#lines === 1 ? 'line' : 'lines'} kept · ${n ? `${n} ${n === 1 ? 'miss' : 'misses'} · ← → to walk them` : 'nothing misses them'}`, n ? 'coral' : 'mint'); }
   // the mode that is on is the bar's one pink Action (pink is what is current); the rest stay quiet
   #pressed(id) { const b = this.#one?.modes.get(id); if (b) { b.setAttribute('aria-pressed', 'true'); b.classList.remove('quiet'); } }
   // a fixed line of words at the foot of the window, for a mode
@@ -1165,11 +1199,11 @@ class ShapeView {
     this.#said = [words, hue];
     const head = this.#one.head, text = words.replace(/ · [A-Z] to go back$/, ''), doc = head.ownerDocument;
     head.title = text; this.#one.dot.dataset.hue = hue;
-    head.replaceChildren(...text.split(' · ').map((p, k) => Object.assign(doc.createElement('span'), { textContent: k ? ` · ${p}` : p })));
+    head.replaceChildren(...text.split(' · ').map((p, k) => Object.assign(doc.createElement('span'), { textContent: !k ? p : this.#surface ? ` ${p}` : ` · ${p}` })));
     this.#fit();
   }
   #fit() {
-    const head = this.#one?.head; if (!head) return;
+    const head = this.#one?.head; if (!head || this.#surface) return; // in the one bar the words have a line of their own and wrap
     const parts = [...head.children], bar = this.#one.el; for (const p of parts) p.hidden = false;
     bar.classList.remove('tight'); if (head.scrollWidth > head.clientWidth) bar.classList.add('tight');
     for (let k = parts.length - 1; k > 0 && head.scrollWidth > head.clientWidth; k--) parts[k].hidden = true;
@@ -1727,7 +1761,7 @@ function takeHeld(win) {
 
 /** The view for one window. It fetches the overlay's tokens once (or takes them), and reads nothing until opened. */
 /** The view, for a caller that already has the overlay's tokens (the installed overlay): nothing to wait for. */
-export function shapeViewWith(win, { tokensCss, eye = null, onClose = null }) { loadStory(); loadLayouts(); loadEdit(); return new ShapeView(win, tokensCss, eye, onClose); }
+export function shapeViewWith(win, { tokensCss, eye = null, onClose = null, surface = null }) { loadStory(); loadLayouts(); loadEdit(); return new ShapeView(win, tokensCss, eye, onClose, surface); }
 
 export async function shapeView(win = window, { tokensCss, eye = null, onClose = null } = {}) {
   const tokens = tokensCss ?? await win.fetch(new URL('../tokens.css', import.meta.url)).then((r) => r.text());

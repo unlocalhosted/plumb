@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **One bar, three tabs.** Alt+B opens plumber: *Fix*, *Shape* and *Break it*, in one place, one open at a time. Press 1, 2
+  or 3 to switch. Alt+D and Alt+S still open their own tab, and breaking a request (Alt+R) is also under Break it.
+- **Fix opens on what matters.** *Start here* names the three worst things on the page in plain words: what is broken now,
+  then what shuts someone out, then what is off your system. It used to open on a count, ordered by how often a thing
+  appears. Point at a line to light it on the page.
+- **Shape names the thing that's off:** "“Reports” starts 2px left of the 4 other labels in its list". Its views that did
+  another tab's job are gone from the page; `plumber shape --live` keeps them all.
+- **Holding Alt says one thing** and has one button. The help lists the few keys that work where you are.
+- **Fixed:** letters typed into your page's own fields no longer switch Shape's views. Break it no longer passes a check it
+  could not run.
 - **Break it has two new stops.** *Missing values* takes away each number, date and field a person sees, one at a time,
   and says what your code does then: a blank page, "NaN%", "1 January 1970", or something only a screen reader hears. It
   tries them in a hidden copy, so a crash never reaches your page. *Pictures fail* shows the page with no pictures: a

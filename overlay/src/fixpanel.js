@@ -48,6 +48,7 @@ import { TOY_DEFS } from './toys.js'; // what each note is about: Blueprint open
 import { Claims, LEVEL } from './claims.js';
 import { BUTTON_CSS, button, KEEP_ICON, SKIP_ICON } from './kit.js'; // the soft button (design site: Buttons)
 import { soften } from './soft.js'; // its press
+import { TABS_CSS, close as closeButton, found, keepFocus, tabPress, tabs, worstFirst } from './surface.js'; // the one bar: its tabs, and what to look at first
 import { toyOf } from './toys.js'; // the property's toy, at the head of the bar
 import { stepper, radius as radiusControl, swatches, bind as bindControl } from './editor-primitives.js'; // the property's control on the element (design site: Pickers)
 
@@ -76,14 +77,15 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   .fx-room { position: fixed; left: 0; right: 0; z-index: 1; pointer-events: none;
     background-image: radial-gradient(circle, color-mix(in oklab, var(--pl-butter) 85%, var(--pl-butter-ink)) 1.25px, transparent 1.6px); background-size: 6px 6px; }
   .fx-room[hidden] { display: none; }
-  .fx { position: fixed; left: 50%; bottom: 72px; translate: -50% 0; width: 520px; max-width: calc(100vw - 32px); box-sizing: border-box; pointer-events: auto; z-index: 2;
+  .fx { position: fixed; left: 50%; bottom: var(--pl-space-6, 24px); translate: -50% 0; width: 520px; max-width: calc(100vw - 32px); box-sizing: border-box; pointer-events: auto; z-index: 2;
     background: color-mix(in oklab, var(--pl-bg-surface) 82%, transparent); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
     border-radius: 18px; color: var(--pl-text-primary); font: 13px/1.35 var(--pl-sans, system-ui), sans-serif; overflow: hidden;
     box-shadow: 0 0 0 .5px rgb(0 0 0 / .09), 0 1px 1px rgb(0 0 0 / .04), 0 8px 20px -8px rgb(0 0 0 / .14), 0 28px 56px -24px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .9);
     transition: height ${TIMING.open}ms ${SPRING}; }
   .fx[hidden] { display: none; }
   /* one place in hand: the comp's bar (design site: Fix bar) — a card, not glass; one line, a headline and a detail */
-  .fx[data-one] { width: max-content; min-width: min(420px, calc(100vw - 32px)); max-width: min(980px, calc(100vw - 32px)); border-radius: 22px; background: var(--pl-paper); -webkit-backdrop-filter: none; backdrop-filter: none;
+  .fx[data-one]:has(.cu-one) { width: max-content; max-width: min(980px, calc(100vw - 32px)); }
+  .fx[data-one] { width: min(720px, calc(100vw - 32px)); max-width: none; border-radius: 22px; background: var(--pl-paper); -webkit-backdrop-filter: none; backdrop-filter: none;
     box-shadow: var(--pl-shadow-card); }
   .fx .one { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 10px 10px 12px; box-sizing: border-box; white-space: nowrap; animation: pl-pop 260ms var(--pl-spring-pop) both; }
   .fx .one .ic { display: block; width: 36px; height: 36px; flex: none; } .fx .one .ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -129,6 +131,18 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   /* a narrow screen keeps every pass in the strip, smaller (owner, 2026-11-20: "why i am not seeing the toolbar with
      the phases"): showing only the pass in hand hid where Clean up is going */
   @media (max-width: 1080px) { .fx .one .passes { gap: 3px; padding: 0 2px; } .fx .one .ps { width: 17px; height: 17px; } .fx .one .ps.now::before { inset: -4px; border-radius: 7px; } }
+  ${TABS_CSS}
+  /* Start here: the worst things on the page in plain words, above the bar's line; a row is pressed to work on it */
+  .fx .starts { display: grid; gap: 1px; padding: 12px 8px 2px; }
+  .fx .starts .sh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; padding: 0 10px 6px; }
+  .fx .starts .go1 { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 38px; padding: 5px 10px; border-radius: 12px; cursor: pointer; }
+  .fx .starts .go1 .mi { width: 20px; height: 20px; } .fx .starts .go1 .mi svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .fx .starts .go1 .nm { font: 600 13.5px/1.3 var(--pl-sans); color: var(--pl-ink); text-wrap: pretty; }
+  .fx .starts .go1 .at { font: 500 12.5px/1.3 var(--pl-sans); color: var(--pl-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fx .starts .go1:focus-visible { box-shadow: 0 0 0 2px var(--pl-border-focus); }
+  @media (hover: hover) and (pointer: fine) { .fx .starts .go1:hover { background: var(--pl-bg-surface-hover); } }
+  .fx .starts .go1:active { background: var(--pl-bg-inset); }
+  @media (max-width: 480px) { .fx .starts .go1 { grid-template-columns: 22px minmax(0, 1fr); } .fx .starts .go1 .at { grid-column: 2; margin-top: -4px; } }
   ${BUTTON_CSS}
   .tb.sm { --h: 30px; }
   .tb.sm .top { padding: 0 11px; font-size: 12.5px; border-radius: 11px; }
@@ -191,14 +205,14 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   .fx .line { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 7px 0 16px; }
   /* the concern picker: the line's count, a quiet button that opens the list of concerns (rules scoped under .bar:
      .fx button:not(.pl-act):not(.tb) blanks every button's background and outranks a plain .fx .cpick) */
-  .fx .bar .cpick { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px; margin-left: -9px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  .fx .cpick { all: unset; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 8px; margin-right: -6px; border-radius: 9px; cursor: pointer; white-space: nowrap;
     font: 500 13px/1 var(--pl-sans, system-ui), sans-serif; color: var(--pl-text-primary); }
-  .fx .bar .cpick b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pl-text-secondary); }
-  .fx .bar .cpick .chev { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--pl-icon-secondary, currentColor); transition: rotate 160ms var(--pl-ease-out, ease-out); }
-  .fx .bar .cpick[aria-expanded="true"] .chev { rotate: 180deg; }
-  @media (hover: hover) and (pointer: fine) { .fx .bar .cpick:hover { background: var(--pl-bg-surface-hover); } }
-  .fx .bar .cpick:focus-visible { box-shadow: 0 0 0 2px var(--pl-border-focus); }
-  .fx .bar .cpick:active { background: var(--pl-bg-inset); }
+  .fx .cpick b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--pl-text-secondary); }
+  .fx .cpick .chev { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--pl-icon-secondary, currentColor); transition: rotate 160ms var(--pl-ease-out, ease-out); }
+  .fx .cpick[aria-expanded="true"] .chev { rotate: 180deg; }
+  @media (hover: hover) and (pointer: fine) { .fx .cpick:hover { background: var(--pl-bg-surface-hover); } }
+  .fx .cpick:focus-visible { box-shadow: 0 0 0 2px var(--pl-border-focus); }
+  .fx .cpick:active { background: var(--pl-bg-inset); }
   /* ···: a dot while setup steps are left (they are optional, so they never take a place in the line) */
   .fx .bar .more { position: relative; }
   .fx .bar .more.has-dot::after { content: ''; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--pl-butter); box-shadow: 0 0 0 1.5px var(--pl-bg-surface); }
@@ -232,13 +246,13 @@ const FIX_CSS_BASE = TEXT_EDITOR_CSS + LAYOUT_CSS + `
   .fx .count .err { color: var(--pl-text-hard-coded); font-weight: 550; }
   .fx .grow { flex: 1; }
   /* the bar at rest (docs/design/one-bar.md): one line, one count, each key on its action; it sits where the dock was */
-  .fx[data-rest] { width: min(720px, calc(100vw - 32px)); bottom: var(--pl-space-6, 24px); overflow: visible; }
+  .fx[data-rest] { width: min(720px, calc(100vw - 32px)); overflow: visible; }
   /* at rest the panel is the bar alone, and is never narrower than the bar's one line: with its tools out on a wider
      system font (Linux) the last control fell off the edge. The window's width is still the limit */
-  .fx[data-rest] { min-width: max-content; }
+  @media (min-width: 621px) { .fx[data-rest] { min-width: max-content; } }
   /* at rest, the design site's bar: a pill card, one line; the count in the headline's type, the actions soft */
-  .fx[data-rest] { height: auto; border-radius: 25px; background: var(--pl-paper); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--pl-shadow-card); }
-  .fx[data-rest] .line.bar { height: 54px; padding: 0 8px 0 18px; gap: 10px; }
+  .fx[data-rest] { height: auto; border-radius: 22px; background: var(--pl-paper); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--pl-shadow-card); }
+  .fx[data-rest] .line.bar { height: 54px; padding: 0 8px; gap: 10px; }
   .fx[data-rest] .count { font: 650 14.5px/1 var(--pl-sans); color: var(--pl-ink); }
   .fx[data-rest] .quiet-line { font: 500 13.5px/1 var(--pl-sans); color: var(--pl-ink-2); }
   .fx[data-rest] .tb { flex: none; }
@@ -645,9 +659,11 @@ export class FixPanel {
     this.#cleanup.mount(this.#el);
     const onClick = (e) => {
       if (this.#cleanup.running) { this.#cleanup.click(e.target); return; }
+      if (tabPress(e)) return;
       const b = e.target.closest('button');
       if (!b) return;
       if (b.classList.contains('start')) this.hold(0);
+      else if (b.classList.contains('go1')) this.hold(+b.dataset.at, null, 'show');
       else if (b.classList.contains('cleanup')) { this.#menu = null; this.#host.claim?.('task'); this.#cleanup.start(); }
       else if (b.classList.contains('cpick')) { this.#menu = this.#menu === 'concern' ? null : 'concern'; if (this.#menu) this.#host.claim?.('menu'); this.#html = ''; this.render(); }
       else if (b.classList.contains('pick') && 'c' in b.dataset) { this.#concern = b.dataset.c || null; this.#menu = null; this.#host.spotlight(this.#concernLit()); this.#html = ''; this.render(); }
@@ -666,6 +682,11 @@ export class FixPanel {
       else if (b.classList.contains('keep-no')) this.#closeKeep();
     };
     this.#el.addEventListener('click', onClick);
+    // a line of Start here, pointed at or focused, lights the things it is about on the page (feedback before the click)
+    const light = (e) => { const row = e.target.closest?.('.go1'), g = row && !this.#holding ? this.#live()[+row.dataset.at] : null; if (g) this.#host.spotlight(g.members.map((m) => m.id)); };
+    const dim = (e) => { if (e.target.closest?.('.go1') && !e.relatedTarget?.closest?.('.go1') && !this.#holding) this.#host.spotlight(this.#concernLit()); };
+    this.#el.addEventListener('pointerover', light); this.#el.addEventListener('focusin', light);
+    this.#el.addEventListener('pointerout', dim); this.#el.addEventListener('focusout', dim);
     this.#choice.addEventListener('click', onClick);
     this.#pop.addEventListener('click', onClick);
     // a press anywhere but the open list or its button closes it, and does only that (a menu's way: the press that
@@ -730,6 +751,7 @@ export class FixPanel {
     if (this.#holding) { this.#pending = items; return; }
     this.#pending = null;
     ({ groups: this.#groups, code: this.#code } = groupsOf(items));
+    this.#groups = worstFirst(this.#groups); // what hurts a person most, never what there is most of
     if (this.#holding && !this.#live()[this.#at]) this.#at = Math.max(0, this.#live().length - 1);
     this.render();
   }
@@ -758,8 +780,9 @@ export class FixPanel {
     return this.#live().filter((g) => g.members.some((m) => m.el && el.contains(m.el))).length;
   }
   #open() { return this.#groups.filter((g) => !this.#taken.has(g.key)); }
-  // the causes to step through: the picked concern's only, problems before notes
-  #live() { const open = this.#open().filter((g) => !this.#concern || concernOf(g.members[0].mark) === this.#concern); return [...open.filter((g) => !noteOf(g)), ...open.filter(noteOf)]; }
+  // the causes to step through: the picked concern's only, worst first (surface.js). A thing that is broken with no edit
+  // to offer ("NaN" on a card) comes before a tidy one that has it
+  #live() { const open = this.#open().filter((g) => !this.#concern || concernOf(g.members[0].mark) === this.#concern); return open; }
   // what the page lights at rest: the picked concern's marks, the rest quiet; nothing picked, nothing singled out
   #concernLit() { return this.#concern ? this.#live().flatMap((g) => g.members.map((m) => m.id)) : []; }
   // how much each concern holds now, in fixes: one per cause to work through, as Fix steps through them (owner,
@@ -776,7 +799,18 @@ export class FixPanel {
     const n = this.#concernCounts(), all = [...n.values()].reduce((a, b) => a + b, 0), c = CONCERNS.find((x) => x.id === this.#concern);
     // after an Alt+click only that element is read: the count is its own, and the row says so, never "All"
     const allName = this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.all;
-    return `<button class="cpick" aria-haspopup="true" aria-expanded="${this.#menu === 'concern'}"><span class="cname">${esc(c ? c.name : allName)}</span><b>${c ? n.get(c.id) ?? 0 : all}</b><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 6.2L5 3.8l2.5 2.4"/></svg></button>`;
+    return `<button class="cpick" aria-haspopup="true" aria-expanded="${this.#menu === 'concern'}"><span class="cname">${esc(c ? FIX.bar.ofKind : allName)}</span><b>${c ? n.get(c.id) ?? 0 : all}</b><svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 6.2L5 3.8l2.5 2.4"/></svg></button>`;
+  }
+  // Start here: the first three things to look at, each a different kind (surface.js worstFirst), said as the problem
+  #startsHtml(live) {
+    const c = CONCERNS.find((x) => x.id === this.#concern), rows = live.slice(0, 3);
+    const says = (g) => {
+      const mark = g.members[0].mark, prop = propWord(mark, nameOf(g)), n = placesOf(g), kind = KIND_OF_WORD[prop] ?? kindOf(mark), what = String(FIX.what(mark));
+      const title = mark.family === 'craft' ? what : prop && /framework/.test(mark.rule ?? '') ? `Tailwind’s ${prop}, not yours` : prop ? `Hard-coded ${prop}` : what;
+      return { toy: mark.family === 'craft' && !prop ? toyOf(CONCERNS.find((x) => x.id === concernOf(mark))?.toy) : toyFor(mark, kind), title, at: `${n} ${nounOf(g, n)}` };
+    };
+    return `<div class="starts"><p class="sh"><span class="ptitle">${esc(c ? c.name : this.#host.scope?.() ? FIX.bar.thisElement : FIX.bar.startHere)}</span>${this.#concernPick()}</p>`
+      + rows.map((g, i) => { const s = says(g); return `<button type="button" class="go1" data-at="${i}"><span class="mi">${s.toy}</span><span class="nm">${esc(s.title)}</span><span class="at">${esc(s.at)}</span></button>`; }).join('') + '</div>';
   }
   // the list that opens above its button: toy rows (overlay/demo/concern-menu.html, A), the pick a solid pink block
   #menuHtml() {
@@ -810,9 +844,10 @@ export class FixPanel {
     const at = this.#el.querySelector(this.#menu === 'concern' ? '.cpick' : '.more')?.getBoundingClientRect(), bar = this.#el.getBoundingClientRect();
     if (!at) return;
     const w = this.#pop.offsetWidth;
-    const left = this.#menu === 'concern' ? at.left - 6 : at.right - w + 6;
+    const left = at.right - w + 6;
     this.#pop.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - w - 8, left)))}px`;
-    this.#pop.style.bottom = `${Math.round(innerHeight - bar.top + 8)}px`;
+    // over the button that opened it, and always inside the window
+    this.#pop.style.bottom = `${Math.round(Math.min(innerHeight - this.#pop.offsetHeight - 8, innerHeight - (this.#menu === 'concern' ? at.top : bar.top) + 8))}px`;
   }
   // the cause in hand, by its key: the list shrinks while its own fix is tried (its finding is gone from the page as
   // previewed), so the cause is kept as it was read; its place in the list follows it
@@ -1261,7 +1296,7 @@ export class FixPanel {
     const B = FIX.bar, left = this.#host.setupLeft?.() ?? 0;
     // ··· holds what is optional: the setup steps left (a dot says some are), clean up the whole page, the dock's tools
     const end = `<button class="more${left ? ' has-dot' : ''}" aria-expanded="${this.#menu === 'more'}" aria-label="${esc(B.more)}" title="${esc(B.more)}">${BAR_ICON.more}</button>`
-      + button(esc(B.close), { cls: 'sm quiet bar-close', key: 'Esc', attrs: `aria-keyshortcuts="Escape" aria-label="${esc(B.close)}"` });
+      + closeButton('bar-close');
     const notice = ''; // the setup steps are optional: they sit in ··· (owner, 2026-11-19)
     if (this.#cleanup.running) html = this.#cleanup.bar() ?? this.#cleanup.html();
     else if (this.#writing || this.#undoing) html = `<div class="writing"><i></i>${esc(this.#undoing ? FIX.undoing : this.#writingText ?? FIX.writing)}</div>`;
@@ -1280,6 +1315,7 @@ export class FixPanel {
       if (settledNow) this.#steadyGroups = { groups: this.#groups, path: location.pathname };
       const steadyHere = this.#steadyGroups?.path === location.pathname;
       this.#countFrom = settledNow || !steadyHere ? null : this.#steadyGroups.groups;
+      if (settledNow && !this.#host.scope?.()) queueMicrotask(() => found('fix', this.#open().length));
       const firstReading = !settledNow && !steadyHere && !!this.#unsettledAt && performance.now() - this.#unsettledAt < FIRST_WAIT;
       const unchecked = this.#progress?.notChecked ? ` · <span title="${esc(FIX.uncheckedTitle)}">${esc(FIX.unchecked(this.#progress.notChecked))}</span>` : '';
       // one count in the line; the rest of it is one point away, in the count's readout (never in the line)
@@ -1289,8 +1325,8 @@ export class FixPanel {
       // the line's count is the concern picker: what it shows and how many (a problem's places and a note's elements)
       void status; void tidy;
       html = ((places || notes) && !firstReading
-        ? `<div class="line bar${notice ? ' has-notice' : ''}">${this.#error ? `<span class="quiet-line err">${esc(this.#error)}</span>` : this.#concernPick()}${notice}<span class="using" role="status">${esc(FIX.bar.using)}</span><span class="grow"></span>${button(esc(FIX.start), { cls: 'sm start', key: '↵', attrs: 'aria-keyshortcuts="Enter"' })}${end}</div>`
-        : `<div class="line bar${notice ? ' has-notice' : ''}"><span class="quiet-line">${esc(this.#error ?? (!settled ? (this.#host.health?.() === 'starting' ? FIX.reading : this.#host.scope?.() ? FIX.checkingElement : FIX.checking) : this.#progress?.notChecked ? FIX.clearChecked(this.#progress.notChecked) : this.#host.scope?.() ? FIX.elementClear : FIX.clear))}</span>${notice}${end}</div>`);
+        ? `${this.#startsHtml(live)}<div class="line bar${notice ? ' has-notice' : ''}">${tabs('fix')}${this.#error ? `<span class="quiet-line err">${esc(this.#error)}</span>` : ''}${notice}<span class="using" role="status">${esc(FIX.bar.using)}</span><span class="grow"></span>${button(esc(live[0] && noteOf(live[0]) ? FIX.look : FIX.start), { cls: 'sm start', key: '↵', attrs: 'aria-keyshortcuts="Enter"' })}${end}</div>`
+        : `<div class="line bar${notice ? ' has-notice' : ''}">${tabs('fix')}<span class="quiet-line">${esc(this.#error ?? (!settled ? (this.#host.health?.() === 'starting' ? FIX.reading : this.#host.scope?.() ? FIX.checkingElement : FIX.checking) : this.#progress?.notChecked ? FIX.clearChecked(this.#progress.notChecked) : this.#host.scope?.() ? FIX.elementClear : FIX.clear))}</span>${notice}${end}</div>`);
     } else {
       const mark = g.members[0].mark, kind = kindOf(mark);
       // a craft finding's name carries an "i": its rule's page, where the why is told in full
@@ -1365,7 +1401,7 @@ export class FixPanel {
           // no property word: say the value against your steps, never the headline again
           : /by-value|matches/.test(mark.rule ?? '') ? 'is hard-coded. Your theme has a token with this value.' : tokens.length ? `isn’t one of your steps: ${listOf(tokens)}.` : 'isn’t in your theme.')}`;
       const nav = `<span class="onav"><button class="prev" aria-label="Previous fix"${this.#at > 0 ? '' : ' disabled'}>‹</button><span>${esc(FIX.position(g, live, noteOf))}</span><button class="next" aria-label="Next fix">›</button></span>`;
-      html = `<div class="one"${slide ? '' : ' style="animation:none"'}><i class="ic big">${toyFor(mark, kindNow)}</i><span class="lines"><span class="hl">${esc(sayLine)}${info}</span><span class="dt">${moreLine}</span>${this.#hint ? `<span class="dt hint">${esc(this.#hint)}</span>` : ''}</span>`
+      html = `<div class="one"${slide ? '' : ' style="animation:none"'}><i class="ic big">${mark.family === 'craft' && !prop ? toyOf(CONCERNS.find((x) => x.id === concernOf(mark))?.toy) : toyFor(mark, kindNow)}</i><span class="lines"><span class="hl">${esc(sayLine)}${info}</span><span class="dt">${moreLine}</span>${this.#hint ? `<span class="dt hint">${esc(this.#hint)}</span>` : ''}</span>`
         + `<span class="sep"></span>${nav}${button(CLEANUP.bar, { cls: 'sm quiet cleanup', attrs: 'aria-keyshortcuts="c"', icon: toyOf('icon') })}</div>`;
       // the soft buttons replace the old ones in the choice: Use (pink, ↵), Keep and Skip (quiet)
       const soft = acts
@@ -1412,7 +1448,7 @@ export class FixPanel {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches, from = this.#el.offsetHeight;
     // a field being typed in keeps its words, caret and focus through a redraw
     const typing = this.#el.getRootNode().activeElement, field = typing?.matches?.('input') && this.#el.contains(typing) ? { name: typing.name, value: typing.value, at: [typing.selectionStart, typing.selectionEnd] } : null;
-    this.#el.innerHTML = html;
+    keepFocus(this.#el, () => { this.#el.innerHTML = html; });
     this.#rollCount(still);
     queueMicrotask(() => this.#placePop());
     if (field) { const f = this.#el.querySelector(`input[name="${field.name}"]`); if (f) { f.value = field.value; f.focus(); f.setSelectionRange(...field.at); } }

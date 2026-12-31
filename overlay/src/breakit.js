@@ -71,6 +71,7 @@ import { BUTTON_CSS, button } from './kit.js';
 import { TOY_DEFS, toyOf } from './toys.js';
 import { soften } from './soft.js';
 import { Scope } from './scope.js';
+import { TABS_CSS, arriving, close as closeButton, found, keepFocus, go as goTo, tabPress, tabs } from './surface.js'; // the one bar
 
 const tokensCss = await send(new URL('./tokens.css', import.meta.url)).then((response) => response.text()).catch((error) => {
   console.warn('[plumb] React Plumber could not load its styles, so it stays hidden. Your app is not affected; reload to try again.', error);
@@ -531,13 +532,23 @@ svg.page { position: absolute; inset: 0; width: 100%; height: 100%; overflow: vi
 .hatch { stroke: var(--pl-off); stroke-width: 1.5; opacity: .55; }
 .mark { animation: pop 240ms var(--pl-spring-pop) both; transform-box: fill-box; transform-origin: center; }
 
-.bar { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; width: min(860px, calc(100vw - 32px)); box-sizing: border-box;
-  display: grid; gap: 10px; padding: 12px 14px 14px; background: var(--pl-paper); color: var(--pl-ink);
-  border-radius: var(--pl-radius-card); box-shadow: var(--pl-shadow-card); pointer-events: auto; font: var(--pl-card-body); }
+.bar { position: absolute; left: 50%; bottom: var(--pl-space-6, 24px); translate: -50% 0; width: min(720px, calc(100vw - 32px)); box-sizing: border-box;
+  display: grid; gap: 8px; padding: 13px 8px 8px; background: var(--pl-paper); color: var(--pl-ink);
+  border-radius: 22px; box-shadow: var(--pl-shadow-card); pointer-events: auto; font: var(--pl-card-body); }
+.words { display: grid; gap: 8px; padding: 0 10px; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dial { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .dial .say { display: grid; gap: 2px; min-width: 0; }
 .dial .head { margin: 0; font: var(--pl-round-w2, 700) 14px/18px var(--pl-round); color: var(--pl-ink); }
-.stops { display: inline-flex; gap: 6px; padding-top: 2px; flex: none; }
+.stops { display: inline-flex; gap: 1px; min-width: 0; margin-left: auto; }
+.stop { all: unset; box-sizing: border-box; display: inline-grid; justify-items: center; gap: 3px; padding: 5px 5px 4px; border-radius: 10px; cursor: pointer; transition: background-color 160ms var(--pl-ease-out); }
+.stop i { display: block; width: 18px; height: 18px; } .stop i svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.stop b { font: 600 10px/10px var(--pl-sans); font-variant-numeric: tabular-nums; min-height: 10px; color: var(--pl-text-secondary); }
+.stop b.ok { color: var(--pl-mint-ink, var(--pl-text-secondary)); }
+.stop[aria-pressed="true"] { background: var(--pl-bg-inset, var(--pl-paper-2)); box-shadow: inset 0 0 0 1.5px var(--pl-pink-block); }
+.stop:focus-visible { outline: 2px solid var(--pl-instrument); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .stop:not([aria-pressed="true"]):hover { background: var(--pl-bg-surface-hover); } }
+@media (max-width: 720px) { .line { flex-wrap: wrap; } .stops { order: 3; margin: 0; flex-basis: 100%; justify-content: space-between; } .pclose { margin-left: auto; } }
 .stop .ic { display: block; width: 18px; height: 18px; } .stop .ic svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .stop .top { padding: 0 9px; gap: 5px; }
 .stop .n { font: 600 11px/1 var(--pl-mono); opacity: .8; }
@@ -565,7 +576,6 @@ svg.page { position: absolute; inset: 0; width: 100%; height: 100%; overflow: vi
 .modes.fix { align-self: start; }
 .note.is-fixed .title { color: var(--pl-ink); }
 .ring.ok { stroke: var(--pl-on); }
-.verdict { margin: 0; font: var(--pl-card-meta); color: var(--pl-ink-2); }
 .note { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: start; }
 .say { min-width: 0; display: grid; gap: 2px; }
 .title { margin: 0; font: var(--pl-card-title); text-wrap: pretty; }
@@ -602,7 +612,7 @@ async function narrower() {
     return squeeze(stage);
   }
   const root = host.shadowRoot, box = root.querySelector('.stage');
-  box.innerHTML = '<span class="wpx"></span><iframe title="This page, narrower"></iframe>';
+  box.innerHTML = '<span class="wpx"></span><iframe name="plumb-stage" title="This page, narrower"></iframe>';
   stage = { frame: box.querySelector('iframe'), from: Math.min(innerWidth - 32, 1440), width: 0, sweeping: true };
   box.classList.add('on');
   setWidth(stage.from);
@@ -1337,7 +1347,7 @@ function takeBack() { if (handed) { handOver(handed, handed.orig); handed = null
 // browser's broken mark.
 async function picturesFail() {
   const run = runs, root = host.shadowRoot, box = root.querySelector('.stage');
-  box.innerHTML = '<span class="wpx">Pictures fail</span><iframe title="This page, with its pictures failing"></iframe>';
+  box.innerHTML = '<span class="wpx">Pictures fail</span><iframe name="plumb-stage" title="This page, with its pictures failing"></iframe>';
   const mine = stage = { frame: box.querySelector('iframe'), from: innerWidth - 32, width: innerWidth - 32, sweeping: true };
   box.classList.add('on'); mine.frame.style.width = `${mine.width}px`; paint();
   mine.frame.style.background = `rgb(${ground.slice(0, 3).join(' ')})`;
@@ -1538,9 +1548,10 @@ function ring(r, hand, ok = false) {
   const band = `M${x - B} ${y - B}h${w + 2 * B}v${h + 2 * B}h${-(w + 2 * B)}z M${x} ${y}v${h}h${w}v${-h}z`;
   return `<g class="mark">${hand ? `<path class="hand" fill-rule="evenodd" d="${band}"/>` : ''}<rect class="halo" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/><rect class="ring${ok ? ' ok' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/></g>`;
 }
+const listOf = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 const count = (n, one, many) => (n === 1 ? `one ${one}` : `${n} ${many}`);
 function verdict() {
-  if (!toy) return 'Step through the ways it can break with ← and →. Your page stays usable.';
+  if (!toy) { const bad = STOPS.filter(([id]) => seen.get(id)); return bad.length ? `It gives way under ${listOf(bad.map(([id]) => UNDER[id]))}. Press one to see how.` : ahead.counting ? 'Trying it on a hidden copy of your page. What gives way shows up below.' : 'Pick a way to break it, or step with ← →. Your page stays usable.'; }
   if (waiting) return 'Waiting for your page to stop moving, so its own motion is not counted…';
   if (toy === 'narrower') {
     if (!stage || stage.sweeping) return `Squeezing a copy of this page from ${stage?.from ?? innerWidth}px down to ${NARROWEST}px…`;
@@ -1610,14 +1621,27 @@ const STOPS = [
   ['lists', 'Lists', 'list'],
   ['values', 'Missing values', 'empty'],
   ['pictures', 'Pictures fail', 'image'],
-  ['action', 'Action fails', 'error'],
   ['bigger', 'Larger text', 'type'],
+  // a request that fails, is slow, or answers out of order is broken on the control that sends it (faults.js)
+  ['request', 'A request fails', 'loading'],
 ];
+const UNDER = { longer: 'longer words', narrower: 'a narrower window', extreme: 'extreme content', typing: 'typing', lists: 'other lists', values: 'missing values', pictures: 'missing pictures', bigger: 'larger text' };
+const DOES = { '': 'puts the page back', longer: 'every label twice as long, as another language makes it', narrower: 'the window squeezed down to a phone', extreme: 'no words, one letter, sixty letters, one long word, a big number', typing: 'a long line, a link, several lines and nothing in every field', lists: 'no items, one, two alike and a hundred', values: 'each number, date and field left out in turn', pictures: 'every picture that never arrives', bigger: 'the reader’s text at twice the size', request: 'a request that fails, is slow, or answers out of order' };
+function peekStop(b) {
+  const root = host?.shadowRoot; if (!root) return;
+  const head = root.querySelector('.head'), line = root.querySelector('.verdict');
+  if (!b) { head.textContent = headline(isBusy()); line.textContent = verdict(); return; }
+  const id = b.dataset.toy, k = seen.get(id || null) ?? seen.get(id);
+  head.textContent = STOPS.find(([x]) => (x ?? '') === id)?.[1] ?? '';
+  line.textContent = `${cap(DOES[id] ?? '')}.${id && k ? ` ${count(k, 'thing breaks', 'things break')}.` : id && k === 0 ? ' Everything holds up.' : ''}`;
+}
 const seen = new Map();   // toy id → how many things did not hold up there, once it has been tried
-const turn = (dir) => { const i = STOPS.findIndex(([id]) => id === toy); setToy(STOPS[(i + dir + STOPS.length) % STOPS.length][0]); };
+const turn = (dir) => { const i = STOPS.findIndex(([id]) => id === toy); pick(STOPS[(i + dir + STOPS.length) % STOPS.length][0]); };
+// a stop picked: a failing request is broken by its own tool, on the control that sends it
+const pick = (id) => { if (id === 'request') { if (!goTo.heard) { setToy(null); return; } goTo('request'); return; } setToy(id); };
 const isBusy = () => !!(waiting || growing || isSorting() || stage?.sweeping || work === 'probing' || work === 'typing' || work === 'valuing' || listing || act?.phase === 'watching');
 /** For the copy that counts ahead: how many things do not hold up at the stop it is on, or null while it is still trying. */
-export const readAhead = () => { if (!toy || isBusy()) return null; paint(); return isBusy() ? null : notes.length; };
+export const readAhead = () => { if (!toy || isBusy()) return null; paint(); return isBusy() ? null : untried() ? -1 : notes.length; };
 
 // ── counting ahead: a hidden copy of the page, taken through the stops ──
 const COPY = 'plumb-copy';
@@ -1627,6 +1651,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 class AheadCount {
   #mine = null;   // { frame } while a copy is counting; stop() lets it go
   stop() { this.#mine = null; }
+  get counting() { return !!this.#mine; }
   async start() {
   if (window.name === AHEAD || window.name === COPY || this.#mine) return;   // a copy never makes a copy
   const todo = AHEAD_ORDER.filter((id) => !seen.has(id));
@@ -1646,31 +1671,40 @@ class AheadCount {
       let n = null;
       for (const until = performance.now() + 25000; performance.now() < until && this.#mine === mine; await nap(150)) { n = copy.readAhead(); if (n != null) { await nap(150); n = copy.readAhead(); if (n != null) break; } }
       if (this.#mine !== mine) return;
-      if (n != null && !seen.has(id)) { seen.set(id, n); if (toy !== id) life.frame(paint); }   // the bar shows the new count on its next frame
+      if (n != null && n >= 0 && !seen.has(id)) { seen.set(id, n); if (toy !== id) life.frame(paint); }   // the bar shows the new count on its next frame
       copy.setToy(null); await nap(500);   // the copy back as it was, and settled, before the next stop is measured against it
     }
   } catch (error) { console.debug('[plumb] Break it could not count ahead on a copy of this page; each stop still counts when you visit it.', error); }
-  finally { frame.remove(); if (this.#mine === mine) this.#mine = null; }
+  finally { frame.remove(); if (this.#mine === mine) { this.#mine = null; if (host && life.open) life.frame(paint); } }
   }
 }
 const ahead = new AheadCount();
 
+// a stop that needs React's development hook, on a page without it, or a copy that would not open: nothing was tried
+const untried = () => (toy === 'lists' || toy === 'values') && !renderer() || toy === 'values' && copyFailed;
 function headline(busy) {
-  if (!toy) return 'Your page, as it is';
+  if (!toy) return 'What would break this page?';
   const name = STOPS.find(([id]) => id === toy)[1];
   if (busy || (toy === 'action' && act?.phase !== 'done' && !notes.length)) return name;
+  if (untried()) return `${name}: can’t be tried here`;
   return notes.length ? `${name}: ${notes.length === 1 ? '1 thing doesn’t' : `${notes.length} things don’t`} hold up` : `${name}: everything holds up`;
 }
 
 function skeleton() {
-  host.shadowRoot.innerHTML = `<style>${tokensCss}${BUTTON_CSS}${CSS_TEXT}</style>${TOY_DEFS}<div class="stage"></div>
+  host.shadowRoot.innerHTML = `<style>${tokensCss}${BUTTON_CSS}${CSS_TEXT}${TABS_CSS}</style>${TOY_DEFS}<div class="stage"></div>
     <svg class="page"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs><g class="marks"></g></svg>
     <div class="bar" role="region" aria-label="Break it" aria-live="polite"></div>`;
   host.shadowRoot.querySelector('.bar').addEventListener('click', (e) => {
+    if (tabPress(e)) return;
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.fix) { if ((b.dataset.fix === 'fixed') !== !!fixed) toggleFix(); } else if (b.dataset.mode) setMode(b.dataset.mode); else if ('toy' in b.dataset) { if ((b.dataset.toy || null) !== toy) setToy(b.dataset.toy || null); } else if (b.classList.contains('prev')) go(-1); else if (b.classList.contains('next')) go(1);
+    if (b.classList.contains('pclose')) { hideBreakIt(); return; }
+    if (b.dataset.fix) { if ((b.dataset.fix === 'fixed') !== !!fixed) toggleFix(); } else if (b.dataset.mode) setMode(b.dataset.mode); else if ('toy' in b.dataset) { if ((b.dataset.toy || null) !== toy) pick(b.dataset.toy || null); } else if (b.classList.contains('prev')) go(-1); else if (b.classList.contains('next')) go(1);
   });
   soften(host.shadowRoot.querySelector('.bar'));
+  // a way to break it, pointed at, says what it does in the words above: the toys alone do not
+  host.shadowRoot.querySelector('.bar').addEventListener('pointerover', (e) => peekStop(e.target.closest?.('.stop')));
+  host.shadowRoot.querySelector('.bar').addEventListener('pointerout', (e) => { if (e.target.closest?.('.stop') && !e.relatedTarget?.closest?.('.stop')) peekStop(null); });
+  host.shadowRoot.querySelector('.bar').addEventListener('focusin', (e) => peekStop(e.target.closest?.('.stop')));
   host.shadowRoot.querySelector('.marks').addEventListener('click', (e) => { const i = e.target.closest('.hit')?.dataset.i; if (i != null) go(Number(i) - index); });
 }
 
@@ -1692,11 +1726,12 @@ function paint() {
   const note = n ? `<div class="note${fixed ? ' is-fixed' : ''}"><div class="say"><p class="title">${esc(fixed ? fixedTitle(n) + after : n.title)}</p><p class="why">${esc(n.why)}${n.source ? ` <span class="src">${esc(n.source)}</span>` : ''}</p></div>${sw}${step}</div>` : '';
   const root = host.shadowRoot;
   root.querySelector('.marks').innerHTML = toy && !busy ? marks() : '';
-  if (toy && !busy) seen.set(toy, notes.length);
-  const stop = ([id, name, face]) => { const k = seen.get(id); return button(k ? `<b class="n">${k}</b>` : k === 0 ? '<b class="n">✓</b>' : '', { cls: 'sm quiet stop', icon: toyOf(face), attrs: `data-toy="${id ?? ''}" aria-pressed="${toy === id}" aria-label="${name}${k ? `, ${k} to look at` : k === 0 ? ', everything holds up' : ''}" title="${name}"` }); };
-  root.querySelector('.bar').innerHTML = `<div class="dial"><div class="say"><p class="head">${esc(headline(busy))}</p><p class="verdict">${esc(verdict())}</p></div><span class="stops" role="toolbar" aria-label="Ways to break this page">${STOPS.map(stop).join('')}</span></div>
+  if (toy && !busy) { if (untried()) seen.delete(toy); else seen.set(toy, notes.length); }   // what could not be tried is not a pass
+  found('break', [...seen.values()].filter(Boolean).length || (seen.size ? 0 : null));   // how many ways of breaking it found something
+  const stop = ([id, name, face]) => { const k = seen.get(id); return `<button type="button" class="stop" data-toy="${id ?? ''}" aria-pressed="${toy === id}" aria-label="${name}${k ? `, ${k} to look at` : k === 0 ? ', everything holds up' : ''}" title="${name}"><i>${toyOf(face)}</i><b${k === 0 ? ' class="ok"' : ''}>${k ? k : k === 0 ? '✓' : ''}</b></button>`; };
+  const bar = root.querySelector('.bar'); keepFocus(bar, () => { bar.innerHTML = `<div class="words"><div class="say"><p class="ptitle head">${esc(headline(busy))}</p><p class="pdetail verdict">${esc(verdict())}</p></div>
       ${toy === 'action' ? `<div class="modes" role="group" aria-label="How it goes wrong">${[['fail', 'Fails'], ['slow', 'Slow']].map(([id, l]) => `<button data-mode="${id}" aria-pressed="${mode === id}">${l}</button>`).join('')}</div>` : ''}
-      ${note}`;
+      ${note}</div><div class="line">${tabs('break')}<span class="stops" role="toolbar" aria-label="Ways to break this page">${STOPS.map(stop).join('')}</span>${closeButton()}</div>`; });
 }
 const later = () => { if (host && !frame) frame = requestAnimationFrame(paint); };
 
@@ -1739,16 +1774,23 @@ export function showBreakIt() {
   life.timeout(() => host?.removeAttribute('data-arrive'), 600);
   document.documentElement.append(host);
   skeleton();
+  document.querySelector('plumb-overlay')?.toggleAttribute('data-break', window.name !== AHEAD && window.name !== COPY);   // the dock steps aside, as for the other tabs
+  addEventListener('plumb:found', later);
   addEventListener('scroll', later, { capture: true, passive: true });
   addEventListener('resize', later, { passive: true });
   paint();
+  arriving(host.shadowRoot.querySelector('.bar'));
   ahead.start();
 }
+/** The bar's element while it is open, for the bar that takes its place. */
+export const breakBar = () => host?.shadowRoot.querySelector('.bar') ?? null;
 export function hideBreakIt() {
   if (!host) return;
   setToy(null);
   ahead.stop();
   life.end();
+  document.querySelector('plumb-overlay')?.removeAttribute('data-break');
+  removeEventListener('plumb:found', later);
   removeEventListener('scroll', later, { capture: true });
   removeEventListener('resize', later);
   cancelAnimationFrame(frame); frame = 0;
@@ -1761,7 +1803,7 @@ export const readBreaks = () => notes.map(({ kind, title, why, source }) => ({ k
 function onKey(event) {
   const at = event.composedPath()[0];
   if (at?.isContentEditable || at?.matches?.('input, textarea, select')) return;
-  if (event.altKey && event.code === 'KeyS' && !event.repeat && !event.metaKey && !event.ctrlKey) { event.preventDefault(); event.stopPropagation(); toggleBreakIt(); return; }
+  if (event.altKey && event.code === 'KeyS' && !event.repeat && !event.metaKey && !event.ctrlKey) { event.preventDefault(); event.stopPropagation(); if (!host && goTo.heard) goTo('break'); else toggleBreakIt(); return; }
   if (!host || event.altKey || event.metaKey || event.ctrlKey) return;
   const k = { ArrowLeft: () => turn(-1), ArrowRight: () => turn(1), ArrowUp: () => go(-1), ArrowDown: () => go(1), Escape: () => (toy ? setToy(null) : hideBreakIt()), f: toggleFix, F: toggleFix }[event.key];
   if (k) { event.preventDefault(); event.stopPropagation(); k(); }

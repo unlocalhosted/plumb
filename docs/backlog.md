@@ -745,6 +745,11 @@ three is a state the page reaches by itself. - **Built (layer 1):** Alt+S opens 
   - *No motion and high contrast:* reduced motion and forced colours on, to see what loses its meaning.
 - **Lists, built; open:** a list drawn from a value computed inside its part (a filter, a memo) is not reached; when
   a crash takes the page down, the lists after it are not tried.
+- **One plumber (journey 303), open:** the three tabs are drawn by three files in one frame, not one element, so a switch
+  crosses over rather than morphing part by part. Shape and Break it show no count until opened: reading them ahead costs
+  the page time, and that cost isn't measured. What Shape finds isn't in Start here. The bar over a request (Alt+R) keeps its
+  own look. Leaving Fix with changes not yet written drops them, as closing it does. A light-on-dark app wasn't looked at.
+  The end-to-end tests that press the old dock buttons, or expect the old order of fixes, haven't been run or updated.
 - **Hard values, from MetalUI's own break report: built 2026-12-31, open:**
   - *Missing values* and *Pictures fail* have no count ahead (a page can't be opened inside its own hidden copy a second
     time), and neither has a fix to show. Missing values reads the first record of a list, and a list in state or passed

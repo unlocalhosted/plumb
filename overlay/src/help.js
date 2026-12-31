@@ -17,30 +17,40 @@ import { Scope } from './scope.js';
 
 export const HELP_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M4.6 4.6a1.45 1.45 0 1 1 2 1.35c-.4.18-.6.48-.6.9v.35" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/><circle cx="6" cy="8.85" r=".7" fill="currentColor"/></svg>';
 
+// What works everywhere, then the open tab's own keys: a person reads the few that matter where they are, never all of them
 const KEYS = [
+  ['Anywhere', [
+    ['Alt + B', 'Check this page'],
+    ['1  2  3', 'Fix, Shape, Break it'],
+    ['Alt + click', 'Change what you click'],
+    ['Double-click', 'Edit text in place'],
+    ['Esc', 'Back a step, then close'],
+  ]],
   ['Inspect', [
     ['Alt', 'Hold to inspect what’s under the pointer'],
-    ['Alt + click', 'Open its editor, with its notes in the bar'], // what it does (U32): the editor card and Blueprint's bar on that element
     ['Alt + two-finger scroll', 'Up to the parent, down to the child'],
   ]],
   ['Edit text', [
-    ['Double-click', 'Edit text in place'],
     ['Alt + double-click', 'Edit text in a button, card or link'],
     ['↵ or click away', 'Apply the edit'],
     ['Esc', 'Undo the edit'],
   ]],
-  ['Blueprint', [
-    ['Alt + B', 'Turn on or off'],
+  ['Fix', [
     ['↵', 'Start, then fix it in your code'],
     ['←  →', 'Previous or next fix'],
     ['↑  ↓', 'Try another option'],
     ['K', 'Keep as is'],
     ['Space', 'Hold to use the page'],
   ]],
-  ['The page’s shape', [
-    ['Alt + D', 'Turn on or off: the lines it keeps and what misses them'],
-    ['R  T  E', 'Its roles, its tidier system, where the eye goes'],
-    ['C  S', 'Text too faint to read, spaces off its step'],
+  ['Break it', [
+    ['Alt + S', 'Open it here'],
+    ['←  →', 'Another way to break it'],
+    ['↑  ↓', 'Another thing that broke'],
+    ['F', 'Broken, then fixed'],
+  ]],
+  ['Shape', [
+    ['Alt + D', 'Open it here'],
+    ['R  T  S', 'Its text roles, a tidier system, its spaces'],
     ['←  →', 'Previous or next miss'],
   ]],
   ['Break a request', [
@@ -55,7 +65,7 @@ const KEYS = [
 
 const HINTS = {
   blueprint: 'Click anything to fix it · ← → next fix · hold Space to use the page',
-  inspect: 'Click to show its problems · two-finger scroll walks up and down · double-click text to edit it',
+  inspect: 'Click anything to change it',
   words: '↵ or click away to apply · Esc to undo',
 };
 const HOLD = 6000;
@@ -68,6 +78,7 @@ export const HELP_CSS = `
     transition: opacity var(--pl-dur-feedback) var(--pl-ease-out), translate var(--pl-dur-feedback) var(--pl-ease-out); }
   .hp[data-on] { opacity: 1; translate: 0 0; }
   .hp .title { font: var(--pl-card-title); margin-bottom: var(--pl-space-3); }
+  .hp[data-tab="Fix"] [data-for]:not([data-for="Anywhere"], [data-for="Fix"]), .hp[data-tab="none"] :is([data-for="Fix"], [data-for="Shape"], [data-for="Break it"], [data-for="Break a request"]) { display: none; }
   .hp h3 { margin: var(--pl-space-4) 0 var(--pl-space-2); font: var(--pl-card-label); letter-spacing: var(--pl-tracking-caps); text-transform: uppercase; color: var(--pl-text-secondary); }
   .hp dl { display: grid; grid-template-columns: 11.5em 1fr; column-gap: var(--pl-space-5); row-gap: var(--pl-space-2); margin: 0; }
   .hp dt { font: var(--pl-card-code); color: var(--pl-text-primary); overflow-wrap: break-word; } /* a long key wraps in its column, never runs into its words (U29) */
@@ -144,7 +155,7 @@ export class Help {
     this.#sheet.setAttribute('role', 'dialog');
     this.#sheet.setAttribute('aria-label', 'Keyboard shortcuts');
     this.#sheet.tabIndex = -1;
-    this.#sheet.innerHTML = `<div class="title">Keyboard shortcuts</div>${KEYS.map(([head, rows]) => `<h3>${esc(head)}</h3><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`).join('')}`;
+    this.#sheet.innerHTML = `<div class="title">Keyboard shortcuts</div>${KEYS.map(([head, rows]) => `<h3 data-for="${esc(head)}">${esc(head)}</h3><dl data-for="${esc(head)}">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`).join('')}`;
     this.#hint = Object.assign(document.createElement('div'), { className: 'tip pl-card', hidden: true });
     this.#hint.setAttribute('role', 'status');
     root.append(this.#sheet, this.#hint);
@@ -161,6 +172,7 @@ export class Help {
     this.#opened?.(); // one pop-up at a time (widget.js #owner)
     this.#unhint();
     this.#send('open');
+    this.#sheet.dataset.tab = this.#button.getRootNode().host?.hasAttribute('data-blueprint') ? 'Fix' : 'none';
     this.#sheet.hidden = false;
     this.#sheetScope.end(); this.#sheetScope = new Scope();
     this.#sheetScope.frame(() => this.#sheet.setAttribute('data-on', ''));

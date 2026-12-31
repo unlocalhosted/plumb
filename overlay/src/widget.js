@@ -34,6 +34,8 @@ function plainReason(message = '') {
 }
 const TIMING = { hoverRead: 90, healthStarting: 1000, healthReady: 10000, dockFold: 4000, dockCount: 3000, startLong: 45, startStuck: 180, lostLong: 30, side: 3000 };
 
+import { TABS, TABS_CSS, arriving, found, go as goTo, leaving, tabPress, tabs } from './surface.js'; // the one bar's tabs (docs/briefs/one-plumber.md)
+import { breakBar, hideBreakIt, showBreakIt } from './breakit.js';
 import { send } from './net.js';
 import { pageHydrated } from './hydration.js';
 import { markR } from './mark.js';
@@ -61,7 +63,7 @@ import { XRAY_LIVE_CSS, mountXray } from './xray-live.js';
 import { CONCERNS, concernOf } from './concerns.js';
 import { noteOfMark } from './blueprint-marks.js';
 import { PICKER_CSS } from './picker.js';
-import { TOY_DEFS } from './toys.js';
+import { TOY_DEFS, toyOf } from './toys.js';
 import { classSiteOf, siteMatesOf } from './locate.js';
 import { route as routeStyles, loadProperties, evidenceFor, fileOfBundled, placeRead } from './style-systems.js';
 import { utility } from './craft-read.js';
@@ -137,7 +139,7 @@ const css = `
   :host(:not([data-blueprint])) .dock:not(:hover):not(:focus-within):not(:has(button[aria-pressed="true"])) > button:not(.retry) {
     max-width: 0; min-width: 0; padding-inline: 0; margin-inline-start: calc(-1 * var(--pl-space-3)); border: 0; opacity: 0; overflow: hidden; pointer-events: none; }
   .dock > button { transition: opacity 160ms var(--pl-ease-out); }
-  :host([data-blueprint]) .dock, :host([data-shape]) .dock { display: none; }
+  :host([data-blueprint]) .dock, :host([data-shape]) .dock, :host([data-break]) .dock { display: none; }
   /* Nothing on the page at rest (docs/briefs/one-surface.md, layer 3; owner, 2026-10-29): while plumber is ready, or
      reading in the background, the dock is out of sight. It comes for Alt held (select), while starting, stopped,
      failed or reconnecting, when it has just come back, and while one of its tools is open or it has keyboard focus.
@@ -168,6 +170,13 @@ const css = `
   @media (hover: hover) and (pointer: fine) { .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults):not(:disabled):hover { color: var(--pl-icon-hover); background: var(--pl-bg-surface-hover); } }
   .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults)[aria-pressed="true"] { color: var(--pl-instrument); background: var(--pl-bg-inset); }
   .dock :is(.pick, .bp-toggle, .list, .help, .history, .faults):disabled { color: var(--pl-icon-disabled); cursor: default; }
+  /* one way in, said in words: what the dock's other tools did is behind ··· in the bar it opens */
+  .dock > :is(.pick, .faults), .dock > :is(.history, .help, .ready):not([aria-pressed="true"]) { display: none; }
+  .dock:has(.faults[aria-pressed="true"]) { opacity: 0 !important; pointer-events: none; } /* breaking a request has a bar of its own */
+  :host(:not([data-blueprint])) .dock > button.bp-toggle.bp-toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; max-width: none; opacity: 1; pointer-events: auto; border-radius: 9px; cursor: pointer;
+    background: var(--pl-pink-block); color: var(--pl-pink-block-on); font: var(--pl-round-w2, 700) 12.5px/1 var(--pl-round); }
+  .dock .bp-toggle kbd { font: 600 11px/1 var(--pl-mono); opacity: .8; }
+  :host([data-armed]) .dock { height: 38px; padding-inline: 12px 6px; gap: 12px; border-radius: 14px; font: 500 12.5px/1 var(--pl-sans); color: var(--pl-text-primary); }
   .dock .act { all: unset; display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: var(--pl-radius-tag); font: var(--pl-card-label); letter-spacing: var(--pl-tracking-label); color: var(--pl-text-secondary); cursor: pointer;
                transition: background var(--pl-dur-feedback), color var(--pl-dur-feedback); }
   .dock .act.write { color: var(--pl-on-action); background: var(--pl-action-soft); }
@@ -376,7 +385,7 @@ class PlumbOverlay extends HTMLElement {
         <button class="faults" type="button" aria-pressed="false" aria-label="${FAULTS_WORDS.button}" title="${FAULTS_WORDS.buttonTitle}">${FAULTS_ICON}</button>
         <button class="history" type="button" aria-pressed="false" aria-label="${DOCK.history}" title="${DOCK.historyTitle}">${HISTORY_ICON}</button>
         <button class="help" type="button" aria-pressed="false" aria-label="${DOCK.help}" title="${DOCK.helpTitle}">${HELP_ICON}</button>
-        <button class="bp-toggle" type="button" aria-pressed="false" aria-label="Blueprint" title="${DOCK.blueprintTitle}">${ICON.blueprint}</button>
+        <button class="bp-toggle" type="button" aria-pressed="false" aria-label="Blueprint" title="${DOCK.blueprintTitle}">${DOCK.open}<kbd aria-hidden="true">B</kbd></button>
         <button class="pick" type="button" aria-pressed="false" aria-label="${DOCK.pick}" title="${DOCK.pickTitle}">${ICON.pick}</button>
       </div>
       <span class="announce" aria-live="polite" style="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></span>`;
@@ -413,6 +422,7 @@ class PlumbOverlay extends HTMLElement {
     addEventListener('popstate', this.#sideSoon);
     this.#sideTimer = setInterval(this.#side, TIMING.side);
     this.#sideSoon();
+    addEventListener('plumb:go', this.#go); addEventListener('plumb:found', this.#found); goTo.heard = true;
     addEventListener('keydown', this.#onKeyDown, true);
     addEventListener('keyup', this.#onKeyUp, true);
     addEventListener('blur', this.#disarm);
@@ -426,6 +436,7 @@ class PlumbOverlay extends HTMLElement {
   // A write can make the dev server reload the whole page (no fast refresh). The reading picks up where it was: the
   // same element, found by its place in the document and confirmed by its source file, with the write reported.
   async #resume() {
+    if (/^plumb-/.test(window.name)) return; // a copy of the page Break it opened: what was saved is the page's own to take up
     // the X-ray, with what its Sync wrote, comes back after the write's reload (one written 30 s ago or less)
     try {
       const x = JSON.parse(sessionStorage.getItem('plumb:xray') ?? 'null');
@@ -497,6 +508,7 @@ class PlumbOverlay extends HTMLElement {
     this.#faults?.destroy();
     this.#history?.destroy();
     this.#disarm();
+    removeEventListener('plumb:go', this.#go); removeEventListener('plumb:found', this.#found); goTo.heard = false;
     removeEventListener('keydown', this.#onKeyDown, true);
     removeEventListener('keyup', this.#onKeyUp, true);
     removeEventListener('blur', this.#disarm);
@@ -735,6 +747,28 @@ class PlumbOverlay extends HTMLElement {
   // The view's code is fetched the first time it is asked for, so an app whose dev server serves only the overlay's
   // own folder still gets a working overlay; only the view would be missing there.
   #shape = null;
+  // ── ONE BAR, THREE TABS (surface.js) ──────────────────────
+  // Which tab is open is worked out from the pieces themselves, never kept beside them. Opening one closes the others
+  // first; the bar that comes starts where the one that went was, so a person sees one bar change
+  get #tab() { return this.#faults?.open ? 'request' : breakBar() ? 'break' : this.#shape ? 'shape' : this.#blueprint?.active ? 'fix' : null; }
+  get #bar() { return breakBar() ?? this.#shape?.bar ?? (this.#blueprint?.active ? this.#root.querySelector('.fx:not(.fx-on)') : null); }
+  #go = (event) => this.#open(typeof event === 'string' ? event : event.detail);
+  #open(id) {
+    const now = this.#tab;
+    if (now === id) return;
+    leaving(this.#bar);
+    this.#disarm(); this.#closePanels();
+    if (now === 'break') hideBreakIt();
+    if (now === 'shape') this.#closeShape();
+    if (now === 'fix') this.#toggleBlueprint(); // leaves by its own way out; what comes does not wait for it
+    if (id === 'fix') { this.#wholePage(); this.#life.frame(() => this.#life.frame(() => { if (this.#tab === 'fix') arriving(this.#bar); })); }
+    else if (id === 'shape') this.#toggleShape();
+    else if (id === 'break') { this.claim('break'); showBreakIt(); }
+    else if (id === 'request') { this.#fromBreak = now === 'break'; this.#faults.toggle(true); }
+  }
+  #fromBreak = false; // breaking a request was opened from Break it: Esc goes back there
+  // another tab learnt how many things it has: the tabs on show say so
+  #found = () => { this.#shape?.retab(); };
   async #toggleShape() {
     if (this.#shape) { this.#closeShape(); return; }
     const era = this.#era;
@@ -743,9 +777,9 @@ class PlumbOverlay extends HTMLElement {
     if (!made) { this.#announce('The page’s shape needs plumber’s dev server restarted after this update.'); return; }
     if (this.#blueprint?.active) this.#toggleBlueprint();
     this.claim('shape'); // one owner of the screen: the other panels close and the X-ray goes
-    const view = made.shapeViewWith(window, { tokensCss, onClose: () => { if (this.#shape === view) { this.#shape = null; this.removeAttribute('data-shape'); } } });
+    const view = made.shapeViewWith(window, { tokensCss, surface: { tabs, css: TABS_CSS, toy: toyOf, press: tabPress, scheme: () => (groundIsDark() ? 'dark' : 'light'), found: (n) => found('shape', n) }, onClose: () => { if (this.#shape === view) { this.#shape = null; this.removeAttribute('data-shape'); } } });
     this.#shape = view; this.setAttribute('data-shape', '');
-    view.open();
+    view.open().then(() => { if (this.#shape === view) arriving(view.bar); });
   }
   #closeShape() { const view = this.#shape; if (!view) return; this.#shape = null; this.removeAttribute('data-shape'); view.close(); }
 
@@ -1017,7 +1051,7 @@ class PlumbOverlay extends HTMLElement {
     const trying = this.#retry === 'trying' || this.#heal?.now || retryIn === 0;
     const lostFor = Math.round((now - this.#lostSince) / 1000);
     const text = {
-      select: this.#firstWords && now < this.#firstUntil ? `${esc(this.#firstWords)} · Esc` : DOCK.select,
+      select: this.#firstWords && now < this.#firstUntil ? esc(this.#firstWords) : DOCK.select,
       starting: `${startWords}${now - this.#startedAt > TIMING.dockCount ? count(seconds) : ''}`,
       failed: DOCK.failed,
       // the problem first, then why in plain words, then what happens next
@@ -1174,7 +1208,7 @@ class PlumbOverlay extends HTMLElement {
     if (event.key === '?' && !event.altKey && !event.metaKey && !event.ctrlKey && !this.#typing(event)) { event.preventDefault(); event.stopPropagation(); this.#help.toggle(); return; }
     // (a fault that is armed or judged leaves Esc to the page first: its menu, its panel, its field. Plumber takes it when
     // focus is on its own bar, or a moment later when the page did nothing with the key; faults.js)
-    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape() || this.#faults?.escape({ layer: pageLayerOpen(), event }))) { event.preventDefault(); event.stopPropagation(); return; }
+    if (event.key === 'Escape' && (this.#help?.escape() || this.#history?.escape() || this.#faults?.escape({ layer: pageLayerOpen(), event }))) { event.preventDefault(); event.stopPropagation(); if (this.#fromBreak && !this.#faults?.open) { this.#fromBreak = false; this.#open('break'); } return; }
     // the fault picker's own keys while it is up: Enter arms, the arrows step, C copies a verdict as an issue
     if (this.#faults?.key(event, this.#typing(event))) { event.preventDefault(); event.stopPropagation(); return; }
     // ⌥↑ ⌥↓ with a card open (an element's or words'): the card moves to the level above, or back down the way it came
@@ -1187,11 +1221,13 @@ class PlumbOverlay extends HTMLElement {
     // Alt+B: the whole view as its blueprint, every drift drawn where it lives
     // Alt+B: blueprint, with the X-ray of the element under the pointer in place of the heat (owner, 2026-11-13); its
     // list of causes, the fix bar and the clean-up are as they were. The X-ray comes and goes with it (#blueprintState)
-    if (event.altKey && event.code === 'KeyB' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#closeShape(); this.#wholePage(); return; }
+    if (event.altKey && event.code === 'KeyB' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); if (this.#tab === 'fix') this.#wholePage(); else this.#open('fix'); return; }
     // Alt+D: the page's shape (docs/briefs/one-surface.md, layer 2): its lines, its roles, its system, in the one bar.
     // Never on with Blueprint: each closes the other, and the dock steps aside for either.
-    if (event.altKey && event.code === 'KeyR' && !event.repeat && !event.metaKey && !event.ctrlKey) { event.preventDefault(); event.stopPropagation(); const target = this.#hover?.element ?? (pageLayerOpen() ? [...document.querySelectorAll(':hover')].at(-1) : null) ?? null; this.#disarm(); this.#faults?.toggle(undefined, { target }); return; }
-    if (event.altKey && event.code === 'KeyD' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); this.#toggleShape(); return; }
+    if (event.altKey && event.code === 'KeyR' && !event.repeat && !event.metaKey && !event.ctrlKey) { event.preventDefault(); event.stopPropagation(); const target = this.#hover?.element ?? (pageLayerOpen() ? [...document.querySelectorAll(':hover')].at(-1) : null) ?? null; this.#disarm(); if (['break', 'shape', 'fix'].includes(this.#tab)) this.#open(null); this.#faults?.toggle(undefined, { target }); return; }
+    if (event.altKey && event.code === 'KeyD' && !event.repeat) { event.preventDefault(); event.stopPropagation(); this.#disarm(); if (this.#shape) this.#closeShape(); else this.#open('shape'); return; }
+    // 1 2 3: the tabs, while one is open and nothing is in hand or being typed
+    if (/^[123]$/.test(event.key) && !event.altKey && !event.metaKey && !event.ctrlKey && this.#tab && this.#tab !== 'request' && this.#owner() !== 'task' && !this.#typing(event)) { event.preventDefault(); event.stopPropagation(); this.#open(TABS[event.key - 1].id); return; }
     // an open list is on top of the card: its Esc and Enter reach neither the pin nor Sync
     if (this.#xray?.listing && (event.key === 'Enter' || event.key === 'Escape')) {
       event.preventDefault(); event.stopImmediatePropagation(); this.#xray.listKey(event.key); return;
