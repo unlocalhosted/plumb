@@ -167,7 +167,7 @@ export class Faults {
     this.#root = root; this.#button = button; this.#host = host;
     const piece = (tag, className, attrs = {}) => { const el = Object.assign(document.createElement(tag), { className, hidden: true }); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); root.append(el); return el; };
     this.#ring = piece('div', 'fl-ring');
-    this.#bar = piece('div', 'fl-bar', { role: 'status' });
+    this.#bar = piece('div', 'fl-bar', { role: 'region', 'aria-label': FAULTS_WORDS.button });
     this.#strip = piece('div', 'fl-strip', { role: 'toolbar', 'aria-label': 'What should go wrong' });
     this.#why = piece('div', 'fl-why');
     this.#pop = piece('section', 'fl-pop', { 'aria-label': 'Every request this page has sent' });
@@ -181,7 +181,7 @@ export class Faults {
     }
     // another way to break the page, pointed at, says what it does in the bar's words, as it does in Break it
     let was = null;
-    this.#life.listen(this.#bar, 'pointerover', (e) => { const s = e.target.closest?.('.stop'); if (!s || !this.#host.says) return; const say = this.#bar.querySelector('.say'), w = this.#host.says(s.dataset.toy); was ??= { say, html: say.innerHTML }; say.innerHTML = `<b class="head">${esc(w.name)}</b><span class="sub">${esc(w.does)}</span>`; });
+    this.#life.listen(this.#bar, 'pointerover', (e) => { const s = e.target.closest?.('.stop'); if (!s || !this.#host.says) return; const say = this.#bar.querySelector('.say'), w = this.#host.says(s.dataset.toy); if (!was?.say.isConnected) was = { say, html: say.innerHTML }; say.innerHTML = `<b class="head">${esc(w.name)}</b><span class="sub">${esc(w.does)}</span>`; });
     this.#life.listen(this.#bar, 'pointerout', (e) => { if (!was || e.relatedTarget?.closest?.('.stop')) return; if (was.say.isConnected) was.say.innerHTML = was.html; was = null; });
     // the sentence is for the fault in hand; while the pointer is on another it is for that one, and goes back after
     this.#life.listen(this.#strip, 'pointerover', (e) => { const k = e.target.closest?.('[data-kind]')?.dataset.kind ?? null; if (k !== this.#over) { this.#over = k; this.#say(); } });
@@ -213,8 +213,9 @@ export class Faults {
   get phase() { return this.#phase; }
   /** The bar's element while it is up. */
   get bar() { return this.#phase === 'closed' ? null : this.#bar; }
+  #saidPhase = null;
   /** Another tab is opened: what is up goes, and a fault that waits is let go. Two bars are never up. */
-  leave() { if (this.open) this.toggle(false); else if (this.#phase !== 'closed') this.#letGo(); }
+  leave() { if (this.open) this.toggle(false); else if (this.#phase !== 'closed') { if (this.#phase === 'armed') this.#host.announce?.('The fault is let go.'); this.#letGo(); } }
   /** The tabs drawn again (one learnt how many things it has). */
   retab() { if (!this.open || this.#bar.contains(this.#root.activeElement)) return; const ours = this.#strip.contains(this.#root.activeElement); this.#paint(); if (ours) this.#focus(); }
   /** Where its pieces are, for what must not sit on them. */
@@ -352,6 +353,7 @@ export class Faults {
     this.#hand = this.#picks[this.#at].lead; this.#over = null; this.#moved = true;
     const el = this.#target(this.#picks[this.#at]);
     if (el && !onScreen(el)) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    delete this.#bar.dataset.dodged; // the bar makes way for the control now in hand
     this.#paint(); this.#focus();
     return true;
   }
@@ -660,7 +662,7 @@ export class Faults {
     this.#host.shown?.(up); // the dock steps aside, as for every tab
     this.#bar.hidden = !up; this.#pop.hidden = phase !== 'browsing';
     this.#follow?.end(); this.#follow = null;
-    if (!up) { delete this.#bar.dataset.at; delete this.#bar.dataset.dodged; this.#strip.hidden = this.#why.hidden = this.#ring.hidden = true; for (const p of this.#pins) p.hidden = true; return; }
+    if (!up) { this.#saidPhase = null; delete this.#bar.dataset.at; delete this.#bar.dataset.dodged; this.#strip.hidden = this.#why.hidden = this.#ring.hidden = true; for (const p of this.#pins) p.hidden = true; return; }
     const btn = faultButton;
     let tone = 'paper', hue = 'butter', head = '', sub = '', acts = '';
     const f = this.#fault, who = f?.label ? said(f.label) : null;
@@ -714,11 +716,12 @@ export class Faults {
       else acts = btn('copy', this.#note === 'copied' ? `${W.copied} ✓` : W.copy, { main: true, cls: this.#note === 'copied' ? 'done' : '', title: 'The verdict as Markdown, on your clipboard (C)' }) + save + btn('agent', W.agent, { off: busy, title: 'Leave it as a note your agent reads with plumber fix --notes (A)' });
     }
     this.#bar.dataset.tone = tone; this.#bar.dataset.phase = phase;
-    this.#bar.setAttribute('role', tone === 'wrong' ? 'alert' : 'status');
     // being chosen, it is a stop of Break it's bar; armed and after, the one thing in hand, with one way out
     const choosing = this.open;
     this.#bar.toggleAttribute('data-hand', !choosing);
     keepFocus(this.#bar, () => { this.#bar.innerHTML = faultBar({ hue, head, sub, acts, line: choosing ? this.#host.line?.() ?? closeButton() : '', end: choosing || acts.includes('data-do="let-go"') ? '' : closeButton() }); });
+    // each new state is said once, by the overlay's own live line; the whole bar was read again at every redraw
+    if (phase !== this.#saidPhase) { this.#saidPhase = phase; if (phase !== 'verdict' && phase !== 'saving' && phase !== 'browsing') this.#host.announce?.(this.#bar.querySelector('.head').textContent); }
     if (phase === 'browsing') this.#list(true);
     this.#draw();
     this.#dodge();

@@ -662,7 +662,7 @@ export class FixPanel {
       const b = e.target.closest('button');
       if (!b) return;
       if (b.classList.contains('start')) this.#start();
-      else if (b.classList.contains('go1')) { if (b.dataset.line === 'shape') { this.#shapeRing(null); goTo('shape'); } else { const at = this.#atOf(b.dataset.line); if (at >= 0) this.hold(at, null, 'show'); } }
+      else if (b.classList.contains('go1')) this.#pressLine(b.dataset.line);
       else if (b.classList.contains('cleanup')) { this.#menu = null; this.#host.claim?.('task'); this.#cleanup.start(); }
       else if (b.classList.contains('cpick')) { this.#menu = this.#menu === 'concern' ? null : 'concern'; if (this.#menu) this.#host.claim?.('menu'); this.#html = ''; this.render(); }
       else if (b.classList.contains('pick') && 'c' in b.dataset) { this.#concern = b.dataset.c || null; this.#menu = null; this.#host.spotlight(this.#concernLit()); this.#html = ''; this.render(); }
@@ -742,7 +742,7 @@ export class FixPanel {
   #handOver(card) { const el = card.target; card.close(); if (!el || !this.holdEl(el, 'none')) this.hold(0); }
 
   // each opening starts unread: the last one's count and its settled mark never stand in for this reading
-  show(on) { if (on) { const rest = undoing_(); if (rest) queueMicrotask(() => this.#undo(rest)); this.#el.dataset.scheme = darkGround() ? 'dark' : 'light'; this.#el.classList.toggle('pl-dark', this.#el.dataset.scheme === 'dark'); this.#el.classList.toggle('pl-light', this.#el.dataset.scheme !== 'dark'); this.#choice.dataset.scheme = this.#el.dataset.scheme; this.#choice.className = `fx fx-on ${this.#el.dataset.scheme === 'dark' ? 'pl-dark' : 'pl-light'}`; for (const w of written_()) if (!this.#taken.has(w.key)) this.#taken.set(w.key, { key: w.key, members: [] }); } if (on !== this.#on) { this.#groups = []; this.#progress = null; this.#steady = null; this.#steadyGroups = null; this.#notice = null; clearTimeout(this.#noticeTimer); this.#el.removeAttribute('data-settled'); this.#send(on ? (this.#flight?.kind === 'undoing' ? 'openUndoing' : this.#flight?.kind === 'writing' ? 'openWriting' : 'open') : 'close'); } this.#el.hidden = !on; if (!on) { this.#scrollHome(); this.#choice.hidden = true; this.#onHtml = ""; this.#editor.close(); this.#letGo(false); this.#done = false; const last = this.#last; if (last?.undo?.length || last?.group) this.#host.handOff?.({ undo: last.undo ?? [], trace: { group: last.group ?? null } }, last.text); this.#last = null; this.#resumeAt = null; if (this.#cleanup.running) this.#cleanup.stop(); } else this.#cleanup.resume(); this.render(); }
+  show(on) { this.#kept = null; this.#shapeRing(null); if (on) { const rest = undoing_(); if (rest) queueMicrotask(() => this.#undo(rest)); this.#el.dataset.scheme = darkGround() ? 'dark' : 'light'; this.#el.classList.toggle('pl-dark', this.#el.dataset.scheme === 'dark'); this.#el.classList.toggle('pl-light', this.#el.dataset.scheme !== 'dark'); this.#choice.dataset.scheme = this.#el.dataset.scheme; this.#choice.className = `fx fx-on ${this.#el.dataset.scheme === 'dark' ? 'pl-dark' : 'pl-light'}`; for (const w of written_()) if (!this.#taken.has(w.key)) this.#taken.set(w.key, { key: w.key, members: [] }); } if (on !== this.#on) { this.#groups = []; this.#progress = null; this.#steady = null; this.#steadyGroups = null; this.#notice = null; clearTimeout(this.#noticeTimer); this.#el.removeAttribute('data-settled'); this.#send(on ? (this.#flight?.kind === 'undoing' ? 'openUndoing' : this.#flight?.kind === 'writing' ? 'openWriting' : 'open') : 'close'); } this.#el.hidden = !on; if (!on) { this.#scrollHome(); this.#choice.hidden = true; this.#onHtml = ""; this.#editor.close(); this.#letGo(false); this.#done = false; const last = this.#last; if (last?.undo?.length || last?.group) this.#host.handOff?.({ undo: last.undo ?? [], trace: { group: last.group ?? null } }, last.text); this.#last = null; this.#resumeAt = null; if (this.#cleanup.running) this.#cleanup.stop(); } else this.#cleanup.resume(); this.render(); }
   // the reader handed on the page: causes, most places first; a cause taken stays taken until it is written
   // While a cause is in hand the page is read as previewed (its fix, and what that fix also mends, gone from it): the
   // causes stay as they were read before, and the new reading is taken when the cause is put down
@@ -750,7 +750,7 @@ export class FixPanel {
     if (this.#holding) { this.#pending = items; return; }
     this.#pending = null;
     ({ groups: this.#groups, code: this.#code } = groupsOf(items));
-    this.#groups = worstFirst(this.#groups); // what hurts a person most, never what there is most of
+    this.#groups = worstFirst(this.#groups, placesOf); // what hurts a person most, never what there is most of
     if (this.#holding && !this.#live()[this.#at]) this.#at = Math.max(0, this.#live().length - 1);
     this.render();
   }
@@ -813,13 +813,14 @@ export class FixPanel {
       if (!was.since) { was.since = performance.now(); this.#life.timeout(() => this.render(), BLINK + 20); }
       if (performance.now() - was.since < BLINK) return was.rows.map((g) => now.get(g.key) ?? g);
     }
+    if (was?.asked && now.has(was.asked)) { const key = was.asked; queueMicrotask(() => { if (this.#on && !this.#holding) this.#pressLine(key); }); }
     this.#kept = { of, rows, since: 0 };
     return rows;
   }
   #worst(live) {
     const shape = this.#concern || this.#host.scope?.() ? null : this.#host.shapeFirst?.();
     if (!shape || live.some((g) => g.members[0].mark.family === 'craft' && g.members.some((m) => m.el && shape.els.includes(m.el)))) return live.slice(0, 3);
-    const k = live.findIndex((g) => stepOf(g.members[0].mark) >= STEP.system), at = k < 0 ? live.length : k;
+    const k = live.findIndex((g) => stepOf(g.members[0].mark) >= STEP.met), at = k < 0 ? live.length : k;
     return [...live.slice(0, at), { shape }, ...live.slice(at)].slice(0, 3);
   }
   // the thing a line about the shape is about, ringed while the line is pointed at: it has no mark of its own here
@@ -828,10 +829,17 @@ export class FixPanel {
     if (!s) { this.#ringed?.remove(); this.#ringed = null; return; }
     const el = (this.#ringed ??= Object.assign(document.createElement('div'), { className: 'fx-shape' }));
     el.style.cssText = `left:${s.at.x - scrollX - 4}px;top:${s.at.y - scrollY - 4}px;width:${s.at.w + 8}px;height:${s.at.h + 8}px`;
-    if (!el.isConnected) this.#el.before(el);
+    if (!el.isConnected) { this.#el.before(el); addEventListener('scroll', () => this.#shapeRing(null), { capture: true, passive: true, once: true }); }
   }
   // Start, or Enter: the first line, whatever it is
-  #start() { const g = this.#starts(this.#live())[0]; if (g?.shape) goTo('shape'); else this.hold(Math.max(0, this.#atOf(g?.key))); }
+  #start() { const g = this.#starts(this.#live())[0]; if (g) this.#pressLine(g.shape ? 'shape' : g.key); else this.hold(0); }
+  // a line pressed. One whose thing the page has taken away for a moment is opened when it comes back
+  #pressLine(key) {
+    this.#shapeRing(null);
+    if (key === 'shape') { goTo('shape'); return; }
+    const at = this.#atOf(key);
+    if (at >= 0) this.hold(at, null, 'show'); else if (this.#kept) this.#kept.asked = key;
+  }
   #atOf(key) { return this.#live().findIndex((g) => g.key === key); }
   // Start here: the first three things to look at, each a different kind (surface.js worstFirst), said as the problem
   #startsHtml(live) {
@@ -1155,7 +1163,7 @@ export class FixPanel {
     if (!mine) { this.#pending = null; return; }
     // the page as read while the fix was written: the list the panel moves on in
     const p = this.#pending; this.#pending = null;
-    if (p) ({ groups: this.#groups, code: this.#code } = groupsOf(p));
+    if (p) { ({ groups: this.#groups, code: this.#code } = groupsOf(p)); this.#groups = worstFirst(this.#groups, placesOf); }
     const live = this.#live();
     if (live.length) { this.#send('landedNext'); this.hold(Math.min(at, live.length - 1)); } else { this.#send('landedNone'); this.#letGo(true); this.#html = ''; this.render(); }
     if (!ok) { this.#error = left.why ?? FIX.couldNot; this.#html = ''; this.render(); }

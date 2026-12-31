@@ -325,7 +325,7 @@ class ShapeView {
   /** The bar's element while the view is open. */
   get bar() { return this.#one?.el ?? null; }
   /** The tabs drawn again (another tab learnt how many things it has). */
-  retab() { const t = this.#one?.el.querySelector('.ptabs'); if (t && this.#surface) t.outerHTML = this.#surface.tabs('shape'); }
+  retab() { const t = this.#one?.el.querySelector('.ptabs'); if (t && this.#surface) this.#surface.keep(this.#one.el, () => { t.outerHTML = this.#surface.tabs('shape'); }); }
 
   /** Read the page and draw it, once it has come to rest. Resolves with what was found, as plain data. */
   async open() {

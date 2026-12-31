@@ -44,8 +44,8 @@ export const FAULTS_CSS = `
   .fl-bar[data-hand] { align-content: center; min-height: 64px; padding: 10px; }
   .fl-bar[data-hand] .words { padding: 0 0 0 2px; }
   .fl-bar .fl-toy { width: 32px; height: 32px; flex: none; }
-  /* the sentence for a fault in the strip comes with the pointer, like every other word */
-  .fl-strip:not(:hover) + .fl-why { display: none; }
+  /* the sentence for a fault in the strip comes with the pointer or the keyboard, like every other word */
+  .fl-strip:not(:hover):not(:has(:focus-visible)) + .fl-why { display: none; }
   .fl-toy .body { fill: var(--pl-butter); }
   .fl-toy[data-hue="coral"] .body { fill: var(--pl-coral); } .fl-toy[data-hue="mint"] .body { fill: var(--pl-mint); }
   .fl-bar .say { display: grid; gap: 1px; min-width: 0; flex: 1; }

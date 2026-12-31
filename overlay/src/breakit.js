@@ -537,6 +537,7 @@ svg.page { position: absolute; inset: 0; width: 100%; height: 100%; overflow: vi
   display: grid; gap: 8px; padding: 13px 8px 8px; background: var(--pl-paper); color: var(--pl-ink);
   border-radius: 22px; box-shadow: var(--pl-shadow-card); pointer-events: auto; font: var(--pl-card-body); }
 .words { display: grid; gap: 8px; padding: 0 10px; }
+.heard { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dial { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .dial .say { display: grid; gap: 2px; min-width: 0; }
@@ -1639,39 +1640,50 @@ export const readAhead = () => { if (!toy || isBusy()) return null; paint(); ret
 // ── counting ahead: a hidden copy of the page, taken through the stops ──
 const COPY = 'plumb-copy';
 const AHEAD = 'plumb-ahead', AHEAD_ORDER = ['narrower', 'bigger', 'longer', 'extreme', 'typing', 'lists'];   // narrower first, on a copy nothing has touched (after Typing it counted breaks that were not there); lists last: it may have to reload its page
+const LOOKS = new Set(['narrower', 'bigger', 'longer', 'extreme']);   // they draw the page another way, and hand the app nothing
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 // Its own process: it runs across the toys you turn on and off, so it has its own run (#mine), not the toys'.
 class AheadCount {
   #mine = null;   // { frame } while a copy is counting; stop() lets it go
-  stop() { this.#mine = null; }
+  stop() { this.#mine?.hold?.remove(); this.#mine = null; this.#all = false; }
   get counting() { return !!this.#mine; }
-  async start() {
-  if (window.name === AHEAD || window.name === COPY || this.#mine) return;   // a copy never makes a copy
-  forget();
-  const todo = AHEAD_ORDER.filter((id) => !seen.has(id));
-  if (!todo.length) return;
-  // the copy sits in a place of its own, not in the bar: the Fix tab counts too, with no bar of Break it's open
-  const frame = document.createElement('iframe'), hold = document.createElement('div'), mine = this.#mine = { frame }, of = location.pathname;   // the page of the app it counts for: gone to another, it ends
-  hold.setAttribute('data-plumb-layer', 'ahead'); hold.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none';
-  frame.name = AHEAD; frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = `position:fixed;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px;border:0;visibility:hidden;pointer-events:none`;
-  try {
-    const loaded = new Promise((r) => frame.addEventListener('load', r, { once: true }));
-    frame.src = location.href; hold.attachShadow({ mode: 'open' }).append(frame); document.documentElement.append(hold);
-    await loaded; await nap(900);   // the app's first render, its fonts
-    if (this.#mine !== mine || location.pathname !== of) return;
-    const copy = await new frame.contentWindow.Function('u', 'return import(u)')(import.meta.url);
-    copy.showBreakIt();
-    for (const id of todo) {
-      copy.setToy(id); await nap(400);
-      let n = null;
-      for (const until = performance.now() + 25000; performance.now() < until && this.#mine === mine && location.pathname === of; await nap(150)) { n = copy.readAhead(); if (n != null) { await nap(150); n = copy.readAhead(); if (n != null) break; } }
-      if (this.#mine !== mine || location.pathname !== of) return;
-      if (n != null && n >= 0 && !seen.has(id)) { seen.set(id, n); tell(); if (toy !== id) later(); }   // the bar shows the new count on its next frame
-      copy.setToy(null); await nap(500);   // the copy back as it was, and settled, before the next stop is measured against it
-    }
-  } catch (error) { console.debug('[plumb] Break it could not count ahead on a copy of this page; each stop still counts when you visit it.', error); }
-  finally { hold.remove(); if (this.#mine === mine) { this.#mine = null; later(); } }
+  // `all`: every stop, for when Break it is open. Without it only the ones that look: Typing and Lists put things into the
+  // app, and an app that saves as you type would save them. Nobody asked for that by opening Fix
+  start(all = false) {
+    if (window.name === AHEAD || window.name === COPY) return null;   // a copy never makes a copy
+    if (all) this.#all = true;
+    if (this.#mine) return this.#mine.done;
+    forget();
+    if (!this.#next()) return null;
+    const mine = this.#mine = { of: location.pathname };
+    return (mine.done = this.#run(mine));
+  }
+  #all = false;
+  #next(tried = new Set()) { return AHEAD_ORDER.find((id) => !seen.has(id) && !tried.has(id) && (this.#all || LOOKS.has(id))); }
+  async #run(mine) {
+    // the copy sits in a place of its own, not in the bar: the Fix tab counts too, with no bar of Break it's open
+    const frame = document.createElement('iframe'), hold = mine.hold = document.createElement('div'), tried = new Set();
+    const on = () => this.#mine === mine && location.pathname === mine.of;   // stopped, or gone to another page of the app: it ends
+    hold.setAttribute('data-plumb-layer', 'ahead'); hold.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none';
+    frame.name = AHEAD; frame.tabIndex = -1; frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = `position:fixed;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px;border:0;visibility:hidden;pointer-events:none`;
+    try {
+      const loaded = new Promise((r) => frame.addEventListener('load', r, { once: true }));
+      frame.src = location.href; hold.attachShadow({ mode: 'open' }).append(frame); document.documentElement.append(hold);
+      await Promise.race([loaded, nap(20000)]); await nap(900);   // the app's first render, its fonts
+      if (!on()) return;
+      const copy = await new frame.contentWindow.Function('u', 'return import(u)')(import.meta.url);
+      copy.showBreakIt();
+      for (let id; (id = this.#next(tried));) {
+        tried.add(id); copy.setToy(id); await nap(400);
+        let n = null;
+        for (const until = performance.now() + 25000; performance.now() < until && on(); await nap(150)) { n = copy.readAhead(); if (n != null) { await nap(150); n = copy.readAhead(); if (n != null) break; } }
+        if (!on()) return;
+        if (n != null && n >= 0 && !seen.has(id)) { seen.set(id, n); tell(); if (toy !== id) later(); }   // the bar shows the new count on its next frame
+        copy.setToy(null); await nap(500);   // the copy back as it was, and settled, before the next stop is measured against it
+      }
+    } catch (error) { console.debug('[plumb] Break it could not count ahead on a copy of this page; each stop still counts when you visit it.', error); }
+    finally { hold.remove(); if (this.#mine === mine) { this.#mine = null; later(); } }
   }
 }
 const ahead = new AheadCount();
@@ -1679,10 +1691,12 @@ const ahead = new AheadCount();
 export const countBreaks = () => ahead.start();
 export const stopCounting = () => ahead.stop();
 // the counts are this address's: another page of the app starts without any
-let seenAt = location.pathname;
-function forget() { if (seenAt !== location.pathname) { seenAt = location.pathname; seen.clear(); } }
-// how many ways of breaking it found something
-const tell = () => found('break', [...seen.values()].filter(Boolean).length || (seen.size ? 0 : null));
+let seenAt = location.pathname, codeMoved = false;
+function forget() { if (codeMoved || seenAt !== location.pathname) { codeMoved = false; seenAt = location.pathname; seen.clear(); } }
+/** The code changed under the page: what was counted was the page before it. */
+export function outdated() { codeMoved = true; if (host) return; ahead.stop(); forget(); tell(); }
+// how many ways of breaking it found something. None is only said once every way has been tried: a tick is a promise
+const tell = () => found('break', [...seen.values()].filter(Boolean).length || (STOPS.every(([id]) => !id || id === 'request' || seen.has(id)) ? 0 : null));
 
 // a stop that needs React's development hook, on a page without it, or a copy that would not open: nothing was tried
 const untried = () => (toy === 'lists' || toy === 'values') && !renderer() || toy === 'values' && copyFailed;
@@ -1702,7 +1716,7 @@ export const stopSays = (id) => ({ name: STOPS.find(([x]) => (x ?? '') === id)?.
 function skeleton() {
   host.shadowRoot.innerHTML = `<style>${tokensCss}${BUTTON_CSS}${CSS_TEXT}${TABS_CSS}</style>${TOY_DEFS}<div class="stage"></div>
     <svg class="page"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hatch" x1="0" y1="0" x2="0" y2="6"/></pattern></defs><g class="marks"></g></svg>
-    <div class="bar" role="region" aria-label="Break it" aria-live="polite"></div>`;
+    <div class="bar" role="region" aria-label="Break it"></div><p class="heard" aria-live="polite"></p>`;
   host.shadowRoot.querySelector('.bar').addEventListener('click', (e) => {
     if (tabPress(e)) return;
     const b = e.target.closest('button'); if (!b) return;
@@ -1714,6 +1728,7 @@ function skeleton() {
   host.shadowRoot.querySelector('.bar').addEventListener('pointerover', (e) => peekStop(e.target.closest?.('.stop')));
   host.shadowRoot.querySelector('.bar').addEventListener('pointerout', (e) => { if (e.target.closest?.('.stop') && !e.relatedTarget?.closest?.('.stop')) peekStop(null); });
   host.shadowRoot.querySelector('.bar').addEventListener('focusin', (e) => peekStop(e.target.closest?.('.stop')));
+  host.shadowRoot.querySelector('.bar').addEventListener('focusout', (e) => { if (e.target.closest?.('.stop') && !e.relatedTarget?.closest?.('.stop')) peekStop(null); });
   host.shadowRoot.querySelector('.marks').addEventListener('click', (e) => { const i = e.target.closest('.hit')?.dataset.i; if (i != null) go(Number(i) - index); });
 }
 
@@ -1737,6 +1752,8 @@ function paint() {
   root.querySelector('.marks').innerHTML = toy && !busy ? marks() : '';
   if (toy && !busy) { if (untried()) seen.delete(toy); else seen.set(toy, notes.length); }   // what could not be tried is not a pass
   tell();
+  // said once when it changes, on its own: the whole bar was read out again at every redraw
+  const heard = root.querySelector('.heard'), words = busy ? '' : `${headline(busy)}. ${n ? n.title : verdict()}`; if (words && heard.textContent !== words) heard.textContent = words;
   const bar = root.querySelector('.bar'); keepFocus(bar, () => { bar.innerHTML = `<div class="words"><div class="say"><p class="ptitle head">${esc(headline(busy))}</p><p class="pdetail verdict">${esc(verdict())}</p></div>
       ${toy === 'action' ? `<div class="modes" role="group" aria-label="How it goes wrong">${[['fail', 'Fails'], ['slow', 'Slow']].map(([id, l]) => `<button data-mode="${id}" aria-pressed="${mode === id}">${l}</button>`).join('')}</div>` : ''}
       ${note}</div><div class="line">${tabs('break')}${stopsHtml(toy)}${closeButton()}</div>`; });
@@ -1791,7 +1808,7 @@ export function showBreakIt() {
   addEventListener('resize', later, { passive: true });
   paint();
   arriving(host.shadowRoot.querySelector('.bar'));
-  ahead.start();
+  ahead.start(true);
 }
 /** The bar's element while it is open, for the bar that takes its place. */
 export const breakBar = () => host?.shadowRoot.querySelector('.bar') ?? null;

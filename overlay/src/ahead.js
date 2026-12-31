@@ -7,7 +7,8 @@
  *
  *  1. the page has been left alone for a moment (no key, press, wheel or scroll), nothing is in hand
  *  2. Shape reads the page, once, in one go (about 0.1 s on a page of a thousand elements)
- *  3. Break it tries its stops on its hidden copy of the page, as it does when it is opened. Not for a page that saves
+ *  3. Break it tries the stops that only look (narrower, larger, longer words, other words) on its hidden copy of the page.
+ *     Never Typing or Lists: they put things into the app, and wait until Break it is opened. Not for a page that saves
  *     something as it opens: a second copy would save it again, and nobody asked for that
  *
  * A change on the page that moves Fix's own count is read again. Leaving Fix ends it.
@@ -78,8 +79,9 @@ export class Ahead {
     const flight = (this.#flight = {}), scope = this.#scope;
     const made = await scope.wait(import('./shape/onpage.js').catch(() => null));
     if (this.#flight !== flight) return;
-    // the page may have been touched while the reading's code was fetched: a reading never lands under a hand
-    if (made && this.#host.free()) this.#shape(made);
+    // a fix may have been picked up while the reading's code was fetched: a reading never lands under a hand
+    if (!this.#host.free()) { this.wake(); return; }
+    if (made) this.#shape(made);
     if (!savesOnOpening()) await scope.wait(countBreaks());
     if (this.#flight !== flight) return;
     this.#flight = null;

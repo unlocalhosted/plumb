@@ -9938,14 +9938,21 @@ moment to look.
 
 **What we chose and why.**
 - **Read ahead, when the page is left alone.** Once Fix has settled, Shape reads the page in one go: about 0.1 s on pages of
-  334 and 1,177 elements. Break it then tries its ways on the hidden copy it already used. The numbers arrive after 2 seconds, then
-  over the next 4 to 15. A tab with nothing wrong shows ✓, so a blank means "not known yet".
+  334 and 1,177 elements. Break it then tries four of its ways on the hidden copy it already used. The numbers arrive after 2 seconds, then
+  over the next 4 to 15. A tab shows ✓ only once everything it can count was tried, so a blank means "not known yet".
 - **A page that saves something as it opens isn't opened a second time.** Its number waits until you open Break it.
 - **What a person sees comes before what only the code shows.** We first put the misalignment after hard-coded values. The
   picture showed why that was wrong: "Customers" sat 6px out of line and the list offered one hard-coded padding.
 - **A request is one of Break it's stops,** in the same bar. Once a fault is armed the bar looks like a fix in hand. It goes
   to the top of the window only when it would cover the button it's about.
 - **A line that blinks keeps its place** for two and a half seconds, and a press goes by what the line is about.
+
+**What neon caught.** Its best find: the first version also ran Typing and Lists in the hidden copy, just because Fix was open. An app
+that saves as you type would have saved plumber's test words. Those two now wait until Break it is opened. It also found that
+closing Help over an armed fault threw the fault away, that asking for Break it while Shape's code was loading put up two bars,
+that a hidden copy could be left behind, that taking a fix put the list back in its old order, and that the numbers never changed
+after an edit. We fixed those and replayed its steps. We kept two things it argued against: the shape line in Start here,
+and the request as a stop of Break it.
 
 **The proof.** Every way between the tabs walked by keys and clicks: one bar at each step, 720px wide, at the same foot. Looked at
 on the messy dashboard, crafting-ui, a small app that makes real requests, and AlgoRecall in the dark; at 1280, 390 and 360

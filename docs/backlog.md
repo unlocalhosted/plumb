@@ -751,8 +751,8 @@ three is a state the page reaches by itself. - **Built (layer 1):** Alt+S opens 
 - **One plumber (journey 303), open:** the three tabs are drawn by three files in one frame, not one element, so a switch
   crosses over rather than morphing part by part. Leaving Fix with changes not yet written drops them, as closing it does.
   Start here holds only the shape's worst miss, never the second. Break it's early count opens the app a second time in a
-  hidden frame; an app that saves as it opens is left alone, one that only counts visits is not. After a fix is written
-  Break it's numbers are the ones from before it. The end-to-end tests that press the old dock buttons, look for the request
+  hidden frame; an app that saves as it opens is left alone, one that only counts visits is not. A shape miss and a craft
+  note about the same icon can both show in Start here. The end-to-end tests that press the old dock buttons, look for the request
   bar at the top, or expect the old order of fixes, haven't been run or updated.
 - **Lists and Missing values need React's own hook:** an app with neither the React plugin nor the DevTools extension can't be
   tried, and Break it says so. Plumber's early script could put the hook in place before React loads. Not tried.
