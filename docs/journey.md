@@ -9945,7 +9945,7 @@ been, `bg-sunken → bg-gray-100` dropped the project's own name, and names insi
   full of tags or short labels. A section, a page's heading or a table is never one.
 - **Doubtful edits are listed again,** and the live view opens on what to fix.
 
-**The proof.** On the dashboard two runs of `--write` make 19 and 6 edits and leave one thing out of 17, a button whose code also draws
+**The proof.** On the dashboard two runs of `--write` make 19 and 6 edits and leave one thing to fix, a button whose code also draws
 others. The page was looked at after, and undo put every file back byte for byte. Of seventeen live sites, the nine that
 came out clean before still do. Type-check and build pass. No test suite was run.
 
