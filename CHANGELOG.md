@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 · 2026-12-31
 
 - **`plumber shape --write` fixes two more things.** Values nobody can tell apart (two near-identical greys, 11.5px
   beside 11px) now have a file and line and are written like any other edit. So is an icon drawn a size smaller than
