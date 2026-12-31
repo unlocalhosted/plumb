@@ -14,13 +14,13 @@ const expectedTheme = join(root, 'e2e/fixtures/onboarding-theme-bare.css');
 async function copy(t, name) {
   // Inside the repository, so Tailwind resolves from its node_modules as it does for the fixture itself.
   const dir = await mkdtemp(join(root, 'fixtures/.write-e2e-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures', name), dir, { recursive: true });
   return dir;
 }
 async function env(t) {
   const cache = await mkdtemp(join(tmpdir(), 'plumber-write-'));
-  t.after(() => rm(cache, { recursive: true, force: true }));
+  t.after(() => rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return { ...process.env, NO_COLOR: '1', PLUMBER_CACHE_DIR: cache, GIT_CEILING_DIRECTORIES: tmpdir() };
 }
 function run(dir, environment, args, status = 0) {

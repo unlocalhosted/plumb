@@ -15,7 +15,7 @@ async function file(root, path, text) { await mkdir(dirname(join(root, path)), {
 
 test('init writes no source; the rule leaves out the git-ignored folder and the installed package, and stamps the app', { timeout: 120000 }, async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.init-source-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await rm(join(root, 'plumber.config.ts'));
   await file(root, 'package.json', '{"name":"init-source","private":true,"type":"module"}');

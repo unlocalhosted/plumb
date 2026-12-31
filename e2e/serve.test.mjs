@@ -24,7 +24,7 @@ function semantic(report) {
 }
 async function project(t, fixture = 'spacing') {
   const root = await mkdtemp(join(repo, 'fixtures/.serve-')); await cp(join(repo, 'fixtures', fixture), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
-  t.after(() => rm(root, { recursive: true, force: true })); return root;
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })); return root;
 }
 function run(root, args = [], input) {
   const result = spawnSync(process.execPath, [cli, ...args, '--root', root], { input, encoding: 'utf8', timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
@@ -156,7 +156,7 @@ test('TSX custom-property edits rejudge their consumers and retain cold attribut
 
 test('external DTCG sources are tracked even before they contain matching tokens', async t => {
   const root = await project(t), external = await mkdtemp(join(repo, 'fixtures/.serve-tokens-'));
-  t.after(() => rm(external, { recursive: true, force: true }));
+  t.after(() => rm(external, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const tokens = join(external, 'tokens.json'); await writeFile(tokens, '{}');
   await writeFile(join(root, 'plumber.config.ts'), `export default { css: 'src/styles.css', decisions: { spacing: { from: ${JSON.stringify(`dtcg:${tokens}`)} } } };`);
   const session = await Session.create({ root }); t.after(() => session.close());
@@ -374,7 +374,7 @@ test('reads reconcile directory changes, renames, deletions and external inputs 
   // Token patterns outside the watched root start empty, gain empty files,
   // gain tokens, then lose/rename those matches, without a root inventory.
   const external = await mkdtemp(join(repo, 'fixtures/.serve-tokens-'));
-  t.after(() => rm(external, { recursive: true, force: true }));
+  t.after(() => rm(external, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await writeFile(join(root, 'plumber.config.mjs'), `export default { decisions: { spacing: { from: ${JSON.stringify(`dtcg:${external}/*.json`)} } } };`);
   notify('change', 'plumber.config.mjs'); await parity();
   const tokens = join(external, 'tokens.json');

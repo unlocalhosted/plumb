@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 async function fixture(t) {
   const directory = await mkdtemp(join(root, 'fixtures/.messages-e2e-'));
   await cp(join(root, 'fixtures/messages'), directory, { recursive: true });
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return directory;
 }
 function cli(directory, args = [], status) {

@@ -19,7 +19,7 @@ export const App = () => <>
 
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.kept-check-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: p => !p.includes('.plumb-cache') });
   await writeFile(join(root, 'src/helper.ts'), "export const classes = 'gap-[13px]';");
   await writeFile(join(root, 'src/App.tsx'), SOURCE);

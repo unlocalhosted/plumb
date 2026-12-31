@@ -11,7 +11,7 @@ const within = (promise, ms, what) => Promise.race([promise, new Promise((_, rej
 
 test('a read after the analysis worker crashed restarts it and answers', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.worker-crash-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   const file = join(root, 'src/App.tsx');
   await writeFile(file, 'export const App = () => <div className="py-[10px] gap-[13px]" />;\n');

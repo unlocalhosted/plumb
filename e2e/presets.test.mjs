@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 async function link(target, path) { await mkdir(join(path, '..'), { recursive: true }); await symlink(target, path); }
 async function fixture(t, name = 'ds-consumer') {
   const base = await mkdtemp(join(root, 'fixtures/.presets-'));
-  t.after(() => rm(base, { recursive: true, force: true }));
+  t.after(() => rm(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const project = join(base, 'consumer'), pkg = join(base, 'ds-package');
   await cp(join(root, 'fixtures', name), project, { recursive: true });
   // The consumer is its own repository: the design system beside it is another repository's code, linked in.

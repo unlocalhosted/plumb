@@ -89,7 +89,7 @@ export async function project(t, version, transform, { holdStartup = false } = {
   t.after(async () => {
     // Release a pending Session even if navigation or an assertion failed.
     try { if (holdStartup) await releaseStartup(); await server?.close(); }
-    finally { await rm(root, { recursive: true, force: true }); }
+    finally { await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
   });
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await rm(join(root, 'src/App.tsx'));

@@ -21,7 +21,7 @@ function run(directory, cache) {
 async function setup(t) {
   const directory = await mkdtemp(join(root, 'fixtures/.false-positives-e2e-'));
   const cache = await mkdtemp(join(tmpdir(), 'plumb-cache-false-positives-'));
-  t.after(() => Promise.all([rm(directory, { recursive: true, force: true }), rm(cache, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }), rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })]));
   await cp(join(root, 'fixtures/tailwind-false-positives'), directory, { recursive: true, filter: path => !path.includes('.plumb-cache') });
   return { directory, cache };
 }

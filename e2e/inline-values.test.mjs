@@ -16,7 +16,7 @@ function run(directory, args = []) {
 }
 async function project(t) {
   const directory = await mkdtemp(join(root, 'fixtures/.inline-values-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/spacing'), directory, { recursive: true });
   await writeFile(join(directory, 'src/styles.css'), '@import "tailwindcss"; @theme { --spacing: 1px; /* why: between label and control */ --spacing-s3: 12px; /* why: breathing room for a group */ --spacing-s4: 16px; }');
   await writeFile(join(directory, 'src/tokens.ts'), 'export const BASE = 4;\nexport const GAP = { sm: BASE * 3, lg: 16 };\n');

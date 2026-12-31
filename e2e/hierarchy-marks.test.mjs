@@ -21,7 +21,7 @@ test('Opening a value marks the step that fits its place and quiets the ones tha
   catch (error) { if (!/Executable doesn't exist/.test(error.message)) throw error; return t.skip('Playwright Chromium missing'); }
   t.after(() => browser.close());
   const root = await mkdtemp(join(repo, 'fixtures/.hierarchy-marks-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/hierarchy'), root, { recursive: true });
   const server = await createServer({ root, cacheDir: join(root, '.vite-cache'), configFile: false, plugins: [tailwindcss(), plumb({ watch: false })],
     optimizeDeps: { noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client'] },

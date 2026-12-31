@@ -13,7 +13,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const THEME = 'src/styles.css';
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.css-proposal-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
   await cp(join(repo, 'overlay/demo/index.html'), join(root, 'index.html'));
   await cp(join(repo, 'fixtures/crafting-ui-standards/src'), join(root, 'src'), { recursive: true });

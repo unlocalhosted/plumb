@@ -16,7 +16,7 @@ const PAGE = `<!doctype html><html><body><p data-plumb-source="src/App.tsx:1:1">
 
 test('a page the census cannot read ends the crawl with an error, and the process exits', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.census-failure-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const server = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }); response.end(PAGE); });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => server.close());

@@ -20,7 +20,7 @@ process.env.TMPDIR = env.TMPDIR;
 async function fixture(t) {
   // Node refuses native .ts config loading under node_modules.
   const root = await mkdtemp(join(repo, 'fixtures/.setup-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q'], { cwd: root }); // its own repository: stamps name files from the repository root
   return root;
 }

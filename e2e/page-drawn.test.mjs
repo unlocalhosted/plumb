@@ -25,7 +25,7 @@ export const App = () => <>
 const hash12 = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.page-drawn-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/messages'), root, { recursive: true });
   await writeFile(join(root, 'src/App.tsx'), source);
   const server = await serve({ root, watch: false }); t.after(() => server.close());

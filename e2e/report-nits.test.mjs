@@ -12,7 +12,7 @@ const cli = join(repo, 'dist/cli.js');
 const strip = text => text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replaceAll('\r', '');
 async function fixture(t, name = 'adoption') {
   const root = await mkdtemp(join(tmpdir(), 'plumb-report-nits-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures', name), root, { recursive: true });
   if (name === 'adoption') for (const file of ['plumber.config.ts', '.plumber']) await rm(join(root, file), { recursive: true, force: true });
   return root;

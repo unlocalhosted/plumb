@@ -21,7 +21,7 @@ const base = (deps = {}, extra = {}) => ({
 
 async function idioms(t, files) {
   const root = await mkdtemp(join(repo, 'fixtures/.idioms-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   for (const [name, text] of Object.entries(files)) { await mkdir(dirname(join(root, name)), { recursive: true }); await writeFile(join(root, name), text); }
   const server = await serve({ root, watch: false }); t.after(() => server.close());
   const text = await readFile(join(root, 'src/App.tsx'), 'utf8'), offset = text.indexOf('<div id="el"'), before = text.slice(0, offset);

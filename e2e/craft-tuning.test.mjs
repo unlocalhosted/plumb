@@ -21,7 +21,7 @@ const built = () => readFile(cli).then(() => true, () => false);
 
 async function fixture(t, { config } = {}) {
   const root = await mkdtemp(join(repo, 'fixtures/.tuning-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
   await cp(join(repo, 'overlay/demo/index.html'), join(root, 'index.html'));
   await writeFile(join(root, 'package.json'), '{"type":"module","dependencies":{"react":"*","vite":"*"}}');

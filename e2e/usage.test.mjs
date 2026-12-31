@@ -46,7 +46,7 @@ export function Badge(props) { return <span data-badge="" {...props}><Search id=
 `;
 async function fixture(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.usage-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q'], { cwd: root });
   await file(root, 'package.json', '{"name":"usage","private":true,"type":"module"}');
   await file(root, 'src/App.jsx', APP);

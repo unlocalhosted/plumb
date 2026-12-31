@@ -14,7 +14,7 @@ process.env.PLUMBER_ONBOARDING = '1';
 async function scratch(t) {
   // under the OS temp folder, so no repository above it can change what Git says
   const root = await mkdtemp(join(tmpdir(), 'plumber-gate-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return root;
 }
 const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() } }); assert.equal(r.status, 0, r.stderr); };
@@ -22,7 +22,7 @@ const viteConfig = "import { defineConfig } from 'vite';\nimport react from '@vi
 async function viteApp(t) {
   // inside the repo's fixtures folder so tailwindcss resolves from its node_modules; it gets its own repository
   const root = await mkdtemp(join(repo, 'fixtures/.gate-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/onboard-framework'), root, { recursive: true });
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', private: true, type: 'module', dependencies: { react: '^19.0.0', tailwindcss: '^4.1.0' }, devDependencies: { vite: '^8.0.0' } }));
   await writeFile(join(root, 'vite.config.ts'), viteConfig);
@@ -54,7 +54,7 @@ test('no React here: one line for what is wrong, one for the fix', { timeout: 12
 
 test('several apps: the gate lists them and names the command for the first', { timeout: 120000 }, async (t) => {
   const root = await mkdtemp(join(repo, 'fixtures/.gate-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/onboard-monorepo'), root, { recursive: true });
   // from the workspace folder itself (a --root that names a folder with a package.json is the person's choice)
   const result = run([], await terminal(t), undefined, root);

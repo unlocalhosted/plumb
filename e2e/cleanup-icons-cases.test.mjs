@@ -146,7 +146,7 @@ let s;
 const cleanups = [];
 before(async () => {
   const root = await mkdtemp(join(repo, 'fixtures/.cleanup-icons-cases-'));
-  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
   await cp(join(repo, 'overlay/demo/index.html'), join(root, 'index.html'));
   await writeFile(join(root, 'src/styles.css'), STYLES);

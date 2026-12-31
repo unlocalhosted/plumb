@@ -53,7 +53,8 @@ export async function withCliProgress<T>(root: string, disabled: boolean, run: (
     });
     try {
       const result = await run();
-      if (Date.now() - began >= 2000) process.stderr.write(`Checked in ${((Date.now() - began) / 1000).toFixed(1)} s.\n`);
+      // over the 2 s line, both lines or neither: a run that ends right on it may beat the timer that says the first
+      if (Date.now() - began >= 2000) { open(); process.stderr.write(`Checked in ${((Date.now() - began) / 1000).toFixed(1)} s.\n`); }
       return result;
     } finally { clearTimeout(opening); off(); }
   }

@@ -49,7 +49,7 @@ function assertBar(result, columns = 120) {
 async function fixture(t, delay = 180, rows = 1) {
   const root = await mkdtemp(join(repo, 'fixtures/.cli-progress-'));
   const cache = await mkdtemp(join(tmpdir(), 'plumber-progress-cache-'));
-  t.after(async () => { await rm(root, { recursive: true, force: true }); await rm(cache, { recursive: true, force: true }); });
+  t.after(async () => { await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); await rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   await Promise.all(Array.from({ length: 65 }, (_, index) => writeFile(join(root, `src/Extra${index}.tsx`),
     `export const Extra${index} = () => <>${'<div className="gap-[13px]"/>'.repeat(rows)}</>;\n`)));

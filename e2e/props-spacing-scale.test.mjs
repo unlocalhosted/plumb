@@ -18,7 +18,7 @@ export function App() {
 `;
 async function project(t, css) {
   const root = await mkdtemp(join(repo, 'fixtures/.spacing-scale-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await mkdir(join(root, 'src'));
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'plumber-fixture-spacing-scale', private: true, type: 'module' }));
   await writeFile(join(root, 'src/styles.css'), css);

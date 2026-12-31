@@ -15,7 +15,7 @@ const run = (directory, args) => spawnSync(process.execPath, [cli, ...args], { c
 
 test('a stray .baseline-pending does not let baseline take new debt without --force', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-baseline-guard-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/adoption'), directory, { recursive: true });
   const accepted = run(directory, ['accept-decisions']);
   assert.equal(accepted.status, 0, accepted.stderr);

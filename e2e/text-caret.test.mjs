@@ -35,7 +35,7 @@ const RUNS = [['#lead', 0], ['#title', 1], ['#middle', 1], ['#middle', 2]];
 async function site(t) {
   await mkdir(join(repo, 'fixtures'), { recursive: true });
   const root = await mkdtemp(join(repo, 'fixtures/.text-caret-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await mkdir(join(root, 'src'));
   await writeFile(join(root, 'index.html'), '<!doctype html><html lang="en"><head></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>\n');
   await writeFile(join(root, 'src/main.jsx'), "import { createRoot } from 'react-dom/client';\nimport { App } from './App.jsx';\nimport './app.css';\ncreateRoot(document.getElementById('root')).render(<App />);\n");

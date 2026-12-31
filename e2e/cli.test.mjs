@@ -75,7 +75,7 @@ function matchesSchema(value, node = schema, path = '$') {
 
 async function project(t, files) {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-e2e-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   for (const [path, content] of Object.entries({ 'package.json': '{"type":"module"}', ...files })) {
     const absolute = join(directory, path);
     await mkdir(dirname(absolute), { recursive: true });

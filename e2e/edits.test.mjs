@@ -18,7 +18,7 @@ const stale = 'The file changed since the overlay read it. Read it again.';
 const protectedPaths = ['.plumber/ledger.jsonl', 'plumber.config.ts', 'src/styles.css'];
 async function project(t, code = 'export const App = () => <div className="py-[10px] gap-[13px]" />;\n') {
   const root = await mkdtemp(join(repo, 'fixtures/.edits-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await writeFile(join(root, 'src/App.tsx'), code);
   await mkdir(join(root, '.plumber'), { recursive: true });

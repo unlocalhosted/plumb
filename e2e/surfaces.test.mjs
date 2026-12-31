@@ -14,7 +14,7 @@ function run(directory, args = [], status = 0, env = {}) {
 }
 async function fixture(t) {
   const directory = await mkdtemp(join(root, 'fixtures/.surfaces-e2e-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/surfaces'), directory, { recursive: true });
   return directory;
 }

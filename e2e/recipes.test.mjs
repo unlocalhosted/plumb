@@ -14,7 +14,7 @@ const config = `export default { css: 'src/styles.css', source: ['src/**/*.{ts,t
 
 async function project(t, files) {
   const root = await mkdtemp(join(repo, 'fixtures/.recipes-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   for (const [name, text] of Object.entries(files)) { await mkdir(dirname(join(root, name)), { recursive: true }); await writeFile(join(root, name), text); }
   const server = await serve({ root, watch: false }); t.after(() => server.close());
   const base = `http://127.0.0.1:${server.info.port}`;

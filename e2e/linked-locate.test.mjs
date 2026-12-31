@@ -20,7 +20,7 @@ function position(text, fragment) {
 async function project(t, workspace) {
   const parent = await mkdtemp(join(repo, 'fixtures/.linked-'));
   let server;
-  t.after(async () => { try { await server?.close(); } finally { await rm(parent, { recursive: true, force: true }); } });
+  t.after(async () => { try { await server?.close(); } finally { await rm(parent, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } });
   await cp(join(repo, 'fixtures/linked-package'), parent, { recursive: true });
   const app = join(parent, 'app'), library = join(parent, 'library'), root = workspace ? parent : app;
   // The project is its own repository: a sibling library outside it is another repository's code, linked in.

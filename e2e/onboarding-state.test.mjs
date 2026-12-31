@@ -18,7 +18,7 @@ function run(args, cache) {
 }
 async function scratch(t) {
   const cache = await mkdtemp(join(tmpdir(), 'plumber-state-'));
-  t.after(() => rm(cache, { recursive: true, force: true }));
+  t.after(() => rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return cache;
 }
 const expectations = JSON.parse(await readFile(expectationFile, 'utf8'));
@@ -115,7 +115,7 @@ test('state rejects flags it does not take and unknown roots as a usage error', 
 
 async function project(t, files) {
   const dir = await mkdtemp(join(root, 'fixtures/.state-e2e-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   for (const [name, text] of Object.entries(files)) {
     await mkdir(join(dir, name, '..'), { recursive: true });
     await writeFile(join(dir, name), text);

@@ -12,7 +12,7 @@ import { startEventLoopMeasurement, finishEventLoopMeasurement } from './helpers
 
 async function fixture(t) {
   const root = await mkdtemp(new URL('../fixtures/.burst-', import.meta.url).pathname);
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(new URL('../fixtures/spacing', import.meta.url), root, { recursive: true });
   await mkdir(join(root, 'src/bulk'));
   await Promise.all(Array.from({ length: 1000 }, (_, i) => writeFile(join(root, `src/bulk/File${i}.tsx`),
@@ -23,7 +23,7 @@ async function fixture(t) {
 // a busy answer carries its code beside its status, like every refusal (docs/invariants/api-contract.md)
 test('expired read admission returns busy on Node and Web routes, while health bypasses admission', async t => {
   const root = await mkdtemp(new URL('../fixtures/.busy-', import.meta.url).pathname);
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(new URL('../fixtures/spacing', import.meta.url), root, { recursive: true });
   const session = await Session.create({ root, watch: false, readQueueMs: 0 }); t.after(() => session.close());
   const server = createServer(createHandler(session)); await new Promise(r => server.listen(0, '127.0.0.1', r));

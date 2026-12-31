@@ -17,7 +17,7 @@ async function site(t, { extra = '' } = {}) {
   catch (error) { if (!/Executable doesn't exist/.test(error.message)) throw error; t.skip('Playwright Chromium missing'); return null; }
   t.after(() => browser.close());
   const root = await mkdtemp(join(repo, 'fixtures/.type-roles-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/type-roles'), root, { recursive: true });
   // this test's own decisions and page (the fixture is shared): the owner's prose leading, and a code block, which is never reading text
   await writeFile(join(root, 'plumber.config.ts'), "export default { css: 'src/styles.css', source: ['src/**/*.{tsx,css}'], system: { exclude: ['src/specimen'], type: { roles: { prose: { lineHeight: 1.6 } } } } };\n");

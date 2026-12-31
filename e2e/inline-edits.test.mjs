@@ -19,7 +19,7 @@ export function App({ w }: { w: number }) {
 `;
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.inline-edits-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await appendFile(join(root, 'src/styles.css'), '@theme { --color-brand: oklch(0.6 0.2 250); }\n');
   await writeFile(join(root, 'src/App.tsx'), source);

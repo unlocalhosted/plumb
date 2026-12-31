@@ -11,7 +11,7 @@ const run = directory => {
 };
 async function project(t, css, source, config = {}) {
   const dir = await mkdtemp(join(root, 'fixtures/.layer4-e2e-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/tailwind-min'), dir, { recursive: true });
   await writeFile(join(dir, 'src/styles.css'), css);
   await writeFile(join(dir, 'src/App.tsx'), `import './styles.css'; ${source}`);

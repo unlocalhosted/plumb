@@ -16,7 +16,7 @@ function run(directory, command = 'check') {
 
 test('Relay inline theme resolves root aliases, length arithmetic and light/dark colours across families', async t => {
   const directory = await mkdtemp(join(root, 'fixtures/.relay-theme-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/relay-theme'), directory, { recursive: true, filter: path => !path.includes('node_modules') && !path.includes('.plumber') });
   const file = join(directory, 'src/styles.css');
   await writeFile(file, await readFile(file, 'utf8') + `

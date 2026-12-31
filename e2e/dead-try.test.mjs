@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = join(root, 'dist/cli.js');
 async function project(t) {
   const directory = await mkdtemp(join(root, 'fixtures/.layer10-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/dead-try'), directory, { recursive: true });
   return directory;
 }

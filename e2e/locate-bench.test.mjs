@@ -15,7 +15,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 test('locate bench: 2 screens on vite-stamped and next-turbopack, stamped host matches its own truth', { timeout: 600000 }, async (t) => {
   if (freeMemoryPercent() < 20 && !process.env.PLUMB_BENCH_FORCE) return t.skip('Under 20% of memory is free; set PLUMB_BENCH_FORCE=1 to run anyway.');
   const dir = await mkdtemp(join(tmpdir(), 'locate-bench-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const out = join(dir, 'report');
   await main(['--hosts', 'vite-stamped,next-turbopack', '--corpus', 'showcase', '--screens', '01,50', '--cap', '40', '--out', out, '--ignore-memory']);
   const report = JSON.parse(await readFile(out + '.json', 'utf8'));

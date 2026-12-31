@@ -15,7 +15,7 @@ test('packed release rebuilds stale dist and installs the shipped CLI', { timeou
   let daemon;
   t.after(async () => {
     if (daemon && daemon.exitCode === null && daemon.signalCode === null) { daemon.kill(); await once(daemon, 'exit'); }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const candidate = join(root, 'candidate'), consumer = join(root, 'consumer');
   await mkdir(candidate);

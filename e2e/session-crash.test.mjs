@@ -14,7 +14,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.session-crash-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   const file = join(root, 'src/App.tsx');
   await writeFile(file, 'export const App = () => <div className="py-[10px] gap-[13px]" />;\n');

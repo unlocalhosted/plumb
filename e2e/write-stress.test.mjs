@@ -32,7 +32,7 @@ export const App = () => <>
 
 async function session(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.stress-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await writeFile(join(root, 'src/App.tsx'), SOURCE);
   let server;
@@ -139,7 +139,7 @@ const FILES = {
 };
 async function site(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.stress-page-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q'], { cwd: root });
   await file(root, 'package.json', '{"name":"stress","private":true,"type":"module"}');
   for (const [path, text] of Object.entries(FILES)) await file(root, path, text);

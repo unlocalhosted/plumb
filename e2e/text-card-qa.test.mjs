@@ -58,7 +58,7 @@ async function setup(t) {
   const server = await createServer({ root, cacheDir: join(root, '.vite-cache'), configFile: false, plugins: [tailwindcss(), plumb({ watch: false })],
     oxc: { jsx: { runtime: 'automatic', development: true } }, logLevel: 'silent', server: { host: '127.0.0.1', port: 0 } });
   await server.listen();
-  cleanup = async () => { await browser.close(); await server.close(); await rm(root, { recursive: true, force: true }); };
+  cleanup = async () => { await browser.close(); await server.close(); await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); };
   shared = { browser, root, app, url: `http://127.0.0.1:${server.httpServer.address().port}/?corners` };
   return shared;
 }

@@ -9,7 +9,7 @@ import { test } from 'node:test';
 const repo = resolve('.'), cli = join(repo, 'dist/cli.js');
 async function fixture(t, name = 'ledger') {
   const root = await mkdtemp(join(repo, 'fixtures/.rename-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures', name), root, { recursive: true });
   return root;
 }

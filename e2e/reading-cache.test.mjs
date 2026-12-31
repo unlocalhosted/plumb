@@ -12,7 +12,7 @@ process.env.PLUMB_BACKGROUND = '0';
 
 test('HTTP readings share a file view and refresh source, helper, theme and ledger evidence without watchers', { timeout: 30000 }, async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.reading-cache-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: p => !p.includes('.plumb-cache') });
   const file = join(root, 'src/App.tsx'), helper = join(root, 'src/helper.ts');
   await writeFile(helper, "export const classes = 'gap-[13px]';");

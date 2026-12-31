@@ -9,7 +9,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 
 test('build output runs through a linked plumber bin with its shebang', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.linked-bin-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await mkdir(join(root, 'node_modules/.bin'), { recursive: true });
   await symlink(join(repo, 'dist/cli.js'), join(root, 'node_modules/.bin/plumber'));
   assert.match(await readFile(join(repo, 'dist/cli.js'), 'utf8'), /^#!\/usr\/bin\/env node\n/);

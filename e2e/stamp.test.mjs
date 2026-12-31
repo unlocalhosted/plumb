@@ -39,7 +39,7 @@ const stampAt = fragment => {
 };
 async function fixture(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.stamp-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q'], { cwd: root }); // its own repository: stamps name files from the repository root
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await rm(join(root, 'src/App.tsx'));

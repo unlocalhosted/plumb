@@ -21,7 +21,7 @@ async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.causes-'));
   // the server closes before its folder goes: a server still writing its cache made the delete fail and stayed open
   let server;
-  t.after(async () => { await server?.close(); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await server?.close(); await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
   await cp(join(repo, 'fixtures/messages'), root, { recursive: true });
   // a theme that names line heights, weights and letter spacing of its own: Tailwind's defaults are then outside it (a
   // theme with none of a kind isn't held to Tailwind's)

@@ -21,7 +21,7 @@ export function App({ cls, on }) {
 `;
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.props-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await appendFile(join(root, 'src/styles.css'), '@theme { --radius-card: 12px; --color-brand: #12805c; }\n');
   await writeFile(join(root, 'src/App.tsx'), source);

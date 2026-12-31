@@ -21,7 +21,7 @@ for (const host of ['vite', 'next']) for (const checked of [false, true])
 test('source globs refuse workspace escapes and symlinks; Windows selectors select shared files', async t => {
   const { Session, check } = await import('../dist/index.js');
   const parent = await mkdtemp(join(repo, 'fixtures/.source-boundary-'));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  t.after(() => rm(parent, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/shared-source'), parent, { recursive: true });
   const root = join(parent, 'vite'), config = join(root, 'plumber.config.mjs');
   for (const pattern of ['../../**/*.jsx', '..\\..\\**\\*.jsx', '../src/**/../../**', 'C:\\outside\\**', '\\\\host\\share\\**']) {

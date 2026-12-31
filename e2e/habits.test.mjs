@@ -16,7 +16,7 @@ const breaks = (r, id) => r.findings.filter(f => f.rule === `habits/${id}`);
 const owners = (r, id) => breaks(r, id).map(f => f.declaration.owner.name);
 async function project(t, css, jsx = '', config = { habits: ['hover-gate'] }) {
   const dir = await mkdtemp(join(root, 'fixtures/.habits-e2e-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await mkdir(join(dir, 'src'));
   await writeFile(join(dir, 'package.json'), '{"type":"module"}');
   await writeFile(join(dir, 'src/styles.css'), css);

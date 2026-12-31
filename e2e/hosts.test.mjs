@@ -14,7 +14,7 @@ const source = 'export const App = () => <div className="py-[10px] gap-[13px]" /
 const selection = result => ({ file: result.file, hash: result.hash, edits: [{ id: result.edits[0].id }] });
 async function project(t, dependencies = {}) {
   const root = await mkdtemp(join(repo, 'fixtures/.hosts-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await writeFile(join(root, 'src/App.tsx'), source);
   await writeFile(join(root, 'package.json'), JSON.stringify({ type: 'module', devDependencies: dependencies }));

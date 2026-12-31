@@ -13,7 +13,7 @@ const stable = ({ timing, moduleGraph, ...report }) => {
 };
 test('validated check cache preserves CLI/API evidence and invalidates source, membership, theme and ledger', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.checked-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const config = join(root, 'plumber.config.ts');
   await writeFile(config, "export default { css: 'src/styles.css' };\n");
@@ -50,7 +50,7 @@ test('validated check cache preserves CLI/API evidence and invalidates source, m
 
 test('executable CSS configs bypass complete-result caching', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.checked-executable-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const config = join(root, 'plumber.config.ts');
   await writeFile(config, "const css = 'src/styles.css'; export default { css };\n");
@@ -61,7 +61,7 @@ test('executable CSS configs bypass complete-result caching', async t => {
 
 test('literal CSS configs with autoloaded executable presets bypass complete-result caching', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.checked-preset-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const config = join(root, 'plumber.config.ts');
   await writeFile(config, "export default { css: 'src/styles.css' };\n");
@@ -78,7 +78,7 @@ test('literal CSS configs with autoloaded executable presets bypass complete-res
 
 test('root-local shadcn presets reuse checked evidence and invalidate component contracts', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.checked-shadcn-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const config = join(root, 'plumber.config.ts');
   await writeFile(config, "export default { css: 'src/styles.css' };\n");
@@ -99,7 +99,7 @@ test('root-local shadcn presets reuse checked evidence and invalidate component 
 
 test('check cache invalidates Tailwind package metadata', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.checked-package-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   await mkdir(join(root, 'node_modules'), { recursive: true });
   const packageDirectory = join(root, 'node_modules/tailwindcss');
@@ -116,7 +116,7 @@ test('check cache invalidates Tailwind package metadata', async t => {
 
 test('check cache revalidates imported helper bytes even when size and mtime are unchanged', async t => {
   const parent = await mkdtemp(join(repo, 'fixtures/.checked-import-'));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  t.after(() => rm(parent, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const root = join(parent, 'app');
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const config = join(root, 'plumber.config.ts');
@@ -137,7 +137,7 @@ test('check cache revalidates imported helper bytes even when size and mtime are
 
 test('check cache revalidates import resolution and removed external helpers', async t => {
   const parent = await mkdtemp(join(repo, 'fixtures/.checked-resolution-'));
-  t.after(() => rm(parent, { recursive: true, force: true }));
+  t.after(() => rm(parent, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const root = join(parent, 'app');
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const config = join(root, 'plumber.config.ts');
@@ -159,7 +159,7 @@ test('check cache revalidates import resolution and removed external helpers', a
 
 test('Session ledger views preserve raw evidence across ordinary and strict reports', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.checked-views-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const baseline = spawnSync(process.execPath, ['dist/cli.js', 'baseline', '--root', root], { cwd: repo, encoding: 'utf8' });
   assert.equal(baseline.status, 0, baseline.stderr);
@@ -174,7 +174,7 @@ test('Session ledger views preserve raw evidence across ordinary and strict repo
 
 test('init-written data config reuses the whole report and invalidates selected token files', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.checked-init-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   const init = spawnSync(process.execPath, ['dist/cli.js', 'init', '--force', '--root', root], { cwd: repo, encoding: 'utf8' });
   assert.equal(init.status, 0, init.stderr);

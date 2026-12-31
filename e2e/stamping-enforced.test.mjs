@@ -26,7 +26,7 @@ export default function App() {
 `;
 async function viteApp(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.enforced-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q'], { cwd: root });
   await file(root, 'package.json', '{"name":"enforced","private":true,"type":"module"}');
   await file(root, 'src/App.jsx', APP);
@@ -97,7 +97,7 @@ function cli(root, args, expected) {
 }
 async function doctorFixture(t, host) {
   const root = await mkdtemp(join(repo, 'fixtures/.enforced-doctor-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await rm(join(root, 'vite.config.ts'), { force: true });
   await file(root, 'package.json', host === 'next' ? '{"type":"module","dependencies":{"next":"^16.4.0","react":"^19.0.0"}}' : '{"type":"module","devDependencies":{"vite":"^8.0.0"},"dependencies":{"react":"^19.0.0"}}');

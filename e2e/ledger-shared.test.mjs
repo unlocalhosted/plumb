@@ -21,7 +21,7 @@ function run(directory, args) {
 }
 async function project(t) {
   const directory = await mkdtemp(join(repo, 'fixtures/.ledger-shared-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/ledger'), directory, { recursive: true });
   return directory;
 }

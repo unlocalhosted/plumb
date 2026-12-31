@@ -41,7 +41,7 @@ test('record-probe: a scoped submenu probe writes probe.json and frames that bra
   if (!await built()) return t.skip('Run npm run build first.');
   const { root, url } = await fixture(t, APP, { styles: STYLES });
   const dir = await mkdtemp(join(tmpdir(), 'probe-rec-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const result = await plumber(['--url', url, '--json', '--root', root, '--scope', '[data-example]', '--record-probe', dir], { PLUMBER_DEBUG: '1' });
   assert.ok([0, 1].includes(result.code), result.stderr?.slice(0, 2000)); // 1: it found the submenu path
   const rec = JSON.parse(await readFile(join(dir, 'probe.json'), 'utf8'));
@@ -84,7 +84,7 @@ test('record-probe: a scoped submenu probe writes probe.json and frames that bra
 
   // without the flag nothing is written
   const quiet = await mkdtemp(join(tmpdir(), 'probe-none-'));
-  t.after(() => rm(quiet, { recursive: true, force: true }));
+  t.after(() => rm(quiet, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const bare = await plumber(['--url', url, '--json', '--root', root, '--scope', '[data-example]']);
   assert.ok([0, 1].includes(bare.code));
   assert.deepEqual(await readdir(quiet), []);

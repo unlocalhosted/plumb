@@ -16,7 +16,7 @@ function run(directory, args = []) {
 }
 async function copy(t) {
   const directory = await mkdtemp(join(root, 'fixtures/.shadcn-theme-e2e-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(fixture, directory, { recursive: true, filter: path => !path.includes('node_modules') });
   return directory;
 }

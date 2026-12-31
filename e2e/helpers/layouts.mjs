@@ -23,7 +23,7 @@ export async function put(root, files) {
 export async function fixture(t, files = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'plumber-layout-')));
   const cache = await mkdtemp(join(tmpdir(), 'plumber-layout-cache-'));
-  t.after(() => Promise.all([root, cache].map(path => rm(path, { recursive: true, force: true }))));
+  t.after(() => Promise.all([root, cache].map(path => rm(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))));
   await put(root, files);
   return { root, cache };
 }

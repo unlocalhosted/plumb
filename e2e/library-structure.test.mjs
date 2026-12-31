@@ -26,7 +26,7 @@ function unstamped(options) { return plumb({ ...options, stamp: false }); }
 
 async function app(t, source, stamped) {
   const root = await mkdtemp(join(repo, 'fixtures/.library-structure-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await rm(join(root, 'src/App.tsx'));
   await writeFile(join(root, 'src/App.jsx'), source);

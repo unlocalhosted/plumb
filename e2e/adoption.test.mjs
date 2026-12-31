@@ -22,7 +22,7 @@ function run(directory, args = [], status = 0, executable = cli) {
 // installed copy. `{ installed: false }` is the project that never did (`npx -p @unlocalhosted/react-plumber …`, no hook).
 async function fixture(t, { installed = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-adoption-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/adoption'), directory, { recursive: true });
   if (installed) await installHere(directory);
   return directory;
@@ -308,7 +308,7 @@ test('packaged CLI never uses its enclosing consumer repository HEAD as a React 
   // Simulate package files inside someone else's Git tree, with existing
   // dependencies linked for reads. No package installation or download.
   const packageRoot = await mkdtemp(join(root, 'fixtures/.adoption-package-'));
-  t.after(() => rm(packageRoot, { recursive: true, force: true }));
+  t.after(() => rm(packageRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'dist'), join(packageRoot, 'dist'), { recursive: true });
   await cp(join(root, 'package.json'), join(packageRoot, 'package.json'));
   await cp(join(root, 'skills'), join(packageRoot, 'skills'), { recursive: true });

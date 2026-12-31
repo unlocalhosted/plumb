@@ -15,7 +15,7 @@ const THEME = 'src/styles.css';
 
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.type-write-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
   // the demo's scaffold only (its entry and theme): its screens are not the standards page, and a screen added to the
   // demo later would put its own text in the proposal
@@ -137,7 +137,7 @@ test('a long, live apply-all on the Vite host is not released and reloaded befor
   catch (error) { if (!/Executable doesn't exist/.test(error.message)) throw error; t.skip('Playwright Chromium missing'); return; }
   t.after(() => browser.close());
   const root = await mkdtemp(join(repo, 'fixtures/.type-write-hot-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
   // the demo's scaffold only (its entry and theme): its screens are not the standards page, and a screen added to the
   // demo later would put its own text in the proposal

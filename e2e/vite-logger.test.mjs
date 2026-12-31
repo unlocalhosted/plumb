@@ -13,7 +13,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 
 test('a page load logs no failed /__plumb loads, and the injected tags still reach the browser', { timeout: 120_000 }, async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.vite-logger-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/computed'), root, { recursive: true });
   const lines = [];
   const logger = createLogger('info', { allowClearScreen: false });

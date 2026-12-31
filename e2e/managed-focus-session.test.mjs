@@ -8,7 +8,7 @@ import { Session } from '../dist/session/index.js';
 test('managed focus survives warm reports, local reads and source changes in the live Session', async t => {
   const repo = fileURLToPath(new URL('../', import.meta.url));
   const root = await mkdtemp(join(repo, 'fixtures/.managed-focus-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/relay-habits'), root, { recursive: true });
   const source = `import * as Dialog from '@radix-ui/react-dialog';
 import { Command } from 'cmdk';

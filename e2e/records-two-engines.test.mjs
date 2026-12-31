@@ -23,7 +23,7 @@ export const App = () => <>
 const hash = text => createHash('sha256').update(text).digest('hex');
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.two-engines-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/messages'), root, { recursive: true });
   await writeFile(join(root, APP), source);
   const engine = async () => { const session = await Engine.create({ root, watch: false }); t.after(() => session.close()); return session; };

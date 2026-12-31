@@ -24,7 +24,7 @@ const child = `
 
 async function scratch(t) {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-lock-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return { record: join(directory, 'record.jsonl'), log: join(directory, 'log') };
 }
 function run({ record, log }, id, { form = 'async', work, stale, delay = 0 }) {

@@ -20,7 +20,7 @@ function run(directory, cache, args = []) {
 async function setup(t) {
   const directory = await mkdtemp(join(root, 'fixtures/.classes-e2e-'));
   const cache = await mkdtemp(join(tmpdir(), 'plumb-cache-e2e-'));
-  t.after(() => Promise.all([rm(directory, { recursive: true, force: true }), rm(cache, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }), rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })]));
   await cp(join(root, 'fixtures/classes'), directory, { recursive: true, filter: path => !path.includes('.plumb-cache') });
   return { directory, cache };
 }
@@ -264,7 +264,7 @@ test('a class the project uses as a selector is a hook, not a broken style; a cl
 test('a dead utility with a knowable value is answered by the nearest tokens by value, not by name', async t => {
   const directory = await mkdtemp(join(root, 'fixtures/.value-e2e-'));
   const cache = await mkdtemp(join(tmpdir(), 'plumb-cache-e2e-'));
-  t.after(() => Promise.all([rm(directory, { recursive: true, force: true }), rm(cache, { recursive: true, force: true })]));
+  t.after(() => Promise.all([rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }), rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })]));
   await mkdir(join(directory, 'src'));
   await writeFile(join(directory, 'package.json'), '{"type":"module"}');
   await writeFile(join(directory, 'src/styles.css'), [

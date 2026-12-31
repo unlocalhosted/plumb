@@ -10,7 +10,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.robust-'));
   await cp(join(repo, 'fixtures/overlay-robust'), root, { recursive: true });
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return root;
 }
 async function put(root, file, text) {

@@ -40,7 +40,7 @@ function bounded(output, columns) {
 
 test('finding presentation: real PTYs at 80/140, compact subjects, colour, collisions and source expressions', async t => {
   const root = await reportFixture(t), cache = await mkdtemp(join(tmpdir(), 'plumber-finding-'));
-  t.after(() => rm(cache, { recursive: true, force: true }));
+  t.after(() => rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   for (const folder of ['a', 'b']) {
     await mkdir(join(root, `src/${folder}/shared`), { recursive: true });
     await writeFile(join(root, `src/${folder}/shared/Panel.tsx`), 'export const Panel = () => <div className="p-[13px]" />;');
@@ -114,7 +114,7 @@ test('finding presentation: real PTYs at 80/140, compact subjects, colour, colli
 
 test('site read-only human reports fit real 80/140-column PTYs', async t => {
   const cache = await mkdtemp(join(tmpdir(), 'plumber-site-finding-'));
-  t.after(() => rm(cache, { recursive: true, force: true }));
+  t.after(() => rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const before = spawnSync('git', ['diff', '--', 'site'], { cwd: repo }).stdout;
   for (const columns of [80, 140]) for (const args of [[], ['--family', 'type'], ['--all']]) {
     const output = bounded(pty(join(repo, 'site'), args, columns, cache), columns);
@@ -125,7 +125,7 @@ test('site read-only human reports fit real 80/140-column PTYs', async t => {
 
 test('layer 3 polish: exact declaration, reason, location and coverage lines at 80/100', async t => {
   const root = await reportFixture(t), cache = await mkdtemp(join(tmpdir(), 'plumber-polish-'));
-  t.after(() => rm(cache, { recursive: true, force: true }));
+  t.after(() => rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await rm(join(root, 'src'), { recursive: true });
   const folder = `src/${'long-parent-'.repeat(7)}`;
   await mkdir(join(root, folder), { recursive: true });
@@ -203,7 +203,7 @@ ${Array.from({ length: 1100 }, (_, i) => `.motion${i} { transition-duration: 321
 
 test('command tables share terminal budgets: decisions, habits, ledger moves and doctor', async t => {
   const root = await reportFixture(t), cache = await mkdtemp(join(tmpdir(), 'plumber-list-'));
-  t.after(() => rm(cache, { recursive: true, force: true }));
+  t.after(() => rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const config = join(root, 'plumber.config.ts');
   await writeFile(config, (await readFile(config, 'utf8')).replace('export default {', "export default { habits: ['hover-gate', 'focus-outline'],"));
   await appendFile(join(root, 'src/styles.css'), '\n@theme { --color-extraordinarily-long-token-name-to-exercise-terminal-columns: #123456; }');

@@ -20,7 +20,7 @@ export default function App() {
 async function fixture(t, policy, blocked = '') {
   const root = await mkdtemp(join(repo, 'fixtures/.isolation-'));
   let server;
-  t.after(async () => { try { await server?.close(); } finally { await rm(root, { recursive: true, force: true }); } });
+  t.after(async () => { try { await server?.close(); } finally { await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); } });
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await rm(join(root, 'src/App.tsx'));
   await writeFile(join(root, 'src/App.jsx'), source);

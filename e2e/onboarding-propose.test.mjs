@@ -18,7 +18,7 @@ function run(args, cache, cwd = root) {
 }
 async function scratch(t) {
   const cache = await mkdtemp(join(tmpdir(), 'plumber-propose-'));
-  t.after(() => rm(cache, { recursive: true, force: true }));
+  t.after(() => rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return cache;
 }
 const propose = (dir, cache, ...more) => { const result = run(['propose', '--root', dir, '--json', ...more], cache); assert.equal(result.status, 0, result.stderr); return result; };
@@ -28,7 +28,7 @@ if (process.env.UPDATE_EXPECTATIONS) {
   const cache = await mkdtemp(join(tmpdir(), 'plumber-propose-'));
   for (const name of names) expectations[name] = JSON.parse(propose(fixture(name), cache).stdout);
   await writeFile(expectationFile, `${JSON.stringify(expectations, null, 2)}\n`);
-  await rm(cache, { recursive: true, force: true });
+  await rm(cache, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 } else expectations = JSON.parse(await readFile(expectationFile, 'utf8'));
 
 for (const name of names) {
@@ -48,7 +48,7 @@ async function copyShuffled(t, name) {
   // the disk repeats the original's read order.
   // Inside the repository, so Tailwind resolves from its node_modules as it does for the fixture itself.
   const target = await mkdtemp(join(root, 'fixtures/.propose-e2e-'));
-  t.after(() => rm(target, { recursive: true, force: true }));
+  t.after(() => rm(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const files = [];
   const walk = async dir => { for (const entry of (await readdir(join(fixture(name), dir), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     const path = join(dir, entry.name);

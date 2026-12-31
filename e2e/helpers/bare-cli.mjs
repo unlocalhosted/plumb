@@ -14,7 +14,7 @@ export const strip = text => text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').replac
 /** A scratch folder with an opener script in it; `opened()` says what address the command asked the browser to open. */
 export async function opener(t) {
   const dir = await mkdtemp(join(tmpdir(), 'plumber-opener-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const script = join(dir, 'open.sh'), record = join(dir, 'opened.txt');
   await writeFile(script, `#!/bin/sh\necho "$1" > '${record}'\n`); await chmod(script, 0o755);
   // the script runs a moment after the command says it opened, so look for a short while

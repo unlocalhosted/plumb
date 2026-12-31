@@ -90,7 +90,7 @@ async function reading(launched, url) {
 test('a warm stamped locate on a project below its repository top is a lookup: under 30 ms p95 over 20 elements', { timeout: 180000 }, async (t) => {
   const launched = await browser(t); if (!launched) return;
   const outer = await mkdtemp(join(tmpdir(), 'plumb-outer-perf-'));
-  t.after(() => rm(outer, { recursive: true, force: true }));
+  t.after(() => rm(outer, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   execFileSync('git', ['init', '-q'], { cwd: outer });
   const root = join(outer, 'apps', 'web');
   await app(root);

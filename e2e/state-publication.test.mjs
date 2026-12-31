@@ -12,7 +12,7 @@ import { serve } from '../dist/session/server.js';
 const repo = resolve('.'), cli = join(repo, 'dist/cli.js');
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.publication-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   await mkdir(join(root, '.plumber'), { recursive: true });
   return root;

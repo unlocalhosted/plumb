@@ -13,7 +13,7 @@ const reference = JSON.parse(await readFile(join(repo, 'site/src/docs/recordings
 
 test('every documented command flag reaches real CLI dispatch without command rejection', { timeout: 180000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'plumber-reference-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await mkdir(join(root, 'src'));
   await writeFile(join(root, 'package.json'), '{"type":"module","dependencies":{"react":"*","vite":"*"}}');
   await writeFile(join(root, 'src/App.jsx'), 'export default () => <div />;\n');

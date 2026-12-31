@@ -18,7 +18,7 @@ function run(directory, args = []) {
 const fixture = name => join(root, 'fixtures', name);
 async function copy(t, name) {
   const directory = await mkdtemp(join(root, 'fixtures/.layer3-e2e-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(fixture(name), directory, { recursive: true });
   return directory;
 }

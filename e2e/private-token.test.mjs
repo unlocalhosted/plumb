@@ -11,7 +11,7 @@ import { test } from 'node:test';
 const root = fileURLToPath(new URL('../', import.meta.url));
 test('a raw stacking order is never told to take another component\'s private token', { timeout: 120_000 }, async t => {
   const dir = await mkdtemp(join(root, 'fixtures/.private-token-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/ledger'), dir, { recursive: true });
   await writeFile(join(dir, 'src/styles.css'), `@import "tailwindcss";
 @import "./tooltip.css";

@@ -27,7 +27,7 @@ ${line3}
 const hash = text => createHash('sha256').update(text).digest('hex');
 async function files(t, theme, crafting = false) {
   const root = await mkdtemp(join(repo, 'fixtures/.write-path-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   if (crafting) {
     // a project whose type system proposes a utilities block (apply-all writes only blocks the engine proposed)
     await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
@@ -174,7 +174,7 @@ const app = api => join(api.root, APP);
 
 test('plumber install refuses an AGENTS.md that is not UTF-8 and leaves it byte for byte as it was', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.write-path-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/messages'), root, { recursive: true });
   const agents = join(root, 'AGENTS.md'), before = Buffer.concat([Buffer.from('# Team caf', 'utf8'), Buffer.from([0xe9]), Buffer.from('\nKeep this.\n', 'utf8')]);
   await writeFile(agents, before);

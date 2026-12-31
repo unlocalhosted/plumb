@@ -33,7 +33,7 @@ const at = (source, anchor, file) => {
 };
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.text-at-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   for (const [name, source] of Object.entries(files)) await writeFile(join(root, name), source);
   return serving(t, root, name => readFile(join(root, name), 'utf8'));

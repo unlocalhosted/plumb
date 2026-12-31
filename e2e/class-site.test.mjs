@@ -49,7 +49,7 @@ const files = {
 
 async function open(t, set = files) {
   const root = await mkdtemp(join(repo, 'fixtures/.class-site-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   for (const [name, text] of Object.entries(set)) { await mkdir(dirname(join(root, name)), { recursive: true }); await writeFile(join(root, name), text); }
   const server = await serve({ root, watch: false }); t.after(() => server.close());
   const base = `http://127.0.0.1:${server.info.port}`;

@@ -30,7 +30,7 @@ async function browser(t) {
 // The demo's theme and host, with this page as its App.
 async function fixture(t, app) {
   const root = await mkdtemp(join(repo, 'fixtures/.craft-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
   await cp(join(repo, 'overlay/demo/index.html'), join(root, 'index.html'));
   if (app) await writeFile(join(root, 'src/App.jsx'), app);

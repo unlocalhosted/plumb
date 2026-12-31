@@ -11,7 +11,7 @@ import { serve } from '../dist/session/server.js';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.props-text-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/type-roles'), root, { recursive: true });
   // the measured <p> from crafting-ui: a flex row of caps text, a style passed in, a className with a hole
   await writeFile(join(root, 'src/Caps.tsx'), `export function Caps({ style, className = '', children }: { style?: React.CSSProperties; className?: string; children?: React.ReactNode }) {

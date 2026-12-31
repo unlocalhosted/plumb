@@ -11,7 +11,7 @@ import { test } from 'node:test';
 const root = fileURLToPath(new URL('../', import.meta.url));
 async function repository(t, doc) {
   const top = await mkdtemp(join(root, 'fixtures/.written-scope-'));
-  t.after(() => rm(top, { recursive: true, force: true }));
+  t.after(() => rm(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q', top]);
   await mkdir(join(top, 'packages/lib'), { recursive: true });
   await writeFile(join(top, 'packages/lib/package.json'), '{"name":"@acme/lib"}');

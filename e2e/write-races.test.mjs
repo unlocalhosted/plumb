@@ -27,7 +27,7 @@ export const App = () => <>
 /** A session over HTTP, with no host: the server's own write guards. */
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.races-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await writeFile(join(root, 'src/App.tsx'), SOURCE);
   let server;
@@ -108,7 +108,7 @@ const APP = `export default function App() {
 `;
 async function site(t, { watch = { usePolling: true, interval: 30 } } = {}) {
   const root = await mkdtemp(join(repo, 'fixtures/.races-page-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q'], { cwd: root });
   await file(root, 'package.json', '{"name":"races","private":true,"type":"module"}');
   await file(root, 'src/App.jsx', APP);

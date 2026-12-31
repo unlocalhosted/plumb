@@ -25,7 +25,7 @@ function run(root, args, input = '', expected = 0, env = {}) {
 }
 async function fixture(t, host = config, sources = {}, init = []) {
   const root = await mkdtemp(join(repo, 'fixtures/.readiness-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true });
   await writeFile(join(root, 'vite.config.mjs'), host);
   for (const [file, source] of Object.entries(sources)) await writeFile(join(root, file), source);
@@ -73,7 +73,7 @@ test('Refresh install follows lockfile; rerun offers import diff immediately aft
     await t.test(manager, async t => {
       // Outside the repo: its installed React plugin must not leak into resolution.
       const root = await mkdtemp(join(tmpdir(), 'plumber-refresh-'));
-      t.after(() => rm(root, { recursive: true, force: true }));
+      t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
       await mkdir(join(root, 'src'));
       await mkdir(join(root, 'node_modules/@tailwindcss'), { recursive: true });
       await symlink(join(repo, 'node_modules/react'), join(root, 'node_modules/react'));
@@ -237,7 +237,7 @@ test('live-style path and alias imports recognize Plumber order and offer Refres
     ['../../dist/hosts/vite.js', 'plumb', 'react(), plumb({ watch: false }), tailwindcss()', 'missing'],
   ]) await t.test(`${binding} from ${specifier}: ${plugins}`, async t => {
     const root = await mkdtemp(join(repo, 'fixtures/.apply-live-style-'));
-    t.after(() => rm(root, { recursive: true, force: true }));
+    t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
     await cp(join(repo, 'overlay/demo/src'), join(root, 'src'), { recursive: true });
     await cp(join(repo, 'overlay/demo/index.html'), join(root, 'index.html'));
     await writeFile(join(root, 'package.json'), '{"type":"module"}');
@@ -625,7 +625,7 @@ test('chosen preset completes the system prerequisites; clean config applies wit
 test('uninstalled React, unsupported host and unsupported Tailwind are independently diagnosed', async t => {
   const { tmpdir } = await import('node:os');
   const root = await mkdtemp(join(tmpdir(), 'plumber-readiness-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await mkdir(join(root, 'src'));
   await writeFile(join(root, 'package.json'), JSON.stringify({ type: 'module', scripts: { dev: 'react-scripts start' } }));
   await writeFile(join(root, 'plumber.config.mjs'), `export default { source: ['src/**'] };`);

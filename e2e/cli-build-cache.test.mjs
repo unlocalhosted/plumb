@@ -22,7 +22,7 @@ test('a rebuild whose collector changes invalidates every cached result', { time
   const directory = await mkdtemp(join(repo, 'fixtures/.build-cache-'));
   const cache = await mkdtemp(join(tmpdir(), 'plumb-build-cache-'));
   const build = await mkdtemp(join(repo, 'fixtures/.build-'));
-  t.after(() => Promise.all([directory, cache, build].map(path => rm(path, { recursive: true, force: true }))));
+  t.after(() => Promise.all([directory, cache, build].map(path => rm(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))));
   await cp(join(repo, 'fixtures/messages'), directory, { recursive: true });
   // a class outside any component is anchored to the module: the collector names that anchor
   await writeFile(join(directory, 'src/App.tsx'), `import './styles.css';\nexport const banner = <div className="p-[9px]" />;\n`);

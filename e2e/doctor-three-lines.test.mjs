@@ -11,7 +11,7 @@ const viteConfig = "import { defineConfig } from 'vite';\nimport react from '@vi
 const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
 async function app(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.doctor-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/onboard-framework'), root, { recursive: true });
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', private: true, type: 'module', scripts: { dev: 'vite' }, dependencies: { react: '^19.0.0', tailwindcss: '^4.1.0' }, devDependencies: { vite: '^8.0.0' } }));
   await writeFile(join(root, 'vite.config.ts'), viteConfig);

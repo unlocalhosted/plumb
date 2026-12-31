@@ -20,7 +20,7 @@ async function app(t, { refresh = false, source = null } = {}) {
   catch (error) { if (!/Executable doesn't exist/.test(error.message)) throw error; t.skip('Playwright Chromium missing'); return; }
   t.after(() => browser.close());
   const root = await mkdtemp(join(repo, 'fixtures/.apply-all-hot-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/computed'), root, { recursive: true });
   await writeFile(join(root, 'src/App.tsx'), source ?? `import { Button } from './Button';\nexport const App = () => <div id="a" className="px-[10px]"><Button /></div>;\n`);
   await writeFile(join(root, 'src/Button.tsx'), `export const Button = () => <button id="b" className="py-[10px]">go</button>;\n`);

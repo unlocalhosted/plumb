@@ -20,7 +20,7 @@ test('changes are a tab on the bar: folded to a count, opened upward to its widt
   catch (error) { if (!/Executable doesn't exist/.test(error.message)) throw error; t.skip('Playwright Chromium missing'); return; }
   t.after(() => browser.close());
   const root = await mkdtemp(join(repo, 'fixtures/.changes-tab-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await writeFile(join(root, 'index.html'), HTML); await writeFile(join(root, 'main.js'), MAIN);
   const server = await createServer({ root, cacheDir: join(root, '.vite-cache'), configFile: false, plugins: [plumb({ watch: false })], logLevel: 'silent', server: { host: '127.0.0.1', port: 0 } });
   t.after(() => server.close()); await server.listen();

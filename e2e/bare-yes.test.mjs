@@ -15,7 +15,7 @@ const git = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding
 // a Vite app that has never seen Plumber, in its own repository with everything committed
 async function app(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.yes-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/onboard-framework'), root, { recursive: true });
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'app', private: true, type: 'module', dependencies: { react: '^19.0.0', tailwindcss: '^4.1.0' }, devDependencies: { vite: '^8.0.0' } }));
   await writeFile(join(root, 'vite.config.ts'), viteConfig);
@@ -80,7 +80,7 @@ test('--yes stops at the same gates: a dev config with uncommitted changes, and 
   assert.equal(dirty.stderr, `✗ vite.config.ts has changes you haven't committed.\n  → Commit or stash them, then run ${runnerOf(root)} plumber again.\n`);
   assert.deepEqual(await snapshot(root), before, 'a stopped run writes nothing');
   const bare = await mkdtemp(join(tmpdir(), 'plumber-yes-')); // outside the repo, so no react resolves from above
-  t.after(() => rm(bare, { recursive: true, force: true }));
+  t.after(() => rm(bare, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await writeFile(join(bare, 'package.json'), JSON.stringify({ name: 'api', private: true }));
   const noReact = run(['--root', bare, '--yes']);
   assert.equal(noReact.code, 2);

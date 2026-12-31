@@ -16,7 +16,7 @@ const run = root => {
 
 test('numeric utilities and compiled spacing expressions keep only used configured ladder steps alive', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.dead-spacing-ladder-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/tailwind-min'), root, { recursive: true, filter: p => !p.includes('.plumb-cache') });
   await rm(join(root, 'plumber.config.ts'));
   await writeFile(join(root, 'plumber.config.mjs'), `export default {

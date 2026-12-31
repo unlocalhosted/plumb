@@ -41,7 +41,7 @@ const at = (source, anchor) => {
 };
 async function project(t, source = code) {
   const root = await mkdtemp(join(repo, 'fixtures/.text-edits-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   const file = join(root, 'src/App.tsx'); await writeFile(file, source);
   const server = await serve({ root, watch: false }); t.after(() => server.close());

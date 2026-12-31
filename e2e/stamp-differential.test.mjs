@@ -70,7 +70,7 @@ async function hydrated(page, url, overlay = true) {
 
 test('Vite: the page with stamps is the page without them, apart from the attribute', { timeout: 120000 }, async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.differential-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   spawnSync('git', ['init', '-q'], { cwd: root });
   await file(root, 'package.json', '{"name":"differential","private":true,"type":"module"}');
   await file(root, 'src/App.jsx', PAGE(false));

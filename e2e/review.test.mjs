@@ -14,7 +14,7 @@ function run(directory, args = [], status = 0) {
 }
 async function fixture(t, name = 'review') {
   const directory = await mkdtemp(join(root, 'fixtures/.review-e2e-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures', name), directory, { recursive: true }); return directory;
 }
 function git(directory, ...args) {

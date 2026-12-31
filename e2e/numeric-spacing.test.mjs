@@ -13,7 +13,7 @@ const run = root => {
 };
 async function project(t, theme = '', source = '<div className="gap-3 gap-[13px] p-[13px]" />;') {
   const root = await mkdtemp(join(repo, 'fixtures/.numeric-spacing-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/tailwind-min'), root, { recursive: true, filter: p => !p.includes('.plumb-cache') });
   await writeFile(join(root, 'src/styles.css'), `@import "tailwindcss"; ${theme}`);
   await writeFile(join(root, 'src/App.tsx'), `import './styles.css'; ${source}`);

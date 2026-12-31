@@ -26,7 +26,7 @@ export const App = ({ on }) => <>
 `;
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.swap-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await writeFile(join(root, 'src/App.tsx'), source);
   const server = await serve({ root, watch: false }); t.after(() => server.close());

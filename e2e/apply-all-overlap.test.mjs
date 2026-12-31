@@ -16,7 +16,7 @@ const source = name => `import './styles.css';\nexport const ${name} = () => <>\
 
 test('two apply-alls started together run as two transactions, one after the other', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.apply-all-overlap-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/spacing'), root, { recursive: true, filter: path => !path.split('/').includes('.plumb-cache') });
   await writeFile(join(root, 'src/App.tsx'), source('App'));
   await writeFile(join(root, 'src/Other.tsx'), source('Other'));

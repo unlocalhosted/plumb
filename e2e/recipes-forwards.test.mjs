@@ -30,7 +30,7 @@ export function Page() {
 
 test('a component usage that forwards className takes an added shadow or motion class in its own className, only when the caller says so', async t => {
   const root = await mkdtemp(join(repo, 'fixtures/.recipes-fwd-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   for (const [name, text] of Object.entries(files)) { await mkdir(dirname(join(root, name)), { recursive: true }); await writeFile(join(root, name), text); }
   const server = await serve({ root, watch: false }); t.after(() => server.close());
   const call = async (method, params) => {

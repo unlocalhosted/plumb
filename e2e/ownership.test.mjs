@@ -12,7 +12,7 @@ function run(directory) {
 }
 async function project(t, source, config, files = {}) {
  const dir = await mkdtemp(join(root, 'fixtures/.ownership-e2e-'));
- t.after(() => rm(dir, { recursive: true, force: true }));
+ t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
  await cp(join(root, 'fixtures/ownership'), dir, { recursive: true });
  if (source !== undefined) { await writeFile(join(dir, 'src/App.tsx'), `import './styles.css';\n${source}`); await writeFile(join(dir,'src/wrappers.tsx'),''); }
  if (config !== undefined) await writeFile(join(dir, 'plumber.config.ts'), `export default ${JSON.stringify(config)}`);
@@ -199,7 +199,7 @@ test('warm component discovery revalidates external source, barrels and tsconfig
 
 test('a component from a design system linked from outside the project is named by its package, not a climb out', async t => {
  const outside = await mkdtemp(join(root, 'fixtures/.ownership-outside-'));
- t.after(() => rm(outside, { recursive: true, force: true }));
+ t.after(() => rm(outside, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
  await mkdir(join(outside, 'published'));
  await writeFile(join(outside, 'published/package.json'), '{"name":"@acme/published","type":"module","exports":"./index.js"}');
  await writeFile(join(outside, 'published/index.js'), `import {jsx as _jsx} from 'react/jsx-runtime';

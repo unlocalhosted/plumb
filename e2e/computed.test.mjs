@@ -16,7 +16,7 @@ import { plumb } from '../dist/hosts/vite.js';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 async function fixture(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.computed-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/computed'), root, { recursive: true });
   return root;
 }

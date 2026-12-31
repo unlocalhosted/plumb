@@ -19,7 +19,7 @@ function run(directory, args = []) {
 
 test('component modules provide CSS existence proof across workspace and package boundaries', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-module-css-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/module-css'), directory, { recursive: true });
   // 0.4.0: with no `source` configured, a workspace package inside the repository is your code and is read directly.
   // This test is about a package that is NOT your source, reached only through the app's imports, so the app's own
@@ -80,7 +80,7 @@ test('component modules provide CSS existence proof across workspace and package
 
 test('stylesheet and inline feature slice through real CLI and explain', async t => {
   const directory = await mkdtemp(join(root, 'fixtures/.layer2-e2e-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/stylesheets-inline'), directory, { recursive: true });
   await writeFile(join(directory, 'plumber.config.ts'), "export default { css: 'styles/entry.css', source: ['src/**/*.{tsx,js,css}', 'styles/{entry,source,imported}.css'] };");
   const first = run(directory);
@@ -163,7 +163,7 @@ test('stylesheet and inline feature slice through real CLI and explain', async t
 
 test('package side-effect CSS uses style exports and retains framework provenance', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-package-css-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await writeFile(join(directory, 'package.json'), '{"type":"module"}');
   await mkdir(join(directory, 'src'), { recursive: true });
   await mkdir(join(directory, 'node_modules/css-pkg'), { recursive: true });
@@ -181,7 +181,7 @@ test('package side-effect CSS uses style exports and retains framework provenanc
 
 test('plain-css fixture lowers outside repository with no Tailwind resolvable', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'plumb-no-tailwind-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/plain-css'), directory, { recursive: true });
   await writeFile(join(directory, 'src/quoted.css'), '/* @apply should not load Tailwind */\n.quoted[data-x="{"] { content: "@import \'missing.css\'; @apply gap-4; var(--not-a-ref)"; --payload: { x: y; }; }\n@keyframes quoted { from { content: "}"; opacity: 0; } to { opacity: 1; } }');
   assert.throws(() => createRequire(join(directory, 'package.json')).resolve('tailwindcss'), { code: 'MODULE_NOT_FOUND' });

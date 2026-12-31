@@ -15,7 +15,7 @@ const APP = 'src/App.tsx', THEME = 'src/styles.css';
 
 async function project(t) {
   const root = await mkdtemp(join(repo, 'fixtures/.api-shapes-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(repo, 'fixtures/messages'), root, { recursive: true });
   const server = await serve({ root, watch: false }); t.after(() => server.close());
   const base = `http://127.0.0.1:${server.info.port}`;

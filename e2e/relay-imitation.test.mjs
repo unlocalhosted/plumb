@@ -13,7 +13,7 @@ function run(directory, args) {
 }
 test('Relay cn/cva roots expose separate recipes and detect default/destructive copies without unrelated buttons', async t => {
   const directory = await mkdtemp(join(root, 'fixtures/.relay-imitation-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   await cp(join(root, 'fixtures/relay-imitation'), directory, { recursive: true, filter: path => !path.includes('.plumber') && !path.includes('node_modules') });
   const proposals = run(directory, ['imitation', '--suggest']);
   for (const name of ['Button', 'Badge', 'Card']) assert.ok(proposals.find(p => p.component.name === name)?.fingerprint.length, name);
