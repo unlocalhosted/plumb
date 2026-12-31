@@ -502,7 +502,7 @@ async function main(): Promise<void> {
         },
       };
       try {
-        await shapeLive(window, { address, wait: ask.wait, timeout: ask.timeout, writer, first: 'f', said: found => process.stdout.write(`${address} is open in a window, with ${found.lines} ${found.lines === 1 ? 'line' : 'lines'} it keeps drawn over it and ${found.misses} ${found.misses === 1 ? 'thing' : 'things'} worth a look.\n  → and ← walk them. Enter plays the fix as a preview, and again puts it back. Esc clears the page. Close the window to end.\n`) });
+        await shapeLive(window, { address, wait: ask.wait, timeout: ask.timeout, writer, first: true, said: found => process.stdout.write(`${address} is open in a window, with ${found.lines} ${found.lines === 1 ? 'line' : 'lines'} it keeps drawn over it and ${found.misses} ${found.misses === 1 ? 'thing' : 'things'} worth a look.\n  → and ← walk them. Enter plays the fix as a preview, and again puts it back. Esc clears the page. Close the window to end.\n`) });
       } finally { await window.close().catch(() => {}); }
       return;
     }

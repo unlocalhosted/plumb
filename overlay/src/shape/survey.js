@@ -233,9 +233,9 @@ export function survey(win, site, { live = false } = {}) {
     // a value set nowhere on the element itself is handed down: the nearest element round it whose rule sets it (a
     // box's fill, outline and corners are its own: nothing hands them down)
     const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
-    const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
+    const changes = CSS.map((property, j) => (property && changed(j) && a.getPropertyValue(property) !== b.getPropertyValue(property) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
     if (!changes.length) return null;
-    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', pieces: f.pieces ?? 1, at: el.getAttribute('data-plumb-source'), ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(f.twin ? { twin: true } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', pieces: f.pieces ?? 1, at: el.getAttribute('data-plumb-source'), ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(f.twin ? { twin: true } : {}), ...(live && f.model ? { modelEl: model } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
   };
   const settled = folds(played.roles), tidy = settled.filter((f) => f.to).map(inCode).filter(Boolean);
   // edits under the bar: said as doubts in the full reading and proposed on the site's proof page, never written
@@ -253,7 +253,15 @@ export function survey(win, site, { live = false } = {}) {
     if (!from.length || !onto.length || tidy.some((f) => f.kind === x.kind && !f.twin && (f.parts ? f.parts.includes(x.j) : cutAt(f.from)[x.j] !== cutAt(f.to)[x.j]) && cutAt(f.to)[x.j] === x.from)) continue;
     if (from.some((e) => tokenOf(e, x.j)) && !onto.some((e) => tokenOf(e, x.j))) continue;
     for (const e of from) {
-      if (tidy.some((f) => f.from === e.l.look && !f.twin && (f.parts ? f.parts.includes(x.j) : cutAt(f.from)[x.j] !== cutAt(f.to)[x.j]))) continue;
+      // one edit for a look at a time: the writer leaves a piece whole when any change of it cannot be made, and a
+      // look-alike must never hold back an edit that matters more. The next reading finds what is left
+      if (tidy.some((f) => f.from === e.l.look)) continue;
+      // a colour is alike on a ground, not everywhere: half-strength white and a mid grey are one colour on black and
+      // two on a white card. So it is asked again on this look's own ground; and two outlines are alike only at one width
+      if ((x.kind === 'text' ? x.j === 3 : x.j < 3)) {
+        const [a, b] = [x.from, x.to].map((v) => v.split(' ')), g = e.l.ground ?? ground;
+        if (a.length !== b.length || (a.length > 1 && a[0] !== b[0]) || !((jnds(a.at(-1), b.at(-1), g) ?? Infinity) < 1)) continue;
+      }
       const to = e.p.map((v, j) => (j === x.j ? x.to : v)).join('|');
       const got = inCode({ from: e.l.look, to, model: onto[0].l.look, parts: [x.j], into: e.r.name, style: 0, kind: x.kind, pieces: e.l.pieces, twin: true, odds: odds({ n: x.pieces, N: x.onto, unseen: true }) });
       if (got) tidy.push(got);

@@ -177,25 +177,35 @@ export function read(win, { hold = false } = {}) {
   //           drawn as buttons, tags or fields, or it is fifteen pieces or more, two in three of them of three words at
   //           most (an inbox), and no table. An app's own card has working parts or the app's own text size, and a
   //           price table draws no buttons. *The numbers are ours, from eight live pages:* ten pieces of text or more,
-  //           their middle size nine tenths of the page's reading text or less (13px beside 16px), reading text being
-  //           the middle size of the pieces outside such boxes that run to eight words, three of them at least.
+  //           their middle size 0.85 of the page's reading text or less (14px beside 16px, 0.875, is an app's own small
+  //           text; cal.com's screens are 14px beside 17px), reading text being the middle size of the pieces outside such
+  //           boxes that run to eight words, three of them at least. A box that is itself a section, or holds a
+  //           page's heading, a table or anything a script listens on, is the page's own.
   // The outermost such part counts, and only when it holds three things or more: one hidden heading is still a
   // heading on the page. Its units are left out of the judging the way a turned thing is (`turned`), and carry
   // `shown` (and `upright` when they were not turned to begin with); `shown` on the result lists the parts.
   const WORKS = 'a[href], button, input, select, textarea, summary, iframe, video[controls], [role="button"], [role="link"], [role="tab"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
   const drawnScreens = (() => {
-    const at = (i) => { const n = els[i].el; return n.nodeType === 1 ? n : n.parentElement; }, middle = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-    const words = units.flatMap((u, i) => { if (u.kind !== 'text') return []; const e = at(i), t = (e.textContent ?? '').trim(); return [{ e, size: parseFloat(win.getComputedStyle(e).fontSize), long: t.split(/\s+/).length >= 8, short: t.split(/\s+/).length <= 3 }]; });
-    if (words.length < 13) return new Set();
-    const boxes = units.flatMap((u, i) => (u.kind === 'box' ? [{ e: at(i), u }] : [])), idle = boxes.filter(({ e, u }) => u.w >= 160 && u.h >= 90 && !e.closest(WORKS) && !e.querySelector(WORKS));
-    const held = idle.map(({ e }) => ({ e, words: words.filter((w) => e.contains(w.e)) })).filter((x) => x.words.length >= 10).map((x) => ({ ...x, controls: boxes.filter(({ e, u }) => {
-      if (e === x.e || !x.e.contains(e) || u.h < 16 || u.h > 48 || u.w > 280 || u.w <= u.h) return false;
-      const t = (e.textContent ?? '').trim(); return t.length > 1 && t.split(/\s+/).length <= 4;
-    }).length, dense: x.words.length >= 15 && x.words.filter((w) => w.short).length * 3 >= x.words.length * 2 && !x.e.matches('table') && !x.e.querySelector('table, [role="table"], dl') })).filter((x) => x.controls >= 2 || x.dense);
-    if (!held.length) return new Set();
-    const outside = words.filter((w) => w.long && !held.some((x) => x.e.contains(w.e))); if (outside.length < 3) return new Set();
-    const reading = middle(outside.map((w) => w.size));
-    return new Set(held.filter((x) => middle(x.words.map((w) => w.size)) <= reading * 0.9).map((x) => x.e));
+    const at = (i) => { const n = els[i].el; return n.nodeType === 1 ? n : n.parentElement; }, middle = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)], none = new Set();
+    // the words each block of text sets itself, not those of what is inside it
+    const said = (i) => (els[i].parts ?? []).map((p) => p.toString?.() !== '[object Object]' && p.nodeType !== 1 ? p.toString() : p.textContent).join(' ').trim();
+    const words = units.flatMap((u, i) => { if (u.kind !== 'text') return []; const n = said(i).split(/\s+/).filter(Boolean).length; return n ? [{ e: at(i), n }] : []; });
+    if (words.length < 13) return none;
+    // counted up from each thing to what holds it, so a large page costs its things times how deep they are
+    const climb = (list) => { const m = new Map(); for (const e of list) for (let p = e.parentElement; p; p = p.parentElement) m.set(p, (m.get(p) ?? 0) + 1); return m; };
+    const works = [...doc.querySelectorAll(WORKS)], working = climb(works), own = new Set(works), holds = climb(words.map((w) => w.e)), brief = climb(words.filter((w) => w.n <= 3).map((w) => w.e));
+    const boxes = units.flatMap((u, i) => (u.kind === 'box' ? [{ e: at(i), u }] : []));
+    const tags = climb(boxes.filter(({ e, u }) => u.h >= 16 && u.h <= 48 && u.w <= 280 && u.w > u.h && (holds.get(e) ?? 0) <= 2 && (e.textContent ?? '').trim().length > 1 && (e.textContent ?? '').trim().split(/\s+/).length <= 4).map((b) => b.e));
+    const pressed = (e) => { for (const x of [e, ...e.querySelectorAll('*')]) { const k = Object.keys(x).find((n) => n.startsWith('__reactProps$')); if (k && typeof x[k]?.onClick === 'function') return true; } return false; };
+    const held = boxes.filter(({ e, u }) => u.w >= 160 && u.h >= 90 && (holds.get(e) ?? 0) >= 10 && !working.has(e) && !own.has(e) && !e.closest(WORKS)
+      && ((tags.get(e) ?? 0) >= 2 || ((holds.get(e) ?? 0) >= 15 && (brief.get(e) ?? 0) * 3 >= holds.get(e) * 2))
+      // a part of the page's own outline is the page, and so is a table and anything a script listens on
+      && !e.matches('section, main, article, header, footer, nav, table') && !e.querySelector('h1, h2, main, article, table, [role="table"], [role="grid"], dl') && !pressed(e)).map((b) => b.e);
+    if (!held.length) return none;
+    const inside = (e) => held.some((h) => h.contains(e)), size = (w) => parseFloat(win.getComputedStyle(w.e).fontSize);
+    const outside = words.filter((w) => w.n >= 8 && !inside(w.e)); if (outside.length < 3) return none;
+    const reading = middle(outside.map(size));
+    return new Set(held.filter((h) => middle(words.filter((w) => h.contains(w.e)).map(size)) <= reading * 0.85));
   })();
   const frames = new Map(), why = (e) => {
     if (drawnScreens.has(e)) return 'drawn';
@@ -210,7 +220,7 @@ export function read(win, { hold = false } = {}) {
   const shown = [];
   // a part drawn at another size that holds half the page or more is the page itself, drawn at that size
   const all = units.filter((u) => u.kind !== 'line').length;
-  for (const [f, list] of held) { if (list.length < 3 || (frames.get(f) === 'scaled' && list.length * 2 >= all)) continue; for (const i of list) { if (!units[i].turned) units[i].upright = true; units[i].turned = true; units[i].shown = frames.get(f); } const r = f.getBoundingClientRect(); shown.push({ el: f, why: frames.get(f), things: list.length, at: { x: Math.round(r.left + win.scrollX), y: Math.round(r.top + win.scrollY), w: Math.round(r.width), h: Math.round(r.height) } }); }
+  for (const [f, list] of held) { if (list.length < 3 || (frames.get(f) !== 'said' && list.length * 2 >= all)) continue; for (const i of list) { if (!units[i].turned) units[i].upright = true; units[i].turned = true; units[i].shown = frames.get(f); } const r = f.getBoundingClientRect(); shown.push({ el: f, why: frames.get(f), things: list.length, at: { x: Math.round(r.left + win.scrollX), y: Math.round(r.top + win.scrollY), w: Math.round(r.width), h: Math.round(r.height) } }); }
   // what was let back for the reading is put back to the letter; a caller that measures more first (`hold`, alike.js
   // reads where things rest) puts it back itself with `restore`
   if (!hold) restore();

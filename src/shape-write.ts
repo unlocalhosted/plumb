@@ -519,7 +519,7 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
     for (const path of await sources()) { const name = relative(root, path), held = files.find(f => f.file === name), text = held?.after ?? (await read(path).catch(() => null))?.text; if (text !== undefined) all.push({ file: name, text }); }
     const got = iconEdit(row, all);
     if ('why' in got) { skip(fold, piece, got.why); continue; }
-    const held = files.find(f => f.file === got.file), text = all.find(f => f.file === got.file)!.text, after = text.slice(0, got.start) + got.next + text.slice(got.end);
+    const held = files.find(f => f.file === got.file), text = all.find(f => f.file === got.file)!.text, after = [...got.parts].sort((x, y) => y.start - x.start).reduce((s, e) => s.slice(0, e.start) + e.next + s.slice(e.end), text);
     if (held) held.after = after; else files.push({ file: got.file, before: text, hash: (await read(resolve(root, got.file))).hash, after });
     edits.push({ file: got.file, line: got.line, fold, piece, change: got.change });
   }

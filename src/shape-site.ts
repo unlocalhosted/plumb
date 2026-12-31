@@ -421,6 +421,8 @@ function changesOn(before: RouteRead, after: RouteRead, root: string): { changes
     mark(piece.n);
     for (const c of piece.changes) { mark(c.written?.fromN); for (const r of c.written?.reached ?? []) mark(r); }
   }
+  // and a list's label whose icon is resized: what is drawn round it moves with it
+  for (const row of before.reading.rows ?? []) if (row.icon) for (const l of before.looks) if (l.text.includes(row.what)) asked.add(key(l));
   const changes: Change[] = []; let compared = 0, moving = 0;
   for (const b of before.looks) {
     const a = then.get(key(b));

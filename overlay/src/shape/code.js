@@ -397,7 +397,7 @@ export function foldSources(win, reading) {
   // the value an element has without one of its classes: taken off, measured and put back in one task, never drawn
   const without = (el, cls, property) => { const was = el.getAttribute('class'); el.classList.remove(cls); const v = style(el).getPropertyValue(property); el.setAttribute('class', was); return v; };
   return (reading.folds ?? []).map((f) => {
-    const els = f.els ?? [], model = (reading.roleEls ?? []).find((x) => x.look === f.to)?.el ?? null, props = (f.changes ?? []).map((c) => c.property);
+    const els = f.els ?? [], model = f.modelEl ?? (reading.roleEls ?? []).find((x) => x.look === f.to)?.el ?? null, props = (f.changes ?? []).map((c) => c.property);
     // what else a change would reach: the elements drawn by the same line of code, and those a rule matches, that are
     // on the page and are not pieces of this fold
     const mine = (e) => els.some((x) => x === e || x.contains(e) || e.contains(x));

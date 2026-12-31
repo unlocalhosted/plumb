@@ -368,7 +368,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 // fix first writes the tidy into the code (src/shape-write.ts), W on a layout (G) writes its class changes
 // (src/shape-layout-write.ts), W in edit (M) writes the values changed by hand (src/shape-edit-write.ts), and
 // U takes either back; whatever it throws comes back to the view as `{ error }`.
-export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {}, writer = null, first = null }) {
+export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {}, writer = null, first = false }) {
   const page = await browser.newPage({ viewport: null, bypassCSP: true });
   const src = join(here, '..');
   await page.route('**/__plumber__/**', (route) => {
@@ -430,8 +430,10 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   let eye = null; try { eye = seenAt({ ...read, shot, again }); if (eye) eye.map = { width: eye.map.width, height: eye.map.height, cell: eye.map.cell, map: Array.from(eye.map.map, (v) => Math.round(v * 1000) / 1000) }; } catch { eye = null; }
   const open = (eye) => page.evaluate(async (eye) => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.__plumberShape = await shapeView(window, { eye }); return await window.__plumberShape.open(); }, eye);
   const found = await open(eye);
-  // the mode to open in, by its key (`first`): the command opens on what to fix, not on the lines the page keeps
-  if (first) await page.keyboard.press(first).catch(() => {});
+  // the command opens on what to fix (`first`), not on the lines the page keeps; asked of the view and not typed, since
+  // a page can hold the keys
+  const toFix = () => (first ? page.evaluate(() => window.__plumberShape?.first?.()).catch(() => {}) : null);
+  await toFix();
   said(found);
   // A dev server that reloads the page (a change it cannot hot-update, a write it reloads on) takes the view with it:
   // it is opened again on the page that loads, with the eye's stops only where it is the page they were read on
@@ -439,7 +441,7 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
     // (a load within a few seconds of a write is the dev server showing it: the view says it was written, and U works)
     const w = wrote && Date.now() - wrote.at < 15000 ? wrote : null; wrote = null;
     firstFrames(page);
-    open(page.url() === address ? eye : null).then(() => w && page.evaluate((w) => window.__plumberShape?.resume?.(w), w)).catch(() => {});
+    open(page.url() === address ? eye : null).then(() => (w ? page.evaluate((w) => window.__plumberShape?.resume?.(w), w) : toFix())).catch(() => {});
   });
   await page.waitForEvent('close', { timeout: 0 }).catch(() => {});
   return found;
@@ -888,7 +890,7 @@ export function formatShape(data, { verbose = false } = {}) {
   out.push('');
   out.push('WHAT IT IS MADE OF');
   out.push(`  ${many(data.things, 'drawn thing', 'drawn things')}. ${r.lines.start + r.lines.middle + r.lines.end} lines run down the page (${r.lines.start} that things start on, ${r.lines.middle} they are centred on, ${r.lines.end} they end on). ${r.lines.on} things sit on at least one.`);
-  if (data.shown?.length) { const n = data.shown.reduce((s, x) => s + x.things, 0), said = data.shown.filter((x) => x.why === 'said').length, scaled = data.shown.length - said; out.push(`  ${many(n, 'more thing is', 'more things are')} inside ${many(data.shown.length, 'picture', 'pictures')} that the page builds out of HTML: a screen of a product, an icon made of parts (${[said && `${said} the page itself marks as not there to be used`, scaled && `${scaled} drawn at another size than ${scaled === 1 ? 'it is' : 'they are'} built at`].filter(Boolean).join(', ')}). What is inside ${data.shown.length === 1 ? 'it' : 'them'} is not held against the page's lines, steps, sizes or looks. It still counts towards how busy the page is.`); }
+  if (data.shown?.length) { const n = data.shown.reduce((s, x) => s + x.things, 0), said = data.shown.filter((x) => x.why === 'said').length, screens = data.shown.filter((x) => x.why === 'drawn').length, scaled = data.shown.length - said - screens; out.push(`  ${many(n, 'more thing is', 'more things are')} inside ${many(data.shown.length, 'picture', 'pictures')} that the page builds out of HTML: a screen of a product, an icon made of parts (${[screens && `${screens} where nothing can be used and the text is a miniature of the page's`, said && `${said} the page itself marks as not there to be used`, scaled && `${scaled} drawn at another size than ${scaled === 1 ? 'it is' : 'they are'} built at`].filter(Boolean).join(', ')}). What is inside ${data.shown.length === 1 ? 'it' : 'them'} is not held against the page's lines, steps, sizes or looks. It still counts towards how busy the page is.`); }
   out.push(`  Columns: ${r.columns ? `${r.columns.count}, each ${r.columns.width}px wide and ${r.columns.gap}px apart, the first ${r.columns.from}px in` : 'no even columns that chance could not have made'}.`);
   out.push(`  Unit: ${r.unit ? `it counts in ${r.unit.unit}s. ${r.unit.on} of ${r.unit.of} spaces between boxes and pictures are whole units${r.unit.off.length ? ` (not: ${r.unit.off.slice(0, 6).join(', ')}px)` : ''}` : 'none that chance could not have made'}.`);
   out.push(`  Steps across (the spaces it repeats between neighbours in a row): ${list(r.steps.across)}.`);

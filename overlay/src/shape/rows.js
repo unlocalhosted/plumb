@@ -13,7 +13,8 @@
 // Where the icon's size is written is told by what sets it apart from the others: the same setting of the tag each icon
 // is written with (`size`, `width`, a class), one value on every row that keeps the line and another here.
 //
-//   rowsOff(win) → [{ what, by, keep, of, at, icon: { from, to, how: [{ name, prop, from, to }] } | null }]
+//   rowsOff(win) → [{ what, others, by, keep, of, at, icon: { from, to, how: [{ name, prop, from, to }] } | null }]
+//     others  the words of the other labels, so the writer can tell this row's code from theirs
 //     how   the settings that could put it right, the outermost tag first; `from` is null where the tag says none
 //   rowLine(row) → the finding in words
 
@@ -22,19 +23,22 @@ import { declaredBy, handedTo } from './code.js';
 const NEVER = new Set(['script', 'style', 'template', 'noscript', 'svg', 'option', 'tr', 'td', 'th', 'br']);
 const tenth = (v) => Math.round(v * 10) / 10;
 
-// the settings of the odd icon's tags that differ from what every other icon's say, and say its size
+// The settings of the odd icon's tags that differ from what every other icon's say, and say its size. Sizes are held to a
+// tenth of a pixel. An icon is as tall as it is wide or it is left: a setting that would change one side only squashes it.
 function settings(win, odd, others, from, to) {
-  const out = [], mine = handedTo(odd), rest = others.map(handedTo), num = (v) => (typeof v === 'number' || /^\d+(?:\.\d+)?(?:px)?$/.test(v ?? '') ? parseFloat(v) : null);
-  for (let k = mine.length - 1; k >= 0; k--) {
-    if (!rest.every((r) => r.length === mine.length)) break;
-    for (const prop of ['size', 'width', 'className']) {
-      const a = mine[k].props[prop], all = [...new Set(rest.map((r) => r[k].props[prop]))]; if (all.length !== 1 || all[0] === undefined || a === all[0]) continue;
-      if (prop !== 'className') { if (num(all[0]) === to && (a === undefined || num(a) === from)) out.push({ name: mine[k].name, prop, from: a ?? null, to: all[0] }); continue; }
-      const cls = declaredBy(win, odd, 'width')?.cls, take = declaredBy(win, others[0], 'width')?.cls;
-      if (cls && take && cls !== take && String(a ?? '').split(/\s+/).includes(cls)) out.push({ name: mine[k].name, prop, from: cls, to: take });
-    }
+  const out = [], mine = handedTo(odd), rest = others.map(handedTo), num = (v) => (typeof v === 'number' || /^\d+(?:\.\d+)?(?:px)?$/.test(v ?? '') ? parseFloat(v) : null), is = (v, px) => num(v) !== null && Math.abs(num(v) - px) < 0.1;
+  const square = (el) => { const b = el.getBoundingClientRect(); return Math.abs(b.width - b.height) < 0.5; }; if (![odd, ...others].every(square)) return out;
+  // the classes that set its two sides: one class for both (`size-4`), or one each (`w-4 h-4`)
+  const sides = (el) => { const w = declaredBy(win, el, 'width')?.cls, h = declaredBy(win, el, 'height')?.cls; return w && h ? [...new Set([w, h])].join(' ') : null; };
+  const cls = sides(odd), takes = [...new Set(others.map(sides))], take = takes.length === 1 ? takes[0] : null;
+  const same = rest.every((r) => r.length === mine.length);
+  for (let k = mine.length - 1; same && k >= 0; k--) {
+    const a = mine[k].props, all = (prop) => { const v = [...new Set(rest.map((r) => r[k].props[prop]))]; return v.length === 1 ? v[0] : undefined; };
+    if (is(all('size'), to) && (a.size === undefined || is(a.size, from))) out.push({ name: mine[k].name, prop: 'size', from: a.size ?? null, to: all('size') });
+    else if (is(a.width, from) && is(a.height, from) && is(all('width'), to) && is(all('height'), to)) out.push({ name: mine[k].name, prop: 'width', and: 'height', from: a.width, to: all('width') });
+    else if (cls && take && cls !== take && cls.split(' ').every((c) => String(a.className ?? '').split(/\s+/).includes(c))) out.push({ name: mine[k].name, prop: 'className', from: cls, to: take });
   }
-  if (!out.length) { const cls = declaredBy(win, odd, 'width')?.cls, take = declaredBy(win, others[0], 'width')?.cls; if (cls && take && cls !== take) out.push({ name: 'svg', prop: 'className', from: cls, to: take }); }
+  if (!out.length && cls && take && cls !== take) out.push({ name: odd.localName, prop: 'className', from: cls, to: take });
   return out;
 }
 
@@ -72,7 +76,7 @@ export function rowsOff(win) {
         // the cause, where the row says it: its picture is another size than the ones on the line, all of one size
         const w = x.pic.b.width, theirs = line[0].pic.b.width, same = line.every((l) => Math.abs(l.pic.b.width - theirs) < 0.5);
         const icon = same && Math.abs(w - theirs) >= 0.95 ? { from: tenth(w), to: tenth(theirs), how: settings(win, x.pic.p, line.map((l) => l.pic.p), w, theirs) } : null;
-        out.push({ what: x.label.text, by: tenth(by), keep: line.length, of: read.length, at: { x: Math.round(x.label.x + win.scrollX), y: Math.round(x.label.y + win.scrollY), w: Math.round(x.label.w), h: Math.round(x.label.h) }, icon });
+        out.push({ what: x.label.text, others: read.filter((o) => o !== x).map((o) => o.label.text), by: tenth(by), keep: line.length, of: read.length, at: { x: Math.round(x.label.x + win.scrollX), y: Math.round(x.label.y + win.scrollY), w: Math.round(x.label.w), h: Math.round(x.label.h) }, icon });
       }
     }
   }
