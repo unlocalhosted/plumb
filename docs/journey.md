@@ -15670,6 +15670,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W53
 
+- React Plumber 0.15.0 is on GitHub (tag `v0.15.0`, 2026-12-31) and went to npm by itself the same day. `plumber shape
+  --write` fixes near-identical values and wrong icon sizes, and never trades your token's name for a worse one. The full
+  test suite ran on GitHub at the released commit: on Node 24, 1,033 passed and 2 failed; on Node 22, 695 had passed and 2
+  had failed when GitHub stopped it. Three causes in all: two tests that deleted a folder still in use, and a progress line
+  that has been wrong since 0.13.0. All three are fixed on main ([entry](#301-the-shape-engines-weak-spots-after-0140-2026-12-31)).
 - A release on GitHub now puts itself on npm, and nobody signs in for it. 0.14.0 was the first
   ([entry](#300-releases-that-dont-wait-for-a-sign-in-2026-12-31)).
 - React Plumber 0.14.0 is on GitHub (tag `v0.14.0`, 2026-12-29) and npm (2026-12-31). `plumber shape` now answers in a few lines what to fix on
