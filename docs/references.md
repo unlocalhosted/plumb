@@ -823,3 +823,12 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
 - What it changed: the generated-look check `tells/side-stripe`; the outlined-box check now leaves a box with a
   stripe to it, so one finding takes both away.
 - Used in: [journey entry 296](journey.md#296-the-coloured-side-stripe-2026-12-19).
+
+## 2026-12-31 · Breaking MetalUI, its report on hard values (shared by the owner)
+- What: a private report page, "What broke when we tried to break MetalUI". Every component was given values it wasn't
+  drawn for, then used at random and read by an independent reviewer. 187 of 591 tries failed: long words 117, bad
+  numbers 46, repeated names 22, a blank page 20 (one try can count twice).
+- Why: "check what plumber can add to its heuristics".
+- What it changed: six proposals in the backlog under Break it, two of them faults in Break it itself. Nothing is built.
+  Only the report was read, none of MetalUI's code or notes.
+- Used in: [backlog](backlog.md), "Hard values, from MetalUI's own break report".
