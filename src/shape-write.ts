@@ -50,6 +50,8 @@ import { readSource, Transaction } from './write/source-file.js';
 import { addTokens } from './onboarding/write.js';
 import { tailwindEntryCandidates } from './project.js';
 import { traceClasses } from './shape-write-classes.js';
+import { iconEdit } from './shape-icon-write.js';
+import type { IconRow } from './shape-icon-write.js';
 import { appendClasses, emptyWhy } from './shape-write-tag.js';
 import { compress, declarationAt, sheetFile } from './shape-write-css.js';
 import type { Declaration } from './shape-write-css.js';
@@ -110,6 +112,8 @@ export interface ShapeWriteReading {
   lines?: Record<string, number>;
   /** every stamped element on the page, in its order: what a piece of class text also draws is read from it */
   drawn?: Drawn[];
+  /** labels off the line their list keeps, each with the icon that put it there (rows.js) */
+  rows?: IconRow[];
 }
 
 const shapeDir = fileURLToPath(new URL('../overlay/src/shape/', import.meta.url));
@@ -143,7 +147,7 @@ export async function readShapeWrite(browser: Browser, ask: { address: string; w
     })(${JSON.stringify(new URL(address).host)})`) as { reading: Record<string, unknown>; folds: FoldCode[]; defined: string[]; lines: Record<string, number>; drawn: Drawn[] };
     let system: string | undefined;
     try { system = run.formatSystem({ ...got.reading, address }); } catch { /* the folds are written without the tokens */ }
-    return { address, folds: got.folds, defined: got.defined, lines: got.lines, drawn: got.drawn, ...(system === undefined ? {} : { system }) };
+    return { address, folds: got.folds, defined: got.defined, lines: got.lines, drawn: got.drawn, rows: (got.reading.rows as IconRow[] | undefined) ?? [], ...(system === undefined ? {} : { system }) };
   } finally { await page.close(); }
 }
 
@@ -504,6 +508,20 @@ export async function planShapeWrite(rootIn: string, readings: ShapeWriteReading
     let after = text;
     for (const e of [...list].sort((a, b) => b.start - a.start)) after = after.slice(0, e.start) + e.next + after.slice(e.end);
     files.push({ file: relative(root, file), before: text, hash, after });
+  }
+
+  // An icon of another size than the ones it is listed with: the setting of its own tag, found in the code as the
+  // edits above leave it, so both can change one file
+  const odd = new Map(pages.flatMap(p => p.rows ?? []).filter(r => r.icon).map(r => [`${r.what}|${r.icon!.from}|${r.icon!.to}`, r]));
+  for (const row of odd.values()) {
+    const fold = 'icons of one list', piece = `the icon of "${row.what}"`;
+    const all: { file: string; text: string }[] = [];
+    for (const path of await sources()) { const name = relative(root, path), held = files.find(f => f.file === name), text = held?.after ?? (await read(path).catch(() => null))?.text; if (text !== undefined) all.push({ file: name, text }); }
+    const got = iconEdit(row, all);
+    if ('why' in got) { skip(fold, piece, got.why); continue; }
+    const held = files.find(f => f.file === got.file), text = all.find(f => f.file === got.file)!.text, after = text.slice(0, got.start) + got.next + text.slice(got.end);
+    if (held) held.after = after; else files.push({ file: got.file, before: text, hash: (await read(resolve(root, got.file))).hash, after });
+    edits.push({ file: got.file, line: got.line, fold, piece, change: got.change });
   }
 
   // the role tokens, into the theme stylesheet's :root

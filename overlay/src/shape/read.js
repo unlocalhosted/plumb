@@ -171,10 +171,34 @@ export function read(win, { hold = false } = {}) {
   //           shrinks by more than the one part in sixty a person can tell. What its styles say (13px text) is not
   //           what is drawn (6.5px). (Found by use: crafting-ui draws its phones at 2.4 times and zooms them back
   //           down, so its 15px "Notifications" header read as 36px text and was folded into the page's titles.)
+  //   drawn   nothing says it, and three things together do (found by use on cal.com, 2026-12-31, whose five drawn
+  //           screens gave most of what was said about the page): it is a box in which nothing can be pressed, typed in
+  //           or opened; its words are a step smaller than the page's own reading text; and two things or more in it are
+  //           drawn as buttons, tags or fields, or it is fifteen pieces or more, two in three of them of three words at
+  //           most (an inbox), and no table. An app's own card has working parts or the app's own text size, and a
+  //           price table draws no buttons. *The numbers are ours, from eight live pages:* ten pieces of text or more,
+  //           their middle size nine tenths of the page's reading text or less (13px beside 16px), reading text being
+  //           the middle size of the pieces outside such boxes that run to eight words, three of them at least.
   // The outermost such part counts, and only when it holds three things or more: one hidden heading is still a
   // heading on the page. Its units are left out of the judging the way a turned thing is (`turned`), and carry
   // `shown` (and `upright` when they were not turned to begin with); `shown` on the result lists the parts.
+  const WORKS = 'a[href], button, input, select, textarea, summary, iframe, video[controls], [role="button"], [role="link"], [role="tab"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+  const drawnScreens = (() => {
+    const at = (i) => { const n = els[i].el; return n.nodeType === 1 ? n : n.parentElement; }, middle = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+    const words = units.flatMap((u, i) => { if (u.kind !== 'text') return []; const e = at(i), t = (e.textContent ?? '').trim(); return [{ e, size: parseFloat(win.getComputedStyle(e).fontSize), long: t.split(/\s+/).length >= 8, short: t.split(/\s+/).length <= 3 }]; });
+    if (words.length < 13) return new Set();
+    const boxes = units.flatMap((u, i) => (u.kind === 'box' ? [{ e: at(i), u }] : [])), idle = boxes.filter(({ e, u }) => u.w >= 160 && u.h >= 90 && !e.closest(WORKS) && !e.querySelector(WORKS));
+    const held = idle.map(({ e }) => ({ e, words: words.filter((w) => e.contains(w.e)) })).filter((x) => x.words.length >= 10).map((x) => ({ ...x, controls: boxes.filter(({ e, u }) => {
+      if (e === x.e || !x.e.contains(e) || u.h < 16 || u.h > 48 || u.w > 280 || u.w <= u.h) return false;
+      const t = (e.textContent ?? '').trim(); return t.length > 1 && t.split(/\s+/).length <= 4;
+    }).length, dense: x.words.length >= 15 && x.words.filter((w) => w.short).length * 3 >= x.words.length * 2 && !x.e.matches('table') && !x.e.querySelector('table, [role="table"], dl') })).filter((x) => x.controls >= 2 || x.dense);
+    if (!held.length) return new Set();
+    const outside = words.filter((w) => w.long && !held.some((x) => x.e.contains(w.e))); if (outside.length < 3) return new Set();
+    const reading = middle(outside.map((w) => w.size));
+    return new Set(held.filter((x) => middle(x.words.map((w) => w.size)) <= reading * 0.9).map((x) => x.e));
+  })();
   const frames = new Map(), why = (e) => {
+    if (drawnScreens.has(e)) return 'drawn';
     // a part hidden from assistive technology that still holds a link or a control a person can press is a
     // mistake in the page, and is read as the page
     if (e.inert || (e.getAttribute('aria-hidden') === 'true' && !e.querySelector('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'))) return 'said';

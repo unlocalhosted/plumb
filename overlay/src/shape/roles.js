@@ -39,7 +39,7 @@ import { LENGTH, WORTH, repeats, slip as chanceSlip } from './chance.js';
 // SURE and nothing speaks against it; the rest it proposes on its proof page, not written. *The bar is Jeffreys'
 // "substantial" odds of about three to one, with every doubt a veto: ours, set so that fewer, surer writes win.*
 export const SURE = WORTH;
-const odds = ({ n, N, takes = false, leaves = false, unseen = false, against = [] }) => {
+export const odds = ({ n, N, takes = false, leaves = false, unseen = false, against = [] }) => {
   const r = (v) => Math.round(v * 100) / 100, why = [], no = [...against];
   const majority = Math.log2(((N ?? 0) + 1) / ((n ?? 1) + 1));
   why.push(`${N} ${N === 1 ? 'piece carries' : 'pieces carry'} what it takes, ${n} what it leaves: ${r(majority)} bits`);
@@ -583,7 +583,8 @@ export function folds(list) {
     const far = f.kind === 'box' && f.parts?.includes(3) && Math.abs(parseFloat(cut(f.from)[3]) - parseFloat(cut(f.to)[3])) >= 4;
     // (a box that drifts in its fill too still takes the fill)
     if (far && f.parts.length > 1) f.parts = f.parts.filter((j) => j !== 3);
-    else if (far || (f.odds && !sure(f.odds))) Object.assign(f, { to: null, why: 'choice', slip: false, signals: [], reason: far ? 'a corner of another size, not a step off one' : f.odds.against.length ? f.odds.against.join('; ') : 'as likely chosen as slipped' });
+    // (what it would have been is kept with it, for the proof page to propose and the full reading to name)
+    else if (far || (f.odds && !sure(f.odds))) Object.assign(f, { ...(far ? {} : { would: { to: f.to, into: f.into, style: f.style, odds: f.odds, ...(f.model ? { model: f.model } : {}), ...(f.parts ? { parts: f.parts } : {}) } }), to: null, why: 'choice', slip: false, signals: [], reason: far ? 'a corner of another size, not a step off one' : f.odds.against.length ? f.odds.against.join('; ') : 'as likely chosen as slipped' });
   }
   // Never both ways at once: where more pieces are moved from one value to a second, none is moved from the second back
   // to the first (resend.com's two greys, each a style of another role, 2026-12-29)

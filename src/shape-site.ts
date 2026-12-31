@@ -147,7 +147,9 @@ const KEYS = ['font-family', 'font-size', 'font-weight', 'font-style', 'color', 
 const INHERITED = new Set(['font-family', 'font-size', 'font-weight', 'font-style', 'color', 'line-height', 'letter-spacing', 'text-transform']);
 
 /** What a route's reading keeps of the page's survey: what the site's numbers and pooled sheet need. */
-interface Survey { address: string; things?: number; roles?: { list?: Role[] }; recipe?: unknown; spacing?: unknown; shadows?: unknown; motion?: unknown; folds?: unknown }
+interface Survey { address: string; things?: number; roles?: { list?: Role[] }; recipe?: unknown; spacing?: unknown; shadows?: unknown; motion?: unknown; folds?: unknown; doubts?: Doubt[] }
+/** An edit the reading was not sure enough to ask for (roles.js `sure`). */
+interface Doubt { from: string; to: string; into: string; on: string; pieces: number; odds?: FoldOdds; changes: { property: string; from: string; to: string }[] }
 interface Role { name: string; kind: string; pieces: number; size?: number; looks: { look: string; pieces: number; style?: boolean }[] }
 
 /** How sure a fold is (overlay/src/shape/roles.js, `odds`): the log odds in bits that the look it leaves was meant to be
@@ -248,9 +250,9 @@ async function readRoute(browser: Browser, address: string, ask: { width: number
     // each fold's odds, from the reading's own folds (the code's folds are read from the same page, in the same order)
     const said = (r.folds as { from: string; to: string; odds?: FoldOdds }[] | undefined) ?? [];
     const odds = got.folds.map((f, k) => (said[k]?.from === f.from && said[k]?.to === f.to ? said[k] : said.find(x => x.from === f.from && x.to === f.to))?.odds ?? null);
-    const survey: Survey = { address: final.href, ...(r.things === undefined ? {} : { things: r.things }), ...(r.roles ? { roles: r.roles } : {}), recipe: r.recipe, spacing: r.spacing, shadows: r.shadows, motion: r.motion, folds: r.folds };
+    const survey: Survey = { address: final.href, ...(r.things === undefined ? {} : { things: r.things }), ...(r.roles ? { roles: r.roles } : {}), recipe: r.recipe, spacing: r.spacing, shadows: r.shadows, motion: r.motion, folds: r.folds, ...(r.doubts ? { doubts: r.doubts as Doubt[] } : {}) };
     const fingerprint = createHash('sha1').update(got.drawn.slice(0, 400).map(d => `${d.at}|${d.text}`).join('\n')).digest('hex');
-    return { path: final.pathname, address: final.href, status, odds, reading: { address: final.href, folds: got.folds, defined: got.defined, lines: got.lines, drawn: got.drawn, ...(system === undefined ? {} : { system }) }, survey, links: got.links, looks: got.looks, colours: got.colours, tall, image, fingerprint };
+    return { path: final.pathname, address: final.href, status, odds, reading: { address: final.href, folds: got.folds, defined: got.defined, lines: got.lines, drawn: got.drawn, rows: (r.rows as ShapeWriteReading['rows']) ?? [], ...(system === undefined ? {} : { system }) }, survey, links: got.links, looks: got.looks, colours: got.colours, tall, image, fingerprint };
   } finally { await context.close().catch(() => {}); }
 }
 
@@ -545,6 +547,13 @@ async function gate(routes: RouteRead[]): Promise<{ keep: Set<FoldCode>; propose
       ...(role ? { into: roleName(role, body).name } : {}),
       why: !o ? 'How sure it is was not read.' : o.against.length ? `${o.against.join('; ').replace(/^./, c => c.toUpperCase())}.` : `About ${oddsWords(o.bits)} that it was meant to be the look it takes; a write needs ${oddsWords(SURE)}.` });
   });
+  // and the ones the reading itself held back, under the same bar
+  for (const r of routes) for (const f of r.survey.doubts ?? []) {
+    const list = r.survey.roles?.list ?? [], body = list.find(x => /^(Body|Main text)$/.test(x.name))?.size ?? 16, role = list.find(x => x.name === f.into), o = f.odds ?? null;
+    proposed.push({ route: r.path, fold: `${f.on}${many ? ` on ${r.path}` : ''} into ${f.into}`, piece: `${f.on}${f.pieces > 1 ? ` and ${f.pieces - 1} more` : ''}`, change: f.changes.map(c => `${c.property} ${c.from} → ${c.to}`).join(', '), odds: o,
+      ...(role ? { into: roleName(role, body).name } : {}),
+      why: !o ? 'How sure it is was not read.' : o.against.length ? `${o.against.join('; ').replace(/^./, c => c.toUpperCase())}.` : `About ${oddsWords(o.bits)} that it was meant to be the look it takes; a write needs ${oddsWords(SURE)}.` });
+  }
   return { keep, proposed, bar: SURE };
 }
 

@@ -314,6 +314,18 @@ function callOf(c, memo) {
   return index < 0 ? { name, owner: ownerName } : { name, owner: ownerName, parent, index, count: list.length, ...(at ?? {}) };
 }
 
+/** What each component round an element was handed, from the element outwards to the next element: `[{ name, props }]`,
+ *  the props that are plain words or numbers. For an icon, the tag it is written with (`<Chart size={16} />`). */
+export function handedTo(el) {
+  const out = [];
+  for (let f = fiberOf(el)?.return; f && f.tag !== 5 && f.tag !== 3 && out.length < 6; f = f.return) {
+    if (!COMPONENT.has(f.tag)) continue;
+    const name = nameOfType(f.type), p = f.memoizedProps; if (!name || !p || typeof p !== 'object') continue;
+    out.push({ name, props: Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'children' && (typeof v === 'number' || typeof v === 'string'))) });
+  }
+  return out;
+}
+
 /** Every stamped element on screen, in the page's order, with its classes and the start of its text. */
 export function drawn(win) {
   const memo = new Map();

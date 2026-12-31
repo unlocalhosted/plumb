@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`plumber shape --write` fixes two more things.** Values nobody can tell apart (two near-identical greys, 11.5px
+  beside 11px) now have a file and line and are written like any other edit. So is an icon drawn a size smaller than
+  the ones it's listed with, which pushes its label off the line: plumber finds the icon's own tag and changes its size.
+- **Drawings of a product are left out.** A screen drawn in HTML on a landing page, where nothing can be pressed and the
+  text is smaller than the page's own, is no longer judged as part of the page. The report says how many it left out.
+- **`plumber shape --live` opens on what to fix,** not on the lines the page keeps.
+- **Edits it isn't sure of are listed again.** `--verbose` names them with their odds, and `--site` proposes them on its proof page.
+
 ## 0.14.0 · 2026-12-29
 
 - **`plumber shape` says what to fix, in a few lines.** It used to print over a hundred lines of measurements, and its

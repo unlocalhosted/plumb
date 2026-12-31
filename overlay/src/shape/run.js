@@ -368,7 +368,7 @@ export async function shapeRun(browser, { address, width = 1440, narrow: narrowW
 // fix first writes the tidy into the code (src/shape-write.ts), W on a layout (G) writes its class changes
 // (src/shape-layout-write.ts), W in edit (M) writes the values changed by hand (src/shape-edit-write.ts), and
 // U takes either back; whatever it throws comes back to the view as `{ error }`.
-export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {}, writer = null }) {
+export async function shapeLive(browser, { address, wait = 1500, timeout = 60000, said = () => {}, writer = null, first = null }) {
   const page = await browser.newPage({ viewport: null, bypassCSP: true });
   const src = join(here, '..');
   await page.route('**/__plumber__/**', (route) => {
@@ -430,6 +430,8 @@ export async function shapeLive(browser, { address, wait = 1500, timeout = 60000
   let eye = null; try { eye = seenAt({ ...read, shot, again }); if (eye) eye.map = { width: eye.map.width, height: eye.map.height, cell: eye.map.cell, map: Array.from(eye.map.map, (v) => Math.round(v * 1000) / 1000) }; } catch { eye = null; }
   const open = (eye) => page.evaluate(async (eye) => { const { shapeView } = await import('/__plumber__/shape/onpage.js'); window.__plumberShape = await shapeView(window, { eye }); return await window.__plumberShape.open(); }, eye);
   const found = await open(eye);
+  // the mode to open in, by its key (`first`): the command opens on what to fix, not on the lines the page keeps
+  if (first) await page.keyboard.press(first).catch(() => {});
   said(found);
   // A dev server that reloads the page (a change it cannot hot-update, a write it reloads on) takes the view with it:
   // it is opened again on the page that loads, with the eye's stops only where it is the page they were read on
@@ -985,6 +987,12 @@ export function formatShape(data, { verbose = false } = {}) {
   for (const x of rows) out.push(`  ${bitsOf(x.weighs)}  ${x.kind.padEnd(5)}  ${x.text}  [adds ${x.adds} bits; ${x.saved != null ? `a slip ${pct(x.likely)} likely, ${x.saved} bits saved` : 'nothing says whether it was meant'}]${inCode(x.code)}`);
   if (!total) out.push('  nothing.');
   for (const x of data.rows ?? []) out.push(`  In a list: ${rowLine(x)}.`);
+  // edits the reading was not sure enough to ask for (roles.js `sure`), each with its odds
+  if (data.doubts?.length) {
+    out.push('', `MIGHT BE SLIPS  (${data.doubts.length}; under the odds an edit is written at, so none is)`);
+    for (const f of data.doubts.slice(0, 12)) out.push(`  ${f.changes.map((c) => `${c.property} ${c.from} → ${c.to}`).join(', ')} on ${f.on}${f.pieces > 1 ? ` and ${f.pieces - 1} more like it` : ''}  [${Math.round((f.odds?.sure ?? 0.5) * 100)}% likely${f.odds?.against?.length ? `; against it: ${f.odds.against.join('; ')}` : ''}]`);
+    if (data.doubts.length > 12) out.push(`  and ${data.doubts.length - 12} more.`);
+  }
   if (data.mend.before) {
     const DIR = { x: ['left', 'right'], y: ['up', 'down'] }, way = (v) => `${Math.abs(v.by)}px ${DIR[v.along][v.by < 0 ? 0 : 1]}`;
     out.push('', `PUT RIGHT TOGETHER  (the ${many(data.mend.before, 'miss', 'misses')} of edge and space)`);

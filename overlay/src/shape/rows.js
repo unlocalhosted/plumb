@@ -10,13 +10,33 @@
 // more (what a person can see, chance.js SAME) and by no more than a quarter of the space the labels are set in: further
 // than that is an indent, which is meant. *The quarter and the three in four are ours.*
 //
-//   rowsOff(win) → [{ what, by, keep, of, at, icon: { from, to, written } | null }]
+// Where the icon's size is written is told by what sets it apart from the others: the same setting of the tag each icon
+// is written with (`size`, `width`, a class), one value on every row that keeps the line and another here.
+//
+//   rowsOff(win) → [{ what, by, keep, of, at, icon: { from, to, how: [{ name, prop, from, to }] } | null }]
+//     how   the settings that could put it right, the outermost tag first; `from` is null where the tag says none
 //   rowLine(row) → the finding in words
 
-import { declaredBy } from './code.js';
+import { declaredBy, handedTo } from './code.js';
 
 const NEVER = new Set(['script', 'style', 'template', 'noscript', 'svg', 'option', 'tr', 'td', 'th', 'br']);
 const tenth = (v) => Math.round(v * 10) / 10;
+
+// the settings of the odd icon's tags that differ from what every other icon's say, and say its size
+function settings(win, odd, others, from, to) {
+  const out = [], mine = handedTo(odd), rest = others.map(handedTo), num = (v) => (typeof v === 'number' || /^\d+(?:\.\d+)?(?:px)?$/.test(v ?? '') ? parseFloat(v) : null);
+  for (let k = mine.length - 1; k >= 0; k--) {
+    if (!rest.every((r) => r.length === mine.length)) break;
+    for (const prop of ['size', 'width', 'className']) {
+      const a = mine[k].props[prop], all = [...new Set(rest.map((r) => r[k].props[prop]))]; if (all.length !== 1 || all[0] === undefined || a === all[0]) continue;
+      if (prop !== 'className') { if (num(all[0]) === to && (a === undefined || num(a) === from)) out.push({ name: mine[k].name, prop, from: a ?? null, to: all[0] }); continue; }
+      const cls = declaredBy(win, odd, 'width')?.cls, take = declaredBy(win, others[0], 'width')?.cls;
+      if (cls && take && cls !== take && String(a ?? '').split(/\s+/).includes(cls)) out.push({ name: mine[k].name, prop, from: cls, to: take });
+    }
+  }
+  if (!out.length) { const cls = declaredBy(win, odd, 'width')?.cls, take = declaredBy(win, others[0], 'width')?.cls; if (cls && take && cls !== take) out.push({ name: 'svg', prop: 'className', from: cls, to: take }); }
+  return out;
+}
 
 export function rowsOff(win) {
   const doc = win.document, out = [], done = new Set();
@@ -51,7 +71,7 @@ export function rowsOff(win) {
         done.add(x.label.el);
         // the cause, where the row says it: its picture is another size than the ones on the line, all of one size
         const w = x.pic.b.width, theirs = line[0].pic.b.width, same = line.every((l) => Math.abs(l.pic.b.width - theirs) < 0.5);
-        const icon = same && Math.abs(w - theirs) >= 0.95 ? { from: tenth(w), to: tenth(theirs), written: declaredBy(win, x.pic.p, 'width') } : null;
+        const icon = same && Math.abs(w - theirs) >= 0.95 ? { from: tenth(w), to: tenth(theirs), how: settings(win, x.pic.p, line.map((l) => l.pic.p), w, theirs) } : null;
         out.push({ what: x.label.text, by: tenth(by), keep: line.length, of: read.length, at: { x: Math.round(x.label.x + win.scrollX), y: Math.round(x.label.y + win.scrollY), w: Math.round(x.label.w), h: Math.round(x.label.h) }, icon });
       }
     }
@@ -59,4 +79,6 @@ export function rowsOff(win) {
   return out;
 }
 
-export const rowLine = (x) => `"${x.what}" starts ${Math.abs(x.by)}px ${x.by < 0 ? 'left' : 'right'} of the ${x.keep} other labels in its list${x.icon ? `, because its icon is ${x.icon.from}px wide and theirs are ${x.icon.to}px` : ''}`;
+// the tag to look for in the code: (<Chart size={16}>)
+const tagOf = (h) => (!h ? '' : ` (<${h.name}${h.from === null ? '' : h.prop === 'className' ? ` ${h.from}` : ` ${h.prop}={${h.from}}`}>)`);
+export const rowLine = (x) => `"${x.what}" starts ${Math.abs(x.by)}px ${x.by < 0 ? 'left' : 'right'} of the ${x.keep} other labels in its list${x.icon ? `, because its icon is ${x.icon.from}px wide and theirs are ${x.icon.to}px${tagOf(x.icon.how?.[0])}` : ''}`;

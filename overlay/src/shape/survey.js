@@ -31,9 +31,10 @@ import { copies } from './copies.js';
 import { mend } from './mend.js';
 import { busy } from './busy.js';
 import { explain, declaredBy } from './code.js';
-import { roles, folds, jnds, rgb } from './roles.js';
+import { roles, folds, odds, jnds, rgb } from './roles.js';
 import { hierarchy } from './hierarchy.js';
 import { rowsOff } from './rows.js';
+import { drift } from './drift.js';
 import { hiddenRows, withHidden } from './alike.js';
 
 // The page's own design system, as far as its root declares it: the custom properties on :root that name a colour of
@@ -224,7 +225,7 @@ export function survey(win, site, { live = false } = {}) {
   // shadow, and whether it is filled or outlined, are never changed by one. A fold of text that takes some parts of a
   // look the page draws nowhere whole (roles.js `levelFolds`) changes only those `parts` (1 size, 2 weight, 3 colour),
   // read off its `model`.
-  const tidy = folds(played.roles).filter((f) => f.to).map((f) => {
+  const inCode = (f) => {
     const rows = f.kind === 'box' ? boxIdx : textRows, at = (look) => rows.find(({ r }) => r.look === look), mine = at(f.from), theirs = at(f.model ?? f.to); if (!mine || !theirs) return null;
     const el = found.els[mine.i].el, model = found.els[theirs.i].el, a = win.getComputedStyle(el), b = win.getComputedStyle(model);
     const CSS = f.kind === 'box' ? [null, 'background-color', 'border-color', 'border-radius'] : ['font-family', 'font-size', 'font-weight', 'color', 'text-decoration-line', 'text-transform', 'font-style'];
@@ -234,11 +235,33 @@ export function survey(win, site, { live = false } = {}) {
     const source = (property) => { for (let e = el, n = 0; e && e !== win.document.documentElement && n < (f.kind === 'box' ? 1 : 12); e = e.parentElement, n++) { const w = declaredBy(win, e, property); if (w) return e === el ? w : { ...w, from: `<${e.localName}>` }; } return null; };
     const changes = CSS.map((property, j) => (property && changed(j) ? { property, from: a.getPropertyValue(property), to: b.getPropertyValue(property), written: source(property) } : null)).filter(Boolean);
     if (!changes.length) return null;
-    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', pieces: f.pieces ?? 1, at: el.getAttribute('data-plumb-source'), ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
-  }).filter(Boolean);
+    return { from: f.from, to: f.to, into: f.into, style: f.style, kind: f.kind ?? 'text', pieces: f.pieces ?? 1, at: el.getAttribute('data-plumb-source'), ...(f.odds ? { odds: f.odds } : {}), on: `<${el.localName}> ${JSON.stringify((el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30))}`, changes, ...(f.model ? { model: f.model, parts: f.parts } : {}), ...(f.level ? { level: f.level } : {}), ...(f.twin ? { twin: true } : {}), ...(live ? { els: rows.filter(({ r }) => r.look === f.from).map(({ i }) => found.els[i].el) } : {}) };
+  };
+  const settled = folds(played.roles), tidy = settled.filter((f) => f.to).map(inCode).filter(Boolean);
+  // edits under the bar: said as doubts in the full reading and proposed on the site's proof page, never written
+  const doubts = settled.filter((f) => f.would).map((f) => inCode({ ...f, ...f.would })).filter(Boolean);
+  // Values nobody can tell apart (drift.js: under one noticeable step), as edits like any other: each look that wears
+  // the less used value takes the same part from a look that wears the more used one. Not where the list above already
+  // moves that look's value or moves others onto it, and not away from one of the page's own tokens onto a value that
+  // is none. (Found by use, 2026-12-31: they were named with no line of code, and `--write` left them.)
+  const cutAt = (look) => (look ?? '').split('|'), kindOf = (r) => (r.kind === 'box' ? 'box' : 'text');
+  const worn = played.roles.filter((r) => r.kind !== 'picture').flatMap((r) => (r.looks ?? []).map((l) => ({ r, l, p: cutAt(l.look), kind: kindOf(r) })));
+  const tokenOf = ({ l, kind }, j) => (kind === 'box' ? (j === 3 ? l.cornerToken : null) : [null, l.sizeToken, l.weightToken, l.inkToken][j]) ?? null;
+  const pairs = drift({ roles: { list: played.roles }, folds: tidy, ground }).families.flatMap((fam) => fam.folds.filter((x) => !x.look && x.steps < 1));
+  for (const x of pairs) {
+    const wear = (v) => worn.filter((e) => e.kind === x.kind && e.p[x.j] === v).sort((a, b) => b.l.pieces - a.l.pieces), from = wear(x.from), onto = wear(x.to);
+    if (!from.length || !onto.length || tidy.some((f) => f.kind === x.kind && !f.twin && (f.parts ? f.parts.includes(x.j) : cutAt(f.from)[x.j] !== cutAt(f.to)[x.j]) && cutAt(f.to)[x.j] === x.from)) continue;
+    if (from.some((e) => tokenOf(e, x.j)) && !onto.some((e) => tokenOf(e, x.j))) continue;
+    for (const e of from) {
+      if (tidy.some((f) => f.from === e.l.look && !f.twin && (f.parts ? f.parts.includes(x.j) : cutAt(f.from)[x.j] !== cutAt(f.to)[x.j]))) continue;
+      const to = e.p.map((v, j) => (j === x.j ? x.to : v)).join('|');
+      const got = inCode({ from: e.l.look, to, model: onto[0].l.look, parts: [x.j], into: e.r.name, style: 0, kind: x.kind, pieces: e.l.pieces, twin: true, odds: odds({ n: x.pieces, N: x.onto, unseen: true }) });
+      if (got) tidy.push(got);
+    }
+  }
   // for the code (code.js `foldSources`): the piece each fold takes its values from, under the look it would take, where the
   // page draws that look nowhere whole
-  const models = live ? tidy.filter((f) => f.model).map((f) => ({ el: found.els[textRows.find(({ r }) => r.look === f.model).i].el, look: f.to })) : [];
+  const models = live ? tidy.filter((f) => f.model).map((f) => ({ el: found.els[(f.kind === 'box' ? boxIdx : textRows).find(({ r }) => r.look === f.model).i].el, look: f.to })) : [];
   // A heading and what it heads (section 28). By the pure distance law a thing groups with the neighbour it is
   // nearer to, and past a ratio of about 1.5 the farther grouping is almost never seen (section 13). So a heading
   // should sit nearer to what it heads than to what comes before it. Three views: the markup says what is a heading,
@@ -336,7 +359,7 @@ export function survey(win, site, { live = false } = {}) {
     roles: { list: played.roles, order: played.order, torn, views: played.views },
     // pairs of words in one component drawn the wrong way round, a lower role louder than a higher (hierarchy.js)
     hierarchy: (() => { try { return hierarchy(win, { roles: { list: played.roles }, roleEls: textRows.map(({ r, i }) => ({ el: found.els[i].el, look: r.look, size: r.size })) }); } catch { return null; } })(),
-    folds: tidy,
+    folds: tidy, doubts,
     // The shadows its boxes are drawn with (section 37), as the code writes them, with how many boxes have each and
     // the roles those boxes play. A shadow's lift is the furthest any of its layers reaches (offset down plus blur):
     // the order a design system lists its elevations in.
