@@ -41,3 +41,12 @@ jobs:
           npm ci --prefix "$RUNNER_TEMP/sm"
           node "$RUNNER_TEMP/sm/src/bin.mjs" check --baseline .state/baseline.json --no-log
       - run: npm test
+      # a red run is read afterwards from each file's own log; two weeks is long enough to look
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() || cancelled() }}
+        with:
+          name: test-logs-node-${{ matrix.node }}
+          path: .test-logs/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14
