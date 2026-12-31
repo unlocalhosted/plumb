@@ -284,7 +284,7 @@ async function pictures(root: string, key: string, fix: PageFix): Promise<string
 }
 
 // the families of checks that read the running page: their keys name a page finding, not a group of the static check
-const pageRule = /^(?:craft|a11y|tells|html|experience|components|forms|focus|security)\/[\w-]+:/;
+const pageRule = /^(?:craft|a11y|tells|html|experience|components|forms|focus|security|react)\/[\w-]+:/;
 export async function applyGroup(command: ApplyCommand): Promise<string> {
   if (isPageKey(command.key)) return applyPageFix(command);
   // a page finding's own key (from check --page --json) names its saved fix as well as p… does

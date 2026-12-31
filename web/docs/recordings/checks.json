@@ -579,6 +579,24 @@
    "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
   },
   {
+   "id": "craft/clipped-label",
+   "concern": "words",
+   "name": "Words chopped by their box",
+   "why": "A “…” tells the reader the words go on. A clean chop reads as a different word.",
+   "where": "page",
+   "tile": null,
+   "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
+  },
+  {
+   "id": "craft/ellipsis-early",
+   "concern": "words",
+   "name": "Cut off with room to spare",
+   "why": "Cut a label only when the row is full.",
+   "where": "page",
+   "tile": null,
+   "fix": "Fix it at the place Plumber names, or send your agent a note with that place."
+  },
+  {
    "id": "craft/scrollbar-gutter",
    "concern": "craft",
    "name": "Jumps when it scrolls",

@@ -553,7 +553,7 @@ export class Faults {
     }
   }
   #listKey(e) {
-    if (this.#phase !== 'browsing') return;
+    if (this.#phase !== 'browsing' || e.isComposing || e.keyCode === 229) return; // Return and the arrows pick a word still being typed
     const rows = [...this.#pop.querySelectorAll('.row, .open .fl-chip')], i = rows.indexOf(this.#root.activeElement);
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (this.#row !== null) { this.#row = null; this.#list(); this.#focus(); } else this.escape(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); rows[Math.min(rows.length - 1, i + 1)]?.focus({ preventScroll: false }); }

@@ -745,22 +745,18 @@ three is a state the page reaches by itself. - **Built (layer 1):** Alt+S opens 
   - *No motion and high contrast:* reduced motion and forced colours on, to see what loses its meaning.
 - **Lists, built; open:** a list drawn from a value computed inside its part (a filter, a memo) is not reached; when
   a crash takes the page down, the lists after it are not tried.
-- **Hard values, from MetalUI's own break report (2026-12-31, nothing built).** Its tool gave every component a bad value
-  and 187 of 591 tries failed. Break it changes the words already drawn, so it never sees what the code does with a bad
-  value. In order:
-  1. *Two cuts Break it misses today* (seen in a drawn test page). A label cut in a flex box that has
-     `text-overflow: ellipsis` shows no "…", and Break it takes it for a deliberate cut. A label pushed to the right is
-     cut on its left, where the browser reports no overflow. Both are in `measure`, `overlay/src/breakit.js`.
-  2. *A stop that hands parts bad values:* no number, no date, a missing field, through the React override that Lists
-     already uses. It watches for a crash and for "NaN" on the page or in a label only a screen reader gets.
-  3. *Two alike:* one more size in Lists, the same item twice. `copyItem` gives copies their own id today, so a
-     repeated key is never tried.
-  4. *Three checks read from the source:* a key made from a name or title; Return handled in a text field with no check
-     that a character is still being composed; initials cut with `[0]`, `charAt(0)` or `slice(0, 1)`.
-  5. *Pictures fail* (already in the realities brief): the words and the layout have to survive without them.
-  6. *Cut with room to spare:* an ellipsis on a label whose row has free space. MetalUI's first fixes did this on seven
-     pages, and plumber's own truncate fixes could.
-  Left out: random clicking on a live page. MetalUI's tool changed a source file and may have added to its visitor count that way.
+- **Hard values, from MetalUI's own break report: built 2026-12-31, open:**
+  - *Missing values* and *Pictures fail* have no count ahead (a page can't be opened inside its own hidden copy a second
+    time), and neither has a fix to show. Missing values reads the first record of a list, and a list in state or passed
+    in, up to 60 values on a page.
+  - Break it still leaves a button's own fixed label alone. A translation makes it about a third longer: that needs a
+    "longer language" stop (neon).
+  - Limits given the wrong way round (`min` over `max`, a step of zero), and one `id` used twice where a label points at
+    it: not checked (neon).
+  - An arrow key that gets stuck between two items alike: not tried.
+  - Fast open, close, open: the page check reverses a toggle once, never twice.
+  - The Return check is quiet when a file mentions composing anywhere, even about another field.
+  - Break it's rings can be pressed with a mouse only; the arrow keys step through the same breaks.
 - **Break it, fixes:** F previews a fix on the page for text sizes, growing fields and lists; words that run out of
   their box, a failed action and a crash have no fix to show, and none is written to source; Narrower does not see text cut off by a box that clips it (the crafting-ui hero at 320px).
 - **Open:** which control is "the main action" when a screen has several (hierarchy already ranks emphasis); and how

@@ -9923,6 +9923,40 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 302. What another project's bad day taught plumber (2026-12-31)
+
+**The itch.** The owner shared MetalUI's report on breaking its own components, with "check what plumber can add to its
+heuristics", then "okay then pick and do the changes". MetalUI had given each component values it wasn't drawn for, and
+187 of 591 tries failed.
+
+**How we found our gap.** We read the report, not MetalUI's code, and held each fault against what plumber does. Neon made its
+own list before seeing ours. They agreed on the main ones.
+
+**The system behind it.** Break it changed the words already on the page. The code that made those words never ran, so a missing
+date or a division by zero could not show up.
+
+**What we chose and why.**
+- **Take the value away, not the word.** Plumber hands a component no number, no date or no field through React itself, and
+  reads what comes out. A crash would take the person's page down, so it happens in a hidden copy.
+- **Only values a person sees.** An icon's size or a delay is the author's setting.
+- **Two alike.** Break it's hundred items each got their own name, which hid the fault. Now two share a name and differ in id.
+- **A label chopped with no "…".** Break it took `text-overflow: ellipsis` at its word. A flex box never draws the "…", so
+  the label loses both ends.
+- **Half an emoji is read off the page.** We had planned to look for `name[0]` in the code. Neon was right that this would be noise.
+
+**Dead ends.** A check for lists keyed by a name spoke 67 times with its neighbour on one app, and on crafting-ui nearly
+every hit was a list the author wrote, where names can't repeat. Dropped the same hour: the Lists stop causes the fault instead of guessing at it.
+
+**What looking caught.** A bad value stayed on the page after stepping to the next break. A ring sat round a whole column. A crash
+named line 264 of a 60-line file, because it counted lines in the served copy. rauno.me's picture of a page read as a
+chopped label. All fixed.
+
+**The proof.** On a test page with each fault beside its correct twin, the faults speak and the twins are quiet. On the
+messy dashboard Missing values finds "NaN%" and "NaN people" on a real card. Ten live sites give nothing from the new page checks.
+No test suite was run on this, and the Return check isn't compiled yet.
+
+**Media hooks.** The dashboard's project card with "NaN%" ringed; the button that loses both ends beside the one with a "…".
+
 ### 301. The shape engine's weak spots after 0.14.0 (2026-12-31)
 
 **The itch.** The owner: "fix the remaining weak spots in the shape engine". Entry 299 had left four, and 0.14.0 had made

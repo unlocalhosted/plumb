@@ -688,6 +688,7 @@ export class FixPanel {
     const onKey = (e) => {
       if (!e.target.matches?.('input')) return;
       e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return; // Return picks a word still being typed
       if (e.key === 'Enter') { e.preventDefault(); e.target.name === 'why' ? this.#keepIt() : this.take(); }
       if (e.key === 'Escape') { e.preventDefault(); e.target.name === 'why' ? this.#closeKeep() : e.target.blur(); }
     };

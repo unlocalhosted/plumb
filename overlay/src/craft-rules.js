@@ -67,6 +67,8 @@
  *  gradient-space      #55     a gradient between saturated colours runs in oklch
  *  input-zoom          #70     an input's text is at least 16px so iOS does not zoom
  *  anchor-offset       #73     an anchor target clears the sticky header
+ *  clipped-label       —       words cut by their box end in a "…"
+ *  ellipsis-early      —       a label is not cut while its row has room
  *  middle-truncate     #76     a path or id is cut in the middle, not at the end
  *
  * Every number a rule compares against lives in the spec (craft-spec.js, docs/briefs/craft-spec.md): a rule reads
@@ -2061,7 +2063,10 @@ export const fixedColumn = {
   },
 };
 
-const truncated = (el, s) => s.textOverflow === 'ellipsis' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1;
+// (a flex or grid box that asks for an ellipsis never draws one: clipped-label says so)
+const truncated = (el, s) => s.textOverflow === 'ellipsis' && !/flex|grid/.test(s.display) && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1;
+// a page's own link can hold a bad escape ("#100%"): it is read as it stands
+const plainHash = (h) => { try { return decodeURIComponent(h.slice(1)); } catch { return h.slice(1); } };
 const pathLike = (t) => /^\S+$/.test(t) && ((t.match(/[/\\]/g) ?? []).length >= 2 || /^[0-9a-f]{16,}$/i.test(t) || /^[\w-]+(?:\.[\w-]+){2,}$/.test(t));
 
 // A tooltip React keeps for a cut-off text, which the page's HTML doesn't show until it opens (Twenty, 2026-11-29): the
@@ -2119,6 +2124,106 @@ export const truncateIntent = {
     }];
   },
 };
+
+// Defensive, not a craft rule (no number, no showcase screen). Words chopped by the edge of their box, with no "…" to
+// say there is more. Two ways it hides from a quick look: a centred label loses both ends, and a box that asks for an
+// ellipsis but lays its words out as flex never gets one (text-overflow is drawn by the box whose line the words are in:
+// CSS Overflow 4, "block container element"). Found by MetalUI breaking its own components, 2026-12-31.
+const slides = (el, box, facts) => { for (let a = el; a && a !== box; a = a.parentElement) { const s = facts.style(a); if (s.transform !== 'none' || (s.translate && s.translate !== 'none') || /absolute|fixed/.test(s.position)) return true; } return false; };
+export const clippedLabel = {
+  id: 'craft/clipped-label', family: 'craft', number: [], owns: ['text-flow'], once: 'ancestor', reads: ['style', 'rect', 'text'],
+  check({ el, facts }, theme) {
+    const T = theme.spec(this.id);
+    const nodes = [...el.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.trim());
+    if (!nodes.length || el.closest('svg, pre, code, textarea, [aria-hidden="true"]')) return [];
+    const text = nodes.map((n) => n.nodeValue).join('').replace(/\s+/g, ' ').trim();
+    if (text.length < 3) return []; // one letter on a reel is a drawing
+    const s = facts.style(el);
+    if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return []; // faded out, here or further up
+    // the nearest box that hides what passes its sides; one that scrolls lets a person reach the rest
+    let box = null;
+    for (let a = el, i = 0; a && a !== document.body && i < 5; a = a.parentElement, i++) {
+      const o = facts.style(a).overflowX;
+      if (/auto|scroll/.test(o)) return [];
+      if (/hidden|clip/.test(o)) { box = a; break; }
+    }
+    if (!box) return [];
+    const b = facts.style(box), r = box.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return []; // kept out of sight for a screen reader
+    if ((b.webkitLineClamp && b.webkitLineClamp !== 'none') || [b.maskImage, b.webkitMaskImage].some((m) => m && m !== 'none')) return [];
+    const range = document.createRange(); range.setStartBefore(nodes[0]); range.setEndAfter(nodes[nodes.length - 1]);
+    const q = [...range.getClientRects()].filter((x) => x.width > 0.5);
+    if (!q.length) return [];
+    const left = Math.min(...q.map((x) => x.left)), right = Math.max(...q.map((x) => x.right));
+    const start = Math.max(0, r.left - left), end = Math.max(0, right - r.right), least = Math.max(T.over, px(s.fontSize) * T.letter);
+    if (Math.max(start, end) < least || right <= r.left + 4 || left >= r.right - 4) return []; // wholly past the edge: a slide parked out of view
+    if (px(s.fontSize) >= T.display) return []; // lettering cropped as a picture (a miniature of a page, a giant word off the edge)
+    if (slides(el, box, facts) || el.getAnimations?.({ subtree: false }).length) return [];
+    // the "…" is drawn when the words run in the asking box's own line
+    const flex = /flex|grid/.test(b.display);
+    if (b.textOverflow === 'ellipsis' && !flex) { let inline = true; for (let a = el; a !== box; a = a.parentElement) if (!/^(?:inline|contents)$/.test(facts.style(a).display)) inline = false; if (inline) return []; }
+    const lost = b.textOverflow === 'ellipsis', wraps = !/nowrap|pre$/.test(s.whiteSpace) && s.textWrapMode !== 'nowrap';
+    const own = box === el && !flex;
+    return [{
+      ...say(this.id, { both: start >= least && end >= least, start: start >= least && end < least, lost }),
+      key: this.id, text: utility(box, 'overflow') ?? 'overflow', props: ['text-overflow'], value: 'clip', n: Math.round(start + end),
+      evidence: { text: text.slice(0, 60), start: Math.round(start), end: Math.round(end), lost }, confidence: 0.86,
+      suggest: own && !wraps && !box.title ? { kind: 'advice', text: 'Add text-ellipsis, and title={value} so the rest can be read.' }
+        : own && !wraps ? { kind: 'class', from: '', to: 'text-ellipsis', why: 'ends the words in a “…” where they are cut', sets: { textOverflow: 'ellipsis' } }
+        : own ? { kind: 'class', from: '', to: 'break-words', why: 'lets one long word break onto the next line', sets: { overflowWrap: 'break-word' }, moves: true }
+        : { kind: 'advice', text: 'Put min-w-0 and truncate on the element that holds the words: a flex box never draws the “…” itself.' },
+    }];
+  },
+};
+
+// Defensive, not a craft rule. Cut off with room to spare: a label capped at a width of its own while its row stands
+// half empty beside it. The usual end of a rushed fix for long names. A cap that keeps columns in line down a list is
+// left alone, and so is one as wide as a line anybody would read.
+export const ellipsisEarly = {
+  id: 'craft/ellipsis-early', family: 'craft', number: [], owns: ['text-flow'], once: 'ancestor', refines: ['craft/truncate-intent'], reads: ['style', 'rect', 'text'],
+  scope: ({ el, facts }) => !!early(el, facts),
+  check({ el, facts }, theme) {
+    const T = theme.spec(this.id);
+    const room = early(el, facts, T);
+    if (!room) return [];
+    const need = room.need;
+    const cls = room.cap === 'max' ? utility(el, 'max-w') : utility(el, 'w', { not: /^(?:auto|fit|min|max|full)$/ });
+    return [{
+      ...say(this.id, { free: Math.round(room.free), need: Math.ceil(need) }),
+      key: this.id, text: cls ?? (room.cap === 'max' ? 'max-width' : 'width'), props: [room.cap === 'max' ? 'max-width' : 'width'], value: `${el.offsetWidth}px`, n: el.offsetWidth,
+      evidence: { text: words(el).slice(0, 60), need: Math.ceil(need), free: Math.round(room.free), width: el.offsetWidth }, confidence: 0.82,
+      suggest: cls ? { kind: 'class', from: cls, to: room.cap === 'max' ? 'max-w-full' : 'w-auto', why: 'uses the room beside it, and is cut only when the row is full', sets: room.cap === 'max' ? { maxWidth: '100%' } : { width: 'auto' }, moves: true }
+        : { kind: 'advice', text: `Lift its ${room.cap === 'max' ? 'max-width' : 'width'}: with min-width: 0 it still gives way when the row is full.` },
+    }];
+  },
+};
+/** What it is cut by and the room beside it, when the room would have been enough. */
+function early(el, facts, T = { free: 16, widest: 420 }) {
+  if (!truncated(el, facts.style(el)) || el.offsetWidth > T.widest) return null;
+  const need = el.scrollWidth - el.clientWidth, room = roomBeside(el, facts);
+  return room && room.free >= need + 1 && room.free >= T.free ? { ...room, need } : null;
+}
+/** The room a capped element leaves unused in its row: { free, cap: 'max' | 'width' }, or null when nothing of its own caps it. */
+function roomBeside(el, facts) {
+  const p = el.parentElement, s = facts.style(el);
+  if (!p || p === document.body || el.closest('td, th')) return null;
+  const width = el.offsetWidth, max = parseFloat(s.maxWidth), capped = !/%/.test(s.maxWidth) && max > 0 && width >= max - 1;
+  const fixed = !capped && !!utility(el, 'w', { not: /^(?:auto|fit|min|max|full|screen|\d+\/\d+)$/ });
+  if (!capped && !fixed) return null;
+  const ps = facts.style(p), inner = p.clientWidth - px(ps.paddingLeft) - px(ps.paddingRight);
+  if (/grid/.test(ps.display)) return null;
+  const row = /flex/.test(ps.display) && !/^column/.test(ps.flexDirection);
+  if (row && (ps.flexWrap !== 'nowrap' || +s.flexShrink === 0)) return null;
+  const kids = row ? [...p.children].filter((k) => { const ks = facts.style(k); return ks.display !== 'none' && !/absolute|fixed/.test(ks.position); }) : [el];
+  // a neighbour that grows has taken the room already, and would give it back only by moving
+  if (row && kids.some((k) => k !== el && +facts.style(k).flexGrow > 0 && k.textContent.trim())) return null;
+  if (!row && !/^(?:block|flow-root|list-item)$/.test(s.display)) return null;
+  const used = kids.reduce((n, k) => { const ks = facts.style(k); return n + k.offsetWidth + Math.max(0, px(ks.marginLeft)) + Math.max(0, px(ks.marginRight)); }, 0) + (row ? (px(ps.columnGap) || 0) * (kids.length - 1) : 0);
+  // one width down a list keeps what comes after it in line: a column, not a cap
+  const rows = p.parentElement ? [...p.parentElement.children].filter((x) => x !== p && x.localName === p.localName) : [], nth = [...p.children].indexOf(el);
+  if (kids.indexOf(el) < kids.length - 1 && rows.some((x) => x.children[nth]?.offsetWidth === width) && fixed) return null;
+  return { free: inner - used, cap: capped ? 'max' : 'width' };
+}
 
 // #36. A large scroll area keeps room for its scrollbar, so its content doesn't shift when one appears.
 export const scrollbarGutter = {
@@ -2329,7 +2434,7 @@ export const anchorOffset = {
   check({ el, facts }, theme) {
     if (!el.id || !el.matches('h1, h2, h3, h4, section, article, [id]:is(h5, h6)')) return [];
     // an id is only a place people land when something links to it (a link on the page, or the address itself)
-    facts.linked ??= new Set([...document.querySelectorAll('a[href*="#"]')].map((a) => decodeURIComponent(a.hash.slice(1))).concat(decodeURIComponent(location.hash.slice(1))).filter(Boolean));
+    facts.linked ??= new Set([...document.querySelectorAll('a[href*="#"]')].map((a) => plainHash(a.hash)).concat(plainHash(location.hash)).filter(Boolean));
     if (!facts.linked.has(el.id)) return [];
     const h = stickyHeader(facts, el);
     if (!h) return [];
@@ -4114,7 +4219,7 @@ export const brSpacing = {
 
 export const RULES = [concentricRadius, innerOuterSpacing, textOpacity, halfPixel, hairline, imageOutline, layeredShadow, scaleFromZero, zIndexWar, contentAlign,
   buttonPadding, iconSide, measure, leading, tracking, tabularNums, headingWidow, oneLight, borderOnShadow, contrast, wordsOnLayers, disabledContrast, hitTarget, mediaSize, imageFit, flexMin, imageGround, stickyRoom, fixedHeight, scrollOnDemand, declaredGap, listWrap, imageStretch, backgroundTile, fixedColumn,
-  truncateIntent, scrollbarGutter, boldHover, hangingQuote, capsCase, gradientSpace, inputZoom, anchorOffset, middleTruncate,
+  truncateIntent, clippedLabel, ellipsisEarly, scrollbarGutter, boldHover, hangingQuote, capsCase, gradientSpace, inputZoom, anchorOffset, middleTruncate,
   textWrapRole, continuousCorners, opticalSizing, tintedShadow, easedScrim, pureBlackWhite, contentSize,
   baselineAlign, iconCap, trimLeading, headingLead, pairSpacing, cardOpticalPadding, textCollision,
   weightLevels, greyLevels, rhythm, elevationLadder,

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Break it has two new stops.** *Missing values* takes away each number, date and field a person sees, one at a time,
+  and says what your code does then: a blank page, "NaN%", "1 January 1970", or something only a screen reader hears. It
+  tries them in a hidden copy, so a crash never reaches your page. *Pictures fail* shows the page with no pictures: a
+  button that was only an icon, or space that closes up.
+- **Lists tries two items alike** in everything but their id, and says when React can't tell them apart.
+- **Labels cut with no "…" are found,** in Break it and as a new check. A centred label loses both ends, and a flex box that
+  asks for a "…" never draws one.
+- **A label cut while its row has room** is a new check. Its fix lifts the cap.
+- **Broken values are found in more places:** "Invalid Date", what only a screen reader gets, a drawing with no size, and
+  half of an emoji.
+- **Things only a mouse can press** are found by their click handler, charts and swatches included. It used to need a hand cursor.
+- **Return pressed while a word is still being composed** (Japanese, Chinese, Korean) is found in your text fields' code.
+  Plumber's own fields had the fault too, and it's fixed there.
+
 ## 0.15.0 · 2026-12-31
 
 - **`plumber shape --write` fixes two more things.** Values nobody can tell apart (two near-identical greys, 11.5px

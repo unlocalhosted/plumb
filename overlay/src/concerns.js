@@ -20,12 +20,12 @@ export const CONCERNS = [
   { id: 'states', name: 'States and behaviour', short: 'States', toy: 'switch' },
 ];
 
-const BY_PACK = { a11y: 'access', html: 'access', forms: 'access', security: 'access', tells: 'slop', experience: 'states', components: 'states' };
+const BY_PACK = { a11y: 'access', html: 'access', forms: 'access', security: 'access', react: 'states', tells: 'slop', experience: 'states', components: 'states' };
 const ACCESS = new Set(['contrast', 'disabled-contrast', 'hit-target', 'input-zoom', 'text-collision', 'touch-manipulation', 'link-in-text', 'type-viewport', 'css-words', 'text-fixed', 'text-clips', 'focus-unseen']);
 // what the words say and how they read: the tells about wording (they were all Anti-slop, and Words had none), and the
 // craft rules about how a line breaks or is cut
 const WORDS = new Set(['tells/status-chain', 'tells/chart-type-title', 'tells/reading-instructions', 'tells/narrating', 'tells/subtitle-echo', 'tells/em-dash', 'tells/stock-words',
-  'experience/broken-value', 'craft/heading-widow', 'craft/truncate-intent', 'craft/hanging-quote', 'craft/middle-truncate', 'craft/text-wrap-role']);
+  'experience/broken-value', 'craft/heading-widow', 'craft/truncate-intent', 'craft/clipped-label', 'craft/ellipsis-early', 'craft/hanging-quote', 'craft/middle-truncate', 'craft/text-wrap-role']);
 const STATES = new Set(['press-feedback', 'press-feedback-probe', 'interruptible', 'interruptible-probe', 'exit-faster', 'menu-pointerdown',
   'submenu-path', 'tooltip-delay', 'spinner-timing', 'skeleton-match', 'overdrag', 'fixed-height', 'flex-min', 'scroll-cue-seen',
   'snap-rest', 'snap-strict', 'snap-unreachable', 'snap-offset', 'scroll-chain', 'row-dead-zone', 'tooltip-cut']);

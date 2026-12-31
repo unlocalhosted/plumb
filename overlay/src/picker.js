@@ -125,7 +125,7 @@ const TICK = '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" st
 // mode and the keys. A property brings: its options, its icon, the mark each option gets in the list, what an
 // option does to the element, where the row sits, and the element's own handles ──
 export function picker(stage, { name, toy, options: S, mark, apply, place, handles = [], into = stage, keys = stage, grab = stage, start, format = (o) => px(o.v), compact = false, changed, lead }) {
-  const last = S.length - 1, HARD = S.findIndex((o) => o.hard), FIRST = start ?? HARD;
+  const last = S.length - 1, span = last || 1, HARD = S.findIndex((o) => o.hard), FIRST = start ?? HARD;
   into.insertAdjacentHTML('beforeend', `
     <div class="row" role="group" aria-label="${name}">
       <span class="scrub live" aria-label="${name}: drag to change">${toy.startsWith('<') ? toy : toyOf(toy)}</span>
@@ -185,7 +185,7 @@ export function picker(stage, { name, toy, options: S, mark, apply, place, handl
   };
   // the bar while dragging: f is where you are, 0 at the smallest option and 1 at the largest
   const fill = (f) => val.style.setProperty('--f', f.toFixed(4));
-  val.querySelector('.dots').innerHTML = S.map((o, i) => `<i class="${o.hard ? 'hard' : ''}" style="left:${(i / last) * 100}%"></i>`).join('');
+  val.querySelector('.dots').innerHTML = S.map((o, i) => `<i class="${o.hard ? 'hard' : ''}" style="left:${(i / span) * 100}%"></i>`).join('');
   const dots = [...val.querySelectorAll('.dots i')];
   const draw = () => {
     const o = S[at], token = !o.hard;
@@ -196,7 +196,7 @@ export function picker(stage, { name, toy, options: S, mark, apply, place, handl
     list.innerHTML = S.map((t, i) => `<button type="button" role="option" class="${t.hard ? 'hard' : ''}" data-at="${i}" aria-selected="${at === i}">${mark(t)}${t.name}<span>${t.hard ? 'hard-coded' : format(t)}</span></button>`).join('');
     val.classList.toggle('on-hard', !!o.hard);
     dots.forEach((d, i) => d.classList.toggle('here', i === at));
-    if (!row.classList.contains('dragging')) fill(at / last);
+    if (!row.classList.contains('dragging')) fill(at / span);
     val.setAttribute('aria-label', `${name}: ${o.hard ? `${o.name}, hard-coded` : `${o.name}, ${format(o)}`}`);
     requestAnimationFrame(layout);
   };
@@ -230,13 +230,13 @@ export function picker(stage, { name, toy, options: S, mark, apply, place, handl
       const over = raw < -0.5 ? raw + 0.5 : raw > last + 0.5 ? raw - last - 0.5 : 0;
       land(Math.max(0, Math.min(last, Math.round(raw))));
       lean(over);
-      fill(Math.max(0, Math.min(last, raw)) / last);
+      fill(Math.max(0, Math.min(last, raw)) / span);
       stretch(raw < 0 ? raw : raw > last ? raw - last : 0);
     };
     const up = () => {
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       grab.classList.remove('grabbing'); row.classList.remove('dragging'); scrub.classList.remove('on');
-      fill(at / last); done?.(); release();
+      fill(at / span); done?.(); release();
       if (!moved) { if (el === val) toggle(); return; }
       const cur = drum.querySelector('.slot:not(.gone)');
       if (cur && cur.style.transform) { cur.animate([{ transform: cur.style.transform }, { transform: 'translateY(0)' }], { duration: still() ? 0 : 320, easing: 'cubic-bezier(.34, 1.56, .64, 1)' }); cur.style.transform = ''; }

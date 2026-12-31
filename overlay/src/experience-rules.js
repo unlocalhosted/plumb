@@ -22,6 +22,7 @@ const rule = (short, owns, on, check) => ({ id: `experience/${short}`, family: '
 // the words an element holds itself, not those of what is inside it
 const ownText = (el) => { let t = ''; for (const n of el.childNodes) if (n.nodeType === 3) t += n.nodeValue; return trimmed(t); };
 const wordsIn = (t) => t.split(' ').filter((w) => /\p{L}{2}/u.test(w)).length;
+const pathOf = (u) => { try { return new URL(u, location.href).pathname; } catch { return ''; } };
 const TEXT = 'p,div,span,li,td,dd,dt,blockquote,label,a,button,h1,h2,h3,h4,h5,h6';
 const describe = (el) => `<${el.localName}${el.id ? `#${el.id}` : typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}>`;
 // the page's own style rules, walked once a pass: what its media queries ask about
@@ -51,16 +52,40 @@ export const nowrapSentence = rule('nowrap-sentence', 'wrap', TEXT, function (el
 // null and Infinity are, so they count only as a short value on their own, or beside a figure, a currency, a unit or a
 // label's colon. Code, editable text and what is kept out of sight are left alone.
 // (a unit may follow straight on: "Infinityx faster", "NaNpx"; a longer word may not: "Nullarbor", "Infinityware")
-const BROKEN = /(?:^|[^\p{L}\p{N}_])(NaN|\[object Object\]|undefined|null|-?Infinity)(?=(?:x|px|ms|s|em|rem|kb|mb|gb|k|m)?(?![\p{L}\p{N}_]))/u;
+const BROKEN = /(?:^|[^\p{L}\p{N}_])(NaN|\[object Object\]|Invalid Date(?:Time)?|undefined|null|-?Infinity)(?=(?:x|px|ms|s|em|rem|kb|mb|gb|k|m)?(?![\p{L}\p{N}_]))/u;
 const CLOSE = /[\d$€£¥₹%:]|\b(?:px|ms|kb|mb|gb|items?|results?|of)\b/i;
-export const brokenValue = rule('broken-value', 'words', `${TEXT},strong,b,em,small,time,data,output,th,dd,figcaption,caption`, function (el, facts) {
+const ALWAYS = /^(?:NaN|\[object Object\]|Invalid Date(?:Time)?)$/;
+const SPOKEN = ['aria-label', 'aria-valuetext', 'aria-valuenow', 'aria-description', 'alt', 'title'];
+const DRAWN_WITH = ['d', 'points', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'width', 'height', 'transform', 'stroke-dashoffset', 'stroke-dasharray'];
+export const brokenValue = rule('broken-value', 'words', `${TEXT},strong,b,em,small,time,data,output,th,dd,figcaption,caption,img,svg,${SPOKEN.map((a) => `[${a}]`).join(',')}`, function (el, facts) {
+  // fine to look at and wrong to hear: a name or a value only a screen reader gets
+  for (const a of SPOKEN) {
+    const said = el.getAttribute(a), bad = said && BROKEN.exec(said);
+    if (bad && (ALWAYS.test(bad[1]) || said.length <= 24) && !hiddenFromAT(el) && shown(el, facts)) return found(this, el, { quote: said.slice(0, 48), word: bad[1], spoken: true }, { value: bad[1], confidence: ALWAYS.test(bad[1]) ? 0.95 : 0.8,
+      advice: `Leave ${a} off when there is no value, or say so in words.` });
+  }
+  // a drawing whose size came out as no number: the browser drops that part of it and says nothing
+  if (el.localName === 'svg') {
+    let n = 0;
+    for (const part of el.querySelectorAll('*')) {
+      if (++n > 400) return;
+      const at = DRAWN_WITH.find((a) => /NaN/.test(part.getAttribute(a) ?? '')), text = /^(?:text|tspan)$/.test(part.localName) ? ownText(part) : '';
+      if ((at || /\bNaN\b/.test(text)) && shown(el, facts)) return found(this, el, { quote: at ? `${at}="NaN"` : text.slice(0, 48), word: 'NaN', drawing: !!at }, { value: 'NaN', confidence: 0.95, advice: 'Check for a number before drawing with it: draw the empty state on purpose.' });
+    }
+    return;
+  }
   const text = ownText(el);
+  // half of a character: initials cut from the middle of an emoji
+  if (text && text.length <= 400 && /\p{Cs}|\uFFFD/u.test(text) && !el.closest('code, pre, [aria-hidden="true"]') && shown(el, facts)) return found(this, el, { quote: text.slice(0, 48), word: 'half a character', half: true }, { value: 'half a character', confidence: 0.95,
+    advice: 'Take whole characters when cutting a name short: Intl.Segmenter, or [...name][0] at the least.' });
   if (!text || text.length > 400) return;
   const m = BROKEN.exec(text);
   if (!m) return;
   if (el.closest('code, pre, kbd, samp, var, textarea, [contenteditable=""], [contenteditable="true"], [aria-hidden="true"], script, style') || !shown(el, facts)) return;
   const word = m[1], at = m.index + m[0].indexOf(word);
-  if (!/^(?:NaN|\[object Object\])$/.test(word)) {
+  // a field told a person their date is wrong: "Invalid Date" there is the message, not the fault
+  if (/^Invalid/.test(word) && el.closest('[role="alert"], [aria-live], label') ) return;
+  if (!ALWAYS.test(word)) {
     // a short value of its own ("undefined", "$null", "Hello, null"), or one with a figure or label right beside it
     const near = text.slice(Math.max(0, at - 3), at) + ' ' + text.slice(at + word.length, at + word.length + 6);
     if (text.length > 40 && !CLOSE.test(near)) return;
@@ -68,7 +93,7 @@ export const brokenValue = rule('broken-value', 'words', `${TEXT},strong,b,em,sm
     if (text.length > 40 && /\b(?:is|are|be|returns?|means?|set to)\s+$/i.test(text.slice(0, at))) return;
   }
   const quote = text.length > 48 ? `${text.slice(Math.max(0, at - 18), at + word.length + 18).trim()}` : text;
-  return found(this, el, { quote, word }, { value: word, confidence: /^(?:NaN|\[object Object\])$/.test(word) ? 0.95 : 0.85,
+  return found(this, el, { quote, word }, { value: word, confidence: ALWAYS.test(word) ? 0.95 : 0.85,
     advice: `Find what fills this text and say something a person can read when the value is missing or not a number (a dash, "—", or nothing), or fix what works it out.` });
 });
 // typography: "Avoid rivers of whitespace: Avoid text-align: justify … If you must use it, combine it with hyphens: auto"
@@ -146,7 +171,7 @@ export const scriptBlocking = rule('script-blocking', 'script', null, function (
   // a nomodule script never runs in a browser that has modules; the dev server's own scripts (Next's /_next/ chunks,
   // Turbopack's reload client, Vite's client) are not in the project and are gone in a build
   const count = [...document.querySelectorAll('head script[src]:not([async]):not([defer]):not([type="module"]):not([nomodule])')]
-    .filter((s) => !/\/(?:_next|@vite|@react-refresh)\//.test(new URL(s.src, location.href).pathname)).length;
+    .filter((s) => !/\/(?:_next|@vite|@react-refresh)\//.test(pathOf(s.src))).length;
   if (!count) return;
   return found(this, el, { count }, { value: `${count} in <head>`, confidence: 0.85, advice: 'Add defer (or async where order does not matter), or load them as type="module".' });
 });

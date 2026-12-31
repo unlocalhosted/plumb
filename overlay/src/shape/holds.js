@@ -80,7 +80,9 @@ const clipX = (el) => { for (let a = el.parentElement; a && a !== el.ownerDocume
 // cut on purpose: an ellipsis, a line clamp, or a box that fades its edge out with a mask (a row of tags that runs
 // under a fade)
 const masked = (el, box) => { for (let a = el; a && a.nodeType === 1; a = a.parentElement) { const cs = css(a); if ((cs.maskImage && cs.maskImage !== 'none') || (cs.webkitMaskImage && cs.webkitMaskImage !== 'none')) return true; if (a === box) break; } return false; };
-const designedCut = (el, box) => [el, box].some((e) => e && (css(e).textOverflow === 'ellipsis' || (css(e).webkitLineClamp && css(e).webkitLineClamp !== 'none'))) || (!!box && masked(el, box));
+// text-overflow draws its "…" only for words in the line of the box that asks: a flex or grid box chops them instead
+const dots = (e) => css(e).textOverflow === 'ellipsis' && !/flex|grid/.test(css(e).display);
+const designedCut = (el, box) => [el, box].some((e) => e && (dots(e) || (css(e).webkitLineClamp && css(e).webkitLineClamp !== 'none'))) || (!!box && masked(el, box));
 
 // the text-holding elements under a root a person reads: shown, with words of their own, not ours, not in a picture
 function leavesIn(root, most = 240) {

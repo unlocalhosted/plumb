@@ -1,5 +1,5 @@
 /* ─────────────────────────────────────────────────────────
- * PACK · SECURITY · React Plumber
+ * PACKS THAT READ SOURCE · React Plumber: security, and react (at the end)
  *
  * What the security pack is (docs/briefs/rule-packs.md). Plain data, read by the spec (craft-spec.js) on the page and
  * on the server. Its rules read source, not the page, so they run on the server (src/packs/security.ts).
@@ -43,5 +43,20 @@ export const SECURITY = {
     'cookie-flags': [GUIDE('security', '1.3 Secure Cookies')],
     'subresource-integrity': [GUIDE('security', 'Subresource Integrity (SRI)'), GUIDE('secure-external-subresources', 'integrity and crossorigin')],
     'insecure-resource': [GUIDE('security', '1.1 Secure Contexts')],
+  },
+};
+
+// What React code does with values nobody typed while building it. Its rules are in src/packs/react.ts. Kept in this
+// file because both packs read source and hold nothing the page needs.
+export const REACT = {
+  id: 'react',
+  title: 'React',
+  summary: 'acts on Return before a word is finished',
+  ground: 'MDN, keydown event',
+  runs: 'source',
+  spec: { access: { 'enter-composing': { source: true, severity: 'warn' } } },
+  words: {},
+  laws: {
+    'enter-composing': [{ id: 'mdn-keydown', name: 'MDN: keydown events during composition' }],
   },
 };

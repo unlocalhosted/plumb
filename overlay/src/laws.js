@@ -103,6 +103,8 @@ const RULE_LAWS = {
   'craft/input-zoom': [],
   'craft/anchor-offset': [],
   'craft/middle-truncate': [],
+  'craft/clipped-label': [],
+  'craft/ellipsis-early': [],
   'craft/text-wrap-role': [],
   'craft/continuous-corners': ['aesthetic-usability'],
   'craft/optical-sizing': [],

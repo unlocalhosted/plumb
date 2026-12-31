@@ -11,6 +11,7 @@ import type { Declaration, Finding } from '../report.js';
 import { resolveSpec, specRules } from '../../overlay/src/craft-spec.js';
 import type { PlumbConfig } from '../config.js';
 import { SECURITY_RULES } from './security.js';
+import { REACT_RULES } from './react.js';
 
 export type Severity = 'error' | 'warn' | 'info';
 /** What a rule says about one place in the source. */
@@ -32,14 +33,16 @@ export interface SourceRule {
   /** one line: why it matters, in a person's words */
   reason: string;
   /** the guide this comes from, to retrieve for the full way to do it */
-  guide: string;
+  guide?: string;
+  /** or the page to read, when it comes from somewhere else */
+  read?: string;
   /** a file that matches none of these cannot hold a finding of this rule: it is not parsed for it */
   needs: RegExp;
   /** the node types the rule is about → what it says of one */
   on: { [type: string]: (node: Node, context: SourceContext) => Said | Said[] | null | undefined };
 }
 
-export const SOURCE_RULES: SourceRule[] = [...SECURITY_RULES];
+export const SOURCE_RULES: SourceRule[] = [...SECURITY_RULES, ...REACT_RULES];
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 
 /** The source rules the project's spec leaves on, each with the severity the spec gives it. */
@@ -78,7 +81,7 @@ export async function judgeSource(files: Iterable<string>, rules: SourceRule[], 
           const name = owner?.type === 'JSXElement' ? text.slice(owner.openingElement.name.start, owner.openingElement.name.end) : 'script';
           const declaration: Declaration = { prop: one.to, value: one.given, refs: [], when: [], site, owner: { kind: /^[A-Z]/.test(name) ? 'component' : 'element', name }, origin: 'inline', sourceOrigin: 'project' };
           findings.push(makeFinding({ key: `${rule.id}:${site.file}:${site.line}:${site.column}${one.kind ? `:${one.kind}` : ''}`, rule: rule.id, family: rule.id.split('/')[0]!, severity: rule.severity, sites: [site], declaration, decisions: [],
-            title: one.title, because: rule.reason, action: `${one.action} The full way: npx modern-web-guidance retrieve ${rule.guide}` }));
+            title: one.title, because: rule.reason, action: `${one.action} ${rule.guide ? `The full way: npx modern-web-guidance retrieve ${rule.guide}` : `The full way: ${rule.read}`}` }));
         }
       }
       ancestors.push(node);

@@ -369,6 +369,16 @@ export const CRAFT = {
     line: 'This text is cut off and nothing shows the rest.',
     reason: 'Put the full text in a title or a tooltip.',
   }),
+  'clipped-label': ({ both, start, lost }) => ({
+    label: 'Words chopped by their box',
+    line: both ? 'These words lose both ends, with nothing to say there is more.' : start ? 'These words lose their start, with nothing to say there is more.' : 'These words stop at the edge of their box, with nothing to say there is more.',
+    reason: lost ? 'It asks for a “…”, and a flex or grid box never draws one.' : 'A “…” tells the reader the words go on. A clean chop reads as a different word.',
+  }),
+  'ellipsis-early': ({ free, need }) => ({
+    label: 'Cut off with room to spare',
+    line: `This is cut off ${px(need)} short, and its row has ${px(free)} free.`,
+    reason: 'Cut a label only when the row is full.',
+  }),
   'scrollbar-gutter': () => ({
     label: 'Jumps when it scrolls',
     line: 'The content moves sideways when the scrollbar appears.',

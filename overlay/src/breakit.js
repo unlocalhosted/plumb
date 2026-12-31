@@ -46,6 +46,11 @@
  *           get a server error, or are held 4 seconds in Slow. Then plumber watches and says what a person meets: no
  *           words saying it failed, a button left disabled or still saying "Creating…", a spinner that never stops;
  *           in Slow, nothing showing it is working, and a button that can be pressed twice
+ *  values   Missing values: each number, date and field a person sees is taken away (nothing, not a number, not a date) in
+ *           a hidden copy of the page, through React's own override. Then: a crash, "NaN" or "Invalid Date" on the page or
+ *           in a label only a screen reader gets, 1 January 1970, a drawing with no size. A crash is told, never shown
+ *  pictures every picture fails, in a copy of the page: a button that was only a picture, room that closes up, the
+ *           browser's broken mark. Lists also tries two items alike in everything but their id (React's keys)
  *  dial     the toys are stops on a dial in the bar (docs/briefs/realities.md, option A, picked by the owner on
  *           2026-11-26): the page as it is, then one stop per toy. A stop is its toy and, once it has been tried, how
  *           many things did not hold up there. One at a time; the bar opens on the page as it is
@@ -60,6 +65,7 @@
 
 import { send } from './net.js';
 import { locate } from './locate.js';
+import { mapFrame } from './sourcemap.js';
 import { request } from './api.js';
 import { BUTTON_CSS, button } from './kit.js';
 import { TOY_DEFS, toyOf } from './toys.js';
@@ -103,12 +109,13 @@ export const BREAK_WORK = {
   initial: 'idle',
   cancel: ['stop'],
   states: {
-    idle:           { on: { grow: 'longer', sortExtreme: 'sortingExtreme', probe: 'probing', type: 'typing' }, ignores: ['stop', 'sort', 'sorted', 'probed', 'typed'] },
+    idle:           { on: { grow: 'longer', sortExtreme: 'sortingExtreme', probe: 'probing', type: 'typing', value: 'valuing' }, ignores: ['stop', 'sort', 'sorted', 'probed', 'typed', 'valued'] },
     longer:         { on: { sort: 'sortingLonger', stop: 'idle' }, ignores: ['grow', 'sorted'] },
     sortingLonger:  { on: { sorted: 'longer', stop: 'idle' } },
     sortingExtreme: { on: { sorted: 'idle', stop: 'idle' } },
     probing:        { on: { probed: 'idle', stop: 'idle' } },
     typing:         { on: { typed: 'idle', stop: 'idle' } },
+    valuing:        { on: { valued: 'idle', stop: 'idle' } },
   },
 };
 // The Lists toy can crash the page (React takes it down): it stops there, and turning it off reloads the page.
@@ -349,11 +356,14 @@ function measure(win = window, { all = false } = {}) {
       const cs = getComputedStyle(a), r = a.getBoundingClientRect();
       const fixed = (o) => o !== 'auto' && o !== 'scroll';
       if (hides(cs, 'x') && fixed(cs.overflowX) && a.scrollWidth > a.clientWidth + 1 && (w.right > r.right + 1 || w.left < r.left - 1 || cs.textOverflow === 'ellipsis' && a === el)) cut = { box: a, need: a.scrollWidth, have: a.clientWidth, axis: 'x' };
+      // words pushed out past the start (a row packed to its end): the browser counts no overflow on that side, so the
+      // box says it fits. Part of the words has to be in sight, and nothing slid there (a carousel's last slide)
+      else if (hides(cs, 'x') && fixed(cs.overflowX) && w.left < r.left - 2 && w.right > r.left + 4 && w.right <= r.right + 1 && !slid(el, a)) cut = { box: a, need: a.clientWidth + r.left - w.left, have: a.clientWidth, axis: 'x' };
       else if (hides(cs, 'y') && fixed(cs.overflowY) && a.scrollHeight > a.clientHeight + 2 && w.bottom > r.bottom + 1) cut = { box: a, need: a.scrollHeight, have: a.clientHeight, axis: 'y' };
     }
     if (cut && (cut.box.clientWidth < 4 || cut.box.clientHeight < 4)) continue;   // hidden on purpose: words for screen readers only
     // cut on purpose: an ellipsis or a line clamp is the design saying "this may not fit" (owner, 2026-11-15: skip it)
-    if (cut) { const c = cssOf(cut.box); if (c.textOverflow === 'ellipsis' || cssOf(el).textOverflow === 'ellipsis' || (c.webkitLineClamp && c.webkitLineClamp !== 'none')) continue; }
+    if (cut) { const c = cssOf(cut.box); if (dots(cut.box, el) || (c.webkitLineClamp && c.webkitLineClamp !== 'none')) continue; cut.lost = c.textOverflow === 'ellipsis'; }
     if (cut) { found.set(el, { kind: 'cut', el, ...cut, rect: cut.box.getBoundingClientRect() }); continue; }
     // spill: the words cross the edge of the nearest box drawn around them, or the screen's
     if ((w.right > innerWidth + 1 || w.left < -1) && !inScroller(el)) { found.set(el, { kind: 'spill', el, rect: w, edge: 'screen', by: Math.round(Math.max(w.right - innerWidth, -w.left)) }); continue; }
@@ -390,6 +400,15 @@ function measure(win = window, { all = false } = {}) {
   }
   return found;
 }
+// The browser draws the "…" only for words that run in the line of the box that asks for it. In a flex or grid box, or
+// round a part with a box of its own, text-overflow says ellipsis and the words are simply chopped.
+function dots(box, el) {
+  const cs = cssOf(box);
+  if (cs.textOverflow !== 'ellipsis' || /flex|grid/.test(cs.display)) return false;
+  for (let a = el; a && a !== box; a = a.parentElement) if (!/^(?:inline|contents)$/.test(cssOf(a).display) && !(cssOf(a).textOverflow === 'ellipsis' && dots(a, a))) return a.scrollWidth <= a.clientWidth + 1;
+  return true;
+}
+const slid = (el, box) => { for (let a = el; a && a !== box; a = a.parentElement) { const cs = cssOf(a); if (cs.transform !== 'none' || cs.translate !== 'none' || cs.position === 'absolute') return true; } return false; };
 // a row that scrolls sideways (a carousel) is meant to run past the screen
 const inScroller = (el) => { for (let a = el.parentElement; a && a !== el.ownerDocument.body; a = a.parentElement) if (/hidden|clip|auto|scroll/.test(cssOf(a).overflowX)) return true; return false; };
 const faded = (el) => { let o = 1; for (let a = el; a && a !== el.ownerDocument.body; a = a.parentElement) o *= parseFloat(cssOf(a).opacity); return o < 0.98; };
@@ -401,7 +420,7 @@ const sourceOf = (el) => { const s = el?.closest?.('[data-plumb-source]')?.getAt
 
 function say(b) {
   const name = `“${nameOf(b.el)}”`;
-  if (b.kind === 'cut') return { title: `${name} gets cut off.`, why: `Its box is ${Math.round(b.have)}px ${b.axis === 'x' ? 'wide' : 'tall'} and hides the rest; the words need ${Math.round(b.need)}px.` };
+  if (b.kind === 'cut') return { title: `${name} gets cut off.`, why: `Its box is ${Math.round(b.have)}px ${b.axis === 'x' ? 'wide' : 'tall'} and hides the rest; the words need ${Math.round(b.need)}px.${b.lost ? ' It asks for a “…”, but a flex or grid box never draws one: put truncate on the element that holds the words.' : ''}` };
   if (b.kind === 'collapse') return { title: `the box round “${b.name.slice(0, 25)}” shrinks to ${b.w}×${b.h}px.`, why: 'With nothing in it, it reads as a stray dot or line. Give it a minimum size, or leave it out when there is nothing to show.' };
   if (b.kind === 'locked') {
     const rem = `${+(b.px / 16).toFixed(4)}rem`;
@@ -941,8 +960,16 @@ function unshow() { if (shown) { enter(shown.f, shown.orig); shown = null; }
 const SIZES = [
   { id: 'none', as: 'With no', make: () => [] },
   { id: 'one', as: 'With one of the', make: (a) => a.slice(0, 1) },
+  { id: 'alike', as: 'With two of the', make: (a) => (a[0] && typeof a[0] === 'object' && !Array.isArray(a[0]) ? [a[0], alikeOf(a[0]), ...a.slice(1)] : a) },
   { id: 'many', as: 'With a hundred', make: (a) => Array.from({ length: 100 }, (_, i) => copyItem(a[i % a.length], Math.floor(i / a.length))) },
 ];
+// another record with the same words and an id of its own: two files called "Report", two people called Sam
+const OWN_ID = ['id', 'key', 'uuid', '_id', 'slug', 'href', 'to', 'url', 'email'];
+function alikeOf(item) {
+  const out = { ...item };
+  for (const k of OWN_ID) if (typeof out[k] === 'string' || typeof out[k] === 'number') out[k] = typeof out[k] === 'number' ? out[k] + 900719 : `${out[k]}-alike`;
+  return out;
+}
 // the copies of a round after the first get their own id, so React's keys stay apart
 function copyItem(item, round) {
   if (!round) return item;
@@ -955,6 +982,14 @@ function copyItem(item, round) {
 }
 const renderer = () => [...(window.__REACT_DEVTOOLS_GLOBAL_HOOK__?.renderers?.values?.() ?? [])].find((r) => r.overrideProps);
 const fiberOf = (el) => { const k = Object.keys(el).find((x) => x.startsWith('__reactFiber$')); return k ? el[k] : null; };
+// React keeps two copies of each part and swaps them as it draws. A value handed to the copy that is not on screen is
+// lost, so the one in use is found from the root down before anything is handed over (or put back)
+function inUse(fiber) {
+  let top = fiber; while (top.return) top = top.return;
+  const stack = [top.stateNode?.current?.child];
+  while (stack.length) { const f = stack.pop(); if (!f) continue; if (f === fiber || f === fiber.alternate) return f; stack.push(f.sibling, f.child); }
+  return fiber;
+}
 const partName = (f) => f.type?.displayName || f.type?.name || f.type?.render?.name || 'a part';
 let listing = false, listed = 0, sizedLists = [], unreached = 0, sized = null;   // sized: { list, size } on screen now
 
@@ -986,20 +1021,22 @@ function findLists() {
 function feed(list, arr) {
   const r = renderer(); if (!r) return false;
   try {
-    if (list.how === 'prop') r.overrideProps(list.fiber, [list.key], arr);
-    else r.overrideHookState(list.fiber, list.hook, [], arr);
+    if (list.how === 'prop') r.overrideProps(inUse(list.fiber), [list.key], arr);
+    else r.overrideHookState(inUse(list.fiber), list.hook, [], arr);
     return true;
   } catch { return false; }   // the part is gone (the page crashed and React took it down)
 }
 // a part that throws while drawing: React reports it on the window (nothing caught it) or on the console (a boundary did)
-let crash = null;
+let crash = null, doubled = false;   // doubled: React said two items share a key
 const realError = console.error;
 // the first line of the app's own code in the stack: where it throws
-const thrownAt = (err) => { const m = /\/src\/(?:[^\s?:()]*\/)?([^/\s?:()]+\.[jt]sx?)(?:\?[^:\s)]*)?:(\d+)/.exec(String(err?.stack ?? '')); return m ? `${m[1]}:${m[2]}` : null; };
+const thrownAt = (err) => { const m = /(https?:\/\/[^\s()]*\/src\/(?:[^\s?:()]*\/)?([^/\s?:()]+\.[jt]sx?)(?:\?[^:\s)]*)?):(\d+):(\d+)/.exec(String(err?.stack ?? '')); return m ? { url: m[1], file: m[2], line: +m[3], column: +m[4] } : null; };
+// the stack counts lines in the file as served; the note names the line as written, or says nothing rather than a wrong one
+const writtenAt = async (at) => { if (!at) return null; try { const to = await mapFrame(at.url, at.line, at.column); return to?.line ? `${at.file}:${to.line}` : null; } catch { return null; } };
 function onCrash(e) { const err = e.error ?? e.reason; crash ??= { message: String(err?.message ?? e.message ?? 'an error').slice(0, 90), at: thrownAt(err) }; }
 function listenCrash() {
-  crash = null; addEventListener('error', onCrash); addEventListener('unhandledrejection', onCrash);
-  console.error = function (...a) { const m = /error occurred in the <(\w+)> component/.exec(String(a[0])); if (m) crash ??= { part: m[1], message: String(a[1]?.message ?? '').slice(0, 90), at: thrownAt(a[1]) }; return realError.apply(this, a); };
+  crash = null; doubled = false; addEventListener('error', onCrash); addEventListener('unhandledrejection', onCrash);
+  console.error = function (...a) { if (/two children with the same key/.test(String(a[0]))) doubled = true; const m = /error occurred in the <(\w+)> component/.exec(String(a[0])); if (m) crash ??= { part: m[1], message: String(a[1]?.message ?? '').slice(0, 90), at: thrownAt(a[1]) }; return realError.apply(this, a); };
 }
 function unlistenCrash() { removeEventListener('error', onCrash); removeEventListener('unhandledrejection', onCrash); console.error = realError; }
 const settle = async () => { await frames(2); await pause(120); };
@@ -1036,7 +1073,7 @@ async function sizeAll() {
       unlistenCrash();
       if (crash) {
         // the page threw: say so, and stop here. If React took the page down, turning the toy off reloads it
-        found.push({ live: true, list, size, kind: 'crash', el: list.box, at: crash.at, title: `${size.as} ${label}, the page crashes.`, why: `${crash.part ?? list.name} throws “${crash.message}”. Code that reads the ${list.noun} must expect ${size.id === 'none' ? 'none' : size.id === 'one' ? 'only one' : 'a hundred'}.` });
+        found.push({ live: true, list, size, kind: 'crash', el: list.box, at: await writtenAt(crash.at), title: `${size.as} ${label}, the page crashes.`, why: `${crash.part ?? list.name} throws “${crash.message}”. Code that reads the ${list.noun} must expect ${size.id === 'none' ? 'none' : size.id === 'one' ? 'only one' : size.id === 'alike' ? 'two alike' : 'a hundred'}.` });
         if (!feed(list, list.orig) || !document.body.innerText.trim()) sendCrash('wreck');
         await settle();
         if (run !== runs) return;
@@ -1055,6 +1092,7 @@ async function sizeAll() {
         if (size.id === 'none' && !fresh.length) add({ kind: 'blank', el: list.box, ...(list.how === 'prop'
           ? { title: `${list.noun === 'items' ? 'it' : list.name} leaves an empty space.`, why: `It can be handed an empty list, and then draws its frame with nothing in it. Leave the part out when there are no ${list.noun}, or have it say so.` }
           : { title: 'the space goes blank and nothing says why.', why: `With nothing to show, the page should say there are no ${list.noun} yet, and how to add one. Today they just vanish.` }) });
+        if (size.id === 'alike' && doubled) found.push({ live: true, list, size, kind: 'alike', el: list.box, title: `Two ${list.noun} with the same words, and React can’t tell them apart.`, why: 'Their key is made from words that two of them can share. Rows can double or vanish when the list changes. Use the record’s own id as the key.' });
         if (size.id === 'one') {
           refresh(list);
           const solo = list.items.length === 1 ? list.items[0] : null, r = solo?.getBoundingClientRect();
@@ -1103,7 +1141,7 @@ async function showSized(i) {
     // React drew new elements for this size: point the note at the ones now on screen
     if (!n.el?.isConnected) {
       if (n.kind === 'stretch') n.el = n.list.items[0];
-      else if (['blank', 'plural', 'slow', 'hidden'].includes(n.kind)) n.el = n.list.box;
+      else if (['blank', 'plural', 'slow', 'hidden', 'alike'].includes(n.kind)) n.el = n.list.box;
       else { const again = [...measure(window, { all: true }).values()].find((b) => b.kind === n.kind && (n.kind === 'sideways' || sourceOf(b.el) === sourceOf(n.el))); if (again) Object.assign(n, { el: again.el, other: again.other, box: again.box, cause: again.cause }); }
     }
     if (n.el?.isConnected) scrollToNote(n.el);
@@ -1112,6 +1150,226 @@ async function showSized(i) {
   paint();
 }
 function unsize() { if (sized) { feed(sized, sized.orig); sized = null; } }
+
+// ── missing values: no number, no date, a field left out ─────
+
+// Longer words and Extreme change the words already drawn, so the code that made them never runs. Here a part is handed
+// the value a real record can lack, through the same React override Lists uses, and the page draws what its code makes
+// of it: a crash, "NaN", "Invalid Date", 1 January 1970, or a drawing with no size.
+// Only values a person sees are tried: a record's fields (from the part's own state, or passed in) and a part's own
+// props, when what they hold is on the page inside that part. A size or a delay is the author's setting, not data.
+// A crash takes the app down, so all of it is tried in a hidden copy of the page, reloaded after each crash. The live
+// page is handed a value only to show a break that is not a crash.
+const GAPS = {
+  number: [['missing', () => null], ['nan', () => NaN]],
+  date: [['missing', () => null], ['bad', (v) => (v instanceof Date ? new Date(NaN) : '')]],
+  text: [['missing', () => null], ['emoji', (v) => `👩‍💻 ${v}`]],
+};
+const SETTING = /^(?:id|key|_id|uuid|slug|size|width|height|w|h|x|y|r|cols?|columns|rows|index|level|depth|tabIndex|delay|duration|min|max|step|gap|padding|radius|strokeWidth|className|href|src|to|url|type|kind|variant|role|locale|color|colour|icon)$|(?:Id|Url|Key|Class|ClassName)$/;
+const ISO = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}|$)/;
+const digitsOf = (v) => String(Math.abs(v)).replace(/\D/g, '').replace(/^0+/, '').slice(0, 2);
+const plain = (v) => !!v && typeof v === 'object' && !v.$$typeof && Object.getPrototypeOf(v) === Object.prototype;
+/** What sort of value it is when a person can see it among these words, or null. */
+function sortOf(name, v, words, digits) {
+  if (SETTING.test(name)) return null;
+  if (v instanceof Date) return Number.isNaN(+v) ? null : 'date';
+  if (typeof v === 'number') return Number.isFinite(v) && v && digits.includes(digitsOf(v)) ? 'number' : null;
+  if (typeof v !== 'string') return null;
+  if (ISO.test(v)) return 'date';
+  return v.trim().length > 1 && words.toLowerCase().includes(norm(v).toLowerCase()) ? 'text' : null;
+}
+/** The elements a part draws first: one, or a fragment's. */
+function hostsOf(fiber) {
+  const out = [], stack = [fiber.child];
+  while (stack.length && out.length < 8) { const f = stack.pop(); if (!f) continue; if (typeof f.type === 'string' && f.stateNode instanceof Element) out.push(f.stateNode); else stack.push(f.child); stack.push(f.sibling); }
+  return out;
+}
+/** The smallest thing in the part that shows the value, or the part's first element. */
+function showing(hosts, v, sort) {
+  const has = (e) => { const t = norm(e.textContent ?? ''); return sort === 'number' ? t.replace(/(\d)[,. ](?=\d)/g, '$1').includes(digitsOf(v)) : sort === 'text' && t.toLowerCase().includes(norm(v).toLowerCase()); };
+  let el = hosts.find(has); if (!el) return hosts[0];
+  for (let next = el; next; next = [...el.children].find((c) => c instanceof HTMLElement && !c.closest(OURS) && has(c))) el = next;
+  return el;
+}
+/** Every value plumber can take away: [{ key, fiber, how: 'prop' | 'state', hook, path, orig, sort, name, part, record, source }]. */
+function findValues() {
+  const app = [...document.querySelectorAll('[data-plumb-source]')].find((e) => !e.closest(OURS) && fiberOf(e));
+  if (!app) return [];
+  let top = fiberOf(app); while (top.return) top = top.return;
+  const out = [], seen = new Set(), keys = new Set(), stack = [top.child];
+  for (let n = 0; stack.length && n < 20000 && out.length < 60; n++) {
+    const f = stack.pop(); if (!f) continue;
+    stack.push(f.sibling, f.child);
+    const fn = typeof f.type === 'function' ? f.type : f.type?.render ?? (typeof f.type?.type === 'function' ? f.type.type : null);
+    if (typeof fn !== 'function') continue;
+    const hosts = hostsOf(f).filter((e) => !e.closest(OURS) && e.hasAttribute('data-plumb-source') && e.checkVisibility?.());
+    if (!hosts.length) continue;
+    const words = norm(hosts.map((e) => `${e.innerText ?? e.textContent ?? ''} ${e.getAttribute('aria-valuenow') ?? ''} ${[...e.querySelectorAll('[aria-valuenow]')].map((x) => x.getAttribute('aria-valuenow')).join(' ')}`).join(' ')), digits = words.replace(/(\d)[,. ](?=\d)/g, '$1');
+    const part = partName(f), source = sourceOf(hosts[0]);
+    const add = (at, path, name, v, record) => {
+      const sort = sortOf(name, v, words, digits); if (!sort) return;
+      const key = `${part}|${at.how}|${at.how === 'state' ? at.hook : ''}|${path.join('.')}`; if (keys.has(key)) return;   // forty rows of one part: tried once
+      keys.add(key); const el = showing(hosts, v, sort); out.push({ key, fiber: f, ...at, path, orig: v, sort, name, part, record, el, source: sourceOf(el) ?? source });
+    };
+    const read = (at, path, name, v) => {
+      if (Array.isArray(v)) { const one = v[0]; if (plain(one) && !seen.has(one)) { seen.add(one); for (const [k, x] of Object.entries(one)) add(at, [...path, 0, k], k, x, name); } for (const x of v.slice(1, 200)) if (plain(x)) seen.add(x); }
+      else if (plain(v)) { if (seen.has(v)) return; seen.add(v); for (const [k, x] of Object.entries(v)) add(at, [...path, k], k, x, name); }
+      else if (path.length) add(at, path, name, v, null);
+    };
+    let s = f.memoizedState;
+    for (let j = 0; s && typeof s === 'object' && 'next' in s && j < 60; s = s.next, j++) if (s.queue && typeof s.memoizedState === 'object') read({ how: 'state', hook: j }, [], 'state', s.memoizedState);
+    // a prop typed at its use site is still a value the part must survive when it is a number or a date; words are copy
+    for (const [k, v] of Object.entries(f.memoizedProps ?? {})) if (k !== 'children' && (typeof v !== 'string' || ISO.test(v))) read({ how: 'prop' }, [k], k, v);
+  }
+  return out;
+}
+function handOver(p, v) {
+  const r = renderer(); if (!r) return false;
+  try { if (p.how === 'prop') r.overrideProps(inUse(p.fiber), p.path, v); else r.overrideHookState(inUse(p.fiber), p.hook, p.path, v); return true; } catch { return false; }
+}
+// what a person reads, hears or sees go wrong. "Invalid Date" is JavaScript's own word; Luxon says "Invalid DateTime"
+const NO_VALUE = /(?:^|[^\p{L}\p{N}_])(NaN|\[object Object\]|Invalid Date(?:Time)?|undefined|null|-?Infinity)(?![\p{L}\p{N}_])/u;
+// half of a character: one side of a pair with no other, or the mark a browser draws for it
+const HALF = /\p{Cs}|\uFFFD/u;
+function readBad() {
+  const out = new Map(), put = (kind, el, said) => { const k = `${kind}|${sourceOf(el) ?? ''}|${said}`; if (!out.has(k)) out.set(k, { kind, el, said }); };
+  for (const n of walkText(document.body)) {
+    const el = n.parentElement; if (!el || el.closest(`${OURS}, ${SKIP}`) || !el.checkVisibility?.()) continue;
+    // React writes "$" and "NaN" as two runs of text side by side: read them as the person does
+    const t = norm([...el.childNodes].map((c) => (c.nodeType === 3 ? c.data : ' ')).join('')), m = NO_VALUE.exec(t);
+    if (HALF.test(t)) put('half', el, '�');
+    if (m) put('value', el, `${t.slice(0, m.index).split(' ').slice(-2).join(' ')}${m[0]}${t.slice(m.index + m[0].length).split(' ').slice(0, 2).join(' ')}`.trim().slice(0, 44));
+    else if (/\b(?:1970|Dec(?:ember)? 31,? 1969|31 Dec(?:ember)? 1969)\b/.test(t)) put('epoch', el, t.slice(0, 30));
+  }
+  for (const el of document.body.querySelectorAll('*')) {
+    if (el.closest(OURS)) continue;
+    for (const a of el.attributes) {
+      if (/^(?:aria-(?:label|valuenow|valuetext|description)|title|alt)$/.test(a.name)) { if (NO_VALUE.test(a.value)) put('spoken', el, a.value.slice(0, 30)); }
+      else if (/^(?:d|points|x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|transform|stroke-dashoffset|stroke-dasharray)$/.test(a.name) && /NaN/.test(a.value)) put('drawing', el, a.name);
+    }
+  }
+  return out;
+}
+/** Run inside the hidden copy: take each value away in turn, from `from` on. Stops at a crash and says where it was. */
+export async function tryValues(from, progress) {
+  const all = findValues(), found = [];
+  for (let i = from; i < all.length; i++) {
+    const p = all[i]; progress(i, all.length);
+    for (const [gap, make] of GAPS[p.sort]) {
+      const base = readBad();
+      listenCrash(); const took = handOver(p, make(p.orig)); await settle(); unlistenCrash();
+      if (!took) break;
+      const about = { key: p.key, gap, sort: p.sort, name: p.name, part: p.part, record: p.record, source: p.source };
+      if (crash) { const { part, message, at } = crash; found.push({ ...about, kind: 'crash', at: await writtenAt(at), thrower: part ?? null, message }); return { found, next: i + 1, total: all.length, wrecked: true }; }
+      for (const [k, b] of readBad()) if (!base.has(k)) found.push({ ...about, kind: b.kind, said: b.said, where: sourceOf(b.el) });
+      handOver(p, p.orig); await settle();
+    }
+  }
+  return { found, next: all.length, total: all.length, wrecked: false };
+}
+const spaced = (s) => s.replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+function sayValue(n) {
+  // a record's field is said as a person would; a part's own prop is quoted as it is written, since only code knows it
+  const of = n.record && n.record !== 'state' && n.record.length > 2 ? `${spaced(n.record)}’s ` : '';
+  const what = n.record ? `${of}${spaced(n.name)}` : `${n.part}’s “${n.name}”`;
+  const lead = `When ${what} ${{ missing: 'is missing', nan: 'isn’t a number', bad: 'isn’t a date', emoji: 'starts with an emoji' }[n.gap]}`;
+  const how = n.sort === 'text' ? 'leave the line out, or say it is missing' : 'show a dash, or leave the line out';
+  if (n.kind === 'crash') return { title: `${lead}, the page goes blank.`, why: `${n.thrower ?? n.part} throws “${n.message}”, and React takes the page down with it. One record without it is enough. Check for it first, then ${how}.` };
+  if (n.kind === 'value') return { title: `${lead}, the page says “${n.said}”.`, why: `The code’s own word for “no value” reached the screen. Check for it first, then ${how}.` };
+  if (n.kind === 'half') return { title: `${lead}, half a character shows.`, why: 'Initials were cut from the middle of it. Take whole characters: Intl.Segmenter, or [...name][0] at the least.' };
+  if (n.kind === 'spoken') return { title: `${lead}, a screen reader says “${n.said}”.`, why: 'It looks fine and is read out wrong. Leave the attribute off when there is no value, or say so in words.' };
+  if (n.kind === 'epoch') return { title: `${lead}, the page says “${n.said}”.`, why: 'A date made from nothing is the first day of 1970. It looks real, so nobody questions it. Check for it first, then show a dash.' };
+  return { title: `${lead}, part of a drawing disappears.`, why: `Its ${n.said} comes out as NaN, which the browser can’t draw. Draw nothing on purpose, or draw it empty.` };
+}
+let copy = null, valued = 0, values = 0, handed = null, copyFailed = false;   // the hidden copy; how far along; the live value on show
+async function openCopy(mine) {
+  const f = document.createElement('iframe');
+  f.name = COPY; f.tabIndex = -1; f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = `position:fixed;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px;border:0;visibility:hidden;pointer-events:none`;
+  const loaded = new Promise((r) => f.addEventListener('load', r, { once: true }));
+  f.src = location.href; mine.frame?.remove(); mine.frame = f; host.shadowRoot.append(f);
+  await loaded; await pause(900);   // the app's first render, its fonts
+  return new f.contentWindow.Function('u', 'return import(u)')(import.meta.url);
+}
+async function valueAll() {
+  const run = runs, mine = copy = { frame: null }, found = [];
+  valued = values = 0; copyFailed = false; sendWork('value'); paint();
+  try {
+    if (renderer()) for (let from = 0, tries = 0; tries < 30; tries++) {
+      const there = await openCopy(mine); if (run !== runs) return;
+      const r = await there.tryValues(from, (i, total) => { if (run === runs) { valued = i + 1; values = total; later(); } });
+      if (run !== runs) return;
+      found.push(...r.found); values = r.total; from = r.next;
+      if (!r.wrecked || from >= r.total) break;
+    }
+  } catch (error) { if (run === runs) { copyFailed = true; console.debug('[plumb] Break it could not open a copy of this page to try missing values on.', error); } }
+  finally { mine.frame?.remove(); if (copy === mine) copy = null; }
+  if (run !== runs) return;
+  // one note per place: a crash first, then what is read; the same words from the same line said once
+  const order = { crash: 0, value: 1, half: 2, epoch: 3, spoken: 4, drawing: 5 }, keyed = new Map();
+  for (const n of found.sort((a, b) => order[a.kind] - order[b.kind])) { const k = n.kind === 'crash' ? `crash|${n.at ?? n.key}|${n.message}` : `${n.kind}|${n.where}|${n.said}`; if (!keyed.has(k)) keyed.set(k, n); }
+  const here = new Map(findValues().map((p) => [p.key, p]));
+  notes = [...keyed.values()].map((n) => { const p = here.get(n.key); return { live: true, ...n, place: p, el: p?.el ?? document.body, ...sayValue(n), source: n.at ?? n.where ?? n.source }; }); index = 0;
+  sendWork('valued');
+  if (notes.length) showValue(0); else paint();
+}
+// the break put on the live page; a crash is only told, never shown
+async function showValue(i) {
+  const run = runs;
+  index = i; const n = notes[i];
+  // put back, and drawn, before the next is taken: React builds each change on what it last drew
+  if (handed) { takeBack(); await settle(); if (run !== runs) return; }
+  if (n?.place && n.kind !== 'crash') {
+    handed = n.place; handOver(n.place, GAPS[n.sort].find(([id]) => id === n.gap)[1](n.place.orig)); await settle();
+    if (run !== runs) return;
+    const now = [...readBad().values()].find((b) => b.kind === n.kind && b.said === n.said); if (now) n.el = now.el;
+  }
+  if (n?.el?.isConnected) scrollToNote(n.el);
+  paint();
+}
+function takeBack() { if (handed) { handOver(handed, handed.orig); handed = null; } }
+
+// ── pictures fail ───────────────────────────────────────────
+
+// A picture can be deleted, blocked or slow. In a copy of the page (an app that answers a failed picture changes its own
+// state, which could not be put back on yours) every picture's address is made to fail, and plumber looks at what is
+// left: a control that was only a picture, a page that closes up, a picture with something to say that now shows the
+// browser's broken mark.
+async function picturesFail() {
+  const run = runs, root = host.shadowRoot, box = root.querySelector('.stage');
+  box.innerHTML = '<span class="wpx">Pictures fail</span><iframe title="This page, with its pictures failing"></iframe>';
+  const mine = stage = { frame: box.querySelector('iframe'), from: innerWidth - 32, width: innerWidth - 32, sweeping: true };
+  box.classList.add('on'); mine.frame.style.width = `${mine.width}px`; paint();
+  mine.frame.style.background = `rgb(${ground.slice(0, 3).join(' ')})`;
+  const loaded = new Promise((r) => mine.frame.addEventListener('load', r, { once: true }));
+  mine.frame.src = location.href;
+  await loaded; await pause(1200);
+  if (run !== runs || stage !== mine) return;
+  const doc = mine.frame.contentDocument;
+  const pics = [...doc.images].filter((i) => !i.closest(OURS) && i.checkVisibility?.() && i.naturalWidth > 1 && i.getBoundingClientRect().width >= 12);
+  pictures = pics.length;
+  const was = pics.map((i) => { const r = i.getBoundingClientRect(), control = i.closest('a, button, [role="button"]'); return { img: i, h: r.height, w: r.width, alt: norm(i.alt), source: sourceOf(i), parent: i.parentElement, control: control && !norm(control.innerText ?? '') ? control : null }; });
+  for (const { img } of was) { img.closest('picture')?.querySelectorAll('source').forEach((s) => s.remove()); img.removeAttribute('srcset'); img.src = 'data:image/png,'; }
+  await pause(500);
+  if (run !== runs || stage !== mine) return;
+  const keyed = new Map();
+  const add = (p, kind, el, title, why) => { const k = `${kind}|${p.source ?? title}`, had = keyed.get(k); if (had) had.more++; else keyed.set(k, { live: true, kind, el, title, why, source: p.source, more: 0 }); };
+  for (const p of was) {
+    const stays = p.img.isConnected && p.img.checkVisibility?.(), r = stays ? p.img.getBoundingClientRect() : null, name = p.alt ? `“${p.alt.slice(0, 25)}”` : 'a picture';
+    if (p.control?.isConnected && !p.alt && !norm(p.control.innerText ?? '') && !p.control.getAttribute('aria-label')) { add(p, 'mute', p.control, 'A button that was only a picture has nothing left on it.', 'The picture carried all of its meaning. Give the picture an alt that says what the button does, or a label beside it.'); continue; }
+    if (stays && p.h - r.height > 24) { add(p, 'shut', p.img, `The space for ${name} closes up by ${Math.round(p.h - r.height)}px.`, 'Everything below it jumps. Give the picture a width and height, or an aspect ratio, and its room is held whether it arrives or not.'); continue; }
+    if (stays && p.alt && p.img.naturalWidth === 0) add(p, 'gone', p.img, `${cap(name)} shows the browser’s broken-picture mark.`, 'Swap in something of your own when it fails: initials, an icon, or a plain ground with the name on it.');
+  }
+  mine.sweeping = false;
+  notes = [...keyed.values()].map((n) => ({ ...n, title: n.more ? n.title.replace(/\.$/, `, and ${n.more} more from the same line.`) : n.title })); index = 0;
+  if (notes.length) showPicture(0); else paint();
+}
+let pictures = 0;
+async function showPicture(i) {
+  const run = runs;
+  index = i; notes[i].el.scrollIntoView({ block: 'center' });
+  await frames(2); if (run === runs) paint();   // the copy has scrolled: the ring lands where the thing now is
+}
 
 // ── the fix, shown: the note's advice applied on the page, under the same stress ─────
 
@@ -1199,7 +1457,8 @@ export function setToy(next) {
   if (next === toy) next = null;
   if (!waiting) {   // a toy still waiting for a still page never started: there is nothing of its to put back
     if (toy === 'longer') { sendWork('stop'); shrink(); }
-    if (toy === 'narrower') unstage();
+    if (toy === 'narrower' || toy === 'pictures') unstage();
+    if (toy === 'values') { takeBack(); copy = null; sendWork('stop'); }
     if (toy === 'bigger') unbig();
     if (toy === 'extreme') { unswap(); sendWork('stop'); }
     if (toy === 'action') disarm();
@@ -1223,6 +1482,8 @@ export function setToy(next) {
     if (toy === 'action') arm();
     if (toy === 'typing') typeAll();
     if (toy === 'lists') sizeAll();
+    if (toy === 'values') valueAll();
+    if (toy === 'pictures') picturesFail();
     paint();
   });
 }
@@ -1246,7 +1507,7 @@ export const setLonger = (yes) => setToy(yes ? 'longer' : null);
 function rectOf(n) {
   if (!n.live) return n.rect;
   if (n.kind === 'sideways') { if (!n.cause) return null; const r = n.cause.getBoundingClientRect(); const off = stage ? stage.frame.getBoundingClientRect() : { left: 0, top: 0 }; return { left: r.left + off.left, top: r.top + off.top, width: r.width, height: r.height }; }
-  const r = ['nothing', 'silent', 'stuck', 'still', 'twice', 'spinning', 'grows', 'clipped', 'under', 'emptied', 'blank', 'stretch', 'plural', 'slow', 'hidden', 'crash'].includes(n.kind) ? n.el.getBoundingClientRect() : n.kind === 'cut' || n.kind === 'collapse' ? n.box.getBoundingClientRect() : n.kind === 'overlap' ? (() => { const a = wordsRect(n.el), b = wordsRect(n.other); return a && b ? union(a, b) : a ?? b; })() : wordsRect(n.el);
+  const r = ['nothing', 'silent', 'stuck', 'still', 'twice', 'spinning', 'grows', 'clipped', 'under', 'emptied', 'blank', 'stretch', 'plural', 'slow', 'hidden', 'crash', 'alike', 'value', 'half', 'spoken', 'drawing', 'epoch', 'gone', 'shut', 'mute'].includes(n.kind) ? n.el.getBoundingClientRect() : n.kind === 'cut' || n.kind === 'collapse' ? n.box.getBoundingClientRect() : n.kind === 'overlap' ? (() => { const a = wordsRect(n.el), b = wordsRect(n.other); return a && b ? union(a, b) : a ?? b; })() : wordsRect(n.el);
   if (!r) return null;
   const off = stage ? stage.frame.getBoundingClientRect() : { left: 0, top: 0 };
   return { left: r.left + off.left, top: r.top + off.top, width: r.width, height: r.height };
@@ -1256,7 +1517,7 @@ function marks() {
   // narrower: only the break in hand, at its own width; the others are not broken at this width yet
   const moved = fixed?.after ? (() => { const r = fixed.after.kind === 'overlap' ? (() => { const a = wordsRect(fixed.after.el), b = wordsRect(fixed.after.other); return a && b ? union(a, b) : a ?? b; })() : wordsRect(fixed.after.el) ?? fixed.after.el.getBoundingClientRect(); return ring(r, true); })() : '';
   return moved + notes.map((n, i) => {
-    if ((toy === 'narrower' || toy === 'lists') && i !== index) return '';   // lists: the other notes are other sizes, not on screen
+    if ((toy === 'narrower' || toy === 'lists' || toy === 'values' || toy === 'pictures') && i !== index) return '';   // lists: the other notes are other sizes, not on screen
     // one cause in many places: the one in hand rings every place, the others are not drawn
     if (n.els) return i !== index ? '' : n.els.map((el) => ring(wordsRect(el), false, !!fixed)).join('');
     const r = rectOf(n);
@@ -1294,10 +1555,22 @@ function verdict() {
   if (toy === 'lists') {
     const missed = unreached ? ` ${count(unreached, 'list is', 'lists are')} drawn from words written into the part itself, left alone.` : '';
     if (!renderer()) return 'This page’s React does not let plumber hand a list other items (a production build). Try it on the dev server.';
-    if (listing) return `Giving each list no items, one, and a hundred… (list ${listed} of ${sizedLists.length})`;
+    if (listing) return `Giving each list no items, one, two alike and a hundred… (list ${listed} of ${sizedLists.length})`;
     if (isWrecked()) return `The page crashed and React took it down, so plumber stopped there. Turning Lists off reloads the page.`;
     if (!sizedLists.length) return `No list on this page is fed from data or passed in.${missed}`;
-    return `Gave ${count(sizedLists.length, 'list', 'lists')} no items, one and a hundred: ${notes.length ? count(notes.length, 'thing breaks', 'things break') : 'nothing breaks'}. Each is back as it was.${missed}`;
+    return `Gave ${count(sizedLists.length, 'list', 'lists')} no items, one, two alike and a hundred: ${notes.length ? count(notes.length, 'thing breaks', 'things break') : 'nothing breaks'}. Each is back as it was.${missed}`;
+  }
+  if (toy === 'values') {
+    if (!renderer()) return 'This page’s React does not let plumber take a value away (a production build). Try it on the dev server.';
+    if (work === 'valuing') return values ? `Taking away each number, date and field a person sees, in a hidden copy of this page… (${valued} of ${values})` : 'Opening a hidden copy of this page to try it on…';
+    if (copyFailed) return 'This page won’t open inside a copy of itself, so plumber could not try it safely.';
+    if (!values) return 'No part of this page draws a number, a date or a record plumber can reach.';
+    return `Took away ${count(values, 'value', 'values')}, one at a time: ${notes.length ? count(notes.length, 'thing breaks', 'things break') : 'nothing breaks'}.${notes[index]?.kind === 'crash' ? ' A crash is only told here, not shown.' : ''}`;
+  }
+  if (toy === 'pictures') {
+    if (!stage || stage.sweeping) return 'Opening a copy of this page and making its pictures fail…';
+    if (!pictures) return 'There is no picture on this page.';
+    return `Made ${count(pictures, 'picture', 'pictures')} fail: ${notes.length ? count(notes.length, 'thing doesn’t', 'things don’t') + ' hold up' : 'the page still makes sense'}.`;
   }
   if (toy === 'action') {
     const what = mode === 'fail' ? 'its request will fail with a server error' : `its request will take ${SLOW_MS / 1000} seconds`;
@@ -1335,16 +1608,19 @@ const STOPS = [
   ['extreme', 'Extreme content', 'badge'],
   ['typing', 'Typing', 'input'],
   ['lists', 'Lists', 'list'],
+  ['values', 'Missing values', 'empty'],
+  ['pictures', 'Pictures fail', 'image'],
   ['action', 'Action fails', 'error'],
   ['bigger', 'Larger text', 'type'],
 ];
 const seen = new Map();   // toy id → how many things did not hold up there, once it has been tried
 const turn = (dir) => { const i = STOPS.findIndex(([id]) => id === toy); setToy(STOPS[(i + dir + STOPS.length) % STOPS.length][0]); };
-const isBusy = () => !!(waiting || growing || isSorting() || stage?.sweeping || work === 'probing' || work === 'typing' || listing || act?.phase === 'watching');
+const isBusy = () => !!(waiting || growing || isSorting() || stage?.sweeping || work === 'probing' || work === 'typing' || work === 'valuing' || listing || act?.phase === 'watching');
 /** For the copy that counts ahead: how many things do not hold up at the stop it is on, or null while it is still trying. */
 export const readAhead = () => { if (!toy || isBusy()) return null; paint(); return isBusy() ? null : notes.length; };
 
 // ── counting ahead: a hidden copy of the page, taken through the stops ──
+const COPY = 'plumb-copy';
 const AHEAD = 'plumb-ahead', AHEAD_ORDER = ['narrower', 'bigger', 'longer', 'extreme', 'typing', 'lists'];   // narrower first, on a copy nothing has touched (after Typing it counted breaks that were not there); lists last: it may have to reload its page
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 // Its own process: it runs across the toys you turn on and off, so it has its own run (#mine), not the toys'.
@@ -1352,7 +1628,7 @@ class AheadCount {
   #mine = null;   // { frame } while a copy is counting; stop() lets it go
   stop() { this.#mine = null; }
   async start() {
-  if (window.name === AHEAD || this.#mine) return;   // a copy never makes a copy
+  if (window.name === AHEAD || window.name === COPY || this.#mine) return;   // a copy never makes a copy
   const todo = AHEAD_ORDER.filter((id) => !seen.has(id));
   if (!todo.length) return;
   const frame = document.createElement('iframe'), mine = this.#mine = { frame };
@@ -1443,6 +1719,8 @@ function go(dir) {
   if (toy === 'extreme') { showVariant(to); return; }
   if (toy === 'typing') { showTyped(to); return; }
   if (toy === 'lists') { showSized(to); return; }
+  if (toy === 'values') { showValue(to); return; }
+  if (toy === 'pictures') { showPicture(to); return; }
   index = to;
   const r = rectOf(notes[index]);
   if (r && (r.top < 0 || r.top + r.height > innerHeight - 160)) notes[index].el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

@@ -119,7 +119,28 @@ export const listStructure = rule('list-structure', 'list', function (el, facts)
 });
 // "DON'T use generic <div> or <span> when semantic elements exist, for instance for interactive elements"
 // The evidence a page gives: a hand cursor set on a plain element that nothing makes a control.
+// What the code gives, too: React keeps an element's handlers on the element, so a swatch or a chart that answers a
+// click is known without a hand cursor. A role that is not a control (img, group) or a tabindex of -1 lets nobody in.
+const CONTROL = 'a[href], button, input, select, textarea, summary, label, [contenteditable], [tabindex]:not([tabindex="-1"]), [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role^="menuitem"], [role="option"], [role="combobox"], [role="slider"], [role="treeitem"], [role="gridcell"], [role="row"]';
+let propsKey = null;
+const clickOf = (el) => { if (!propsKey || !(propsKey in el)) { propsKey = Object.keys(el).find((k) => k.startsWith('__reactProps$')) ?? null; if (!propsKey) return null; } const f = el[propsKey]?.onClick; return typeof f === 'function' ? f : null; };
+// a handler that only keeps the click from travelling on does nothing a person could want; one that puts the cursor in
+// the field beside it gives the mouse nothing Tab does not already do
+const toField = (f) => { const t = Function.prototype.toString.call(f); return t.length < 240 && /\.focus\(/.test(t); };
+const idle = (f) => toField(f) || /^[^{]*(?:=>\s*)?\{?\s*(?:return\s+)?\w+\??\.(?:stopPropagation|preventDefault)\(\);?\s*\}?\s*$/.test(Function.prototype.toString.call(f));
+function answersClick(el, facts) {
+  let f = clickOf(el);
+  if (!f && el.localName === 'svg') { let n = 0; for (const p of el.querySelectorAll('g,rect,circle,path,polygon,ellipse,line')) { if (++n > 200) break; if ((f = clickOf(p)) && !p.closest(CONTROL)) break; f = null; } }
+  if (!f || idle(f) || el.closest(CONTROL) || el.querySelector(CONTROL) || hiddenFromAT(el)) return false;
+  const r = facts.rect(el);
+  if (r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9) return false; // a backdrop: pressing it is a second way out
+  // a box round the real thing that listens for presses inside it (a row, a card, a group) says so on the outermost one
+  for (let p = el.parentElement; p; p = p.parentElement) if (clickOf(p) && !idle(clickOf(p))) return false;
+  return shown(el, facts);
+}
 export const pointerGeneric = rule('pointer-generic', 'role', function (el, facts) {
+  if (/^(?:div|span|li|td|tr|img|svg|canvas|p|section|article)$/.test(el.localName) && answersClick(el, facts)) return found(this, el, { tag: el.localName, acts: true }, { value: 'onClick', confidence: 0.86,
+    advice: /^(?:svg|canvas)$/.test(el.localName) ? 'Give the chart a way in from the keyboard: a button for each point, or one focusable chart the arrow keys move through.' : 'Make it a <button type="button"> (or an <a href> if it goes somewhere).' });
   if (!/^(?:div|span|li|td|tr|img|svg|p|section|article)$/.test(el.localName) || el.closest(PRESSABLE)) return;
   if (facts.style(el).cursor !== 'pointer' || !shown(el, facts)) return;
   // the cursor is inherited: said where it is set, not on everything inside
@@ -327,7 +348,7 @@ export const HTML_RULES = [pageLang, viewportMeta, zoomDisabled, quirksMode, lan
 const ON = {
   'banner-many': 'header,footer,[role="banner"],[role="contentinfo"]',
   'list-structure': 'li,dt,dd',
-  'pointer-generic': 'div,span,li,td,tr,img,svg,p,section,article',
+  'pointer-generic': 'div,span,li,td,tr,img,svg,canvas,p,section,article',
   'link-as-button': 'a',
   'boolean-value': '[disabled],[checked],[required],[readonly],[hidden],[selected],[multiple],[open],[autofocus],[inert],[controls],[loop],[muted],[autoplay]',
   'figure-caption': 'figure',

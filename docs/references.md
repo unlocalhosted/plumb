@@ -829,6 +829,6 @@ All free under the Unsplash License, hotlinked from images.unsplash.com as Unspl
   drawn for, then used at random and read by an independent reviewer. 187 of 591 tries failed: long words 117, bad
   numbers 46, repeated names 22, a blank page 20 (one try can count twice).
 - Why: "check what plumber can add to its heuristics".
-- What it changed: six proposals in the backlog under Break it, two of them faults in Break it itself. Nothing is built.
+- What it changed: two new stops in Break it, two alike in Lists, two new checks and three wider ones, all built the same day.
   Only the report was read, none of MetalUI's code or notes.
-- Used in: [backlog](backlog.md), "Hard values, from MetalUI's own break report".
+- Used in: [journey entry 302](journey.md#302-what-another-projects-bad-day-taught-plumber-2026-12-31).

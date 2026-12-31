@@ -40,6 +40,25 @@ export const WORDS = {
       return { ...marked(s, [slice(x, 0.82, 0.97)], ['cut, nowhere to read it', 'the whole name on hover'], { under: true, dy: 22, anchor: x }), at: (p) => { tip.style.opacity = p ? 1 : 0; tip.style.translate = p ? '0 0' : '0 4px'; } };
     },
   },
+  'craft/clipped-label': {
+    code: ['flex justify-center overflow-hidden text-ellipsis', 'flex justify-center, with truncate on the words'],
+    note: ['The button loses both ends of its label, so “Saving your changes” reads as something else.', 'The words end in a “…”: their start is there to read, and it says there is more.'],
+    scene: (s) => {
+      const b = 'position:absolute;inset:0;display:flex;justify-content:center;align-items:center;overflow:hidden;white-space:nowrap';
+      scene(s, `<div class="x" style="position:relative;width:150px;height:38px;border-radius:10px;background:#4f46e5;color:#fff;font:600 13.5px system-ui"><span class="a" style="${b};border-radius:10px"><span style="flex:none">Saving your changes to Atlas</span></span><span class="b" style="${b};padding:0 12px;opacity:0"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">Saving your changes to Atlas</span></span></div>`);
+      const x = s.querySelector('.x'), a = s.querySelector('.a'), c = s.querySelector('.b');
+      return { ...marked(s, [x], ['both ends gone', 'ends in a …'], { under: true, dy: 22 }), at: (p) => { a.style.opacity = p ? 0 : 1; c.style.opacity = p ? 1 : 0; } };
+    },
+  },
+  'craft/ellipsis-early': {
+    code: ['max-w-[120px] truncate', 'max-w-full truncate'],
+    note: ['The name is cut short while half the row beside it is empty.', 'It takes the room there is, and is cut only when the row is full.'],
+    scene: (s) => {
+      scene(s, '<div style="display:flex;align-items:center;gap:12px;width:320px;box-sizing:border-box;padding:11px 14px;border-radius:11px;background:#fff;box-shadow:inset 0 0 0 1px #e5e7eb;font:600 13px system-ui;color:#111827"><span class="x" style="max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Harbour survey, spring</span><span style="font:500 12px system-ui;color:#6b7280">Edited today</span></div>');
+      const x = s.querySelector('.x');
+      return { ...marked(s, [x], ['cut, with room beside it', 'uses the room'], { under: true, dy: 22, pad: 3 }), at: (p) => { x.style.maxWidth = `${104 + p * 60}px`; } };
+    },
+  },
   'craft/hanging-quote': {
     code: ['text-indent: 0', 'hanging-punctuation: first (or text-indent: -0.4em)'],
     note: ['The opening quote mark pushes the first line in: the letters don’t line up.', 'The mark hangs outside, and every line starts on one edge.'],
