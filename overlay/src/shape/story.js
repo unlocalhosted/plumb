@@ -84,6 +84,7 @@ export { drift };
 // balance is read once for a reading, for its cues and for the story; it needs the pixels, which only this moment holds
 const weighed = (d) => { if (!('__balance' in d)) { let b = null; try { b = balance(d); } catch { b = null; } Object.defineProperty(d, '__balance', { value: b, enumerable: false }); } return d.__balance; };
 import { hierarchyLine } from './hierarchy.js';
+import { rowSays } from './rows.js';
 
 const TEN = 2 * WORTH; // Jeffreys' "strong": odds of ten to one, 3.32 bits (chance.js)
 const RATIO = 1.5; // the pure distance law: past this ratio the farther grouping is almost never seen (seen.js, section 13)
@@ -98,7 +99,7 @@ const hull = (bs) => { const x = Math.min(...bs.map((b) => b.x)), y = Math.min(.
 const same = (a, b) => { const s = Math.min(area(a), area(b)), l = Math.max(area(a), area(b)); return overlap(a, b) >= 0.8 * s && l <= 4 * s; };
 
 // The parts of the description an exception belongs to. Readings of one part may be one fact seen twice.
-const PART = { edge: 'place', space: 'place', copy: 'place', shape: 'drawing', type: 'drawing', style: 'drawing', deed: 'deed', group: 'grouping', heading: 'grouping', rank: 'drawing', lean: 'place' };
+const PART = { edge: 'place', row: 'place', space: 'place', copy: 'place', shape: 'drawing', type: 'drawing', style: 'drawing', deed: 'deed', group: 'grouping', heading: 'grouping', rank: 'drawing', lean: 'place' };
 
 // where a piece of text is, from its words: the drawn block whose words are these, or begin with them
 function finder(d) {
@@ -125,6 +126,9 @@ export function cues(d) {
   for (const e of (m.edges ?? []).filter(offLine)) out.push({ kind: 'edge', what: e.what, at: e.at, adds: e.adds, evidence: ev(e.saved), says: `${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share`,
     fix: e.code?.found ? `${e.code.property} ${e.code.from} → ${e.code.to} on ${e.code.on}` : `line its ${e.edge} up with the others in its ${e.in} (${Math.abs(e.by)}px)` });
   for (const s of (m.spaces ?? []).filter(offStep)) out.push({ kind: 'space', what: `${s.between[0]}" and "${s.between[1]}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `the space between them is ${s.is}px where ${s.keep} of ${s.of} spaces are ${s.step}px`, fix: `make the space ${s.step}px` });
+  // a label off the line its list keeps (rows.js): one of so many rows, so many steps off, as an edge is priced; its
+  // evidence is that the others all start at one place, a bit for each of them
+  for (const x of d.rows ?? []) out.push({ kind: 'row', what: x.what, at: x.at, adds: round(1 + whole(Math.max(1, Math.round(Math.abs(x.by))))), evidence: x.keep, says: rowSays(x), fix: x.icon ? `draw its icon at ${x.icon.to}px` : `start it where the others start (${Math.abs(x.by)}px)` });
   for (const f of m.sizes ?? []) out.push({ kind: 'type', what: f.what, at: f.at, adds: f.adds, evidence: ev(f.saved), says: `${f.pieces > 1 ? `${f.pieces} pieces` : 'set'} at ${f.size}px where ${f.kept} drawn the same are ${f.near}px`, fix: `font-size ${f.code?.from ?? `${f.size}px`} → ${f.code?.to ?? `${f.near}px`} on ${f.code?.on ?? 'it'}` });
   for (const s of m.shapes ?? []) out.push({ kind: 'shape', what: `a picture ${s.wide} by ${s.tall}`, at: s.at, adds: s.adds, evidence: ev(s.saved), says: `${Math.abs(s.by)}% off the shape the page's other pictures keep`, fix: 'crop it to the shape the others keep' });
   for (const c of m.copies ?? []) out.push({ kind: 'copy', what: c.what, at: c.at, adds: c.adds ?? 1, evidence: ev(c.saved), says: c.part === 'look' ? `one of ${c.of} copies, with text drawn differently (${c.by})` : `one of ${c.of} copies, off by ${c.by}px in its ${{ in: 'start', down: 'top', wide: 'width', tall: 'height', gap: 'spacing' }[c.part] ?? c.part}`, fix: 'build it as its copies are built' });
@@ -259,7 +263,7 @@ export function story(d) {
     balance: weighed(d) };
 }
 
-const KIND = { drift: 'the page\'s drift', edge: 'off its line', space: 'a space off its step', type: 'a type size off its level', shape: 'a shape off the page\'s', copy: 'a copy that differs', deed: 'drawn like things that do something else', style: 'nearly one of the page\'s styles', group: 'grouped by the eye, not the code', heading: 'a heading that reads with what is above', rank: 'drawn louder than a part that ranks above it', lean: 'leans where its siblings do not' };
+const KIND = { drift: 'the page\'s drift', edge: 'off its line', row: 'off the line its list keeps', space: 'a space off its step', type: 'a type size off its level', shape: 'a shape off the page\'s', copy: 'a copy that differs', deed: 'drawn like things that do something else', style: 'nearly one of the page\'s styles', group: 'grouped by the eye, not the code', heading: 'a heading that reads with what is above', rank: 'drawn louder than a part that ranks above it', lean: 'leans where its siblings do not' };
 export function storyLines(s, cut = (t) => t, most = 5) {
   if (!s) return [];
   const pct = (v) => `${Math.round(v * 100)}%`, num = (v) => Math.round(v).toLocaleString('en-US');

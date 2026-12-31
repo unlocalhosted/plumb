@@ -81,4 +81,6 @@ export function rowsOff(win) {
 
 // the tag to look for in the code: (<Chart size={16}>)
 const tagOf = (h) => (!h ? '' : ` (<${h.name}${h.from === null ? '' : h.prop === 'className' ? ` ${h.from}` : ` ${h.prop}={${h.from}}`}>)`);
-export const rowLine = (x) => `"${x.what}" starts ${Math.abs(x.by)}px ${x.by < 0 ? 'left' : 'right'} of the ${x.keep} other labels in its list${x.icon ? `, because its icon is ${x.icon.from}px wide and theirs are ${x.icon.to}px${tagOf(x.icon.how?.[0])}` : ''}`;
+// where it is, said of the label: "2px left of the 4 other labels in its list, because …"
+export const rowSays = (x) => `${Math.abs(x.by)}px ${x.by < 0 ? 'left' : 'right'} of the ${x.keep} other labels in its list${x.icon ? `, because its icon is ${x.icon.from}px wide and theirs are ${x.icon.to}px${tagOf(x.icon.how?.[0])}` : ''}`;
+export const rowLine = (x) => `"${x.what}" starts ${rowSays(x)}`;

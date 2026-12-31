@@ -67,7 +67,7 @@ export function findings(d) {
     ...(d.rows ?? []).map((x) => ({ says: rowLine(x), at: '' })),
     ...edges.map((e) => ({ says: `"${cut(e.what, 40)}" is ${Math.abs(e.by)}px off the ${e.edge} that ${e.keep} of the ${e.of} things in its ${e.in} share; ${e.code.property} ${e.code.from} → ${e.code.to} puts it back`, at: place(e.code) })),
   ];
-  const maybe = (d.story?.first ?? []).filter((f) => !f.family && f.likely >= 0.75 && !edges.some((e) => e.what === f.what)).length;
+  const maybe = (d.story?.first ?? []).filter((f) => !f.family && !f.kinds?.includes('row') && f.likely >= 0.75 && !edges.some((e) => e.what === f.what)).length;
   return { list, off, maybe: maybe + (d.doubts?.length ?? 0) };
 }
 
