@@ -9923,6 +9923,24 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 300. Releases that don't wait for a sign-in (2026-12-31)
+
+**The itch.** The owner: "why do i have to fucking sign in every single fucking time", and two days later, "fix this for
+my laptop".
+
+**The system behind it.** npm ends a sign-in after a short time, on purpose, and asks for a second factor on every
+publish. Releases went out from the laptop, so each one stopped at the browser, and every session handed that to the owner.
+
+**What we chose and why.** GitHub publishes. npm trusts one workflow file in one repository
+(`.github/workflows/publish.yml`), and gives each run a pass that ends with it. A long-lived token that skips the second
+factor was the other way; npm plans to stop those from publishing in January 2027, and one can leak.
+
+**The proof.** 0.14.0 was published by the workflow on 2026-12-31. The package on npm has the same checksum as the one that
+was packed and checked, and installed from npm in an empty folder it reads linear.app.
+
+**Still open.** Ten of the owner's thirteen npm packages aren't set up. Each needs one approval, at its next release, because
+npm drops the trust when nothing is published within 2 days.
+
 ### 299. The shape report, cut to what a person can trust (2026-12-29)
 
 **The itch.** The owner: "I am not able to ship it properly, and I have no confidence in this, like if it is actually
@@ -15556,10 +15574,12 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W53
 
-- React Plumber 0.14.0 is on GitHub (tag `v0.14.0`, 2026-12-29). `plumber shape` now answers in a few lines what to fix on
+- A release on GitHub now puts itself on npm, and nobody signs in for it. 0.14.0 was the first
+  ([entry](#300-releases-that-dont-wait-for-a-sign-in-2026-12-31)).
+- React Plumber 0.14.0 is on GitHub (tag `v0.14.0`, 2026-12-29) and npm (2026-12-31). `plumber shape` now answers in a few lines what to fix on
   a page, with the file and line, and it's the same list `--write` puts in the code. On seventeen live sites, the ones
   a designer keeps tidy get "nothing here looks like a slip". The full test suite ran on GitHub after it was tagged:
-  1,033 passed and 2 failed on Node 22, neither about shape. It is not on npm yet ([entry](#299-the-shape-report-cut-to-what-a-person-can-trust-2026-12-29)).
+  1,033 passed and 2 failed on Node 22, neither about shape. ([entry](#299-the-shape-report-cut-to-what-a-person-can-trust-2026-12-29)).
 
 ## Shipped · 2026-W51
 
