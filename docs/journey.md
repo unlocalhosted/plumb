@@ -9923,6 +9923,40 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 301. The shape engine's weak spots after 0.14.0 (2026-12-31)
+
+**The itch.** The owner: "fix the remaining weak spots in the shape engine". Entry 299 had left four, and 0.14.0 had made
+a fifth: edits it wasn't sure of had vanished from the site's proof page.
+
+**How we found the rest.** Writing the edits on the messy dashboard and reading each changed line as a reviewer would.
+The counts were good and the lines weren't: `text-gray-700 → text-[#374151]` put a hard-coded grey where a named one had
+been, `bg-sunken → bg-gray-100` dropped the project's own name, and names inside a sentence got a class they didn't need.
+
+**The system behind it.** The engine picked the value more things wear. It had no idea that one name is better than another.
+
+**What we chose and why.**
+- **Names are ranked.** The project's own token beats the framework's, and either beats a value written by hand. An edit
+  never trades down, however many things wear the other value.
+- **Values nobody can tell apart are edits,** with a file and line. A colour is asked again on each thing's own background.
+- **An icon of the wrong size is resized in the code.** An icon's own element points at the icon component, so the page
+  says what sets it apart (`<Chart size={16}>`) and the writer looks for that tag beside this row's label and no other's.
+  Neon showed that the first version would have changed a lone tag on another page.
+- **A product's screen drawn in HTML is left out.** Nothing in it can be used, its text is a miniature of the page's, and it's
+  full of tags or short labels. A section, a page's heading or a table is never one.
+- **Doubtful edits are listed again,** and the live view opens on what to fix.
+
+**The proof.** On the dashboard two runs of `--write` make 19 and 6 edits and leave one thing out of 17, a button whose code also draws
+others. The page was looked at after, and undo put every file back byte for byte. Of seventeen live sites, the nine that
+came out clean before still do. Type-check and build pass. No test suite was run.
+
+**Dead end.** We had said the drawn screens were what made cal.com's list long. They weren't: leaving them out took two
+off twenty-two.
+
+**Still open.** cal.com's largest drawn screen sits at the edge of the rule and is left out on some reads only, since the page
+moves. A drawing with working buttons in it (Linear's) and Resend's list of emails are read as the page.
+
+**Media hooks.** The dashboard before and after two runs, with "Reports" moving into line.
+
 ### 300. Releases that don't wait for a sign-in (2026-12-31)
 
 **The itch.** The owner: "why do i have to fucking sign in every single fucking time", and two days later, "fix this for
@@ -9980,9 +10014,8 @@ Stripe and shadcn 4, Resend 8, plumber's site 15, cal.com 22, the dashboard 17. 
 nothing on the seventeen sites. `--write` made its edits on the dashboard, the page drew 12px, 14px, 17px and 8px where
 it said it would, and undo put the file back byte for byte. The judging was by our eye, not the owner's.
 
-**Still open.** cal.com's drawings of its own product are read as part of the page, so some of its 23 are about a
-picture. Colours "nobody can tell apart" have no file and line, and `--write` doesn't write them or a wrong icon size.
-Plumber's site has 26 text sizes, and that one is true.
+**Still open.** Taken up in [entry 301](#301-the-shape-engines-weak-spots-after-0140-2026-12-31). Plumber's site has 26 text
+sizes, and that one is true.
 
 **Media hooks.** The old report beside the new one for react-plumber.com; the dashboard's menu with "Reports" 2px off.
 

@@ -5,6 +5,8 @@
 - **`plumber shape --write` fixes two more things.** Values nobody can tell apart (two near-identical greys, 11.5px
   beside 11px) now have a file and line and are written like any other edit. So is an icon drawn a size smaller than
   the ones it's listed with, which pushes its label off the line: plumber finds the icon's own tag and changes its size.
+- **An edit never trades a better name for a worse one.** Your own token beats the framework's class, and either beats a
+  value written by hand, however many things wear the other. `bg-gray-100` becomes your `bg-sunken`, never the reverse.
 - **Drawings of a product are left out.** A screen drawn in HTML on a landing page, where nothing can be pressed and the
   text is smaller than the page's own, is no longer judged as part of the page. The report says how many it left out.
 - **`plumber shape --live` opens on what to fix,** not on the lines the page keeps.
