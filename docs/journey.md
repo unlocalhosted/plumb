@@ -15739,6 +15739,11 @@ Moved to [backlog.md](backlog.md) on 2026-11-12, at the owner's request: one lis
 - The speed work is on main: plumber stays out of the way on big pages (scroll at 53 of 60 frames a second with it open, no long freeze while it reads) and the server keeps what it learned between starts ([entry](#the-speed-work-lands-on-main-2026-11-14)).
 ## Shipped · 2026-W53
 
+- React Plumber 0.16.0 is on GitHub (tag `v0.16.0`, 2027-01-02) and went to npm by itself. Plumber is one bar with three
+  tabs, Fix, Shape and Break it, and it opens on the three worst things on the page. Break it also takes values away, fails
+  your pictures, and finds labels chopped with no "…". On vm-agent 201 of 212 test files passed in the first full run, and
+  the other 11 passed after fixes or a rerun. In the last pass, on the released commit, 69 of 70 passed; the 70th then passed
+  six times out of six ([entry](#305-the-old-tests-meet-the-new-bar-2027-01-02)).
 - React Plumber 0.15.0 is on GitHub (tag `v0.15.0`, 2026-12-31) and went to npm by itself the same day. `plumber shape
   --write` fixes near-identical values and wrong icon sizes, and never trades your token's name for a worse one. The full
   test suite ran on GitHub at the released commit: on Node 24, 1,033 passed and 2 failed; on Node 22, 695 had passed and 2

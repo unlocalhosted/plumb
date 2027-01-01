@@ -748,7 +748,8 @@ three is a state the page reaches by itself. - **Built (layer 1):** Alt+S opens 
   a crash takes the page down, the lists after it are not tried.
 - **From 0.16.0's test run (journey 305), open:** Break it's old "Action fails" code is still in `breakit.js` with no way to reach
   it. Undoing from History in an app that reloads the page closes Fix. `PLUMBER_SM` pointed at a checkout of sm looks in `src/`,
-  and sm's files are in `js/` since 2026-12-29 (the installed copy is found either way). Tests skip without a word when
+  and sm's files are in `js/` since 2026-12-29 (the installed copy is found either way). `craft`'s one-pick test lost the note with
+  Undo after a write once in 14 runs, on a loaded machine. Not explained. Tests skip without a word when
   something they need is missing: the runner should list what it skipped and why.
 - **One plumber (journey 303), open:** the three tabs are drawn by three files in one frame, not one element, so a switch
   crosses over rather than morphing part by part. Leaving Fix with changes not yet written drops them, as closing it does.
