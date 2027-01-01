@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 · 2027-01-02
 
 - **One bar, three tabs.** Alt+B opens plumber: *Fix*, *Shape* and *Break it*, in one place, one open at a time. Press 1, 2
   or 3 to switch. Alt+D and Alt+S still open their own tab, and breaking a request (Alt+R) is also under Break it.
@@ -30,6 +30,9 @@
 - **Things only a mouse can press** are found by their click handler, charts and swatches included. It used to need a hand cursor.
 - **Return pressed while a word is still being composed** (Japanese, Chinese, Korean) is found in your text fields' code.
   Plumber's own fields had the fault too, and it's fixed there.
+- **Fixed:** in Chrome 159 and later, an icon sitting above its title's capitals was no longer found, and Shape's editor misread
+  how a row is aligned. Those Chromes report `flex-start` under a new name.
+- **Fixed:** closing History, the key list or your setup steps puts the keyboard back on the bar. It used to be lost.
 
 ## 0.15.0 · 2026-12-31
 

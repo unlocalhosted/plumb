@@ -13,6 +13,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { plumb } from '@unlocalhosted/react-plumber/vite';
+import { openTool } from './helpers/bar.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const APP = `export function App() {
@@ -57,16 +58,12 @@ async function browser(t) {
   t.after(() => launched.close()); return launched;
 }
 const overlay = (page) => page.locator('plumb-overlay');
-// Nothing of plumber is on the page at rest (docs/briefs/one-surface.md, layer 3): Alt brings the dock, pointing at
-// it brings its tools, and an open History keeps it there once Alt is let go
-// (a reload after a write makes a new dock that never saw an Alt already held, so Alt is pressed until it answers)
+// History is behind ··· in the one bar (docs/briefs/one-plumber.md)
 const openHistory = async (page) => {
-  const answered = () => page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot.querySelector('.dock')?.dataset.state === 'select', null, { timeout: 5000 }).then(() => true, () => false);
   // a write's reload lands on its own time: wait for the page and the overlay to be back, and the dock to hold still
   await page.waitForLoadState('load'); await page.waitForFunction(() => window.__plumb?.overlay, null, { timeout: 60000 }); await page.evaluate(() => window.__plumb.ready());
   await page.waitForFunction(() => new Promise((done) => { const d = document.querySelector('plumb-overlay')?.shadowRoot.querySelector('.dock'); setTimeout(() => done(!!d && d.isConnected && document.querySelector('plumb-overlay')?.shadowRoot.querySelector('.dock') === d), 800); }), null, { timeout: 30000 });
-  for (let k = 0; k < 3; k++) { await page.keyboard.down('Alt'); if (await answered()) break; await page.keyboard.up('Alt'); }
-  await overlay(page).locator('.dock').hover(); await overlay(page).locator('.dock .history').click(); await page.keyboard.up('Alt');
+  await openTool(page, 'history');
 };
 // an outline sits 4px outside its element, all round
 const around = async (page, marks, selectors) => {
@@ -120,6 +117,8 @@ test('the timeline shows each change as a tick in its step, and undoes one chang
   assert.equal((await strip(page)).say, 'Nothing changed yet. What you write shows up here.');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot?.querySelector('.tt')?.hidden);
+  // the keyboard goes back to ···, where it was opened from
+  assert.ok(await page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.activeElement?.classList.contains('more')));
 
   await app.swaps([[4, 'gap-2', 'gap-3'], [5, 'p-[13px]', 'p-3'], [6, 'mt-[10px]', 'mt-2.5']], { group: 'spacing-1', meta: { step: 'Spacing', laws: [{ id: 'proximity', name: 'Law of proximity' }] } });
   await openHistory(page);
@@ -161,11 +160,10 @@ test('the timeline shows each change as a tick in its step, and undoes one chang
   await settled(page);
   assert.deepEqual((await shown(page)).steps[0], { name: 'Spacing', ticks: ['undone', 'undone', 'undone'] });
 
-  // Esc closes and hands focus back to the history button; the outline goes with it
+  // Esc closes it, and the outline goes with it
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('plumb-overlay')?.shadowRoot?.querySelector('.tt')?.hidden);
   assert.equal(await page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.querySelectorAll('.tt-marks:not([hidden]) .tt-mark').length), 0);
-  assert.ok(await page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.activeElement?.classList.contains('history')));
 });
 
 test('a list row outlines every row it draws, far down the page comes into view, and a file this page does not draw says so', { timeout: 120000 }, async (t) => {

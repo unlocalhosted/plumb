@@ -11,6 +11,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { plumb } from '@unlocalhosted/react-plumber/vite';
+import { openFix, openTool } from './helpers/bar.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const FILE = 'src/pages/MotionStandardsPage.tsx';
@@ -44,8 +45,11 @@ async function standards(t) {
     return call('swaps', { file: FILE, hash, edits: [{ line, column, from, to }], ...(trace ? { trace } : {}) }, 'POST');
   };
   const open = async (n) => {
-    await page.keyboard.down('Alt'); await page.locator('plumb-overlay').locator('.dock').hover(); await page.locator('plumb-overlay').locator('.dock .history').click(); await page.keyboard.up('Alt');
+    await openFix(page);
+    const pressed = Date.now();
+    await openTool(page, 'history');
     await page.waitForFunction((k) => document.querySelector('plumb-overlay').shadowRoot.querySelectorAll('.tt .tt-tick[data-i]').length === k, n, { timeout: 20000 });
+    return Date.now() - pressed;
   };
   const marks = () => page.evaluate(() => [...document.querySelector('plumb-overlay').shadowRoot.querySelectorAll('.tt-marks:not([hidden]) .tt-mark')].map((m) => { const r = m.getBoundingClientRect(); return [r.left + 4, r.top + 4, r.width - 8, r.height - 8].map(Math.round); }));
   const boxes = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }), sel);
@@ -62,9 +66,8 @@ test('the strip draws its ticks while the class compile is still running, and sh
   await s.ready();
   // crafting-ui's compile took a second; here it takes three
   await s.page.route('**/__plumb/try', async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue(); });
-  const opened = Date.now();
-  await s.open(2);
-  assert.ok(Date.now() - opened < 2000, `ticks after ${Date.now() - opened}ms`);
+  const took = await s.open(2);
+  assert.ok(took < 2000, `ticks after ${took}ms`);
   assert.equal(await s.page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.querySelectorAll('.tt .tt-tick.ghost').length), 0, 'no ghosts once the trace is in');
   await s.page.keyboard.press('ArrowLeft');
   await s.page.waitForFunction(() => getComputedStyle(document.querySelector('main li h3')).marginTop === '8px', null, { timeout: 10000 });

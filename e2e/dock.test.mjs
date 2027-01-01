@@ -9,6 +9,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { plumb } from '@unlocalhosted/react-plumber/vite';
+import { openTool } from './helpers/bar.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 
@@ -117,7 +118,7 @@ test('with something to press in both bottom corners, the dock sits in the middl
   assert.ok(Math.abs(box.left + box.width / 2 - 600) < 2, `centred: ${JSON.stringify(box)}`);
 });
 
-test('every gesture is one ? away, and each mode says what to do the first time only', { timeout: 60000 }, async t => {
+test('the keys that work where you are are one ? away, and holding Alt says one thing', { timeout: 60000 }, async t => {
   const launched = await browser(t); if (!launched) return;
   const url = await demo(t);
   const page = await launched.newPage({ viewport: { width: 1200, height: 800 } });
@@ -126,24 +127,20 @@ test('every gesture is one ? away, and each mode says what to do the first time 
   await page.waitForFunction(() => window.__plumb?.overlay);
   await page.evaluate(() => window.__plumb.ready());
   const overlay = page.locator('plumb-overlay');
-  // ? opens the sheet, Esc closes it; the dock's button does the same
+  // ? opens the sheet with the keys that work here, Esc closes it
   await page.keyboard.press('?');
   const sheet = overlay.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await sheet.waitFor();
   const text = await sheet.innerText();
-  for (const gesture of [/Alt \+ double-click/, /←\s+→/, /Space/, /Alt \+ B/, /Keep as is/]) assert.match(text, gesture);
+  for (const gesture of [/Alt \+ double-click/, /1\s+2\s+3/, /Alt \+ B/, /Alt \+ click/]) assert.match(text, gesture);
+  assert.doesNotMatch(text, /Keep as is/, 'a tab’s own keys wait until it is open');
   await page.keyboard.press('Escape');
   await sheet.waitFor({ state: 'hidden' });
-  await overlay.locator('.dock').hover();
-  await overlay.getByRole('button', { name: 'Keyboard shortcuts' }).click();
-  await sheet.waitFor();
-  await overlay.getByRole('button', { name: 'Keyboard shortcuts' }).click();
-  await sheet.waitFor({ state: 'hidden' });
-  // the first Alt says how inspecting goes on, in the dock's own line and never as a card beside it (one surface,
-  // docs/briefs/one-surface.md, layer 5); the second says nothing
+  // holding Alt says the one thing to do, in the dock's own line and never as a card beside it (one surface,
+  // docs/briefs/one-surface.md, layer 5)
   const hint = overlay.locator('.tip:not([hidden])');
   await page.keyboard.down('Alt');
-  await overlay.locator('.dock .say').filter({ hasText: /double-click text to edit it/ }).waitFor();
+  await overlay.locator('.dock .say').filter({ hasText: 'Click anything to change it' }).waitFor();
   assert.equal(await hint.count(), 0, 'no tip card beside the dock');
   await page.keyboard.up('Alt');
   // Blueprint says no tip: its bar shows each key on the action it presses (docs/design/one-bar.md)
@@ -151,13 +148,21 @@ test('every gesture is one ? away, and each mode says what to do the first time 
   await overlay.locator('.fx .bar').waitFor({ timeout: 20000 });
   await page.waitForTimeout(400);
   assert.equal(await hint.count(), 0, 'no tip over Blueprint');
+  // with Fix open the sheet is behind ··· too, and says Fix's own keys; closed, it hands the keyboard back to ···
+  await openTool(page, 'help');
+  await sheet.waitFor();
+  const fixKeys = await sheet.innerText();
+  for (const gesture of [/←\s+→/, /Space/, /Keep as is/]) assert.match(fixKeys, gesture);
   await page.keyboard.press('Escape');
-  // once said, never again on this browser: a reload and another Alt say nothing
+  await sheet.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.activeElement?.classList.contains('more')), true);
+  await page.keyboard.press('Escape');
+  // the same after a reload, and never a card
   await page.reload();
   await page.waitForFunction(() => window.__plumb?.overlay);
   await page.evaluate(() => window.__plumb.ready());
   await page.keyboard.down('Alt'); await page.waitForTimeout(500);
-  assert.doesNotMatch(await overlay.locator('.dock .say').textContent(), /double-click text to edit it/, 'the words are said once');
+  assert.match(await overlay.locator('.dock .say').textContent(), /Click anything to change it/);
   assert.equal(await overlay.locator('.tip:not([hidden])').count(), 0, 'no tip card');
   await page.keyboard.up('Alt');
   assert.deepEqual(errors, []);

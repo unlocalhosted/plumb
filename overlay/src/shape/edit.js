@@ -88,7 +88,8 @@ const PAD = SIDES.map((s) => `padding-${s}`);
 const WEIGHT_NAMES = { 100: 'thin', 200: 'extralight', 300: 'light', 400: 'normal', 500: 'medium', 600: 'semibold', 700: 'bold', 800: 'extrabold', 900: 'black' };
 const LEVELS = ['one', 'every', 'token'];
 // a row's alignment, as a designer says it, and the value each word sets (what Tailwind's items-* classes set)
-const ALIGN_WORDS = { normal: 'stretch', stretch: 'stretch', 'flex-start': 'top', start: 'top', center: 'middle', 'flex-end': 'bottom', end: 'bottom' };
+// (flow-start, flow-end: how Chrome 159 and later reports flex-start and flex-end)
+const ALIGN_WORDS = { normal: 'stretch', stretch: 'stretch', 'flex-start': 'top', 'flow-start': 'top', start: 'top', center: 'middle', 'flex-end': 'bottom', 'flow-end': 'bottom', end: 'bottom' };
 const ALIGN_VALUE = { top: 'flex-start', middle: 'center', bottom: 'flex-end' };
 const LANDMARK = { header: 'Header', footer: 'Footer', nav: 'Menu', aside: 'Sidebar', main: 'Main', section: 'Section', article: 'Article', form: 'Form' };
 
@@ -300,7 +301,7 @@ function speller(theme) {
       if (prop === 'margin-right') return `mr-${space(v)}`;
       if (prop === 'width') return `w-${space(v)}`;
       if (prop === 'height') return `h-${space(v)}`;
-      if (prop === 'align-items') return { 'flex-start': 'items-start', start: 'items-start', center: 'items-center', 'flex-end': 'items-end', end: 'items-end', stretch: 'items-stretch', normal: 'items-stretch' }[v] ?? null;
+      if (prop === 'align-items') return { 'flex-start': 'items-start', 'flow-start': 'items-start', start: 'items-start', center: 'items-center', 'flex-end': 'items-end', 'flow-end': 'items-end', end: 'items-end', stretch: 'items-stretch', normal: 'items-stretch' }[v] ?? null;
       if (prop === 'font-size') { const t = [...theme.text, ...theme.library].find((x) => Math.abs(x.v - v) < 0.01); return t ? `text-${t.name}` : `text-[${r1(v)}px]`; }
       if (prop === 'font-weight') { const t = theme.weight.find((x) => x.v === v); return t ? `font-${t.name}` : WEIGHT_NAMES[v] ? `font-${WEIGHT_NAMES[v]}` : `font-[${v}]`; }
       return null;

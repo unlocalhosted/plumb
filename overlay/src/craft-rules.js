@@ -2776,7 +2776,7 @@ export const iconCap = {
     if (!/flex/.test(ps.display) || /column/.test(ps.flexDirection)) return [];
     // centred on the row (one line of words), or on top of it, the way a list row with a title and a time under it is
     // built so its words can wrap: then the icon belongs on the first line's capitals
-    const centred = /center/.test(ps.alignItems), top = /^(?:normal|stretch|start|flex-start)$/.test(ps.alignItems);
+    const centred = /center/.test(ps.alignItems), top = /^(?:normal|stretch|start|flex-start|flow-start)$/.test(ps.alignItems); // flow-start: how Chrome 159 and later reports flex-start
     if (!centred && !top) return [];
     const icon = [...el.children].find((k) => k.localName === 'svg');
     if (!icon) return [];

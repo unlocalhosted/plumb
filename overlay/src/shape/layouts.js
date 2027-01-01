@@ -924,8 +924,8 @@ function tailwind(prop, v) {
     case 'grid-row': return s === 'auto' ? 'row-auto' : /^\d+$/.test(s) ? `row-${s}` : `row-${arb(s)}`;
     case 'row-gap': return `gap-y-${sp(s)}`;
     case 'column-gap': return `gap-x-${sp(s)}`;
-    case 'align-items': return `items-${s.replace('flex-', '')}`;
-    case 'align-content': return `content-${s.replace('flex-', '')}`;
+    case 'align-items': return `items-${s.replace(/^fl(?:ex|ow)-/, '')}`;
+    case 'align-content': return `content-${s.replace(/^fl(?:ex|ow)-/, '')}`;
     case 'justify-items': return `justify-items-${s}`;
     case 'text-align': return `text-${s}`;
     case 'order': return s === '-9999' ? 'order-first' : s === '9999' ? 'order-last' : `order-${s}`;
@@ -940,7 +940,7 @@ function tailwind(prop, v) {
     case 'padding-bottom': return `pb-${sp(s)}`;
     case 'padding-left': return `pl-${sp(s)}`;
     case 'padding-right': return `pr-${sp(s)}`;
-    case 'align-self': return `self-${s.replace('flex-', '')}`;
+    case 'align-self': return `self-${s.replace(/^fl(?:ex|ow)-/, '')}`;
     case 'justify-self': return `justify-self-${s}`;
     default: return null;
   }

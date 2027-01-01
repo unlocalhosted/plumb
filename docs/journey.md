@@ -9923,6 +9923,37 @@ pages. Neon's review and the answers to it are in the loop notes (`neon/fixer/m8
 **Media hooks.** The progress line for the stopped server and for the reload; MetalUI's home page at 56 elements and at
 60.
 
+### 305. The old tests meet the new bar (2027-01-02)
+
+**The itch.** The owner: "update the old tests, run them and ship 0.16.0". The bar had been rebuilt twice with no test run, and
+several tests still opened History, the setup steps and the key list from buttons that had moved.
+
+**How we found the rest.** One full run on vm-agent, 212 files: 201 passed and 11 failed. Five of the eleven were one cause on
+our side: the browser we named can't load extensions, and those files need one. They pass with the full browser. One was a
+timing check that missed by a few milliseconds and passed when run again. The other five each had something to say:
+
+- **Chrome 159 changed a word.** A row aligned to its top used to report `flex-start`; it now reports `flow-start`. Plumber's
+  check for an icon that sits above its title's capitals only knew the old word, so in a new Chrome it said nothing. The row
+  control in Shape's editor had the same gap. We ran 0.15.0's overlay in the new browser to be sure: it fails there too.
+- **Closing a panel lost the keyboard.** We saw this while moving the tests, and one of them then asked for too much: after an
+  undo reloads the page, there is no open bar to go back to. History, the key list and the setup steps handed the focus back to a button that is no
+  longer on screen. It now goes to ··· in the bar, where they were opened from.
+- **Two checks wanted the same example.** The page that shows "cut-off text has no way to be read in full" had a nearly empty
+  row, so the new check, "cut off with room to spare", spoke first. That is the better advice there. The example's row is now full.
+- **Break it's old "Action fails" stop is gone,** and its test now covers what replaced it: one bar, and Esc goes back.
+- **The shadow test pointed at a row while its card was being redrawn.** It now looks until the row is there.
+
+**What had been quiet.** The 22 tests for breaking a request had been skipping since sm moved its files on 29 December, and
+nothing said so. They use the copy plumber installs now, and 21 of 22 passed the first time. Reading a diff for the icon check
+also showed that the "bold on hover" check's settings had ended up inside a comment in the new code. That never shipped.
+
+**The system behind it.** The machine that runs the tests had a newer browser than the one the tests pin. That was an accident,
+and it's how we learned about the changed word before someone wrote in about it.
+
+**The proof.** All eleven failures pass on vm-agent after the fixes, in Chrome 160.
+
+**Media hooks.** The same page in two Chromes: the icon's note there, then gone.
+
 ### 304. The bar's rough parts (2026-12-31)
 
 **The itch.** The owner: "fix the still rough parts of the new bar". We had listed them the same day: Shape and Break it showed

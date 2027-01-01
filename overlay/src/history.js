@@ -32,6 +32,7 @@ import { STAMPED, stampOf, parseStamp, stampNames } from './stamp.js';
 import { Scope } from './scope.js';
 import { Claims, LEVEL } from './claims.js';
 import { HISTORY_CSS, HISTORY_ICON } from './history-style.js';
+import { handBack } from './surface.js';
 
 export { HISTORY_CSS, HISTORY_ICON };
 
@@ -344,7 +345,7 @@ export class History {
     // opened again while it folded: it stays open (open declines the fold that finished)
     if (!this.#sendView('folded')) return;
     strip.hidden = true;
-    this.#button.focus({ preventScroll: true });
+    handBack(this.#button, strip);
   }
 
   async #load(tries = 0) {

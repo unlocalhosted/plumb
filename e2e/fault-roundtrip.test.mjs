@@ -5,13 +5,14 @@
 //  - each of the four faults, against what reached the backend, and the verdict the page is given: coral for the
 //    button left stuck, mint for an app that tried again or said so, with the issue on the clipboard
 //  - a fault is aimed: at one GraphQL operation and not its address, or at whatever the next press saves
-//  - Break it's action toy still fails what a press sends, through the one interceptor
+//  - Break it's "A request fails" opens this same tool, through the one interceptor
 //  - with `__plumbInterceptOff` set, plumber replaces nothing
 //  - the round trip: record, save, save a fault tried on the page, stop the backend, and `sm fault run` replays it
 //  - what a second real app showed (fixtures/fault-roundtrip/src/Notes.jsx): one verdict, given when the page is quiet;
 //    four failures in a row judged when the app gives up; a probe that carries its page; Esc that is the page's first;
 //    a menu's row and a typed field caught by "whatever your next press saves"; suggestions on a page nobody has used
-// sm is read from PLUMBER_SM, else the checkouts beside this repository; without one that has the scrubber the file skips.
+// sm is read from PLUMBER_SM, else the copy plumber installs as its dependency. (It was the checkout beside this
+// repository, whose files moved on 2026-12-29: every test here was skipped from then on, and nothing said so.)
 // PLUMBER_SHOTS=<folder> keeps a screenshot of the suggestions, the armed bar and the verdict.
 // @tier browser
 import assert from 'node:assert/strict';
@@ -27,7 +28,7 @@ import { startApp } from '../fixtures/fault-roundtrip/app.mjs';
 import { SECRETS, startBackend } from '../fixtures/fault-roundtrip/backend.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
-const SM = [process.env.PLUMBER_SM, join(repo, '../sm')].filter(Boolean).find((dir) => existsSync(join(dir, 'src/api/scrub.mjs')));
+const SM = [process.env.PLUMBER_SM, join(repo, 'node_modules/@unlocalhosted/sm')].filter(Boolean).find((dir) => existsSync(join(dir, 'src/api/scrub.mjs')));
 const skip = SM ? false : 'no copy of sm with the scrubber (src/api/scrub.mjs): set PLUMBER_SM';
 const shots = process.env.PLUMBER_SHOTS;
 
@@ -581,23 +582,29 @@ test('Record, then load the page again: the setup an app keeps for itself and do
   assert.ok(routes.includes('GET /api/notes'));
 });
 
-test('Break it’s action toy fails what a press sends, through the one interceptor', { skip, timeout: 120000 }, async (t) => {
+test('Break it’s “A request fails” is this same tool: one bar, one interceptor, and Esc goes back to Break it', { skip, timeout: 120000 }, async (t) => {
   const { page } = await ready(t);
-  // one place replaces the page's fetch: it is the same function before and after the toy is armed
+  // one place replaces the page's fetch: it is the same function before and after a request is broken
   await page.evaluate(() => { window.__fetchBefore = window.fetch; window.__sendBefore = XMLHttpRequest.prototype.send; });
+  await page.locator('#add').click(); // pressed once for real: it is the first suggestion
+  await page.waitForFunction(() => document.querySelector('#add').textContent.startsWith('Add “'));
+  const stop = page.locator('[data-plumb-layer="break-it"] .stop[data-toy="request"]');
+  await page.keyboard.press('Alt+S');
+  await stop.click();
+  await o(page, '.fl-strip').waitFor();
+  assert.equal(await stop.count(), 0, 'Break it’s own bar is still up beside this one');
+  await page.keyboard.press('Escape');
+  await stop.waitFor();
+  assert.equal(await bar(page).isVisible(), false);
+  await stop.click();
+  await o(page, '.fl-strip').waitFor();
   const from = backend.hits.length;
-  await page.keyboard.press('Alt+S');
-  await page.locator('[data-plumb-layer="break-it"] [data-toy="action"]').click();
-  await page.waitForFunction(() => typeof window.__plumbNet.action === 'function', null, { timeout: 10000 });
-  assert.equal(await page.evaluate(() => window.fetch === window.__fetchBefore && XMLHttpRequest.prototype.send === window.__sendBefore), true, 'the toy replaced fetch a second time');
+  await page.keyboard.press('Enter');
+  await o(page, '.fl-bar[data-phase="armed"]').waitFor();
+  assert.equal(await page.evaluate(() => window.fetch === window.__fetchBefore && XMLHttpRequest.prototype.send === window.__sendBefore), true, 'fetch was replaced a second time');
   await page.locator('#add').click();
-  await page.waitForFunction(() => window.__plumb.breakIt.read().some((n) => n.kind === 'stuck'), null, { timeout: 20000 });
-  const notes = await page.evaluate(() => window.__plumb.breakIt.read());
-  assert.match(notes.find((n) => n.kind === 'stuck').title, /stays disabled after the failure/);
-  // (Break it reads the page ahead in a frame of its own, whose first requests do reach the backend)
-  assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('POST /api')), [], 'the request the toy failed reached the backend');
-  await page.keyboard.press('Alt+S');
-  assert.equal(await page.evaluate(() => window.__plumbNet.action), null, 'the toy let go of the interceptor');
+  assert.equal((await verdict(page)).tone, 'wrong');
+  assert.deepEqual((await reached(from)).filter((hit) => hit.startsWith('POST /api')), [], 'the request that was broken reached the backend');
 });
 
 test('with __plumbInterceptOff set before the page’s scripts, plumber replaces nothing', { skip, timeout: 120000 }, async (t) => {

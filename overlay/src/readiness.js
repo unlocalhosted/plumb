@@ -24,6 +24,7 @@ import { DOCK, SETUP } from './words.js';
 import { request, post } from './api.js';
 import { pageStamped, expectStamps } from './locate.js';
 import { Scope } from './scope.js';
+import { handBack } from './surface.js';
 
 // Which loss the dock names first: the one a visual-editor user feels most.
 const ORDER = ['write', 'locate', 'blueprint', 'preview', 'fast', 'remember', 'read', 'system'];
@@ -220,10 +221,11 @@ export class Readiness {
     this.#hideCallout();
     this.#open = next;
     if (next) this.#onOpen?.();
+    const was = this.#panel;
     this.#render();
     if (next) this.#life.frame(() => this.#life.frame(() => this.#panel?.removeAttribute('data-enter')));
     if (next) this.#panel?.querySelector('.close')?.focus({ preventScroll: true });
-    else if (focus) this.#note?.focus({ preventScroll: true });
+    else if (focus && this.#note) handBack(this.#note, was);
   }
 
   close() { if (this.#open) this.toggle(false); }

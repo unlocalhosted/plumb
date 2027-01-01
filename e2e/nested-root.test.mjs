@@ -70,13 +70,14 @@ async function reading(launched, url) {
   await page.waitForTimeout(300);
   const result = await page.evaluate(() => {
     const o = window.__plumb.overlay, p = o.progress;
-    const line = document.querySelector('plumb-overlay').shadowRoot.querySelector('.fx .line');
+    const starts = [...document.querySelector('plumb-overlay').shadowRoot.querySelectorAll('.fx .starts .go1')];
     return {
       stamp: document.getElementById('a').getAttribute('data-plumb-source').replace(/:\d+:\d+#[a-f0-9]+$/, ''),
       problems: p.drift, places: p.places, unrendered: p.unrendered, notes: p.notes,
       keys: [...o.problems].sort(),
       sites: o.places.map((m) => `${m.rule} ${m.text} ${m.file}:${m.line}:${m.column} ×${m.elements}`).sort(),
-      line: [line?.querySelector('.count')?.textContent, line?.querySelector('.readout')?.textContent].filter(Boolean).join(' · ').replace(/\s+/g, ' '),
+      // what Start here says, its count of places included
+      line: starts.map((row) => `${row.querySelector('.nm').textContent} · ${row.querySelector('.at').textContent}`).join(' | '),
     };
   });
   await page.close();

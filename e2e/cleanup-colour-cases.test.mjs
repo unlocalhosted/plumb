@@ -133,7 +133,8 @@ async function colourPass(name) {
   const panel = () => page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.querySelector('.fx')?.innerText.replace(/\s+/g, ' ') ?? '').catch(() => '');
   const until = async (re, timeout = 60000) => { for (const end = Date.now() + timeout; Date.now() < end;) { if (re.test(await panel())) return panel(); await page.waitForTimeout(150); } throw new Error(`timeout ${re}: ${await panel()}`); };
   const pass = /This page uses \d+ (different )?colours|colours on this page are already your own/;
-  await page.keyboard.press('Alt+B'); await until(/Clean up/);
+  await page.keyboard.press('Alt+B');
+  await page.locator('plumb-overlay').locator('.fx[data-rest][data-settled]').waitFor({ timeout: 60000 });
   await page.keyboard.press('c'); await until(/Apply to this page|already|Next/);
   for (let i = 0; i < 4 && !pass.test(await panel()); i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(1500); }
   const said = await until(pass);

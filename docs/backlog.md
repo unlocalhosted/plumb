@@ -465,10 +465,8 @@ and icon passes' cases, and the palette after a write, were tested again through
   would go to 22px). A figure of 60px or more that is not a heading is still left out as a drawing (the messy page's "78%").
 - A control's label takes its line height from the most common one among buttons, often 1; a button with a roomier
   line would be tightened (three more low-confidence places on crafting-ui).
-- The release's test run on GitHub was never green (0.13.0 to 0.15.0). Its logs are kept since 2026-12-31, and showed three
-  causes, all fixed on main and not yet run: a folder deleted while its server still wrote in it (`session-crash`,
-  `change-trace`, and any test with the same clean-up), and a piped run ending right on 2 seconds with no opening line
-  (`cli-progress`). `locate` on Next 16 webpack failed once for 0.14.0 and passed for 0.15.0..
+- The release's test run on GitHub was never green from 0.13.0 to 0.15.0. Its three causes are fixed, and passed on vm-agent
+  for 0.16.0. `locate` on Next 16 webpack gates on a few milliseconds and still fails now and then on a busy machine.
 - Links in a nav are not read as control labels; only buttons, tabs, menu items, summaries and form labels are.
 - A hero title written to grow with the screen stays in the ordinary display style (its drawn size is not read).
 - The job is read only from the tag and "is it a sentence". What it sits inside, and its size against its
@@ -748,12 +746,15 @@ three is a state the page reaches by itself. - **Built (layer 1):** Alt+S opens 
   - *No motion and high contrast:* reduced motion and forced colours on, to see what loses its meaning.
 - **Lists, built; open:** a list drawn from a value computed inside its part (a filter, a memo) is not reached; when
   a crash takes the page down, the lists after it are not tried.
+- **From 0.16.0's test run (journey 305), open:** Break it's old "Action fails" code is still in `breakit.js` with no way to reach
+  it. Undoing from History in an app that reloads the page closes Fix. `PLUMBER_SM` pointed at a checkout of sm looks in `src/`,
+  and sm's files are in `js/` since 2026-12-29 (the installed copy is found either way). Tests skip without a word when
+  something they need is missing: the runner should list what it skipped and why.
 - **One plumber (journey 303), open:** the three tabs are drawn by three files in one frame, not one element, so a switch
   crosses over rather than morphing part by part. Leaving Fix with changes not yet written drops them, as closing it does.
   Start here holds only the shape's worst miss, never the second. Break it's early count opens the app a second time in a
   hidden frame; an app that saves as it opens is left alone, one that only counts visits is not. A shape miss and a craft
-  note about the same icon can both show in Start here. The end-to-end tests that press the old dock buttons, look for the request
-  bar at the top, or expect the old order of fixes, haven't been run or updated.
+  note about the same icon can both show in Start here.
 - **Lists and Missing values need React's own hook:** an app with neither the React plugin nor the DevTools extension can't be
   tried, and Break it says so. Plumber's early script could put the hook in place before React loads. Not tried.
 - **Hard values, from MetalUI's own break report: built 2026-12-31, open:**

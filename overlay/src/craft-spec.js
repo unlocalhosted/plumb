@@ -64,7 +64,8 @@ export const STANDARD = {
     'baseline-align': { off: 1 },
     'truncate-intent': {}, 'middle-truncate': {},
     'clipped-label': { over: 3, letter: 0.25, display: 72 }, // cut by at least a quarter of a letter: less is a glyph's own side
-    'ellipsis-early': { free: 16, widest: 420 }, // room worth using, and a cap wide enough to be a line length 'bold-hover': {},
+    'ellipsis-early': { free: 16, widest: 420 }, // room worth using, and a cap wide enough to be a line length
+    'bold-hover': {},
     'text-collision': {}, // nothing to tune: a word space and the letters' own size are the measures
     'scrollbar-gutter': { width: 280, height: 200 },
     'anchor-offset': {},

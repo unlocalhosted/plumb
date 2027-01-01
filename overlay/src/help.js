@@ -14,6 +14,7 @@
  * ───────────────────────────────────────────────────────── */
 import { esc } from './choices.js';
 import { Scope } from './scope.js';
+import { handBack } from './surface.js';
 
 export const HELP_ICON = '<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M4.6 4.6a1.45 1.45 0 1 1 2 1.35c-.4.18-.6.48-.6.9v.35" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round"/><circle cx="6" cy="8.85" r=".7" fill="currentColor"/></svg>';
 
@@ -219,7 +220,7 @@ export class Help {
 
   // Esc closes the sheet first. True when used.
   escape() {
-    if (this.open) return this.toggle(false), true;
+    if (this.open) { this.toggle(false); handBack(this.#button, this.#sheet); return true; }
     return false;
   }
 }

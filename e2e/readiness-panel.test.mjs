@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { plumb } from '@unlocalhosted/react-plumber/vite';
+import { openTool } from './helpers/bar.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 
@@ -81,8 +82,7 @@ test('your setup: the note, a first-time callout that stays out of the way, tick
   await page.waitForFunction(() => document.querySelector('plumb-overlay').shadowRoot.querySelector('.dock .ready'));
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => !!document.querySelector('plumb-overlay').shadowRoot.querySelector('.rd-callout')), false);
-  await page.keyboard.down('Alt'); await page.locator('plumb-overlay').locator('.dock').hover(); await page.waitForTimeout(300); // nothing on the page at rest: a person holds Alt to bring the dock, and points at it for its tools
-  await page.locator('plumb-overlay').locator('.dock .ready').click(); await page.keyboard.up('Alt');
+  await openTool(page, 'setup');
   await page.waitForFunction(() => document.querySelector('plumb-overlay').shadowRoot.querySelector('.rd'));
   s = await state(page);
   assert.equal(s.focusInPanel, true);
@@ -115,10 +115,10 @@ test('your setup: the note, a first-time callout that stays out of the way, tick
   assert.equal(await page.locator('plumb-overlay').locator('.rd [data-act="copy-all"]').isDisabled(), true);
   assert.equal(await page.locator('plumb-overlay').locator('.rd [data-act="apply"]').isDisabled(), true);
 
-  // Escape closes it and returns focus to the note.
+  // Escape closes it and returns focus to ···, where it was opened from.
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('plumb-overlay').shadowRoot.querySelector('.rd'));
-  assert.equal(await page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.activeElement?.className), 'ready');
+  assert.equal(await page.evaluate(() => document.querySelector('plumb-overlay').shadowRoot.activeElement?.classList.contains('more')), true);
   assert.deepEqual(errors, []);
 });
 
@@ -142,8 +142,7 @@ test('your setup: Apply writes the ticked change to the project config, shown fi
   await page.waitForFunction(() => window.__plumb?.overlay);
   await page.evaluate(() => window.__plumb.ready());
   const overlay = page.locator('plumb-overlay');
-  await page.keyboard.down('Alt'); await overlay.locator('.dock').hover(); await page.waitForTimeout(300); // nothing on the page at rest: a person holds Alt to bring the dock, and points at it for its tools
-  await overlay.locator('.dock .ready').click(); await page.keyboard.up('Alt');
+  await openTool(page, 'setup');
   await overlay.locator('.rd').waitFor();
 
   const row = overlay.locator('.rd .req[data-id="write.hmr"]');

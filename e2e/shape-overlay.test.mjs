@@ -48,6 +48,13 @@ test('Alt+D opens the page\'s shape in the one bar, never beside Blueprint, and 
   await page.keyboard.press('Alt+KeyD');
   await page.waitForFunction(() => !!document.querySelector('[data-plumber-shape]')?.shadowRoot?.querySelector('.bar'), null, { timeout: 30000 });
   assert.equal((await state()).blueprint, false);
+  // 1, 2 and 3 go between the tabs, and there is one bar at every step, never two and never none
+  const bars = () => page.evaluate(() => {
+    const roots = { fix: [window.__plumb.overlay, '.fx[data-rest]'], shape: [document.querySelector('[data-plumber-shape]'), '.bar'], break: [document.querySelector('[data-plumb-layer="break-it"]'), '.bar'] };
+    return Object.entries(roots).filter(([, [host, bar]]) => host?.shadowRoot?.querySelector(bar)?.checkVisibility()).map(([tab]) => tab);
+  });
+  const only = async (tab) => { for (let i = 0; i < 100 && (await bars()).join() !== tab; i++) await page.waitForTimeout(100); assert.deepEqual(await bars(), [tab]); };
+  for (const [key, tab] of [['1', 'fix'], ['3', 'break'], ['2', 'shape'], ['3', 'break'], ['1', 'fix'], ['2', 'shape']]) { await page.keyboard.press(key); await only(tab); }
   // Esc closes it, and the dock comes back
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[data-plumber-shape]'), null, { timeout: 10000 });

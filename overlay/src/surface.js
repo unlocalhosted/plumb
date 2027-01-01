@@ -58,6 +58,14 @@ export function keepFocus(el, draw) {
   (again ? el.querySelector(again) : nth >= 0 ? el.querySelectorAll(kind)[nth] : null)?.focus({ preventScroll: true });
 }
 
+/** A tool closed: the keyboard goes back to the button it was opened from, or to ··· in the bar when that button isn't on
+ * screen. Left alone when the person has already moved on: to the page, or to something else of plumber's. */
+export function handBack(button, from) {
+  const root = button?.getRootNode(), now = root?.activeElement, page = document.activeElement;
+  if ((now && !from.contains(now)) || (page && page !== document.body && page !== root?.host)) return;
+  (button?.checkVisibility() ? button : root?.querySelector('.fx[data-rest] .more'))?.focus({ preventScroll: true });
+}
+
 // Every bar's place and size, and the tabs. A bar's own file adds only what is its own.
 export const BAR_WIDTH = 'min(720px, calc(100vw - 32px))', BAR_FOOT = 'max(var(--pl-space-6, 24px), var(--lift, 0px))';
 export const TABS_CSS = `

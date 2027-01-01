@@ -163,7 +163,8 @@ test('N7: the recipes are asked with the chain class-site gets: a shadow on an e
   const pick = xr.locator('.xr-pick[data-prop="box-shadow"]');
   await pick.waitFor({ timeout: 20000 }).catch(async (e) => { throw new Error(`${e.message}\nThe card said: ${(await xr.innerText()).replace(/\s+/g, ' ')}`); });
   // the card takes the pointer once the pointer is over it: the hand goes there first, then presses
-  const b = await pick.boundingBox();
+  // (the card is drawn again as its reading lands: the row is looked for until it is there to point at)
+  let b = null; for (let i = 0; i < 50 && !(b = await pick.boundingBox().catch(() => null)); i++) await page.waitForTimeout(100);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await overlay.locator('.xr-list.shades button').filter({ hasText: 'shadow-rest' }).click();

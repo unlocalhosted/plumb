@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { plumb } from '@unlocalhosted/react-plumber/vite';
+import { openTool } from './helpers/bar.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 
@@ -266,8 +267,7 @@ test('every write is in the dock\'s history, which opens at the newest, and each
   await write('second words');
   await page.waitForFunction(() => window.__plumb?.overlay);
   await page.evaluate(() => window.__plumb.ready());
-  await page.keyboard.down('Alt'); await overlay.locator('.dock').hover(); await page.waitForTimeout(300); // nothing on the page at rest: a person holds Alt to bring the dock, and points at it for its tools
-  await overlay.getByRole('button', { name: 'History' }).click(); await page.keyboard.up('Alt');
+  await openTool(page, 'history');
   // the history is a strip with a tick for each change (docs/briefs/time-travel.md); the slider says the one it points at
   const strip = overlay.getByRole('dialog', { name: 'History' });
   const track = strip.getByRole('slider');
@@ -284,10 +284,9 @@ test('every write is in the dock\'s history, which opens at the newest, and each
   await page.waitForTimeout(1500);
   await page.waitForFunction(() => window.__plumb?.overlay);
   await page.evaluate(() => window.__plumb.ready());
-  // the page reloads after a write: the strip is open again, or the dock is to open it from
+  // the page reloads after a write: the strip is open again, or the bar is to open it from
   if (!(await track.isVisible())) {
-    await page.keyboard.down('Alt'); await overlay.locator('.dock').hover(); await page.waitForTimeout(300); // nothing on the page at rest: a person holds Alt to bring the dock, and points at it for its tools
-    await overlay.getByRole('button', { name: 'History' }).click(); await page.keyboard.up('Alt');
+    await openTool(page, 'history');
   }
   await track.waitFor();
   await page.keyboard.press('Home');

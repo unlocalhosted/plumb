@@ -44,8 +44,8 @@ export function Craft() {
         <div><button id="hit-target-good" aria-label="Close" className="size-6 bg-surface" /></div>
         <div>{rows('media-size-bad', true)}</div>
         <div>{rows('media-size-good', false)}</div>
-        <div><p id="truncate-intent-bad" className="w-40 truncate text-body">A sentence far too long for its box</p></div>
-        <div><p id="truncate-intent-good" title="A sentence far too long for its box" className="w-40 truncate text-body">A sentence far too long for its box</p></div>
+        <div className="w-40"><p id="truncate-intent-bad" className="truncate text-body">A sentence far too long for its box</p></div>
+        <div className="w-40"><p id="truncate-intent-good" title="A sentence far too long for its box" className="truncate text-body">A sentence far too long for its box</p></div>
         <div><div id="scrollbar-gutter-bad" className="h-[220px] w-[300px] overflow-y-auto bg-surface"><div className="h-[400px]" /></div></div>
         <div><div id="scrollbar-gutter-good" className="h-[220px] w-[300px] overflow-y-auto bg-surface [scrollbar-gutter:stable]"><div className="h-[400px]" /></div></div>
         <div><span id="bold-hover-bad" className="hover:font-bold">Docs</span></div>

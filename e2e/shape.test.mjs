@@ -234,7 +234,7 @@ test('the live view tidies a one-off look into its role and puts it back exactly
   const url = await serve(t);
   const { chromium } = await import('playwright');
   const { seenAt } = await import(join(repo, 'overlay/src/shape/run.js'));
-  const browser = await chromium.launch(); t.after(() => browser.close());
+  const browser = await chromium.launch({ executablePath: (process.env.PLUMBER_CHROMIUM ?? process.env.PLUMB_CHROMIUM) || undefined }); t.after(() => browser.close());
   const open = async (path) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.route('**/__plumber__/**', (r) => { const f = join(repo, 'overlay/src', decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); });
@@ -265,7 +265,7 @@ test('the live view rings headings that fall under the body at a larger text siz
   const url = await serve(t);
   const { chromium } = await import('playwright');
   const { lend } = await import(join(repo, 'overlay/src/shape/run.js'));
-  const browser = await chromium.launch(); t.after(() => browser.close());
+  const browser = await chromium.launch({ executablePath: (process.env.PLUMBER_CHROMIUM ?? process.env.PLUMB_CHROMIUM) || undefined }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.route('**/__plumber__/**', (r) => { const f = join(repo, 'overlay/src', decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); });
   await page.goto(`${url}rem`); await lend(page);
@@ -321,7 +321,7 @@ test('text drawn under the contrast WCAG asks is said by role, and switched-off 
 test('the live view rings faint text and the spaces written off the step, and puts them away', { timeout: 170000 }, async (t) => {
   const url = await serve(t);
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch(); t.after(() => browser.close());
+  const browser = await chromium.launch({ executablePath: (process.env.PLUMBER_CHROMIUM ?? process.env.PLUMB_CHROMIUM) || undefined }); t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.route('**/__plumber__/**', (r) => { const f = join(repo, 'overlay/src', decodeURIComponent(new URL(r.request().url()).pathname.split('/__plumber__/')[1])); r.fulfill({ contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(f) }); });
   await page.goto(`${url}faint`);
